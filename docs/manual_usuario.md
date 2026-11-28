@@ -1209,6 +1209,18 @@ Cada fila es un insumo que cambió de precio en una actualización de la lista. 
 «Desde» y «Hasta» y pulse «Filtrar». Las columnas son «Fecha», «Insumo», «Precio anterior», «Precio
 nuevo» y «Variación».
 
+El gráfico «Precio registrado por insumo» traza hasta 8 insumos a la vez, cada uno con su propio color. El
+color de un insumo no cambia al filtrar. Debajo del filtro hay dos controles más:
+
+- **«Familia»** agrupa los insumos por la primera palabra de su nombre (Tubería, Cemento, Arena…). Es una
+  regla de la pantalla, porque el catálogo no guarda familias. Elegir una familia muestra solo sus insumos.
+- **«Insumos en el gráfico»** elige los insumos uno a uno, hasta 8. Con 8 elegidos, los demás quedan
+  desactivados.
+
+Si en el período cambiaron más de 8 insumos, el gráfico muestra los 8 que más variaron (subida o bajada) y
+un aviso dice cuáles quedaron fuera y cómo verlos. «Ver como tabla» muestra solo lo que se grafica. El filtro
+de «Insumo», «Desde» y «Hasta» actúa primero.
+
 ### 8.4 «Cotizaciones de la obra»
 
 Una cotización vale solo para esta obra. Se lee de la versión vigente.
