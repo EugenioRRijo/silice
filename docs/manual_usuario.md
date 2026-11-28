@@ -854,7 +854,7 @@ Verá «Versión guardada» y, por ejemplo, «Se guardó la versión V-005 con 3
 
 **Si solo cambió el desglose del desperdicio.** Cuando lo único pendiente es el desglose del desperdicio de un
 material (la misma cantidad, con otra neta y otro porcentaje, sección 4.11), el botón de la franja y el diálogo dicen
-«Guardar el desglose…» y «Guardar el desglose». Guardar el desglose no pide fuente y no crea versión: la versión abierta
+«Guardar ajuste de desperdicio…» y «Guardar el desglose». Guardar el desglose no pide fuente y no crea versión: la versión abierta
 sigue siendo la misma y el aviso, titulado «Desglose guardado» (en la Hoja y en Versiones), dice, por ejemplo, «Se guardó el desglose del desperdicio de 1 línea. La cantidad no
 cambió, así que la versión V-005 sigue siendo la misma.». Si además cambió alguna cantidad o rendimiento, el botón
 sigue diciendo «Guardar versión…»: nace una versión nueva con esos cambios y el desglose se guarda junto con ella.
@@ -957,7 +957,7 @@ Sílice revisa en este orden y muestra la primera que se cumple:
 | Mensaje | Qué significa | Qué hacer |
 |---|---|---|
 | «Falta: Agregue la primera partida» | La obra no tiene partidas | Pulse «Agregar la primera partida» (sección 4.3) |
-| «Siguiente paso: Hay 3 cambios sin guardar» | Cambió algo y no lo guardó | Pulse «Guardar versión…», «Guardar primera versión…» o, si solo cambió el desglose del desperdicio, «Guardar el desglose…» (sección 4.8) |
+| «Siguiente paso: Hay 3 cambios sin guardar» | Cambió algo y no lo guardó | Pulse «Guardar versión…», «Guardar primera versión…» o, si solo cambió el desglose del desperdicio, «Guardar ajuste de desperdicio…» (sección 4.8) |
 | «Falta: Hay 2 hallazgos graves: revíselos antes de enviar» | La auditoría encontró errores o hallazgos críticos | Pulse «Ir a Revisión» (abre el panel «Problemas»), corrija y guarde |
 | «Falta: La versión V-004 fue devuelta: corrija lo observado» | Quien revisa la devolvió | Pulse «Hacer una versión nueva», corrija y guarde (sección 6.7) |
 | «Siguiente paso: La versión V-004 espera dictamen» | Ya la envió | Nada: espere el dictamen |
@@ -1569,7 +1569,7 @@ precios se mueven como en los meses pasados.
    una serie no tiene historia suficiente (hacen falta al menos 12 meses completos), «Proyectar» lo dice,
    nombra la serie y cuántos meses tiene; quien administra los precios encuentra ahí el enlace «Cargar las
    series en Índices del BCV» (sección 9.4, «Series del riesgo vial»; la tasa del BCV se carga en la misma
-   página). Sílice recuerda lo que elija: cuando «Proyectar» o «Comprobar hacia atrás» sale bien, guarda
+   página). Sílice recuerda lo que elija: cuando «Proyectar» o «Probar precisión con meses pasados» sale bien, guarda
    en la obra la serie de cada insumo. Al volver, el selector viene precargado con lo último que usó en esa
    versión («Precargado con las series que usó la última vez en esta versión») o, si la versión todavía no
    tiene nada propio, en otra versión de la obra (la nota dice cuál). Un insumo que ya no está en la
@@ -1577,7 +1577,7 @@ precios se mueven como en los meses pasados.
    manda sobre lo precargado. Si no se pudo recordar, el resultado queda igual y una línea lo dice.
 4. Pulse «Proyectar». Verá «Total base», «P50», «P80» y «Reserva para cubrir el P80», y los tres insumos
    que más empujan. «Descargar el informe de riesgo» lo baja en Excel.
-5. «Comprobar hacia atrás» mide cuántas veces acertó esa cuenta en el pasado (tarda cerca de medio
+5. «Probar precisión con meses pasados» mide cuántas veces acertó esa cuenta en el pasado (tarda cerca de medio
    minuto). La cobertura es un indicador, no una probabilidad.
 
 **Para probarlo con la demostración** (`uv run start.py`, la carpeta `obra_control`, obra «OBRA-GENERADA»,
