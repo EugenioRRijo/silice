@@ -149,4 +149,52 @@ describe("almacenDeLaApi", () => {
     await almacen.guardar([nueva]);
     expect(pedir.mock.calls.filter(([, op]) => op?.metodo === "POST")).toHaveLength(2);
   });
+
+  // El sondeo (cada 60 s) vuelve a llamar a cargar: lo que esta sesión mandó con su id local vuelve del servidor con otro id y
+  // no debe aparecer dos veces.
+  describe("al volver a cargar durante la sesión (sondeo)", () => {
+    const ENVIADA = { id: 100, gravedad: "listo", titulo: "Versión V2 guardada", detalle: "", enlace: null, creada: "2026-11-26T10:00:00", leida: false };
+
+    test("no devuelve la que esta sesión ya mandó con su id local, y sí las demás, incluidas las nuevas", async () => {
+      const nuevaDeOtro = { ...ENVIADA, id: 101, titulo: "Aviso del servidor", gravedad: "advertencia" };
+      const pedir = vi.fn<PedirNotificaciones>(async (ruta, opciones) => {
+        if (ruta === "/v1/notificaciones" && (opciones?.metodo ?? "GET") === "GET") return { notificaciones: [nuevaDeOtro, ENVIADA, ...DEL_SERVIDOR.notificaciones] };
+        if (ruta === "/v1/notificaciones" && opciones?.metodo === "POST") return ENVIADA;
+        throw new Error(`ruta inesperada ${ruta}`);
+      });
+      const almacen = almacenDeLaApi(pedir);
+      await almacen.guardar([local({})]);
+      const lista = await almacen.cargar();
+      expect(lista.map((n) => n.id)).toEqual(["api:101", "api:7", "api:3"]);
+    });
+
+    test("espera a que termine el envío que va en vuelo antes de leer, para no traer su copia con otro id", async () => {
+      let soltar: () => void = () => {};
+      const pedir = vi.fn<PedirNotificaciones>(async (ruta, opciones) => {
+        if (ruta === "/v1/notificaciones" && (opciones?.metodo ?? "GET") === "GET") return { notificaciones: [ENVIADA] };
+        await new Promise<void>((resolver) => {
+          soltar = resolver;
+        });
+        return ENVIADA;
+      });
+      const almacen = almacenDeLaApi(pedir);
+      const guardado = almacen.guardar([local({})]);
+      const carga = almacen.cargar();
+      soltar();
+      await guardado;
+      expect((await carga).map((n) => n.id)).toEqual([]);
+    });
+
+    test("un fallo del envío en vuelo no impide leer", async () => {
+      const pedir = vi.fn<PedirNotificaciones>(async (ruta, opciones) => {
+        if (ruta === "/v1/notificaciones" && (opciones?.metodo ?? "GET") === "GET") return DEL_SERVIDOR;
+        throw new Error("sin red");
+      });
+      const almacen = almacenDeLaApi(pedir);
+      const guardado = Promise.resolve(almacen.guardar([local({})])).catch(() => {});
+      const lista = await almacen.cargar();
+      await guardado;
+      expect(lista).toHaveLength(2);
+    });
+  });
 });

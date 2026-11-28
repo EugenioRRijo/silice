@@ -1,9 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { JSX, ReactNode } from "react";
+import { ErrorDeApi } from "../../api/cliente";
 import { useAnunciar } from "../Anunciador";
 import {
   contarSinLeer,
   descartarVencidas,
+  fusionarConLoDelServidor,
   hayDialogoModalAbierto,
   instanteActual,
   marcarTodasComoLeidas,
@@ -45,10 +47,18 @@ export interface ContextoDeNotificacionesValor {
   modalAbierto: boolean;
 }
 
+// Cada cuánto se vuelven a traer las notificaciones del servidor mientras la aplicación está abierta y a la vista.
+export const INTERVALO_DE_SONDEO_MS = 60_000;
+
 export interface PropsDelProveedorDeNotificaciones {
   almacen?: AlmacenDeNotificaciones;
   idPanel?: string;
   ahora?: () => Date;
+  // Con un valor, el almacén se vuelve a leer cada tantos milisegundos (solo con el documento visible, sin solapar pedidos);
+  // sin él, solo se lee al entrar. Marco pasa `INTERVALO_DE_SONDEO_MS`.
+  sondearCadaMs?: number;
+  // Un 401 en el sondeo: la sesión venció (el mismo camino que el resto de la aplicación).
+  alExpirar?: () => void;
   children: ReactNode;
 }
 
@@ -125,6 +135,8 @@ export function ProveedorDeNotificaciones({
   almacen,
   idPanel = ID_PANEL_POR_OMISION,
   ahora,
+  sondearCadaMs,
+  alExpirar,
   children,
 }: PropsDelProveedorDeNotificaciones): JSX.Element {
   const anunciar = useAnunciar();
@@ -144,6 +156,10 @@ export function ProveedorDeNotificaciones({
   const colaModalRef = useRef<Notificacion[]>([]);
   const refCampanita = useRef<HTMLButtonElement | null>(null);
   const almacenInicialRef = useRef(almacenEfectivo);
+  // Los ids del servidor que ya se leyeron alguna vez y si la primera lectura ya llegó: lo que un sondeo trae de nuevo después
+  // de esa primera lectura es lo único que puede salir como aviso emergente (la carga de entrada no apila avisos).
+  const idsDelServidor = useRef<Set<string>>(new Set(cargaInicial.vigentes.map((n) => n.id)));
+  const hayPrimeraLectura = useRef(cargaInicial.pendienteAsync === null);
 
   // Carga asíncrona (p. ej. API por persona) y limpieza de las de más de 30 días al arrancar.
   useEffect(() => {
@@ -169,14 +185,11 @@ export function ProveedorDeNotificaciones({
       .then((cargadas) => {
         if (cancelado) return;
         const instante = obtenerAhora();
-        const vigentes = descartarVencidas(cargadas, instante);
-        const habiaVencidas = vigentes.length < cargadas.length;
+        const habiaVencidas = descartarVencidas(cargadas, instante).length < cargadas.length;
+        for (const n of cargadas) idsDelServidor.current.add(n.id);
+        hayPrimeraLectura.current = true;
         setNotificaciones((actuales) => {
-          const idsActuales = new Set(actuales.map((n) => n.id));
-          const fusion = ordenarPorFechaDescendente([
-            ...descartarVencidas(actuales, instante),
-            ...vigentes.filter((n) => !idsActuales.has(n.id)),
-          ]);
+          const fusion = fusionarConLoDelServidor(actuales, cargadas, instante);
           if (habiaVencidas || actuales.length > 0) {
             persistirSinFallo(almacenEfectivo, fusion);
           }
@@ -234,6 +247,58 @@ export function ProveedorDeNotificaciones({
       document.removeEventListener("cancel", sincronizarModal, true);
     };
   }, [anunciarLote]);
+
+  // Sondeo: vuelve a pedir lo del servidor cada `sondearCadaMs`, solo con el documento visible (al volver a verse, en el acto),
+  // sin lanzar otro pedido mientras uno sigue en vuelo. Lo nuevo sube la campanita; solo lo de advertencia o error sale además
+  // como aviso emergente (lo informativo no se apila sobre la pantalla). Un fallo se ignora y se reintenta en el ciclo siguiente;
+  // un 401 es sesión vencida y ahí termina el sondeo.
+  useEffect(() => {
+    if (sondearCadaMs === undefined || typeof document === "undefined") return;
+    let vivo = true;
+    let enVuelo = false;
+
+    const sondear = async () => {
+      if (!vivo || enVuelo || document.visibilityState !== "visible") return;
+      enVuelo = true;
+      try {
+        const cargadas = await almacenEfectivo.cargar();
+        if (!vivo) return;
+        const instante = obtenerAhora();
+        const nuevas = descartarVencidas(cargadas, instante).filter((n) => !idsDelServidor.current.has(n.id));
+        for (const n of cargadas) idsDelServidor.current.add(n.id);
+        const conAviso = hayPrimeraLectura.current
+          ? nuevas.filter((n) => !n.leida && (n.gravedad === "advertencia" || n.gravedad === "error"))
+          : [];
+        hayPrimeraLectura.current = true;
+        setNotificaciones((actuales) => fusionarConLoDelServidor(actuales, cargadas, instante));
+        if (conAviso.length === 0) return;
+        if (hayDialogoModalAbierto()) {
+          setModalAbierto(true);
+          colaModalRef.current.push(...conAviso);
+        } else {
+          const ids = new Set(conAviso.map((n) => n.id));
+          setEmergentes((previas) => [...previas.filter((n) => !ids.has(n.id)), ...conAviso]);
+          anunciarLote(conAviso);
+        }
+      } catch (e) {
+        if (vivo && e instanceof ErrorDeApi && e.estado === 401) {
+          vivo = false;
+          alExpirar?.();
+        }
+      } finally {
+        enVuelo = false;
+      }
+    };
+
+    const temporizador = setInterval(() => void sondear(), sondearCadaMs);
+    const alCambiarVisibilidad = () => void sondear();
+    document.addEventListener("visibilitychange", alCambiarVisibilidad);
+    return () => {
+      vivo = false;
+      clearInterval(temporizador);
+      document.removeEventListener("visibilitychange", alCambiarVisibilidad);
+    };
+  }, [sondearCadaMs, almacenEfectivo, obtenerAhora, anunciarLote, alExpirar]);
 
   const notificar = useCallback(
     (nueva: NuevaNotificacion): string => {

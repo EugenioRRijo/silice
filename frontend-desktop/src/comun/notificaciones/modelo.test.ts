@@ -6,6 +6,7 @@ import {
   contarSinLeer,
   descartarVencidas,
   duracionDeNotificacion,
+  fusionarConLoDelServidor,
   gravedadEnPalabra,
   horaDeNotificacion,
   marcarTodasComoLeidas,
@@ -120,5 +121,34 @@ describe("modelo de notificaciones", () => {
       enlace: { texto: "Ver en Precios de la empresa", ruta: "/precios/empresa" },
     });
     expect(conEnlace).toBe("Advertencia: Precio vencido. El aditivo venció el 31/10/2026. Acción disponible.");
+  });
+
+  describe("fusionarConLoDelServidor (el sondeo y la carga inicial comparten esta fusión)", () => {
+    const ahora = new Date("2026-11-26T14:00:00.000Z");
+    const previa = crearNotificacion({ id: "api:1", titulo: "Ya estaba", creada: "2026-11-26T09:00:00Z" });
+    const nueva = crearNotificacion({ id: "api:2", titulo: "Llegó ahora", creada: "2026-11-26T13:00:00Z" });
+
+    test("suma las que no estaban, sin duplicar las que sí, y deja la lista de la más reciente a la más antigua", () => {
+      const lista = fusionarConLoDelServidor([previa], [previa, nueva], ahora);
+      expect(lista.map((n) => n.id)).toEqual(["api:2", "api:1"]);
+    });
+
+    test("no toca lo que ya estaba: lo leído acá no vuelve a no leída aunque el servidor lo traiga sin leer, pero sí se lee lo que allá ya se leyó", () => {
+      const leidaAca = { ...previa, leida: true };
+      const leidaAlla = { ...nueva, leida: true };
+      const aca = crearNotificacion({ id: "api:2", titulo: "Llegó ahora", creada: nueva.creada });
+      expect(fusionarConLoDelServidor([leidaAca], [previa], ahora)[0]!.leida).toBe(true);
+      expect(fusionarConLoDelServidor([aca], [leidaAlla], ahora)[0]!.leida).toBe(true);
+    });
+
+    test("descarta las de más de 30 días, las de acá y las del servidor", () => {
+      const vieja = crearNotificacion({ id: "api:9", titulo: "Vieja", creada: "2026-10-01T10:00:00Z" });
+      expect(fusionarConLoDelServidor([vieja], [vieja, nueva], ahora).map((n) => n.id)).toEqual(["api:2"]);
+    });
+
+    test("conserva lo emitido en esta sesión (id local) junto a lo que trae el servidor", () => {
+      const local = crearNotificacion({ id: "notif-1-x", titulo: "Versión guardada", creada: "2026-11-26T12:00:00Z" });
+      expect(fusionarConLoDelServidor([local], [nueva], ahora).map((n) => n.id)).toEqual(["api:2", "notif-1-x"]);
+    });
   });
 });

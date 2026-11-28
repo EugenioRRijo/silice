@@ -468,6 +468,56 @@ describe("InspectorDePartida (lote B1-6)", () => {
     });
   });
 
+  describe("con la cantidad de la partida rechazada por el servidor (rechazoDeLaCantidad)", () => {
+    const rechazo = { mensaje: "presupuesto, fila 1 (AF-LLAVE): cantidad: no puede ser negativa." };
+
+    test("«Quitar del presupuesto» queda impedido, dice por qué y «Ir a la cantidad rechazada» le da el foco a la celda", async () => {
+      const u = userEvent.setup();
+      const alIrALaCantidad = vi.fn();
+      montar({ props: { rechazoDeLaCantidad: rechazo, alIrALaCantidad, alAccionarEnOrden: vi.fn(async () => null) } });
+      const panel = screen.getByRole("complementary", { name: "AF-LLAVE · Llave de paso · unidad" });
+
+      const quitar = within(panel).getByRole("button", { name: "Quitar del presupuesto" });
+      expect(quitar).toBeDisabled();
+      expect(quitar).toHaveAccessibleDescription(/La cantidad que escribió para AF-LLAVE no se guardó\. No puede ser negativa\./);
+      expect(within(panel).getByText(/pulse Esc en la celda para volver a la última cantidad aceptada/)).toBeInTheDocument();
+      await u.click(within(panel).getByRole("button", { name: "Ir a la cantidad rechazada" }));
+      expect(alIrALaCantidad).toHaveBeenCalledTimes(1);
+    });
+
+    test("sin rechazo no hay impedimento ni «Ir a la cantidad rechazada»", () => {
+      montar({ props: { rechazoDeLaCantidad: null, alIrALaCantidad: vi.fn() } });
+      const panel = screen.getByRole("complementary", { name: "AF-LLAVE · Llave de paso · unidad" });
+      expect(within(panel).getByRole("button", { name: "Quitar del presupuesto" })).toBeEnabled();
+      expect(within(panel).queryByRole("button", { name: "Ir a la cantidad rechazada" })).toBeNull();
+      expect(within(panel).queryByText(/no se guardó/)).toBeNull();
+    });
+
+    test("si la cola no sacó «Quitar» y lo escrito quedó rechazado, el foco va a la celda y no al botón impedido", async () => {
+      const u = userEvent.setup();
+      const alIrALaCantidad = vi.fn();
+      const alAccionarEnOrden = vi.fn(async () => null);
+      const { rerender, aplicacion, props } = montar({ props: { alAccionarEnOrden, alIrALaCantidad } });
+      const panel = screen.getByRole("complementary", { name: "AF-LLAVE · Llave de paso · unidad" });
+      await u.click(within(panel).getByRole("button", { name: "Quitar del presupuesto" }));
+      // El servidor rechaza lo que la cola mandó antes: la grilla pasa el rechazo y la cola contesta null.
+      rerender(
+        <MemoryRouter>
+          <ContextoAplicacion.Provider value={aplicacion}>
+            <ProveedorDeAnuncios>
+              <InspectorDePartida {...props} rechazoDeLaCantidad={rechazo} />
+            </ProveedorDeAnuncios>
+          </ContextoAplicacion.Provider>
+        </MemoryRouter>,
+      );
+      expect(screen.getByRole("dialog", { name: "Quitar partida" })).toBeInTheDocument();
+      await u.click(within(screen.getByRole("dialog", { name: "Quitar partida" })).getByRole("button", { name: "Quitar" }));
+
+      await waitFor(() => expect(alIrALaCantidad).toHaveBeenCalledTimes(1));
+      expect(props.alQuitar).not.toHaveBeenCalled();
+    });
+  });
+
   test("en solo lectura o para una fila del espacio (quitable: false) no ofrece «Volver a la calculada» ni «Quitar del presupuesto»", () => {
     const filaDelEspacio = vistaPresupuesto().filas[1]!; // escrita: true, quitable: false
     const { rerender, aplicacion, props } = montar({

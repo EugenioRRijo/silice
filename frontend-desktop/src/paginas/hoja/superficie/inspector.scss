@@ -81,6 +81,22 @@
   line-height: 1.4;
 }
 
+.silice-inspector__impedimento {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  flex: 1 1 100%;
+  min-inline-size: 0;
+  padding: 0.5rem 0.75rem;
+  border-inline-start: 3px solid var(--silice-gravedad-advertencia-borde);
+  background: var(--silice-gravedad-advertencia-fondo);
+  color: var(--silice-t1);
+
+  p {
+    margin: 0;
+  }
+}
+
 .silice-inspector__acciones {
   display: flex;
   flex-wrap: wrap;

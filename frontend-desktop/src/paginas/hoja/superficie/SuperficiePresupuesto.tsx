@@ -369,6 +369,16 @@ function SuperficieAbierta({
     alAbrirProblemas?.();
   };
   const filaAbierta = panel?.tipo === "partida" ? (filasDeGrilla.find((f) => f.clave === panel.clave) ?? null) : null;
+  // Lo escrito para la partida abierta y rechazado por el servidor sigue marcado en su celda: el inspector no la quita a ciegas.
+  const rechazoDeLaAbierta = filaAbierta === null ? null : cantidades.rechazoDe(filaAbierta.clave);
+  const irALaCantidadRechazada = () => {
+    if (filaAbierta === null) return;
+    const indice = filasDeGrilla.findIndex((f) => f.clave === filaAbierta.clave);
+    const celda = raiz.current?.querySelector<HTMLElement>(
+      `[data-celda][data-fila="${indice}"][data-columna="${COLUMNA_DE_CANTIDAD}"]`,
+    );
+    (celda?.querySelector<HTMLElement>("input") ?? celda)?.focus();
+  };
 
   // --- Crear la partida (plan B de R1): el panel de Componer de siempre, con la descripción ya escrita ---
   const [componiendo, setComponiendo] = useState<PartidaPorComponer | null>(null);
@@ -561,6 +571,8 @@ function SuperficieAbierta({
           alAceptar={alAceptar}
           alVolverALaCalculada={cantidades.escribir}
           alAccionarEnOrden={cantidades.accionarEnOrden}
+          rechazoDeLaCantidad={rechazoDeLaAbierta}
+          alIrALaCantidad={rechazoDeLaAbierta === null ? undefined : irALaCantidadRechazada}
           alQuitar={() => {
             pedidoDeFoco.current = { base: vistaFresca, clave: null };
           }}

@@ -1,5 +1,5 @@
 import { Button } from "@carbon/react";
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { JSX } from "react";
 import { ErrorDeApi, pedir } from "../../../api/cliente";
 import { useAnunciar } from "../../../comun/Anunciador";
@@ -23,6 +23,7 @@ import type { BorradorAbierto, FilaPresupuesto, RespuestaDeEdicion, Resumen } fr
 import { claseDeConflicto, rutaDeCantidades } from "../logicaSecciones";
 import { usePuedeEditarLaHoja } from "../puedeEditar";
 import type { FilaDeLaGrilla } from "./logica";
+import { textoDeRechazoDeCelda } from "./logicaDeCantidad";
 import type { CantidadesDeLaSuperficie } from "./useCantidadesDeLaSuperficie";
 import "./inspector.scss";
 
@@ -49,6 +50,10 @@ export interface PropiedadesDeInspectorDePartida {
   // escrito, no sale si el servidor lo rechazó y no se pisa el `rev` con una cantidad nueva. Sin ella (el inspector suelto)
   // se vacía lo pendiente con `esperarEnvios` y el POST sale solo.
   readonly alAccionarEnOrden?: AccionarEnOrden | undefined;
+  // El rechazo del servidor (su 422) a la cantidad de ESTA partida mientras siga sin resolverse (`cantidades.rechazoDe`). Con él,
+  // «Quitar» no sale a ciegas: queda impedido con su razón a la vista y `alIrALaCantidad` lleva el foco a la celda rechazada.
+  readonly rechazoDeLaCantidad?: { readonly mensaje: string } | null | undefined;
+  readonly alIrALaCantidad?: (() => void) | undefined;
   readonly alAusente?: (() => void) | undefined;
   readonly alRecargarBorrador?: (() => Promise<void>) | undefined;
   readonly alReabrir?: (() => void) | undefined;
@@ -68,6 +73,10 @@ function esFilaDeLaGrilla(entrada: FilaPresupuesto | FilaDeLaGrilla): entrada is
 function resolverFila(entrada: FilaPresupuesto | FilaDeLaGrilla | null): FilaPresupuesto | null {
   if (entrada === null) return null;
   return esFilaDeLaGrilla(entrada) ? entrada.fila : entrada;
+}
+
+function conPunto(texto: string): string {
+  return /[.!?]$/.test(texto) ? texto : `${texto}.`;
 }
 
 function tituloDelInspector(fila: FilaPresupuesto): string {
@@ -175,6 +184,8 @@ export function InspectorDePartida({
   alVolverALaCalculada,
   alQuitar,
   alAccionarEnOrden,
+  rechazoDeLaCantidad = null,
+  alIrALaCantidad,
   alAusente,
   alRecargarBorrador,
   alReabrir,
@@ -192,6 +203,7 @@ export function InspectorDePartida({
   const refCeldaOrigen = useRef<HTMLElement | null>(null);
   const refBotonQuitar = useRef<HTMLButtonElement>(null);
   const devolverFocoAQuitar = useRef(false);
+  const idDelImpedimento = useId();
 
   const claveDeFila = fila?.clave ?? null;
   const [confirmandoEnClave, setConfirmandoEnClave] = useState<string | null>(null);
@@ -224,12 +236,15 @@ export function InspectorDePartida({
     };
   }, [abierto]);
 
-  // Al cancelar el diálogo destructivo de quitar, el foco regresa al botón «Quitar del presupuesto» del inspector.
+  // Al cancelar el diálogo destructivo de quitar, el foco regresa al botón «Quitar del presupuesto» del inspector; si lo escrito
+  // para esa partida acaba de ser rechazado, el botón queda impedido y el foco va a la celda rechazada.
+  const hayRechazo = rechazoDeLaCantidad !== null;
   useEffect(() => {
     if (confirmandoQuitar || !devolverFocoAQuitar.current) return;
     devolverFocoAQuitar.current = false;
-    refBotonQuitar.current?.focus();
-  }, [confirmandoQuitar]);
+    if (hayRechazo && alIrALaCantidad !== undefined) alIrALaCantidad();
+    else refBotonQuitar.current?.focus();
+  }, [confirmandoQuitar, hayRechazo, alIrALaCantidad]);
 
   // Consulta del objetivo de mercado de la partida abierta cuando no viene dado por props.
   const consultaObjetivo = useMemo(() => {
@@ -563,11 +578,23 @@ export function InspectorDePartida({
 
           {puedeEditarEfectivo && fila.quitable && (
             <div className="silice-inspector__acciones">
+              {rechazoDeLaCantidad !== null && (
+                <div id={idDelImpedimento} className="silice-inspector__impedimento cds--type-body-compact-01">
+                  <p>{`La cantidad que escribió para ${fila.partida} no se guardó. ${conPunto(textoDeRechazoDeCelda(rechazoDeLaCantidad.mensaje))}`}</p>
+                  <p>Corríjala, o pulse Esc en la celda para volver a la última cantidad aceptada; después podrá quitar la partida.</p>
+                  {alIrALaCantidad !== undefined && (
+                    <Button kind="tertiary" size="sm" onClick={alIrALaCantidad}>
+                      Ir a la cantidad rechazada
+                    </Button>
+                  )}
+                </div>
+              )}
               <Button
                 ref={refBotonQuitar}
                 kind="danger--tertiary"
                 size="sm"
-                disabled={quitando}
+                disabled={quitando || rechazoDeLaCantidad !== null}
+                aria-describedby={rechazoDeLaCantidad !== null ? idDelImpedimento : undefined}
                 onClick={() => {
                   setErrorEnClave(null);
                   setConfirmandoEnClave(fila.clave);

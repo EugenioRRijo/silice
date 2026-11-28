@@ -61,6 +61,9 @@ export interface CantidadesDeLaSuperficie {
   // que se escriba mientras ella va espera y sale después. Devuelve el resumen que contestó, o null si no salió: porque el
   // servidor rechazó lo escrito antes (su aviso queda en `error`) o porque la propia acción falló (también en `error`).
   readonly accionarEnOrden: (peticion: (rev: number) => Peticion) => Promise<Resumen | null>;
+  // El rechazo del servidor (su 422) a la cantidad de esa partida mientras siga sin resolverse (hasta que se corrija, se
+  // restaure con Esc o se recargue); null si no la hay. Lo usa el inspector para no quitar a ciegas una cantidad rechazada.
+  readonly rechazoDe: (clave: string) => ErrorDeSeccion<number> | null;
 }
 
 export function useCantidadesDeLaSuperficie({
@@ -106,13 +109,14 @@ export function useCantidadesDeLaSuperficie({
   const posiciones = useMemo(() => new Map(filas.map((f, i) => [f.clave, i + 1])), [filas]);
 
   const escribir = (clave: string, texto: string) => cambiar((previo) => cambiarCantidad(previo, clave, texto));
+  const rechazoDe = (clave: string) => rechazoDeLaCelda(error, posiciones.get(clave) ?? 0);
 
   return {
     celda: (fila) => ({
       etiqueta: `Cantidad, ${fila.partida}`,
       valor: estado.textos[fila.clave] ?? fila.cantidad,
       soloLectura: !puedeEditar,
-      rechazo: rechazoDeLaCelda(error, posiciones.get(fila.clave) ?? 0),
+      rechazo: rechazoDe(fila.clave),
       alCambiar: (texto) => escribir(fila.clave, texto),
       alRestaurar: () =>
         cambiar((previo) => ({
@@ -129,5 +133,6 @@ export function useCantidadesDeLaSuperficie({
     esperarEnvios,
     escribir,
     accionarEnOrden,
+    rechazoDe,
   };
 }

@@ -83,6 +83,22 @@ export function descartarVencidas(lista: readonly Notificacion[], ahora: Date = 
   });
 }
 
+// Lo que el servidor trae (la carga inicial y cada sondeo) sumado a lo que ya hay, sin duplicar por id: lo que ya estaba se
+// queda como está (lo leído acá no vuelve a quedar sin leer), salvo que allá ya se haya leído; lo de más de 30 días sale.
+export function fusionarConLoDelServidor(
+  actuales: readonly Notificacion[],
+  cargadas: readonly Notificacion[],
+  ahora: Date,
+): Notificacion[] {
+  const vigentes = descartarVencidas(cargadas, ahora);
+  const leidasAlla = new Set(vigentes.filter((n) => n.leida).map((n) => n.id));
+  const idsActuales = new Set(actuales.map((n) => n.id));
+  const propias = descartarVencidas(actuales, ahora).map((n) =>
+    !n.leida && leidasAlla.has(n.id) ? { ...n, leida: true } : n,
+  );
+  return ordenarPorFechaDescendente([...propias, ...vigentes.filter((n) => !idsActuales.has(n.id))]);
+}
+
 function partesDeDiaLocal(iso: string): { anio: number; mes: number; dia: number; indiceDia: number } | null {
   const soloFecha = FECHA_SOLA_ISO.exec(iso.trim());
   if (soloFecha) {

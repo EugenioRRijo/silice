@@ -39,7 +39,7 @@ import type { EspacioId } from "./espacios";
 import { enfocarElTitulo, nombrarLaVentana } from "./focoAlTitulo";
 import { almacenDeLaApi } from "../comun/notificaciones/almacenDeLaApi";
 import { PanelDeNotificaciones } from "../comun/notificaciones/PanelDeNotificaciones";
-import { ProveedorDeNotificaciones } from "../comun/notificaciones/ProveedorDeNotificaciones";
+import { INTERVALO_DE_SONDEO_MS, ProveedorDeNotificaciones } from "../comun/notificaciones/ProveedorDeNotificaciones";
 import { RegionDeNotificaciones } from "../comun/notificaciones/RegionDeNotificaciones";
 import { BarraDeEstado } from "./BarraDeEstado";
 import "./marco.scss";
@@ -361,7 +361,8 @@ export function Marco({ sesion, alSalir: alSalirDeApp, alExpirar: alExpirarDeApp
   // La carpeta abierta, con el título que da el servidor («Carpeta de la empresa» la de la empresa); mientras no llega, el
   // nombre de su archivo sin la extensión. Sin nada que decir (cuenta sin lectura de obras y sin lista de carpetas), null.
   const carpetaActiva = obras.tituloActual || casos?.actual.nombre.replace(/\.db$/, "") || null;
-  // C11: las notificaciones de esta persona se guardan en el servidor 30 días (f7520d3b); un almacén por sesión.
+  // C11: las notificaciones de esta persona se guardan en el servidor 30 días (f7520d3b); un almacén por sesión. El proveedor
+  // las vuelve a traer cada minuto mientras la ventana está a la vista (un 401 allí es sesión vencida, como en el resto).
   const almacenDeNotificaciones = useMemo(() => almacenDeLaApi(), []);
   const nombreProyecto = obras.obras.find((o) => o.carpeta === carpetaActual && String(o.obra_id) === proyecto)?.obra ?? null;
   const aplicacion = useMemo<Aplicacion>(
@@ -477,7 +478,7 @@ export function Marco({ sesion, alSalir: alSalirDeApp, alExpirar: alExpirarDeApp
       <ContextoPendientes.Provider value={pendientes}>
         <ContextoObras.Provider value={obras}>
           <ContextoLayoutDelMarco.Provider value={layoutDelMarco}>
-            <ProveedorDeNotificaciones almacen={almacenDeNotificaciones}>
+            <ProveedorDeNotificaciones almacen={almacenDeNotificaciones} sondearCadaMs={INTERVALO_DE_SONDEO_MS} alExpirar={alExpirar}>
             <div className={`silice-marco${conRecorrido ? " silice-con-recorrido" : ""}`} onClickCapture={alClicAntes}>
               {/* Con hash por enrutador un enlace #contenido cambiaría la ruta: se manda el foco a mano. */}
               <button type="button" className="silice-saltar cds--type-body-compact-01" onClick={() => contenido.current?.focus()}>

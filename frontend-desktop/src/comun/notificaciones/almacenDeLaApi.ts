@@ -60,36 +60,52 @@ export function almacenDeLaApi(pedirApi: PedirNotificaciones = (ruta, opciones) 
   const enElServidor = new Map<string, number>();
   const leidasAlla = new Set<number>();
   const enviando = new Set<string>();
+  // Los guardados que van en vuelo: el sondeo vuelve a llamar a `cargar` durante la sesión y no debe leer a medias.
+  const guardadosEnVuelo = new Set<Promise<void>>();
+
+  async function guardarLista(lista: readonly Notificacion[]): Promise<void> {
+    for (const n of lista) {
+      if (enElServidor.has(n.id) || enviando.has(n.id)) continue;
+      enviando.add(n.id);
+      try {
+        const creada = (await pedirApi("/v1/notificaciones", { metodo: "POST", cuerpo: cuerpoNuevo(n) })) as NotificacionDelServidor;
+        enElServidor.set(n.id, creada.id);
+      } finally {
+        // Si el envío falla, el guardado siguiente vuelve a intentarlo.
+        enviando.delete(n.id);
+      }
+    }
+    const porMarcar = lista
+      .filter((n) => n.leida)
+      .map((n) => enElServidor.get(n.id))
+      .filter((id): id is number => id !== undefined && !leidasAlla.has(id));
+    if (porMarcar.length > 0) {
+      await pedirApi("/v1/notificaciones/leidas", { metodo: "POST", cuerpo: { ids: porMarcar } });
+      for (const id of porMarcar) leidasAlla.add(id);
+    }
+  }
 
   return {
     async cargar() {
+      // Lo que esta sesión mandó con su id local vuelve del servidor con otro id: se espera a que termine el envío y no se
+      // trae esa copia (la persona ya tiene la suya). Un envío fallido no impide leer.
+      await Promise.allSettled([...guardadosEnVuelo]);
+      const propias = new Set([...enElServidor].filter(([clave]) => !clave.startsWith(PREFIJO)).map(([, id]) => id));
       const datos = (await pedirApi("/v1/notificaciones")) as ListaDelServidor;
-      return datos.notificaciones.map((n) => {
-        enElServidor.set(`${PREFIJO}${n.id}`, n.id);
-        if (n.leida) leidasAlla.add(n.id);
-        return desdeElServidor(n);
-      });
+      return datos.notificaciones
+        .filter((n) => !propias.has(n.id))
+        .map((n) => {
+          enElServidor.set(`${PREFIJO}${n.id}`, n.id);
+          if (n.leida) leidasAlla.add(n.id);
+          return desdeElServidor(n);
+        });
     },
-    async guardar(lista) {
-      for (const n of lista) {
-        if (enElServidor.has(n.id) || enviando.has(n.id)) continue;
-        enviando.add(n.id);
-        try {
-          const creada = (await pedirApi("/v1/notificaciones", { metodo: "POST", cuerpo: cuerpoNuevo(n) })) as NotificacionDelServidor;
-          enElServidor.set(n.id, creada.id);
-        } finally {
-          // Si el envío falla, el guardado siguiente vuelve a intentarlo.
-          enviando.delete(n.id);
-        }
-      }
-      const porMarcar = lista
-        .filter((n) => n.leida)
-        .map((n) => enElServidor.get(n.id))
-        .filter((id): id is number => id !== undefined && !leidasAlla.has(id));
-      if (porMarcar.length > 0) {
-        await pedirApi("/v1/notificaciones/leidas", { metodo: "POST", cuerpo: { ids: porMarcar } });
-        for (const id of porMarcar) leidasAlla.add(id);
-      }
+    guardar(lista) {
+      const envio = guardarLista(lista);
+      guardadosEnVuelo.add(envio);
+      const olvidar = () => guardadosEnVuelo.delete(envio);
+      envio.then(olvidar, olvidar);
+      return envio;
     },
   };
 }

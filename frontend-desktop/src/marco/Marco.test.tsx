@@ -134,6 +134,48 @@ function apagar(...claves: string[]) {
   );
 }
 
+describe("Marco: las notificaciones del servidor se vuelven a pedir mientras la aplicación está abierta", () => {
+  // El proveedor (ProveedorDeNotificaciones.test.tsx) prueba el sondeo con el reloj simulado; aquí, que el marco lo enciende
+  // cada 60 s y que un 401 del sondeo es sesión vencida. El reloj real no avanza: se toma la función del intervalo y se invoca.
+  test("el marco sondea GET /v1/notificaciones cada 60 s y un 401 allí avisa que la sesión venció", async () => {
+    const intervalos: Array<() => void> = [];
+    const original = globalThis.setInterval;
+    const espia = vi.spyOn(globalThis, "setInterval").mockImplementation(((fn: () => void, ms?: number, ...resto: unknown[]) => {
+      if (ms === 60_000) {
+        intervalos.push(fn);
+        return 0;
+      }
+      return original(fn, ms, ...resto);
+    }) as typeof setInterval);
+    let lecturas = 0;
+    const base = servidor.fetchFalso;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (entrada: RequestInfo | URL, init?: RequestInit) => {
+        if (String(entrada) === "/v1/notificaciones" && (init?.method ?? "GET") === "GET") {
+          lecturas += 1;
+          return lecturas === 1 ? json({ notificaciones: [], sin_leer: 0, retencion_dias: 30, maximo: 200 }) : json({ detalle: "Sin sesión." }, 401);
+        }
+        return base(entrada, init);
+      }),
+    );
+    try {
+      const { alExpirar } = montar({ en: "/inicio/general" });
+      expect(await titulo("Vista general")).toBeInTheDocument();
+      await waitFor(() => expect(lecturas).toBe(1));
+      expect(intervalos).toHaveLength(1);
+
+      await act(async () => {
+        intervalos[0]!();
+      });
+      await waitFor(() => expect(alExpirar).toHaveBeenCalledTimes(1));
+      expect(lecturas).toBe(2);
+    } finally {
+      espia.mockRestore();
+    }
+  });
+});
+
 describe("Marco: la ruta índice, lo que no existe y las direcciones cortas de la obra", () => {
   // F6, T8 (contrato 1): la ruta índice y lo que no existe llevan a la Vista general.
   test.each(["/", "/inicio", "/no-existe"])("%s acaba en #/inicio/general, la Vista general", async (de) => {

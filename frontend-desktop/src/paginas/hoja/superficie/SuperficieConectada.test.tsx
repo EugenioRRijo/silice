@@ -402,6 +402,62 @@ describe("SuperficiePresupuesto conectada (B1-9 y B1-10)", () => {
     expect(within(screen.getByRole("grid", { name: "Presupuesto" })).getByRole("row", { name: /AF-SALIDA/ })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Quitar partida" })).toBeNull();
     expect(screen.getByRole("complementary", { name: /AF-SALIDA/ })).toBeInTheDocument();
+    // Con el rechazo ya a la vista, «Quitar» queda impedido con su razón y el foco va a la celda rechazada (no al botón).
+    expect(within(screen.getByRole("complementary", { name: /AF-SALIDA/ })).getByRole("button", { name: "Quitar del presupuesto" })).toBeDisabled();
+    expect(within(screen.getByRole("complementary", { name: /AF-SALIDA/ })).getByText(/La cantidad que escribió para AF-SALIDA no se guardó/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Cantidad, AF-SALIDA" })).toHaveFocus());
+  });
+
+  // Un 422 antiguo: el servidor ya rechazó lo escrito, nada espera la pausa ni va en vuelo, y el aviso sigue en la grilla.
+  async function conLaCantidadDeSalidaRechazada() {
+    let rechazadas = 0;
+    alPoner = (cuerpo) => {
+      rechazadas += 1;
+      if (rechazadas === 1) return json({ detalle: "presupuesto, fila 2 (AF-SALIDA): cantidad: no puede ser negativa." }, 422);
+      revDelServidor = cuerpo.rev + 1;
+      return json({ rev: revDelServidor, resumen: resumen(revDelServidor) });
+    };
+    filasDelServidor = filasDelServidor.map((f) => ({ ...f, quitable: true }));
+    const u = userEvent.setup();
+    montar();
+    const g = await grilla();
+    const fila = within(g).getByRole("row", { name: /AF-SALIDA/ });
+    within(fila).getByRole("gridcell", { name: "5" }).focus();
+    await u.keyboard("{F2}");
+    const campo = await screen.findByRole("textbox", { name: "Cantidad, AF-SALIDA" });
+    await u.clear(campo);
+    await u.type(campo, "-4{Enter}");
+    await screen.findByText(/no puede ser negativa/, { selector: ".cds--inline-notification__subtitle" });
+    await waitFor(() => expect(escrituras("PUT", "/cantidades")).toHaveLength(1));
+    await u.dblClick(within(fila).getByRole("gridcell", { name: "Salida de agua" }));
+    return { u, panel: await screen.findByRole("complementary", { name: /AF-SALIDA/ }) };
+  }
+
+  test("B1-6 (4): si el servidor ya rechazó la cantidad de esa partida, «Quitar» no sale: lo dice con su razón y «Ir a la cantidad» lleva el foco a la celda", async () => {
+    const { u, panel } = await conLaCantidadDeSalidaRechazada();
+
+    expect(within(panel).getByRole("button", { name: "Quitar del presupuesto" })).toBeDisabled();
+    expect(within(panel).getByText(/La cantidad que escribió para AF-SALIDA no se guardó/)).toBeInTheDocument();
+    expect(within(panel).getByText(/No puede ser negativa/)).toBeInTheDocument();
+    await u.click(within(panel).getByRole("button", { name: "Ir a la cantidad rechazada" }));
+    expect(screen.getByRole("textbox", { name: "Cantidad, AF-SALIDA" })).toHaveFocus();
+    expect(escrituras("POST", "/partidas/quitar")).toEqual([]);
+    expect(screen.queryByRole("dialog", { name: "Quitar partida" })).toBeNull();
+  });
+
+  test("B1-6 (5): al corregir o restaurar la cantidad rechazada (Esc) el impedimento desaparece y «Quitar» vuelve a salir", async () => {
+    const { u, panel } = await conLaCantidadDeSalidaRechazada();
+    expect(within(panel).getByRole("button", { name: "Quitar del presupuesto" })).toBeDisabled();
+
+    const campo = screen.getByRole("textbox", { name: "Cantidad, AF-SALIDA" });
+    campo.focus();
+    await u.keyboard("{Escape}");
+    await waitFor(() => expect(within(panel).getByRole("button", { name: "Quitar del presupuesto" })).toBeEnabled());
+    expect(within(panel).queryByText(/La cantidad que escribió para AF-SALIDA no se guardó/)).toBeNull();
+
+    await u.click(within(panel).getByRole("button", { name: "Quitar del presupuesto" }));
+    await u.click(within(await screen.findByRole("dialog", { name: "Quitar partida" })).getByRole("button", { name: "Quitar" }));
+    await waitFor(() => expect(escrituras("POST", "/partidas/quitar")).toHaveLength(1));
   });
 
   test("B1-6 (2): mientras «Quitar» va en vuelo, una cantidad nueva espera y sale después con el rev que dejó el quitar, sin 409", async () => {
