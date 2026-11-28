@@ -24,7 +24,7 @@ import { TablaDensa } from "../../comun/TablaDensa";
 import type { ColumnaDensa } from "../../comun/TablaDensa";
 import { unidadEscrita } from "../../comun/unidades";
 import { useCarga } from "../../comun/useCarga";
-import { fechaEsVe, formatoEsVe } from "../../indicadores/formatoEsVe";
+import { centesimasEsVe, fechaEsVe, formatoEsVe } from "../../indicadores/formatoEsVe";
 import { useAplicacion } from "../../shell/contexto";
 import { buscadorDeInsumos } from "./logica";
 import type { InsumoDelCatalogo } from "./logica";
@@ -71,10 +71,14 @@ function escaparTexto(valor: string): string {
     .replaceAll("'", "&#39;");
 }
 
+// La variación como se lee junto al gráfico: con más de dos decimales va en centésimas (mitad hacia arriba, como los
+// montos); la tabla conserva el texto exacto del servidor.
 function variacionFirmada(fraccion: string): string {
   const pct = aPorcentaje(fraccion);
+  const decimales = pct.split(".")[1]?.length ?? 0;
+  const legible = decimales > 2 ? centesimasEsVe(pct) : formatoEsVe(pct);
   const signo = !pct.startsWith("-") && pct !== "0" ? "+" : "";
-  return `${signo}${formatoEsVe(pct)} %`;
+  return `${signo}${legible} %`;
 }
 
 function puntosOrdenados(cambios: readonly Cambio[]): PuntoCronologico[] {

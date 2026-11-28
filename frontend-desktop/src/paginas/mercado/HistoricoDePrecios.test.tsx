@@ -218,6 +218,26 @@ describe("Histórico de cambios de precio", () => {
     expect(rotulo).not.toHaveTextContent("+0");
   });
 
+  // Revisión visual T3 (2026-11-28): una variación que no termina («1 / 22» = 0,04545…) llegaba del servidor con 28 cifras
+  // y el rótulo, el globo y la lectura la escribían enteras («+4,5454545454545454545454545 %»). Lo que se lee va en
+  // centésimas (mitad hacia arriba, como los montos); la tabla sigue con el texto del servidor.
+  test("una variación con más de dos decimales se lee en centésimas en el rótulo, el globo y la lectura", async () => {
+    const serie = [
+      { insumo: "Cemento ficticio", precio_anterior: "22.00", precio_nuevo: "23.00", variacion: "0.0454545454545454545454545455", fecha: "2026-01-10" },
+      { insumo: "Arena ficticia", precio_anterior: "41.8", precio_nuevo: "40.8", variacion: "-0.0239234449760765550239234498", fecha: "2026-01-12" },
+    ];
+    fetchFalso.mockImplementation(async (url) => (String(url) === "/insumos" ? json(INSUMOS) : json(serie)));
+    montar();
+    const imagen = await screen.findByRole("img", { name: /Precio registrado por insumo/ });
+
+    const rotulos = within(screen.getByRole("list", { name: "Último precio por insumo" })).getAllByRole("listitem");
+    expect(rotulos[0]).toHaveTextContent("Cemento ficticio (10/01/2026): 23,00 (+4,55 %)");
+    expect(rotulos[1]).toHaveTextContent("Arena ficticia (12/01/2026): 40,8 (-2,39 %)");
+    expect(imagen.getAttribute("data-globo")).toContain("(+4,55 %)");
+    expect(screen.getByText(/Qué leer:.*Arena ficticia.*\(-2,39 % frente a 41,8\)/)).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Último precio por insumo" }).textContent).not.toMatch(/4,5454|2,3923/);
+  });
+
   // T4 (mutante H3): dos cambios del mismo insumo el mismo día no comparten la clave del eje.
   test("dos cambios del mismo insumo el mismo día llevan su número de orden en el eje", async () => {
     const serie = [
