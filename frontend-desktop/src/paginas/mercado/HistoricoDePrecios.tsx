@@ -1,5 +1,5 @@
 import type { LineChartOptions } from "@carbon/charts-react";
-import { Button } from "@carbon/react";
+import { Button, MultiSelect, Select, SelectItem } from "@carbon/react";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { AvisoError } from "../../comun/AvisoError";
 import { InlineNotification } from "../../comun/carbonEs";
@@ -11,10 +11,11 @@ import {
   ESCALA_DE_ETIQUETAS,
   escalaDeColor,
   formatoNumeroEsVe,
-  slotsPorGrupo,
+  slotsEstables,
   useModoEfectivo,
   valorParaDibujar,
 } from "../../comun/paletaGraficos";
+import type { SlotDeColor } from "../../comun/paletaGraficos";
 import {
   aPorcentaje,
   fechaValida,
@@ -26,8 +27,16 @@ import { unidadEscrita } from "../../comun/unidades";
 import { useCarga } from "../../comun/useCarga";
 import { centesimasEsVe, fechaEsVe, formatoEsVe } from "../../indicadores/formatoEsVe";
 import { useAplicacion } from "../../shell/contexto";
-import { buscadorDeInsumos } from "./logica";
+import { buscadorDeInsumos, enumeracion, MAXIMO_DE_INSUMOS, vistaDelHistorico } from "./logica";
 import type { InsumoDelCatalogo } from "./logica";
+
+// Los textos que Carbon trae en inglés para abrir, cerrar y vaciar el selector de insumos.
+const TEXTOS_DEL_SELECTOR: Record<string, string> = {
+  "open.menu": "Abrir la lista de insumos",
+  "close.menu": "Cerrar la lista de insumos",
+  "clear.all": "Quitar todos los insumos elegidos",
+  "clear.selection": "Quitar la selección",
+};
 
 const GraficoCarbon = lazy(() => import("../../comun/GraficoCarbon"));
 
@@ -93,35 +102,42 @@ function puntosOrdenados(cambios: readonly Cambio[]): PuntoCronologico[] {
   });
 }
 
+// Lo que se grafica: los cambios de los insumos visibles y el tono de cada uno (fijo por insumo: lo decide
+// `slotsEstables` en la pantalla, no la posición tras filtrar).
+// Los insumos que no caben: hasta tres por su nombre y, si son más, cuántos faltan nombrar.
+function nombresFuera(fuera: readonly string[]): string {
+  const nombrados = fuera.slice(0, 3);
+  const resto = fuera.length - nombrados.length;
+  return resto > 0 ? `${nombrados.join(", ")} y ${resto} más` : enumeracion(nombrados);
+}
+
 function GraficoHistorico({
   cambios,
-  catalogo,
+  insumosPresentes,
+  slots,
   aplicado,
   columnas,
-  filasTabla,
 }: {
   cambios: readonly Cambio[];
-  catalogo: readonly string[];
+  insumosPresentes: readonly string[];
+  slots: Readonly<Record<string, SlotDeColor>>;
   aplicado: Filtros;
   columnas: ColumnaDensa[];
-  filasTabla: {
-    id: string;
-    fecha: string;
-    insumo: string;
-    precio_anterior: string;
-    precio_nuevo: string;
-    variacion_pct: string;
-  }[];
 }) {
   const modo = useModoEfectivo();
   const puntos = useMemo(() => puntosOrdenados(cambios), [cambios]);
-  const insumosPresentes = useMemo(() => {
-    const conjunto = new Set(puntos.map((p) => p.cambio.insumo));
-    const enOrden = catalogo.filter((nombre) => conjunto.has(nombre));
-    for (const nombre of conjunto)
-      if (!enOrden.includes(nombre)) enOrden.push(nombre);
-    return enOrden;
-  }, [puntos, catalogo]);
+  const filasTabla = useMemo(
+    () =>
+      cambios.map((c, i) => ({
+        id: String(i),
+        fecha: c.fecha,
+        insumo: c.insumo,
+        precio_anterior: c.precio_anterior,
+        precio_nuevo: c.precio_nuevo,
+        variacion_pct: aPorcentaje(c.variacion),
+      })),
+    [cambios],
+  );
 
   const unico = insumosPresentes.length === 1 ? insumosPresentes[0]! : null;
   const unidadCatalogo =
@@ -133,7 +149,7 @@ function GraficoHistorico({
       ? `Precio registrado de ${unico} (${unidadCatalogo ? `por ${unidadCatalogo}` : "precio unitario"})`
       : "Precio registrado por insumo (precio unitario)";
 
-  const color = escalaDeColor(modo, slotsPorGrupo(insumosPresentes, catalogo));
+  const color = escalaDeColor(modo, slots);
   const clavesUnicas = new Set(puntos.map((p) => p.clave));
   const primero = puntos[0]!.cambio;
   const ultimo = puntos[puntos.length - 1]!.cambio;
@@ -362,19 +378,32 @@ export function HistoricoDePrecios() {
     [],
   );
 
-  const filasTabla = useMemo(
+  // Familia e insumos elegidos para el gráfico. El color de cada insumo es el de su puesto en la lista completa del período
+  // (`catalogoEfectivo`) y se recuerda en `memoria`: un filtro no repinta a los que quedan, y un insumo de más allá del octavo
+  // conserva el tono que tomó (nunca dos a la vez con el mismo, nunca reciclados).
+  const [familia, setFamilia] = useState("");
+  const [elegidos, setElegidos] = useState<string[] | null>(null);
+  const [memoria, setMemoria] = useState<Record<string, SlotDeColor>>({});
+  const vista = useMemo(
+    () => (carga.estado === "listo" && carga.datos.length > 0 ? vistaDelHistorico(carga.datos, catalogoEfectivo, familia, elegidos) : null),
+    [carga, catalogoEfectivo, familia, elegidos],
+  );
+  const slots = vista ? slotsEstables(vista.visibles, catalogoEfectivo, memoria) : null;
+  if (vista && slots && vista.visibles.some((n) => memoria[n] !== slots[n])) setMemoria({ ...memoria, ...slots });
+  const cambiosVisibles = useMemo(
+    () => (carga.estado === "listo" && vista ? carga.datos.filter((c) => vista.visibles.includes(c.insumo)) : []),
+    [carga, vista],
+  );
+
+  const itemsDeInsumos = useMemo(
     () =>
-      carga.estado === "listo"
-        ? carga.datos.map((c, i) => ({
-            id: String(i),
-            fecha: c.fecha,
-            insumo: c.insumo,
-            precio_anterior: c.precio_anterior,
-            precio_nuevo: c.precio_nuevo,
-            variacion_pct: aPorcentaje(c.variacion),
-          }))
-        : [],
-    [carga],
+      (vista?.enFamilia ?? []).map((nombre) => ({
+        id: nombre,
+        label: nombre,
+        // Con ocho elegidos no caben más: cada insumo lleva su propio color y los tonos no se reciclan.
+        disabled: !(vista?.visibles.includes(nombre) ?? false) && (vista?.visibles.length ?? 0) >= MAXIMO_DE_INSUMOS,
+      })),
+    [vista],
   );
 
   return (
@@ -484,13 +513,65 @@ export function HistoricoDePrecios() {
             }}
           />
         ) : (
-          <GraficoHistorico
-            cambios={carga.datos}
-            catalogo={catalogoEfectivo}
-            aplicado={aplicado}
-            columnas={columnas}
-            filasTabla={filasTabla}
-          />
+          vista &&
+          slots && (
+            <>
+              {vista.presentes.length >= 2 && (
+                <div className="silice-mercado__vistas">
+                  <div className="silice-mercado__vistas-fila">
+                    <Select
+                      id="hist-familia"
+                      size="sm"
+                      labelText="Familia"
+                      helperText="Agrupa los insumos por la primera palabra de su nombre."
+                      value={vista.familiaActiva}
+                      onChange={(e) => {
+                        setFamilia(e.target.value);
+                        setElegidos(null);
+                      }}
+                    >
+                      <SelectItem value="" text="Todas las familias" />
+                      {vista.familias.map((f) => (
+                        <SelectItem key={f.clave} value={f.clave} text={`${f.nombre} (${f.insumos.length})`} />
+                      ))}
+                    </Select>
+                    <MultiSelect
+                      id="hist-insumos"
+                      size="sm"
+                      titleText="Insumos en el gráfico"
+                      label="Elegir insumos"
+                      helperText={`Hasta ${MAXIMO_DE_INSUMOS} a la vez: cada insumo lleva su propio color.`}
+                      items={itemsDeInsumos}
+                      itemToString={(item) => item?.label ?? ""}
+                      selectedItems={itemsDeInsumos.filter((i) => vista.visibles.includes(i.id))}
+                      onChange={({ selectedItems }) => {
+                        const nombres = (selectedItems ?? []).map((i) => i.id);
+                        setElegidos(nombres.length > 0 ? nombres : null);
+                      }}
+                      sortItems={(items) => [...items]}
+                      selectionFeedback="fixed"
+                      clearSelectionText="Para quitar la selección, pulse Suprimir o Retroceso"
+                      clearAnnouncement="Se quitó la selección"
+                      clearSelectionDescription="Insumos elegidos: "
+                      translateWithId={(id) => TEXTOS_DEL_SELECTOR[id] ?? id}
+                    />
+                  </div>
+                  {vista.fuera.length > 0 && (
+                    <p className="silice-mercado__nota cds--type-body-compact-01" style={{ margin: 0 }}>
+                      {`Se grafican ${vista.visibles.length} de ${vista.enFamilia.length} insumos: los de mayor variación. Quedan fuera ${vista.fuera.length}: ${nombresFuera(vista.fuera)}. Para verlos, elíjalos en «Insumos en el gráfico» o filtre por Familia.`}
+                    </p>
+                  )}
+                </div>
+              )}
+              <GraficoHistorico
+                cambios={cambiosVisibles}
+                insumosPresentes={vista.visibles}
+                slots={slots}
+                aplicado={aplicado}
+                columnas={columnas}
+              />
+            </>
+          )
         ))}
     </section>
   );

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { coloresDeSerie, ORDEN_DE_SLOTS } from "../comun/paletaGraficos";
 
 // Lote C0 de la cara «Papel y resaltador» (docs/especificaciones/2026-11-26-cara-papel-y-resaltador/README.md):
 // tokens claro y oscuro con color-scheme y light-dark(), Carbon apuntando a ellos, y las letras nuevas empaquetadas.
@@ -50,6 +51,11 @@ const PARES: Record<string, [string, string]> = {
   "--silice-serie-1": ["#2A78D6", "#3987E5"],
   "--silice-serie-2": ["#1BAF7A", "#199E70"],
   "--silice-serie-3": ["#EB6834", "#D95926"],
+  "--silice-serie-4": ["#07BFDE", "#06A0BA"],
+  "--silice-serie-5": ["#B59432", "#9C7C03"],
+  "--silice-serie-6": ["#DE6D9D", "#D36394"],
+  "--silice-serie-7": ["#1D8B3D", "#02782E"],
+  "--silice-serie-8": ["#95BB46", "#799F06"],
 };
 
 const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -62,6 +68,14 @@ describe("tokens de la cara en claro y oscuro", () => {
   test.each(Object.entries(PARES))("%s lleva su par claro y oscuro con light-dark()", (nombre, [claro, oscuro]) => {
     const patron = new RegExp(`${escapar(nombre)}:\\s*light-dark\\(\\s*${claro}\\s*,\\s*${oscuro}\\s*\\)`, "i");
     expect(tokens()).toMatch(patron);
+  });
+
+  test("los ocho tonos de serie de los tokens son los mismos que usa Carbon Charts (paletaGraficos.ts), en claro y en oscuro", () => {
+    ORDEN_DE_SLOTS.forEach((slot, i) => {
+      const [claro, oscuro] = PARES[`--silice-serie-${i + 1}`]!;
+      expect(coloresDeSerie("claro")[slot], slot).toBe(claro);
+      expect(coloresDeSerie("oscuro")[slot], slot).toBe(oscuro);
+    });
   });
 
   test("el amarillo de la marca y el borde del resaltador son los mismos en los dos modos", () => {

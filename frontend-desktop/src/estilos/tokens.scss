@@ -57,6 +57,13 @@
   --silice-serie-1: light-dark(#2A78D6, #3987E5);
   --silice-serie-2: light-dark(#1BAF7A, #199E70);
   --silice-serie-3: light-dark(#EB6834, #D95926);
+  // Los otros cinco tonos de la paleta categorica de los graficos (ocho en total, orden fijo, nunca reciclados). La lista y su
+  // validacion con validate_palette.js estan en comun/paletaGraficos.ts; caraPapel.test.ts comprueba que las dos copias coincidan.
+  --silice-serie-4: light-dark(#07BFDE, #06A0BA);
+  --silice-serie-5: light-dark(#B59432, #9C7C03);
+  --silice-serie-6: light-dark(#DE6D9D, #D36394);
+  --silice-serie-7: light-dark(#1D8B3D, #02782E);
+  --silice-serie-8: light-dark(#95BB46, #799F06);
 
   // Severidad: halos de la hoja y etiquetas de la lista de hallazgos.
   --silice-sev-critico: #{colors.$red-60};

@@ -9,6 +9,8 @@ import {
   formatoNumeroEsVe,
   fusionarOpciones,
   opcionesBase,
+  ORDEN_DE_SLOTS,
+  slotsEstables,
   slotsPorGrupo,
   slotsPorRol,
 } from "./paletaGraficos";
@@ -23,7 +25,7 @@ function matiz(hex: string): number | null {
   return (h * 60 + 360) % 360;
 }
 
-describe("paleta de los graficos (azul, aguamarina y naranja validados; el resto, neutros)", () => {
+describe("paleta de los graficos (ocho tonos categoricos validados y dos neutros)", () => {
   test("ningun color de ningun modo cae en el morado, reservado para los atipicos", () => {
     const todos = [...PALETA_GRAFICOS, ...Object.values(coloresDeSerie("claro")), ...Object.values(coloresDeSerie("oscuro"))];
     for (const hex of todos) {
@@ -37,6 +39,29 @@ describe("paleta de los graficos (azul, aguamarina y naranja validados; el resto
     expect(coloresDeSerie("oscuro")).toMatchObject({ serie1: "#3987E5", serie2: "#199E70", serie3: "#D95926", neutro: "#8A847A" });
   });
 
+  // Validada con la skill de graficos (validate_palette.js, sin FAIL) sobre --silice-hoja de cada modo; si se cambia un tono,
+  // se vuelve a correr el validador y se actualiza esta lista.
+  test("hay ocho tonos categoricos, distintos entre si en los dos modos", () => {
+    expect(ORDEN_DE_SLOTS).toHaveLength(8);
+    expect(PALETA_GRAFICOS).toHaveLength(8);
+    for (const modo of ["claro", "oscuro"] as const) {
+      const pasos = coloresDeSerie(modo);
+      const tonos = ORDEN_DE_SLOTS.map((s) => pasos[s].toUpperCase());
+      expect(new Set(tonos).size, `${modo}: ${tonos.join(" ")}`).toBe(8);
+    }
+    expect(PALETA_GRAFICOS).toEqual(["#2A78D6", "#1BAF7A", "#EB6834", "#07BFDE", "#B59432", "#DE6D9D", "#1D8B3D", "#95BB46"]);
+    expect(ORDEN_DE_SLOTS.map((s) => coloresDeSerie("oscuro")[s])).toEqual([
+      "#3987E5",
+      "#199E70",
+      "#D95926",
+      "#06A0BA",
+      "#9C7C03",
+      "#D36394",
+      "#02782E",
+      "#799F06",
+    ]);
+  });
+
   test("el mismo nombre de serie da el mismo color aunque un filtro quite a las demas", () => {
     const catalogo = ["Cemento", "Acero", "Arena"];
     const completo = slotsPorGrupo(catalogo, catalogo);
@@ -47,12 +72,15 @@ describe("paleta de los graficos (azul, aguamarina y naranja validados; el resto
     }
   });
 
-  test("sin catalogo los grupos toman los colores en orden y vuelven al inicio si son muchos", () => {
-    const grupos = Array.from({ length: PALETA_GRAFICOS.length + 2 }, (_, i) => `g${i}`);
+  test("sin catalogo los grupos toman los tonos en orden y pasados los ocho no se reciclan: van al neutro", () => {
+    const grupos = Array.from({ length: 10 }, (_, i) => `g${i}`);
     const slots = slotsPorGrupo(grupos);
     expect(Object.keys(slots)).toEqual(grupos);
     expect(slots["g0"]).toBe("serie1");
-    expect(slots[`g${PALETA_GRAFICOS.length}`]).toBe("serie1");
+    expect(grupos.slice(0, 8).map((g) => slots[g])).toEqual(ORDEN_DE_SLOTS);
+    // El noveno y el decimo no repiten el tono del primero ni el de ningun otro.
+    expect(slots["g8"]).toBe("neutro");
+    expect(slots["g9"]).toBe("neutro");
     expect(escalaDeColor("claro", slots).scale["g0"]).toBe(PALETA_GRAFICOS[0]);
   });
 
@@ -100,7 +128,49 @@ describe("paleta de los graficos (azul, aguamarina y naranja validados; el resto
   test("un grupo fuera del catálogo toma el lugar siguiente al último del catálogo", () => {
     const catalogo = ["Cemento", "Acero"];
     expect(slotsPorGrupo(["Zinc"], catalogo)).toEqual({ Zinc: "serie3" });
-    expect(slotsPorGrupo(["Zinc", "Cobre"], catalogo)).toEqual({ Zinc: "serie3", Cobre: "neutro" });
+    expect(slotsPorGrupo(["Zinc", "Cobre"], catalogo)).toEqual({ Zinc: "serie3", Cobre: "serie4" });
+  });
+});
+
+describe("slotsEstables: el color sigue a la identidad del grupo, no a su posicion tras filtrar", () => {
+  const orden = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
+
+  test("con ocho o menos, cada uno toma el tono de su puesto en la lista completa, venga solo o con otros", () => {
+    expect(slotsEstables(["A", "B", "C"], orden)).toEqual({ A: "serie1", B: "serie2", C: "serie3" });
+    // Quitar a B no repinta a C: el filtro no mueve a los que quedan.
+    expect(slotsEstables(["A", "C"], orden)).toEqual({ A: "serie1", C: "serie3" });
+    expect(slotsEstables(["F"], orden)).toEqual({ F: "serie6" });
+  });
+
+  test("los ocho a la vez usan los ocho tonos, sin repetir", () => {
+    const ocho = orden.slice(0, 8);
+    const slots = slotsEstables(ocho, orden);
+    expect(Object.values(slots)).toEqual(ORDEN_DE_SLOTS);
+  });
+
+  test("uno de despues del octavo toma un tono libre en ese momento, y lo conserva si ya lo tenia", () => {
+    // I (noveno) entra con C: toma el primer tono libre, el 1.
+    const primero = slotsEstables(["C", "I"], orden);
+    expect(primero).toEqual({ C: "serie3", I: "serie1" });
+    // Llega A, cuyo tono propio es el 1, que ya tiene I: A no se lo quita; toma el siguiente libre y I no cambia de color.
+    const luego = slotsEstables(["A", "C", "I"], orden, primero);
+    expect(luego["I"]).toBe("serie1");
+    expect(luego["C"]).toBe("serie3");
+    expect(luego["A"]).toBe("serie2");
+    expect(new Set(Object.values(luego)).size).toBe(3);
+  });
+
+  test("nunca se reparte un mismo tono a dos grupos a la vez", () => {
+    const previos = { A: "serie1", B: "serie1", I: "serie2" } as const;
+    const slots = slotsEstables(["A", "B", "I"], orden, previos);
+    expect(new Set(Object.values(slots)).size).toBe(3);
+    expect(slots["A"]).toBe("serie1");
+  });
+
+  test("con mas de ocho a la vez, el sobrante va al neutro y no repite un tono", () => {
+    const slots = slotsEstables(orden, orden);
+    expect(Object.values(slots).filter((s) => s === "neutro")).toHaveLength(2);
+    expect(new Set(Object.values(slots).filter((s) => s !== "neutro")).size).toBe(8);
   });
 });
 
