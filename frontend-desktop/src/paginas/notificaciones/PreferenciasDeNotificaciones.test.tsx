@@ -21,7 +21,7 @@ interface Categoria {
   obligatoria: boolean;
 }
 
-// Las cuatro categorías del servidor (C11b). Cada prueba parte de una copia para poder cambiarla.
+// Cuatro de las seis categorías del servidor (C11b). Cada prueba parte de una copia para poder cambiarla.
 const BASE: Categoria[] = [
   {
     categoria: "por_dictaminar",
@@ -112,6 +112,30 @@ describe("Notificaciones › qué recibir", () => {
     expect(interruptor).toBeDisabled();
     expect(screen.getByText("Quien revisa recibe siempre las versiones que esperan su dictamen.")).toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "Compras por pedir" })).toBeEnabled();
+  });
+
+  it("a quien administra le llegan siempre las solicitudes de cuenta: encendida, deshabilitada y con su razón", async () => {
+    // Lo que el servidor manda a una cuenta que solo administra: le aplica solo la sexta, obligatoria.
+    categorias = [
+      ...BASE.map((c) => ({ ...c, aplica: false })),
+      {
+        categoria: "solicitudes_de_cuenta",
+        titulo: "Solicitudes de cuenta nuevas",
+        descripcion: "Una persona pidió una cuenta y espera que usted la apruebe o la rechace.",
+        activa: true,
+        aplica: true,
+        obligatoria: true,
+      },
+    ];
+    render(<PreferenciasDeNotificaciones />);
+
+    const interruptor = await screen.findByRole("switch", { name: "Solicitudes de cuenta nuevas" });
+    expect(screen.getAllByRole("switch")).toHaveLength(1);
+    expect(interruptor).toBeChecked();
+    expect(interruptor).toBeDisabled();
+    const razon = screen.getByText("Quien administra las cuentas recibe siempre las solicitudes de cuenta nuevas.");
+    expect(interruptor.getAttribute("aria-describedby")?.split(" ")).toContain(razon.id);
+    expect(screen.queryByText("Su papel en el programa no permite apagar este aviso.")).toBeNull();
   });
 
   it("apagar una categoría la guarda al momento con el cuerpo exacto y muestra «Guardando…» mientras tanto", async () => {

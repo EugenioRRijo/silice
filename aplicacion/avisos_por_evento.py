@@ -2,9 +2,9 @@
 `docs/especificaciones/2026-11-26-notificaciones-por-evento.md`, acordada con Eugenio el
 2026-11-26).
 
-El servidor crea notificaciones cuando pasa algo y se las deja a quienes les importa. Cinco
+El servidor crea notificaciones cuando pasa algo y se las deja a quienes les importa. Seis
 categorías (`Categoria`), todas encendidas por omisión; cada persona puede apagarlas, salvo la 1
-para quien revisa:
+para quien revisa y la 6 para quien administra las cuentas:
 
 1. `por_dictaminar`: una versión espera su dictamen (para quienes revisan, menos quien la envió) y,
    desde los 2 días hábiles de espera, un recordatorio (Advertencia).
@@ -19,16 +19,21 @@ para quien revisa:
    (menos quien la cargó).
 5. `entregas`: una obra en la que la persona trabajó tiene fecha de entrega al cliente y aún no se
    ha entregado: Advertencia desde 3 días hábiles antes y Error desde el día de la entrega.
+6. `solicitudes_de_cuenta`: una persona pidió una cuenta (`POST /v1/solicitudes`), para cada cuenta
+   activa que administra las cuentas (decisión de Eugenio del 2026-11-28: obligatoria, como la 1).
+   Solo dice el nombre que la persona escribió: ni el correo ni el usuario (aún no hay código).
 
 **Una sola vez por evento.** Cada notificación lleva una clave (`aprobacion:<carpeta>:<envío>:
-<versión>:enviada`, `compra:…`, `lista:…`, `entrega:…`) y la base no admite dos iguales para una
+<versión>:enviada`, `compra:…`, `lista:…`, `entrega:…`, `solicitud_cuenta:<id>:<creada>`) y
+la base no admite dos iguales para una
 persona (`notificaciones.agregar`, índice único). Como la retención es de 30 días, una clave vuelve
 a quedar libre a los 30 días: un recordatorio, una compra vencida o una entrega vencida que siguen
 igual se repiten una vez al mes.
 
 **Dónde nace cada una.** Las de un momento (envío, dictamen, retiro, lista nueva) las crean los
-ganchos `de_aprobaciones` (lo llama `indice_aprobaciones.escribir_reflejo` al cambiar el índice) y
-`lista_cargada` (las rutas de Precios de la empresa, tras confirmar la carpeta). Las que dependen de
+ganchos `de_aprobaciones` (lo llama `indice_aprobaciones.escribir_reflejo` al cambiar el índice),
+`lista_cargada` (las rutas de Precios de la empresa, tras confirmar la carpeta) y
+`solicitud_de_cuenta` (`POST /v1/solicitudes`, tras confirmar la solicitud). Las que dependen de
 la fecha (recordatorio, compras y entregas) las calcula `barrer` al listar
 (`GET /v1/notificaciones`), sin hilo de fondo y solo para quien lista; las compras y entregas, en la
 carpeta que esa persona tiene abierta.
@@ -72,7 +77,7 @@ from core.budget.calendario import es_habil
 from core.budget.valuaciones import linea_base_vigente
 from core.models.cadena import EslabonVersion
 from seguridad.modelo import EventoAcceso, PreferenciaNotificacion, Usuario
-from seguridad.permisos import Rol, roles_de
+from seguridad.permisos import PERMISOS, Accion, Rol, roles_de
 from seguridad.sesiones import SesionActiva
 
 __all__ = [
@@ -80,7 +85,9 @@ __all__ = [
     "DIAS_AVISO_ENTREGA",
     "DIAS_PARA_RECORDAR",
     "MENSAJE_OBLIGATORIA",
+    "MENSAJE_OBLIGATORIA_SOLICITUDES",
     "RUTA_DE_LAS_LISTAS",
+    "RUTA_DE_LAS_SOLICITUDES",
     "Categoria",
     "DefinicionCategoria",
     "Evento",
@@ -92,6 +99,7 @@ __all__ = [
     "fijar_preferencias",
     "lista_cargada",
     "preferencias",
+    "solicitud_de_cuenta",
 ]
 
 _registro = logging.getLogger(__name__)
@@ -102,17 +110,24 @@ DIAS_PARA_RECORDAR = 2
 DIAS_AVISO_ENTREGA = 3
 #: Precios de la empresa en la interfaz (`frontend-desktop/src/marco/espacios.ts`).
 RUTA_DE_LAS_LISTAS = "/precios/listas"
+#: Cuenta › Cuentas y permisos, donde se aprueban las solicitudes (`marco/espacios.ts`).
+RUTA_DE_LAS_SOLICITUDES = "/cuenta/cuentas"
 #: El segmento de la carpeta de la empresa en las rutas de obra (`marco/secciones.ts`).
 _SEGMENTO_DE_LA_EMPRESA = "empresa"
 _VER_LA_APROBACION = "Ver la aprobación"
 _VER_LAS_LISTAS = "Ver los precios de la empresa"
 _VER_EL_RESUMEN = "Ver el resumen de la obra"
+_VER_LAS_SOLICITUDES = "Ver las solicitudes de cuenta"
 _SECCION_RESUMEN = "resumen"
 _TEXTO_PROCURA, _SECCION_PROCURA = procura.VER_LA_PROCURA
 
 MENSAJE_OBLIGATORIA = (
     "Quien revisa recibe siempre las versiones que esperan su dictamen: esa categoría no se "
     "puede apagar."
+)
+MENSAJE_OBLIGATORIA_SOLICITUDES = (
+    "Quien administra las cuentas recibe siempre las solicitudes de cuenta nuevas: esa categoría "
+    "no se puede apagar."
 )
 
 
@@ -122,18 +137,20 @@ class Categoria(StrEnum):
     COMPRAS = "compras"
     LISTAS_DE_PRECIOS = "listas_de_precios"
     ENTREGAS = "entregas"
+    SOLICITUDES_DE_CUENTA = "solicitudes_de_cuenta"
 
 
 @dataclass(frozen=True, slots=True)
 class DefinicionCategoria:
     """Una categoría: su nombre en Cuenta › Notificaciones, la frase de qué avisa, los roles a los
-    que les llega y los roles para los que no se puede apagar."""
+    que les llega, los roles para los que no se puede apagar y por qué (el 422 al intentarlo)."""
 
     categoria: Categoria
     titulo: str
     descripcion: str
     roles: frozenset[Rol]
     obligatoria_para: frozenset[Rol] = frozenset()
+    razon_obligatoria: str = ""
 
 
 CATEGORIAS: tuple[DefinicionCategoria, ...] = (
@@ -143,6 +160,7 @@ CATEGORIAS: tuple[DefinicionCategoria, ...] = (
         "Una versión espera su dictamen, y un recordatorio si lleva 2 días hábiles esperando.",
         frozenset({Rol.REVISA}),
         frozenset({Rol.REVISA}),
+        MENSAJE_OBLIGATORIA,
     ),
     DefinicionCategoria(
         Categoria.DICTAMEN,
@@ -167,6 +185,14 @@ CATEGORIAS: tuple[DefinicionCategoria, ...] = (
         "Entregas al cliente",
         "Se acerca o ya llegó la fecha de entrega al cliente de una obra en la que trabajó.",
         frozenset({Rol.ARMA}),
+    ),
+    DefinicionCategoria(
+        Categoria.SOLICITUDES_DE_CUENTA,
+        "Solicitudes de cuenta nuevas",
+        "Una persona pidió una cuenta y espera que usted la apruebe o la rechace.",
+        PERMISOS[Accion.ADMINISTRAR_CUENTAS],
+        PERMISOS[Accion.ADMINISTRAR_CUENTAS],
+        MENSAJE_OBLIGATORIA_SOLICITUDES,
     ),
 )
 _POR_CATEGORIA = {d.categoria.value: d for d in CATEGORIAS}
@@ -221,7 +247,7 @@ def _obligatoria(definicion: DefinicionCategoria, roles: frozenset[Rol]) -> bool
 
 
 def preferencias(sesion: Session, usuario_id: int) -> list[Preferencia]:
-    """Las cuatro categorías de `usuario_id`, en su orden, con lo elegido (sin fila, encendida)."""
+    """Las categorías de `usuario_id`, en su orden, con lo elegido (sin fila, encendida)."""
     roles, guardadas = _roles(sesion, usuario_id), _guardadas(sesion, usuario_id)
     salida = []
     for definicion in CATEGORIAS:
@@ -255,7 +281,7 @@ def fijar_preferencias(
             raise PreferenciaInvalida(f"La categoría «{categoria}» está repetida.")
         vistas.add(categoria)
         if not activa and _obligatoria(definicion, roles):
-            raise PreferenciaInvalida(MENSAJE_OBLIGATORIA)
+            raise PreferenciaInvalida(definicion.razon_obligatoria)
     for categoria, activa in cambios:
         fila = sesion.get(PreferenciaNotificacion, (usuario_id, categoria))
         if fila is None:
@@ -318,13 +344,16 @@ def emitir(
     return creados
 
 
-def _cuentas_con(sesion: Session, rol: Rol, *, excepto: Iterable[int] = ()) -> list[int]:
-    """Las cuentas activas con `rol`, menos las de `excepto`."""
+def _cuentas_con(
+    sesion: Session, roles: Rol | frozenset[Rol], *, excepto: Iterable[int] = ()
+) -> list[int]:
+    """Las cuentas activas con `roles` (uno basta), menos las de `excepto`."""
+    buscados = frozenset({roles}) if isinstance(roles, Rol) else roles
     fuera = set(excepto)
     return [
         u.id
         for u in sesion.scalars(select(Usuario).where(Usuario.activo.is_(True)))
-        if rol in roles_de(u.roles) and u.id not in fuera
+        if buscados & roles_de(u.roles) and u.id not in fuera
     ]
 
 
@@ -523,6 +552,36 @@ def lista_cargada(
         emitir(sesion, Categoria.LISTAS_DE_PRECIOS, evento, destinatarios, ahora)
     except Exception:  # noqa: BLE001 (la lista ya está guardada: avisar no la desdice)
         _registro.warning("No se pudo avisar la lista de precios nueva.", exc_info=True)
+
+
+# --- categoría 6: solicitudes de cuenta -----------------------------------------------------------
+
+
+def solicitud_de_cuenta(
+    sesion: Session, *, solicitud_id: int, nombre: str, creada: datetime, ahora: datetime
+) -> None:
+    """El gancho de `POST /v1/solicitudes`: la solicitud `solicitud_id` de `nombre` (el que la
+    persona escribió, ya validado por `seguridad.solicitudes.validar_nombre`) quedó guardada. Avisa
+    a cada cuenta activa que administra las cuentas. La clave lleva `creada`: pedir otra vez un
+    usuario rechazado reutiliza la fila (mismo id) y es otra solicitud. Un fallo se registra y no
+    sale."""
+    try:
+        evento = Evento(
+            clave=_clave("solicitud_cuenta", solicitud_id, creada.isoformat(timespec="seconds")),
+            gravedad="info",
+            titulo=f"{nombre} pidió una cuenta",
+            detalle=(
+                f"La pidió el {_dia(creada)}. Revísela en Cuentas y permisos: apruébela con un "
+                "papel o recházela."
+            ),
+            enlace_texto=_VER_LAS_SOLICITUDES,
+            enlace_ruta=RUTA_DE_LAS_SOLICITUDES,
+        )
+        definicion = _POR_CATEGORIA[Categoria.SOLICITUDES_DE_CUENTA.value]
+        destinatarios = _cuentas_con(sesion, definicion.roles)
+        emitir(sesion, Categoria.SOLICITUDES_DE_CUENTA, evento, destinatarios, ahora)
+    except Exception:  # noqa: BLE001 (la solicitud ya está guardada: avisar no la desdice)
+        _registro.warning("No se pudo avisar la solicitud de cuenta nueva.", exc_info=True)
 
 
 # --- el barrido al listar: recordatorios, compras y entregas --------------------------------------

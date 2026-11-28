@@ -149,7 +149,7 @@ def _aprobaciones(sesion: Session, antes, despues, ahora: datetime = AHORA, empr
 # --- categorías y preferencias ------------------------------------------------------------------
 
 
-def test_las_cuatro_categorias_vienen_encendidas_y_cada_una_aplica_a_su_rol(bd: Session) -> None:
+def test_las_seis_categorias_vienen_encendidas_y_cada_una_aplica_a_su_rol(bd: Session) -> None:
     ana = avisos.preferencias(bd, _usuario(bd, "ana").id)
     assert [(p.categoria, p.activa, p.aplica, p.obligatoria) for p in ana] == [
         ("por_dictaminar", True, False, False),
@@ -157,6 +157,7 @@ def test_las_cuatro_categorias_vienen_encendidas_y_cada_una_aplica_a_su_rol(bd: 
         ("compras", True, True, False),
         ("listas_de_precios", True, True, False),
         ("entregas", True, True, False),
+        ("solicitudes_de_cuenta", True, False, False),
     ]
     rita = avisos.preferencias(bd, _usuario(bd, "rita").id)
     assert [(p.categoria, p.activa, p.aplica, p.obligatoria) for p in rita] == [
@@ -165,6 +166,16 @@ def test_las_cuatro_categorias_vienen_encendidas_y_cada_una_aplica_a_su_rol(bd: 
         ("compras", True, False, False),
         ("listas_de_precios", True, False, False),
         ("entregas", True, False, False),
+        ("solicitudes_de_cuenta", True, False, False),
+    ]
+    admin = avisos.preferencias(bd, _usuario(bd, "admin").id)
+    assert [(p.categoria, p.activa, p.aplica, p.obligatoria) for p in admin] == [
+        ("por_dictaminar", True, False, False),
+        ("dictamen", True, False, False),
+        ("compras", True, False, False),
+        ("listas_de_precios", True, False, False),
+        ("entregas", True, False, False),
+        ("solicitudes_de_cuenta", True, True, True),
     ]
     assert [p.titulo for p in ana] == [
         "Versiones por dictaminar",
@@ -172,6 +183,7 @@ def test_las_cuatro_categorias_vienen_encendidas_y_cada_una_aplica_a_su_rol(bd: 
         "Compras por pedir",
         "Listas de precios nuevas",
         "Entregas al cliente",
+        "Solicitudes de cuenta nuevas",
     ]
     assert [p.descripcion for p in ana] == [
         "Una versión espera su dictamen, y un recordatorio si lleva 2 días hábiles esperando.",
@@ -179,6 +191,7 @@ def test_las_cuatro_categorias_vienen_encendidas_y_cada_una_aplica_a_su_rol(bd: 
         "Un material de una obra en la que trabajó debe pedirse pronto o ya debía pedirse.",
         "Se cargó una lista o una referencia de precios nueva.",
         "Se acerca o ya llegó la fecha de entrega al cliente de una obra en la que trabajó.",
+        "Una persona pidió una cuenta y espera que usted la apruebe o la rechace.",
     ]
 
 
@@ -193,6 +206,7 @@ def test_apagar_una_categoria_es_solo_de_esa_cuenta_y_se_puede_encender(bd: Sess
         "compras": False,
         "listas_de_precios": True,
         "entregas": True,
+        "solicitudes_de_cuenta": True,
     }
     assert all(p.activa for p in avisos.preferencias(bd, tomas))
     avisos.fijar_preferencias(bd, ana, [("compras", True)])
@@ -870,3 +884,97 @@ def test_un_enlace_que_no_cabe_se_quita_y_el_aviso_llega(bd: Session) -> None:
         "",
     )
     assert len(aviso.clave_evento) == 255  # la clave larga se acorta con su huella
+
+
+# --- categoría 6: solicitudes de cuenta (para quien administra) -----------------------------------
+
+TITULO_SOLICITUD = "Lucía Prueba pidió una cuenta"
+DETALLE_SOLICITUD = (
+    "La pidió el 26/11/2026. Revísela en Cuentas y permisos: apruébela con un papel o recházela."
+)
+
+
+def _solicitud(bd: Session, solicitud_id: int = 3, creada: datetime = AHORA) -> None:
+    avisos.solicitud_de_cuenta(
+        bd, solicitud_id=solicitud_id, nombre="Lucía Prueba", creada=creada, ahora=AHORA
+    )
+    bd.commit()
+
+
+def _con_otros_administradores(bd: Session) -> None:
+    """Berta administra (activa) y Carlos administraba (desactivado)."""
+    admin = _usuario(bd, "admin")
+    persona(bd, admin, "berta", ("administrador",))
+    carlos = persona(bd, admin, "carlos", ("administrador",))
+    carlos.activo = False
+    bd.commit()
+
+
+def test_una_solicitud_nueva_llega_a_cada_administrador_activo_una_sola_vez(bd: Session) -> None:
+    _con_otros_administradores(bd)
+    _solicitud(bd)
+    esperada = (
+        "info",
+        TITULO_SOLICITUD,
+        DETALLE_SOLICITUD,
+        "Ver las solicitudes de cuenta",
+        "/cuenta/cuentas",
+    )
+    for login in ("admin", "berta"):
+        assert [_forma(n) for n in _de(bd, login)] == [esperada], login
+        assert _de(bd, login)[0].clave_evento == "solicitud_cuenta:3:2026-11-26T10:00:00"
+    for login in ("ana", "tomas", "rita", "rosa", "vera", "carlos"):
+        assert _de(bd, login) == [], login
+    _solicitud(bd)  # la misma solicitud otra vez: no se repite
+    assert len(_de(bd, "admin")) == 1 and len(_de(bd, "berta")) == 1
+
+
+def test_pedir_otra_vez_un_usuario_rechazado_vuelve_a_avisar(bd: Session) -> None:
+    """La fila rechazada se reutiliza (mismo id) con otra fecha de creación: es otra solicitud."""
+    _solicitud(bd, creada=MIERCOLES)
+    _solicitud(bd, creada=AHORA)
+    assert [n.clave_evento for n in _de(bd, "admin")] == [
+        "solicitud_cuenta:3:2026-11-25T09:00:00",
+        "solicitud_cuenta:3:2026-11-26T10:00:00",
+    ]
+
+
+def test_el_aviso_de_la_solicitud_no_lleva_el_correo_ni_el_usuario(bd: Session) -> None:
+    _solicitud(bd)
+    [aviso] = _de(bd, "admin")
+    texto = " ".join(_forma(aviso))
+    assert "@" not in texto and "lucia" not in texto
+
+
+def test_quien_administra_no_puede_apagar_las_solicitudes_de_cuenta(bd: Session) -> None:
+    from seguridad.modelo import PreferenciaNotificacion
+
+    admin, ana = _usuario(bd, "admin").id, _usuario(bd, "ana").id
+    with pytest.raises(PreferenciaInvalida) as error:
+        avisos.fijar_preferencias(bd, admin, [("solicitudes_de_cuenta", False)])
+    assert str(error.value) == (
+        "Quien administra las cuentas recibe siempre las solicitudes de cuenta nuevas: esa "
+        "categoría no se puede apagar."
+    )
+    # La razón de quien revisa sigue siendo la suya.
+    rita = _usuario(bd, "rita").id
+    with pytest.raises(PreferenciaInvalida, match="Quien revisa recibe siempre"):
+        avisos.fijar_preferencias(bd, rita, [("por_dictaminar", False)])
+    # A quien no administra no le aplica: apagarla no es un error.
+    avisos.fijar_preferencias(bd, ana, [("solicitudes_de_cuenta", False)])
+    # Una fila apagada guardada a mano no le quita el aviso al administrador.
+    bd.add(
+        PreferenciaNotificacion(usuario_id=admin, categoria="solicitudes_de_cuenta", activa=False)
+    )
+    bd.flush()
+    _solicitud(bd)
+    assert [n.titulo for n in _de(bd, "admin")] == [TITULO_SOLICITUD]
+
+
+def test_un_fallo_al_avisar_la_solicitud_no_sale(bd: Session, monkeypatch) -> None:
+    def falla(*_a, **_k):
+        raise RuntimeError("sin avisos")
+
+    monkeypatch.setattr(avisos, "emitir", falla)
+    _solicitud(bd)  # no lanza
+    assert _de(bd, "admin") == []

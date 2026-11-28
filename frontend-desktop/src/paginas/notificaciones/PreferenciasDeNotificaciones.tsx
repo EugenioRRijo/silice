@@ -15,6 +15,7 @@ export { RUTA_DE_PREFERENCIAS };
 // Por qué una categoría no se puede apagar, dicho en texto: el servidor solo marca `obligatoria`.
 const RAZONES_DE_LO_OBLIGATORIO: Record<string, string> = {
   por_dictaminar: "Quien revisa recibe siempre las versiones que esperan su dictamen.",
+  solicitudes_de_cuenta: "Quien administra las cuentas recibe siempre las solicitudes de cuenta nuevas.",
 };
 const RAZON_GENERAL = "Su papel en el programa no permite apagar este aviso.";
 

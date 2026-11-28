@@ -27884,7 +27884,7 @@
               "$ref": "#/components/schemas/PreferenciaDeNotificacionCambio"
             },
             "type": "array",
-            "maxItems": 10,
+            "maxItems": 12,
             "title": "Categorias"
           }
         },

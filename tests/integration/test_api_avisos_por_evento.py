@@ -2,10 +2,11 @@
 
 Contrato (oráculos escritos a mano):
 - `GET /v1/notificaciones/preferencias` -> 200 `{categorias: [{categoria, titulo, descripcion,
-  activa, aplica, obligatoria}]}`, las cuatro en su orden, de la cuenta de la sesión.
+  activa, aplica, obligatoria}]}`, las seis en su orden, de la cuenta de la sesión.
 - `PUT /v1/notificaciones/preferencias` `{categorias: [{categoria, activa}]}` -> 200 con la misma
-  forma. 422 con el motivo ante una categoría desconocida o repetida, o si quien revisa apaga
-  `por_dictaminar`. Solo las propias: no hay forma de nombrar otra cuenta.
+  forma. 422 con el motivo ante una categoría desconocida o repetida, si quien revisa apaga
+  `por_dictaminar` o si quien administra apaga `solicitudes_de_cuenta`. Solo las propias: no hay
+  forma de nombrar otra cuenta.
 - 401 sin sesión; 403 con la clave de API (no es una persona) o sin CSRF / con `Origin` ajeno en el
   PUT; `Cache-Control: no-store`.
 - Ganchos: Ana envía una versión -> Rita (revisa) la ve en `GET /v1/notificaciones`; Rita la
@@ -69,11 +70,15 @@ DESCRIPCIONES = {
         "Entregas al cliente",
         "Se acerca o ya llegó la fecha de entrega al cliente de una obra en la que trabajó.",
     ),
+    "solicitudes_de_cuenta": (
+        "Solicitudes de cuenta nuevas",
+        "Una persona pidió una cuenta y espera que usted la apruebe o la rechace.",
+    ),
 }
 
 
 def _categorias(**cambios: tuple[bool, bool, bool]) -> list[dict]:
-    """Las cinco categorías con (activa, aplica, obligatoria) de cada una."""
+    """Las seis categorías con (activa, aplica, obligatoria) de cada una."""
     return [
         {
             "categoria": categoria,
@@ -93,6 +98,7 @@ DE_ANA = _categorias(
     compras=(True, True, False),
     listas_de_precios=(True, True, False),
     entregas=(True, True, False),
+    solicitudes_de_cuenta=(True, False, False),
 )
 DE_RITA = _categorias(
     por_dictaminar=(True, True, True),
@@ -100,6 +106,15 @@ DE_RITA = _categorias(
     compras=(True, False, False),
     listas_de_precios=(True, False, False),
     entregas=(True, False, False),
+    solicitudes_de_cuenta=(True, False, False),
+)
+DE_ADMIN = _categorias(
+    por_dictaminar=(True, False, False),
+    dictamen=(True, False, False),
+    compras=(True, False, False),
+    listas_de_precios=(True, False, False),
+    entregas=(True, False, False),
+    solicitudes_de_cuenta=(True, True, True),
 )
 
 
@@ -179,6 +194,8 @@ def test_cada_cuenta_ve_las_suyas_segun_su_rol() -> None:
     assert respuesta.json() == {"categorias": DE_ANA}
     rita, _ = con_cuenta(app, "rita")
     assert rita.get(RUTA).json() == {"categorias": DE_RITA}
+    admin, _ = con_cuenta(app, "admin")
+    assert admin.get(RUTA).json() == {"categorias": DE_ADMIN}
 
 
 def test_apagar_compras_cambia_solo_las_de_quien_lo_pide() -> None:
@@ -206,6 +223,12 @@ def test_apagar_compras_cambia_solo_las_de_quien_lo_pide() -> None:
             {"categorias": [{"categoria": "por_dictaminar", "activa": False}]},
             "Quien revisa recibe siempre las versiones que esperan su dictamen: esa categoría "
             "no se puede apagar.",
+        ),
+        (
+            "admin",
+            {"categorias": [{"categoria": "solicitudes_de_cuenta", "activa": False}]},
+            "Quien administra las cuentas recibe siempre las solicitudes de cuenta nuevas: esa "
+            "categoría no se puede apagar.",
         ),
         (
             "ana",

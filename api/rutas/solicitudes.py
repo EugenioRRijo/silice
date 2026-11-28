@@ -12,7 +12,9 @@ nunca 422.
 - `POST /v1/solicitudes` (cualquiera, sin sesión) `{nombre, correo, login, contrasena}` → 201
   `{mensaje}`; 403 con un `Origin` presente y ajeno (antes del cuerpo); 409 login en uso (de una
   cuenta o de una solicitud viva, sin decir cuál); 422 datos; 429 pasado el tope (5 por equipo en
-  una hora, 50 pendientes).
+  una hora, 50 pendientes). Guardada la solicitud, avisa a quienes administran las cuentas
+  (`aplicacion.avisos_por_evento.solicitud_de_cuenta`, en una transacción propia: `api.avisos`);
+  un fallo al avisar no cambia el 201, y una solicitud rechazada (409, 422, 429) no avisa.
 - `GET /v1/solicitudes` (`administrar_cuentas`) → `{solicitudes: [{id, nombre, login, correo,
   creada, estado, papel, vence, reutilizada}]}`, las más nuevas primero; solo lectura (calcula
   `vencida` al responder sin escribir en la base).
@@ -41,11 +43,13 @@ from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from api.avisos import avisar
 from api.rutas.cuentas import MENSAJE_SIN_CUENTA, Administrador
 from api.rutas.sesion import Detalle, SesionRespuesta, abrir_sesion_web
 from api.sesion_web import MENSAJE_ORIGEN, ahora, origen_propio
 from api.sin_cache import RutaSinCache
 from api.sin_eco import RutaSinEco, sin_eco
+from aplicacion import avisos_por_evento
 from operacion.base_datos import ErrorDeBase
 from operacion.instalacion import sesion_de_instalacion
 from seguridad import cuentas, solicitudes
@@ -223,13 +227,22 @@ _DE_ADMINISTRADOR = {
 def pedir_cuenta(datos: SolicitudNueva, request: Request) -> Mensaje:
     """Pide una cuenta: guarda una solicitud (no una cuenta) que el administrador aprobará."""
 
-    def pedir(bd: Session) -> Mensaje:
-        solicitudes.solicitar(
-            bd, datos.nombre, datos.correo, datos.login, datos.contrasena, ahora(), ip=_ip(request)
-        )
-        return Mensaje(mensaje=solicitudes.MENSAJE_RECIBIDA)
+    momento = ahora()
 
-    return _en_la_instalacion(pedir)
+    def pedir(bd: Session) -> tuple[int, str, datetime]:
+        nueva = solicitudes.solicitar(
+            bd, datos.nombre, datos.correo, datos.login, datos.contrasena, momento, ip=_ip(request)
+        )
+        return nueva.id, nueva.nombre, nueva.creada
+
+    solicitud_id, nombre, creada = _en_la_instalacion(pedir)
+    # Ya confirmada y con la sesión de arriba cerrada: el aviso toma su propio cerrojo.
+    avisar(
+        lambda instalacion: avisos_por_evento.solicitud_de_cuenta(
+            instalacion, solicitud_id=solicitud_id, nombre=nombre, creada=creada, ahora=momento
+        )
+    )
+    return Mensaje(mensaje=solicitudes.MENSAJE_RECIBIDA)
 
 
 @router.get("/v1/solicitudes", response_model=SolicitudesRespuesta)

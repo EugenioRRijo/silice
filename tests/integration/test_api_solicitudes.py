@@ -436,3 +436,71 @@ def test_get_solicitudes_calcula_vencida_sin_escribir_en_la_base(admin) -> None:
     assert respuesta.status_code == 200
     assert respuesta.json()["solicitudes"][0]["estado"] == "vencida"
     assert _leer(lambda s: s.get(SolicitudCuenta, solicitud_id).estado) == "aprobada"
+
+
+# --- el aviso al administrador (categoría «solicitudes_de_cuenta» de C11b) ------------------
+
+AVISO = "Lucía Prueba pidió una cuenta"
+
+
+def _avisos() -> list[tuple[str, str, str, str, str, str]]:
+    """Todas las notificaciones de la instalación: (login, título, detalle, enlace, ruta, clave)."""
+    from seguridad.modelo import Notificacion
+
+    return _leer(
+        lambda s: [
+            (u.login, n.titulo, n.detalle, n.enlace_texto, n.enlace_ruta, n.clave_evento or "")
+            for n, u in s.execute(
+                select(Notificacion, Usuario)
+                .join(Usuario, Usuario.id == Notificacion.usuario_id)
+                .order_by(Notificacion.id)
+            )
+        ]
+    )
+
+
+def test_una_solicitud_nueva_avisa_al_administrador_y_a_nadie_mas(admin) -> None:
+    assert _pedir().status_code == 201
+    avisos = _avisos()
+    assert [(a[0], a[1], a[3], a[4]) for a in avisos] == [
+        ("admin", AVISO, "Ver las solicitudes de cuenta", "/cuenta/cuentas")
+    ]
+    navegador, _ = admin
+    titulos = [n["titulo"] for n in navegador.get("/v1/notificaciones").json()["notificaciones"]]
+    assert titulos == [AVISO]
+    for login in ("ana", "rita"):
+        otro, _ = con_cuenta(app, login)
+        assert otro.get("/v1/notificaciones").json()["notificaciones"] == [], login
+
+
+def test_el_aviso_no_lleva_el_correo_ni_el_codigo_ni_la_contrasena(admin) -> None:
+    _pedir()
+    codigo = _aprobar(admin, _id()).json()["codigo"]
+    texto = repr(_avisos())
+    for secreto in (
+        PEDIDO["correo"], "ejemplo.com", PEDIDO["contrasena"], codigo, codigo.replace("-", "")
+    ):
+        assert secreto not in texto, secreto
+
+
+def test_el_tope_y_el_409_no_avisan_y_cada_solicitud_avisa_una_vez() -> None:
+    for i in range(4):
+        assert _pedir(login=f"persona{i}").status_code == 201
+    assert _pedir(login="admin").status_code == 409
+    assert _pedir(login="persona5").status_code == 429
+    avisos = _avisos()
+    assert [a[0] for a in avisos] == ["admin"] * 4
+    assert len({a[5] for a in avisos}) == 4
+
+
+def test_un_fallo_al_avisar_no_cambia_el_201(monkeypatch: pytest.MonkeyPatch) -> None:
+    from api import avisos as avisos_api
+
+    def sin_base(*_a, **_k):
+        raise RuntimeError("la instalación no abre para avisar")
+
+    monkeypatch.setattr(avisos_api, "sesion_de_instalacion", sin_base)
+    respuesta = _pedir()
+    assert respuesta.status_code == 201, respuesta.text
+    assert respuesta.json() == {"mensaje": MENSAJE_RECIBIDA}
+    assert _id() is not None and _avisos() == []
