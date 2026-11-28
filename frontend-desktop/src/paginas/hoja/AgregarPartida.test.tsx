@@ -49,6 +49,8 @@ const FILA_AUSENTE = "Esa fila ya no está en el presupuesto.";
 const FALTA =
   "Ese borrador ya no está en el servidor (se reinició Sílice, venció o se descartó). Lo que no guardó se perdió: abra la versión otra vez.";
 const RECARGADO = "Ya se volvió a leer el borrador: puede agregarla otra vez.";
+const CIFRA_EN_LA_FILA_2 =
+  "presupuesto, fila 2 (OBRA-04): Use la coma para los decimales: por ejemplo 2,5. El punto separa los miles: 1.234,56.";
 const CIFRA_EN_LA_FILA_1 =
   "presupuesto, fila 1 (AF-LLAVE): Use la coma para los decimales: por ejemplo 2,5. El punto separa los miles: 1.234,56.";
 
@@ -618,6 +620,62 @@ describe("Hoja: agregar y quitar partidas (Tarea 11)", () => {
     expect(screen.getByText(/presupuesto, fila 1 \(AF-LLAVE\): Use la coma/)).toBeInTheDocument();
     expect(fila1()).toHaveValue("abc");
     expect(fila1()).toHaveAttribute("aria-invalid", "true");
+  });
+
+  // Un rechazo (422) de la cantidad de esa fila sin resolver impide su «Quitar»: no se quita a ciegas una partida cuya
+  // cantidad el servidor rechazó. Vale también cuando el rechazo ya no está pendiente y solo sigue marcado en la tabla.
+  test("si el servidor ya rechazó la cantidad de esa fila, «Quitar» no sale: dice por qué, lleva el foco a la celda y al restaurar con Esc vuelve", async () => {
+    conVersion([LLAVE_DEL_ESPACIO, PARED]);
+    let puestas = 0;
+    alPonerCantidades = (cuerpo) => {
+      puestas += 1;
+      if (puestas === 1) return json({ detalle: CIFRA_EN_LA_FILA_2 }, 422);
+      return json({ rev: cuerpo.rev + 1, resumen: resumen({ rev: cuerpo.rev + 1, cambios: 1 }) });
+    };
+    montar();
+    await screen.findByRole("table", { name: "Presupuesto" });
+    await escribirCantidad(2, "abc");
+    await screen.findByText(/presupuesto, fila 2 \(OBRA-04\)/);
+    await waitFor(() => expect(escrituras(RUTA_CANTIDADES, "PUT")).toHaveLength(1));
+
+    const quitar = screen.getByRole("button", { name: "Quitar OBRA-04, Presupuesto fila 2" });
+    expect(quitar).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByText(/No se puede quitar OBRA-04 mientras su cantidad rechazada siga sin corregir/)).toBeInTheDocument();
+    await userEvent.click(quitar);
+    expect(screen.queryByRole("alertdialog", { name: "Quitar partida" })).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Cantidad, Presupuesto fila 2" })).toHaveFocus();
+    expect(escrituras(RUTA_QUITAR)).toEqual([]);
+
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Quitar OBRA-04, Presupuesto fila 2" })).not.toHaveAttribute("aria-disabled", "true"));
+    expect(screen.queryByText(/No se puede quitar OBRA-04/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Quitar OBRA-04, Presupuesto fila 2" }));
+    expect(await screen.findByRole("alertdialog", { name: "Quitar partida" })).toBeInTheDocument();
+  });
+
+  test("«Quitar» con lo escrito en esa misma fila dentro de la pausa y rechazado: no quita y el foco va a la celda rechazada, no al botón", async () => {
+    conVersion([LLAVE_DEL_ESPACIO, PARED]);
+    alPonerCantidades = () => json({ detalle: CIFRA_EN_LA_FILA_2 }, 422);
+    montar();
+    await screen.findByRole("table", { name: "Presupuesto" });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      fireEvent.change(screen.getByRole("textbox", { name: "Cantidad, Presupuesto fila 2" }), { target: { value: "abc" } });
+      fireEvent.click(screen.getByRole("button", { name: "Quitar OBRA-04, Presupuesto fila 2" }));
+      let confirmacion: HTMLElement | null = null;
+      for (let i = 0; i < 300 && confirmacion === null; i++) {
+        await act(async () => {
+          await new Promise<void>((resolver) => setImmediate(resolver));
+        });
+        confirmacion = screen.queryByRole("alertdialog", { name: "Quitar partida" });
+      }
+      fireEvent.click(within(confirmacion!).getByRole("button", { name: "Quitar" }));
+    } finally {
+      vi.useRealTimers();
+    }
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Cantidad, Presupuesto fila 2" })).toHaveFocus());
+    expect(escrituras(RUTA_QUITAR)).toEqual([]);
+    expect(screen.getByRole("button", { name: "Quitar OBRA-04, Presupuesto fila 2" })).toHaveAttribute("aria-disabled", "true");
   });
 
   // Quita la fila 2 con la respuesta retenida, escribe 4 en la fila 1 mientras va, deja pasar la pausa y suelta `respuesta`.

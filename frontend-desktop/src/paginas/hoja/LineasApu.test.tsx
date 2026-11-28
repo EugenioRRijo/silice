@@ -1,4 +1,4 @@
-import { configure, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, configure, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { SesionRespuesta } from "../../api/tipos";
@@ -514,6 +514,54 @@ describe("Hoja de la obra: agregar y quitar líneas del APU de la versión (Tare
     expect(alerta.closest("[role='alert']")).not.toBeNull();
     expect(campo("Cantidad, Materiales fila 1")).toHaveValue("1");
     expect(within(regionDeEstado()).getByText(/Sin cambios sin guardar/)).toBeInTheDocument();
+  });
+
+  // Un rechazo (422) de lo escrito en el APU sin resolver impide «Quitar» de cualquier línea: al aceptarse la baja el APU
+  // daría por aceptado lo rechazado (y quitaría su aviso) sin que el servidor lo hubiera visto.
+  test("si el servidor ya rechazó algo del APU, «Quitar» no sale: dice por qué, lleva el foco al campo rechazado y al restaurar con Esc vuelve", async () => {
+    alPonerApu = () => json({ detalle: "mano de obra, fila 2: la cantidad no puede ser negativa" }, 422);
+    await irAApu();
+    fireEvent.change(campo("Cantidad, Mano de obra fila 2"), { target: { value: "-1" } });
+    await vi.waitFor(() => expect(campo("Cantidad, Mano de obra fila 2")).toHaveAttribute("aria-invalid", "true"));
+
+    const quitar = screen.getByRole("button", { name: "Quitar Llave de bola PVC 1/2, Materiales fila 1" });
+    expect(quitar).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByText(/No se puede quitar ninguna línea de AF-LLAVE mientras haya un cambio rechazado sin corregir/)).toBeInTheDocument();
+    await userEvent.click(quitar);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(campo("Cantidad, Mano de obra fila 2")).toHaveFocus();
+    expect(bajas()).toHaveLength(0);
+
+    alPonerApu = (c) => acepta(c);
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() =>
+      expect(screen.getByRole("button", { name: "Quitar Llave de bola PVC 1/2, Materiales fila 1" })).not.toHaveAttribute("aria-disabled", "true"),
+    );
+    expect(screen.queryByText(/No se puede quitar ninguna línea/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Quitar Llave de bola PVC 1/2, Materiales fila 1" }));
+    expect(screen.getByRole("alertdialog", { name: "Quitar línea" })).toBeInTheDocument();
+  });
+
+  test("«Quitar» con lo escrito en la pausa y rechazado: no quita y el foco va al campo rechazado, no al botón", async () => {
+    alPonerApu = () => json({ detalle: "mano de obra, fila 2: la cantidad no puede ser negativa" }, 422);
+    await irAApu();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      fireEvent.change(campo("Cantidad, Mano de obra fila 2"), { target: { value: "-1" } });
+      fireEvent.click(screen.getByRole("button", { name: "Quitar Llave de bola PVC 1/2, Materiales fila 1" }));
+      let confirmacion: HTMLElement | null = null;
+      for (let i = 0; i < 300 && confirmacion === null; i++) {
+        await act(async () => {
+          await new Promise<void>((resolver) => setImmediate(resolver));
+        });
+        confirmacion = screen.queryByRole("alertdialog", { name: "Quitar línea" });
+      }
+      fireEvent.click(within(confirmacion!).getByRole("button", { name: "Quitar" }));
+    } finally {
+      vi.useRealTimers();
+    }
+    await vi.waitFor(() => expect(campo("Cantidad, Mano de obra fila 2")).toHaveFocus());
+    expect(bajas()).toHaveLength(0);
   });
 
   // --- sin versión y textos -----------------------------------------------------------------------------------------------
