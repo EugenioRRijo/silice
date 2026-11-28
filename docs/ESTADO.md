@@ -547,8 +547,16 @@ TDD y lo audita; árbitro de Claude xhigh en cada compuerta): [planes/PLAN_TANDA
       - T12 (2026-11-28): Python 14.536 aprobadas; front 392 archivos y 6.055 pruebas; `npm run lint`, `muerto`,
         `duplicado`, `build` y `dist` con salida 0; recorrido funcional 33 de 33 sobre la compilación nueva. El PR #163
         pasa a «listo para revisar».
-      - Lo que la lectura del manual dejó como deuda: las notificaciones del servidor se traen al entrar (o con F5), no
-        en vivo; y Sílice no avisa al administrador de una solicitud de cuenta nueva.
+      - **Deudas del cierre resueltas el mismo día (pedido de Eugenio «resuelve esto»):** «Quitar» no sale con un
+        rechazo sin resolver, también uno antiguo, en la superficie, la vista por pestañas y el APU (`6ef6fc5d`,
+        `6415be5b`; RF-225); notificaciones en vivo cada 60 s con la ventana a la vista (`6ef6fc5d`); el administrador
+        recibe «Solicitudes de cuenta nuevas», categoría obligatoria para quien administra, y una base nueva nace
+        aparte y aparece entera (`c2a7a5da`); los gráficos de Carbon siguen a la cara en claro y oscuro (`edb7e66c`);
+        Mercado con 8 colores sin repetir y filtro por familia e insumos (`251125db`). Suites: Python 14.552, front
+        393 archivos y 6.117 pruebas, recorrido funcional 33 de 33.
+      - **Anotado para después de medir:** una «familia» propia de cada insumo en el catálogo. Hoy la familia del
+        Histórico de precios es la primera palabra del nombre (`familiaDelInsumo` en `paginas/mercado/logica.ts`);
+        Eugenio quiere filtrar «por familia y por individual», y las dos cosas ya están.
     - **B1-12 (medir y contener la grilla):** recortable; solo se aplica si la medición en Chromium con 500 filas supera
       los 200 ms al editar una celda
       ([ficha B1 §4 y §5](especificaciones/2026-11-26-cara-papel-y-resaltador/b1/ficha-b1.md)).
