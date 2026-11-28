@@ -367,7 +367,7 @@ es el parche en `api/rutas/libros.py` (RM‑6), cuya prueba de RF‑144 queda en
 | RNF‑28 | `tests/integration/test_migracion_auditoria_libro.py::test_las_columnas_son_las_del_ddl_literal` (ninguna columna binaria), `tests/integration/test_historial_auditorias.py::test_un_mensaje_largo_se_corta_a_500_caracteres` y `::test_el_nombre_del_archivo_pierde_la_ruta` |
 | documentos | `tests/unit/test_documentos_historial_auditorias.py` (la ERS, el modelo de datos y este plan nombran lo construido) |
 
-### 8.0h Filas de la reestructuración del front (rama `feature/front-b1`, 2026‑11‑28): RF‑215 a RF‑224
+### 8.0h Filas de la reestructuración del front (rama `feature/front-b1`, 2026‑11‑28): RF‑215 a RF‑225
 
 Fuente: la enmienda del 2026‑11‑28 de la ERS. Estado: **ejecutadas** en la rama, que aún no está fusionada en `main`.
 Las pruebas de la interfaz (`*.test.tsx`, `*.test.ts`) viven en `frontend-desktop/src/` y corren con Vitest; las demás,
@@ -385,6 +385,7 @@ con pytest. Los nombres exactos de cada prueba están en la columna de criterio 
 | RF‑222 | `tests/unit/test_entrega_de_obra.py`, `tests/integration/test_api_entrega_de_obra.py` (leer, fijar y quitar; 422 sin eco; 404; permisos y CSRF), `tests/integration/test_migracion_entrega_de_obra.py`, `comun/fechaEscrita.test.ts`, `shell/obras/NuevaObra.test.tsx`, `paginas/obras/Resumen.test.tsx` |
 | RF‑223 | `tests/unit/test_que_hacer.py` (cada regla con su guía, trato de usted, genérico marcado, los cuatro tipos de alerta de `fusion`, ninguna guía pide decidir), `tests/integration/test_api_libros_que_hacer.py` (catálogo, 401, solo lectura, fuera de la auditoría sellada), `comun/catalogoQueHacer.test.ts`, `paginas/auditoria/PiezasDelLibro.test.tsx`, `paginas/historial/Historial.test.tsx` |
 | RF‑224 | `paginas/auditoria/AuditarUnLibro.test.tsx` (una sola auditoría, alertas A1 a A3 y hallazgos A4 a A6, USD-Bs dentro del umbral oculta, réplica una vez, error con reintento), `paginas/auditoria/logicaDelLibro.test.ts`, `paginas/auditoria/PiezasDelLibro.test.tsx`, `paginas/auditoria/Auditoria.test.tsx` |
+| RF‑225 | `paginas/hoja/superficie/SuperficieConectada.test.tsx` (B1‑6 (1), (4) y (5): lo escrito en la pausa y rechazado no se quita, un rechazo anterior impide «Quitar» con su razón, al corregir o con Esc vuelve), `paginas/hoja/superficie/InspectorDePartida.test.tsx` («Quitar del presupuesto» impedido con «Ir a la cantidad rechazada»; sin rechazo, sin impedimento), `paginas/hoja/AgregarPartida.test.tsx` (la pestaña «Partidas»), `paginas/hoja/LineasApu.test.tsx` (el APU: con un campo rechazado, ninguna línea se quita) |
 
 ### 8.1 Trazabilidad por paso de todos los casos de uso
 

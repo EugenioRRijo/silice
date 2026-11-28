@@ -218,12 +218,14 @@ Esto no es el bloque «Crear una cuenta» de «Cuentas y permisos», con el que 
 Sílice guarda una solicitud (la cuenta aún no existe ni puede entrar) y le avisa que, cuando el administrador
 la apruebe, recibirá un código de 20 caracteres. Debajo aparecen «Ya tengo el código» y «Volver».
 
-**Sílice no avisa al administrador de que hay una solicitud nueva.** Avísele usted (en persona o por otro medio)
-para que revise su Cuenta, sección «Cuentas y permisos».
+**Sílice avisa al administrador.** Cada cuenta activa que administra las cuentas recibe en la campanita el aviso
+«<nombre> pidió una cuenta», con el nombre que usted escribió (no lleva su correo ni su usuario), y el enlace «Ver las
+solicitudes de cuenta» (sección 13.3). Si vuelve a pedir un usuario que fue rechazado o cuya aprobación venció, el
+administrador recibe un aviso nuevo.
 
 **Paso 2: el administrador aprueba la solicitud y entrega el código.**
 
-1. Abra su Cuenta, sección «Cuentas y permisos». Cuando hay alguna solicitud, aparece el bloque «Solicitudes»
+1. Pulse «Ver las solicitudes de cuenta» en el aviso de la campanita, o abra su Cuenta, sección «Cuentas y permisos». Cuando hay alguna solicitud, aparece el bloque «Solicitudes»
    arriba de la lista de cuentas, con «Nombre», «Usuario», «Correo», «Fecha», «Estado» («Pendiente», «Aprobada»,
    «Rechazada», «Usada» o «Vencida») y «Acción». Si no hay ninguna, el bloque no aparece.
 2. En la fila de la solicitud, elija el papel en la lista desplegable («Arma presupuestos» o «Revisa»).
@@ -713,6 +715,12 @@ unitario», «Total» y «Problemas».
   - «Análisis de precio unitario (APU)» (sección 4.5);
   - **«Quitar del presupuesto»** (solo para quien edita): pide confirmación en el diálogo «Quitar partida»
     («Cancelar» / «Quitar»). Mientras no guarde la versión, puede descartar el cambio.
+  - **Si Sílice rechazó la cantidad de esa partida** (la celda quedó marcada con el motivo, ahora o antes) y usted
+    aún no la corrigió, «Quitar del presupuesto» queda deshabilitado: quitarla daría por buena una cantidad que no
+    se guardó. El inspector lo dice con el texto «La cantidad que escribió para … no se guardó.», el motivo y
+    «Corríjala, o pulse Esc en la celda para volver a la última cantidad aceptada; después podrá quitar la
+    partida.». Pulse **«Ir a la cantidad rechazada»** para ir a la celda. Al corregirla, o al pulsar **Esc** en
+    ella, el botón vuelve a funcionar.
   Cierre el inspector con «Cerrar» o con **Esc**: el foco vuelve a la celda desde la que lo abrió.
 - **Ver los problemas:** las filas con hallazgos críticos, de error o de advertencia muestran en la columna
   «Problemas» un ícono, la severidad en palabra y el resumen. Pulse **«Problemas (n)»** en la cabecera fija
@@ -742,6 +750,13 @@ Quien edita puede:
 
 Estos cambios se hacen en la copia de esta versión: el catálogo de la empresa no cambia. Agregar,
 cambiar y quitar líneas solo se puede en una versión guardada.
+
+**Si Sílice rechazó un valor del APU** (la cantidad o el desperdicio de una línea, o el rendimiento) y usted aún
+no lo corrigió, **ninguna línea de ese APU se puede quitar**: el aviso dice «No se puede quitar ninguna línea de …
+mientras haya un cambio rechazado sin corregir. Corríjalo, o pulse Esc en el campo para volver al último valor
+aceptado.». Pulsar «Quitar» en cualquier línea, o **«Ir al campo rechazado»** en el aviso, lleva al campo rechazado.
+Al corregirlo, o al pulsar **Esc** en él, «Quitar» vuelve a funcionar. La regla es la misma en la pestaña «Análisis
+de precio (APU)» y en el panel del APU que se abre desde «Partidas».
 
 Cierre el inspector con «Cerrar» o con Esc. Si la pantalla es estrecha, el panel se pone encima de la grilla.
 
@@ -773,7 +788,10 @@ de «Presupuestar» o dentro del menú **«Más acciones»** del Presupuesto. Al
   más cómodo es importar un plano (sección 7).
 - **«Análisis de precio (APU)»**, **«Partidas»** y **«Revisión»**: siguen disponibles aquí mientras se usan
   junto a las demás pestañas, aunque el trabajo diario de partidas y problemas se hace en la grilla principal
-  (secciones 4.2 a 4.5).
+  (secciones 4.2 a 4.5). En «Partidas» vale la misma regla de «Quitar» que en el inspector (sección 4.4): si Sílice
+  rechazó la cantidad de una fila y usted aún no la corrigió, su «Quitar» no la quita y lleva a la celda; el aviso
+  dice «No se puede quitar … mientras su cantidad rechazada siga sin corregir. Corríjala, o pulse Esc en la celda
+  para volver a la última cantidad aceptada.» y trae «Ir a la cantidad rechazada».
 
 ### 4.7 Cargar el cómputo desde un archivo CSV
 
@@ -1835,8 +1853,12 @@ presupuesto), aparece una tarjeta abajo a la derecha:
 
 En todos los casos, el aviso queda guardado en la campanita.
 
-Los avisos que genera el servidor (sección 13.3) no llegan en vivo ni aparecen como tarjeta: Sílice los trae una vez,
-al entrar (o al recargar con F5), suben la cifra de la campanita y quedan en el panel.
+Los avisos que genera el servidor (sección 13.3) llegan solos mientras trabaja: con la ventana de Sílice a la vista,
+Sílice los vuelve a consultar cada minuto, y en el acto cuando usted vuelve a la ventana. Los nuevos suben la cifra de
+la campanita y quedan en el panel; solo los de gravedad «Advertencia» y «Error» aparecen además como tarjeta. Los de
+«Información» no sacan tarjeta, y tampoco lo que Sílice trae al entrar. Si la consulta falla (por ejemplo, sin red),
+Sílice no le avisa nada y vuelve a intentar al minuto siguiente; si la sesión venció, se lo dice como en el resto del
+programa.
 
 ### 13.2 El panel «Notificaciones»
 
@@ -1856,8 +1878,8 @@ con Esc). En él puede:
 Además de las confirmaciones de sus propias acciones, el servidor genera avisos automáticos por evento cuando
 algo pide actuar o cambia datos que usted usa. Cada evento avisa una sola vez y nunca le avisa a la misma
 persona que realizó la acción; si un recordatorio, una compra o una entrega vencidos siguen sin resolverse, el aviso se
-repite a los 30 días. Los que dependen de una fecha se calculan en el momento de traerlos, al entrar a Sílice. Llegan
-al panel de la campanita, sin tarjeta:
+repite a los 30 días. Los que dependen de una fecha se calculan cada vez que Sílice los consulta (al entrar y cada
+minuto, sección 13.1). Llegan al panel de la campanita; los de advertencia y error, también como tarjeta:
 
 | Categoría | Para quién | Qué avisa |
 |---|---|---|
@@ -1866,6 +1888,7 @@ al panel de la campanita, sin tarjeta:
 | «Compras por pedir» | Quien arma (solo en obras de la carpeta abierta al entrar a Sílice donde trabajó, y con línea base) | Advertencia desde 2 días hábiles antes de la fecha «pedir a más tardar» de un material sin pedir, y error desde ese día |
 | «Listas de precios nuevas» | Quien arma | Cuando alguien carga una lista de precios de la empresa o la referencia MaPreX |
 | «Entregas al cliente» | Quien arma (solo en obras de la carpeta abierta al entrar a Sílice donde trabajó, con «Fecha de entrega al cliente») | Advertencia desde 3 días hábiles antes de la fecha de entrega al cliente, y error desde ese día mientras la obra no se haya entregado (la fecha se anota en «Nueva obra» o en el «Resumen», secciones 3.7 y 4.1) |
+| «Solicitudes de cuenta nuevas» | Quien administra las cuentas | Cuando una persona pide una cuenta desde «Crear una cuenta»: «<nombre> pidió una cuenta», con el enlace «Ver las solicitudes de cuenta» a Cuentas y permisos (sección 2.3); no lleva el correo ni el usuario |
 
 ### 13.4 Elegir qué recibir (Cuenta › «Notificaciones»)
 
@@ -1876,6 +1899,8 @@ Verá las categorías que corresponden a los permisos de su cuenta, cada una con
 - Todas vienen encendidas y cada cambio se guarda al momento.
 - Apagar una categoría no borra las notificaciones que ya recibió: solo deja de crear las nuevas.
 - Para quien revisa, **«Versiones por dictaminar»** permanece siempre encendida y no se puede apagar.
+- Para quien administra las cuentas, **«Solicitudes de cuenta nuevas»** permanece siempre encendida y no se puede
+  apagar: debajo del interruptor dice «Quien administra las cuentas recibe siempre las solicitudes de cuenta nuevas.».
 
 ## 14. El asistente de IA
 
@@ -1987,3 +2012,6 @@ pantallas o flujos cambiaron de lugar o de forma:
 | La creación del primer administrador, pendiente | La pantalla «Bienvenida a Sílice» con el código de instalación |
 | Las guías de cada tarea solo en este manual | También dentro de Sílice: «¿Qué es esto?» en cada pantalla, «Empiece aquí» en la Vista general la primera vez, y guías y glosario en la Cuenta › «Ayuda y acerca de Sílice» (sección 3.10) |
 | Un presupuesto se podía valorar y auditar fuera de una obra | Todo presupuesto vive en una obra; para revisar un Excel suelto use «Auditar un presupuesto» |
+| El administrador no se enteraba de una solicitud de cuenta nueva: había que avisarle por otro medio | Recibe en la campanita «<nombre> pidió una cuenta» con «Ver las solicitudes de cuenta»; para quien administra, esa categoría no se puede apagar (secciones 2.3, 13.3 y 13.4) |
+| Los avisos del servidor llegaban solo al entrar o al recargar con F5 | Llegan solos cada minuto con la ventana a la vista; los de advertencia y error salen además como tarjeta (sección 13.1) |
+| «Quitar» quitaba una partida o una línea aunque su valor estuviera rechazado | Con un valor rechazado sin corregir, «Quitar» no quita y lleva al campo rechazado; en el APU, ninguna línea se quita hasta corregirlo (secciones 4.4 a 4.6) |

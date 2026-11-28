@@ -20,10 +20,11 @@ C11b (`docs/especificaciones/2026-11-26-notificaciones-por-evento.md`):
   la carpeta y las preferencias con la diferida: el cerrojo de escritura se toma después de leer
   la carpeta, solo para emitir y listar (orden caso→instalación).
 - `GET /v1/notificaciones/preferencias` -> 200 `{categorias: [{categoria, titulo, descripcion,
-  activa, aplica, obligatoria}]}`: las cinco categorías de la cuenta de la sesión.
+  activa, aplica, obligatoria}]}`: las seis categorías de la cuenta de la sesión.
 - `PUT /v1/notificaciones/preferencias` `{categorias: [{categoria, activa}]}` -> 200 con la misma
   forma; 422 con el motivo si la categoría no existe, está repetida o es obligatoria para su rol
-  (quien revisa no apaga `por_dictaminar`). Solo las propias.
+  (quien revisa no apaga `por_dictaminar`; quien administra no apaga
+  `solicitudes_de_cuenta`). Solo las propias.
 """
 
 from __future__ import annotations

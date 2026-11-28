@@ -102,3 +102,34 @@ Los dos campos son datos nuevos: la decisión de incluirlos o no es de Eugenio (
 
 ¿Se agregan ahora los campos «Fecha de entrega al cliente» y «Responder antes del», o C11b sale con las cinco
 categorías que ya tienen datos y esos dos campos quedan para después de la medición?
+
+## Enmienda (2026-11-28): sexta categoría, «Solicitudes de cuenta nuevas»
+
+Hasta hoy Sílice no le avisaba al administrador de una solicitud de cuenta nueva: el manual le pedía a la persona que
+le avisara por otro medio. Desde el 2026-11-28 hay una sexta categoría. **Decisión de Eugenio del 2026-11-28** (anotada
+en `aplicacion/avisos_por_evento.py`): es obligatoria para quien administra, como la 1 para quien revisa. Lo de arriba
+queda como se acordó el 2026-11-26; esta enmienda solo agrega.
+
+| Categoría | Cuándo nace | A quién le llega | Dato de origen | Gravedad |
+|---|---|---|---|---|
+| **Solicitudes de cuenta nuevas** (`solicitudes_de_cuenta`) | Se guarda una solicitud de cuenta (`POST /v1/solicitudes`, 201) | Cada cuenta activa que administra las cuentas (`administrar_cuentas`) | `seguridad/solicitudes.py`, `solicitar` | Información |
+
+- **Texto:** «<nombre> pidió una cuenta», con el nombre que escribió la persona, y «La pidió el <día>. Revísela en
+  Cuentas y permisos: apruébela con un papel o recházela.». No lleva el correo, el usuario ni ningún código.
+- **Enlace:** «Ver las solicitudes de cuenta», a `/cuenta/cuentas` (`RUTA_DE_LAS_SOLICITUDES`).
+- **Una sola vez por solicitud:** clave `solicitud_cuenta:<id>:<creada>`. Pedir de nuevo un usuario rechazado o vencido
+  reutiliza la fila con otra fecha de creación y vuelve a avisar.
+- **Dónde nace:** el gancho `solicitud_de_cuenta` de `aplicacion/avisos_por_evento.py`, que `api/rutas/solicitudes.py`
+  (`pedir_cuenta`) llama con `api.avisos.avisar`, en su propia transacción, ya confirmada la solicitud. Una petición
+  que termina en 409, 422 o 429 no avisa, y un fallo al avisar se registra sin cambiar el 201.
+- **Recibir (§3):** encendida y deshabilitada en Cuenta › Notificaciones para quien administra, con su razón («Quien
+  administra las cuentas recibe siempre las solicitudes de cuenta nuevas.»). Cada categoría obligatoria trae su propia
+  razón (`razon_obligatoria`), que es también el motivo del 422 al intentar apagarla. El `PUT` de las preferencias
+  admite hasta 12 entradas (dos por categoría).
+- **Pruebas:** `tests/unit/test_avisos_por_evento.py`, `tests/integration/test_api_solicitudes.py`,
+  `tests/integration/test_api_avisos_por_evento.py` y `paginas/notificaciones/PreferenciasDeNotificaciones.test.tsx`.
+  En la ERS, RF-215, RF-216, RF-219 y RF-220 (enmienda del 2026-11-28).
+
+**En el mismo día, las notificaciones llegan en vivo** (no cambia ninguna categoría): con la ventana a la vista, la
+interfaz vuelve a leer `GET /v1/notificaciones` cada 60 s y al volver a la ventana. Así el barrido de §2 corre también
+en cada lectura. Solo lo nuevo sin leer de advertencia o error sale como aviso emergente (ERS, RF-218).
