@@ -108,10 +108,10 @@
 3. Una propuesta `aceptada` o `corregida` entra al módulo determinista. Una `rechazada` queda registrada.
 4. Cada transición deja su rastro: quién, cuándo, qué propuso la IA y qué quedó. Ese rastro es el dato de la medición.
 
-**Datos:**
-- una tabla de propuestas por caso, con: capacidad, contenido, cita, estado, modelo, costo, tiempo y quién decidió;
-- una migración nueva de `migraciones/caso/`;
-- ningún cambio en las tablas de `core/`.
+**Datos (corregido el 2026-11-29: no se crea una tabla nueva):**
+- Se **reutiliza** lo que ya existe: `TipoPropuesta` y `EstadoPropuesta` de `asistente/propuestas.py`, el registro `ia_*` de `asistente/registro.py` y el origen `ia:` / `TipoOrigen.IA` (enmienda S4 de `docs/arquitectura.md`).
+- Se agrega a `TipoPropuesta` un tipo por capacidad (por ejemplo, la observación de precio o el hallazgo de sentido), con lo que cada uno necesite: capacidad, contenido, cita, estado, modelo, costo, tiempo y quién decidió. Si hace falta un campo nuevo, va en una migración aditiva de `migraciones/caso/`.
+- Ningún cambio en las tablas de `core/`.
 
 **Costo y observabilidad:**
 - cada llamada registra tokens, costo y duración (ya lo hace `asistente/registro.py`);
@@ -171,6 +171,13 @@
 Las celdas de PresconIA y OPUS ai salen del estudio del 2026-10-22. Antes de citarlas hay que confirmarlas con `ecc:competitive-platform-analysis`.
 
 ## 10. Orden de construcción (lo detalla el plan)
+
+> **Enmienda del 2026-11-29 (consejo sobre la calidad de la tesis, plan maestro aprobado):** este orden queda **reemplazado**.
+> - La tesis se demuestra con **una sola IA central**, C3 o C2 (decisión D1 de Eugenio y Nicolaz, [plan maestro](../planes/2026-11-29-plan-maestro-tesis.md)). Se construye y se mide primero.
+> - La otra de las dos y C1 quedan como **exploratorias**; entran solo si la central ya ganó en su banco.
+> - **C4 y C5 pasan a «después de defender»:** C4, mientras el catálogo tenga solo tres series, lo iguala una regla.
+>
+> El orden de abajo se conserva como registro.
 
 1. **Hasta el 2026-12-16 (código congelado):**
    - el protocolo de la §7 firmado;

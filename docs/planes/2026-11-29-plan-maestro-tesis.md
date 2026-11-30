@@ -1,0 +1,106 @@
+# Plan maestro de la tesis (2026-11-29 → octubre de 2027)
+
+**Estado:** APROBADO por Eugenio el 2026-11-29 · **Método:** `ecc:plan` · **Regla:** sin desviaciones (ver §1)
+
+**Fuentes:**
+- el diseño [docs/especificaciones/2026-11-29-cadena-ia-design.md](../especificaciones/2026-11-29-cadena-ia-design.md);
+- los consejos del 2026-11-29 (lugar de la IA y calidad de la tesis);
+- la evaluación de tutor del anteproyecto v8 (nota 3 de 5: lo que debilita la tesis es una IA medida con opinión y un problema que no sostiene el título).
+
+## 1. Regla para no desviarse
+
+- Hay **una sola línea de trabajo** hasta defender, alineada con las 4 fases del anteproyecto: diagnóstico (nov-dic 2026), diseño (ene-mar 2027), construcción (abr-jul 2027) y evaluación (ago-oct 2027).
+- Toda idea nueva va a la **lista cerrada «después de defender»** (§8).
+- El plan solo cambia por decisión de Eugenio, anotada en `docs/ESTADO.md` §4 con su fecha.
+- La tesis se demuestra con **una IA central medida**. Las demás capacidades son exploratorias o trabajo futuro.
+
+## 2. Decisiones que bloquean (primera semana)
+
+| # | Decisión | Quién | Tope | Destraba |
+|---|---|---|---|---|
+| D1 | La IA central: **C3** (leer cotizaciones y contrastarlas con MaPreX; el v8 ya mide «al menos cuatro horas por presupuesto») o **C2** (revisión de sentido) | Eugenio y Nicolaz | 2026-12-03 | La v9, el protocolo y el banco |
+| D2 | Si D1 = C3: ¿la cotización del proveedor puede ir a la nube, o solo con un modelo local? | Eugenio | 2026-12-03 | El proveedor y la lista blanca |
+| D3 | El tope de gasto de API (T20). Hasta entonces, la capa gratuita de AI Studio **solo con casos construidos** | Eugenio | 2026-12-06 | Correr los bancos |
+| D4 | La carta de la empresa: el número de presupuestos viales de 3 años, si conserva costos finales, y el permiso para publicar resultados agregados | Eugenio, con la empresa | 2026-12-13 | El título (viales u obras civiles) y el P50/P80 |
+| D5 | El compromiso escrito del experto externo, con nombre y fecha | Eugenio | 2026-12-13 | La verdad de referencia y el kappa |
+| D6 | El reparto con Nicolaz. Propuesta: él hace el diagnóstico, el catálogo de errores y la siembra a ciegas; Eugenio, el sistema, la IA y el protocolo | Los dos | 2026-12-06 | Quién hace cada tarea |
+| D7 | El tutor aprueba la v9 y el protocolo | Prof. Cepeda | Antes de 2027-01 | Todo lo de 2027 |
+
+## 3. Etapa 0: reestructurar (2026-11-29 → 2026-12-16, sin tocar el producto)
+
+| # | Entregable | Skill | Depende de | Estado |
+|---|---|---|---|---|
+| 0.1 | **v9 del anteproyecto**, como Word con cambios controlados sobre el v8 (detalle abajo) | `docx` y `ecc:scientific-thinking-scholar-evaluation` | D1 | pendiente |
+| 0.2 | Corregir el diseño de la cadena: la IA central va primero, C4 pasa a trabajo futuro y se reutiliza el registro de propuestas que ya existe | `ecc:product-capability` | — | hecho el 2026-11-29 |
+| 0.3 | **El protocolo de evaluación**: tres grupos (Excel, Sílice sin IA y Sílice con IA), tareas, cronómetro, NASA-TLX y SUS, siembra a ciegas, criterio de éxito y de fracaso en blanco para el tutor, y el plan si la IA pierde | `ecc:eval-harness` | D1 | pendiente |
+| 0.4 | **El banco construido** de la IA central y su **alternativa por reglas**, como script local con pruebas (el patrón de `scripts/medir_inyeccion.py`: los resultados se guardan fuera del repositorio) | `ecc:tdd-workflow` | D1 | pendiente |
+| 0.5 | Las instrucciones de la IA central, probadas en AI Studio con el banco construido | — | D1, D3 | pendiente |
+| 0.6 | Los borradores de la carta a la empresa y del compromiso del experto (los envía Eugenio) | — | — | pendiente |
+| 0.7 | Las decisiones de arquitectura de la cadena (ADR 13 a 18), propuestas a Eugenio | `ecc:architecture-decision-records` | — | propuestas el 2026-11-29 |
+| — | **No tocar** la medición temprana del 2026-12-16 | — | — | — |
+
+**Qué cambia en la v9 (0.1):**
+- La interrogante central y los objetivos incluyen la IA.
+- El objetivo 4 se mide en tres grupos y con NASA-TLX.
+- Se quita la valoración del asistente por opinión de los economistas.
+- El P50/P80 y el costo final pasan a exploratorio.
+- Sale la lectura de modelos de edificaciones.
+- El aporte reclamado deja de ser «la Arquitectura Limpia, un enfoque poco explorado».
+- Se agrega literatura de errores en hojas de cálculo (Panko, EuSpRIG) y el contraste con la IA del antecedente de Picón y Hernández (2026).
+- Se agrega al planteamiento el problema de los errores en los presupuestos, que el diagnóstico medirá.
+- Si cambia el título, hay que rehacer la carta del tutor.
+
+## 4. Etapa 1: diagnóstico (diciembre de 2026, Fase 1 del v8)
+
+- Cronometrar en la empresa el contraste de cotizaciones y la preparación de reajustes (la línea base).
+- Contar los presupuestos y los costos finales disponibles.
+- Nicolaz arma el catálogo de tipos de error antes de leer las reglas de auditoría.
+- Con D4 se fija el título.
+
+## 5. Etapa 2: diseño (enero a marzo de 2027, Fase 2)
+
+- La especificación detallada de la IA central (`ecc:product-capability`).
+- Aceptar o ajustar los ADR 13 a 18 y pasarlos a `docs/arquitectura.md` como enmienda.
+- Calibrar los umbrales de las reglas con los economistas y someterlos al experto.
+- La enmienda de la ERS (los RF y RNF de la IA central).
+- La redacción de los capítulos I a III.
+
+## 6. Etapa 3: construcción (abril a julio de 2027, Fase 3)
+
+**Orden, con TDD (`ecc:tdd-workflow`) y la suite completa al cerrar cada tarea:**
+1. Ampliar `TipoPropuesta` y el registro `ia_*` con el tipo de la IA central (ADR 14).
+2. El proveedor de Gemini en `asistente/proveedores/` (ADR 15).
+3. La IA central de punta a punta: la propuesta, la cita, la aceptación y la entrada al módulo determinista.
+4. Su pantalla, con `disenar-desde-la-tarea` e `interfaz-silice`.
+5. El registro de costo por libro (`ecc:cost-aware-llm-pipeline`).
+
+**La segunda capacidad solo entra si la central ya ganó en su banco.** Cada rama pasa por `ecc:code-review`, los revisores `silice-rev-*` y el árbitro; el PR lo fusiona Eugenio.
+
+## 7. Etapa 4: evaluación y cierre (agosto a octubre de 2027, Fase 4)
+
+- Los tres grupos con los economistas, el kappa con el experto y la estadística descriptiva.
+- Los capítulos IV y V, revisados con `ecc:scientific-thinking-scholar-evaluation`.
+- Ensayos de la defensa.
+
+## 8. Lista cerrada «después de defender»
+
+- SaaS multiempresa (PostgreSQL por esquema y C1 para sumar clientes).
+- Armar desde el pliego y los códigos COVENIN automáticos.
+- Conformidad entre la oferta y el pliego.
+- Sustitución de materiales por escasez.
+- Vigía de decretos en Gaceta.
+- C4 (con un catálogo de series más amplio) y C5.
+- Catálogo compartido entre constructoras (descartado por ahora).
+- Tipos de TypeScript generados desde `docs/api.json` (ver ADR 18).
+
+## 9. Riesgos
+
+| Riesgo | Probabilidad | Qué hacer |
+|---|---|---|
+| La empresa entrega pocos datos viales | Alta | D4 en diciembre; con menos de 4 o 5, «obras civiles» |
+| No se consigue el experto externo | Alta | D5; si no, que siembre el autor que no escribió las reglas, declarado como límite |
+| Se amplía el alcance otra vez | Alta | La lista cerrada (§8) |
+| El tutor rechaza la v9 | Media | Llevarle cambios controlados, no un documento nuevo |
+| La IA central pierde frente a las reglas | Media | Medir en dos ejes (acierto, y tiempo y esfuerzo), pactado antes con el tutor; perder es un hallazgo |
+| La privacidad en C3 | Media | D2; si no se permite, un modelo local o C2 |
+| El costo de la API | Baja | Capa gratuita con casos construidos; modelo Flash por lotes para medir |
