@@ -16,6 +16,8 @@
 
 ## 2. Decisiones que bloquean (primera semana)
 
+> **D1 DECIDIDA el 2026-11-29 por Eugenio: A y B.** Son dos IA, medidas por separado y en orden: **A = C3** (cotizaciones frente a MaPreX) primero, y **B = C2** (sentido) después. Si el tiempo no alcanza, B pasa a exploratoria y A no. La orquestación está en [2026-11-29-orquestacion-etapa0.md](2026-11-29-orquestacion-etapa0.md). Gemini no está disponible hasta ~2026-12-02.
+
 | # | Decisión | Quién | Tope | Destraba |
 |---|---|---|---|---|
 | D1 | La IA central: **C3** (leer cotizaciones y contrastarlas con MaPreX; el v8 ya mide «al menos cuatro horas por presupuesto») o **C2** (revisión de sentido) | Eugenio y Nicolaz | 2026-12-03 | La v9, el protocolo y el banco |

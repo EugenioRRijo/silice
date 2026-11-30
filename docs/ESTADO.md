@@ -194,7 +194,8 @@ subir nada.
 [diseño de la cadena con IA](especificaciones/2026-11-29-cadena-ia-design.md), en `feature/cadena-ia`). Lo manda
 este plan, sin desviaciones: toda idea nueva va a la lista «después de defender». Decisiones de Eugenio que bloquean,
 con su tope:
-- D1, la IA central: C3 o C2 (2026-12-03);
+- D1, la IA central: **DECIDIDA el 2026-11-29: A y B** (A = C3 cotizaciones, primero; B = C2 sentido, después;
+  [orquestación](planes/2026-11-29-orquestacion-etapa0.md));
 - D2, la privacidad de las cotizaciones (2026-12-03);
 - D3, el tope de gasto de API (2026-12-06);
 - D4, la carta de la empresa con el número de presupuestos viales (2026-12-13);
