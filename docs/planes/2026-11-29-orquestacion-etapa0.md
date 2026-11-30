@@ -13,16 +13,23 @@
 - **Gemini (Antigravity, `agy`) no está disponible hasta ~2026-12-02.** No se usa en ningún encargo; las segundas opiniones las dan los revisores `silice-rev-*`.
 - **Gasto de API (D3) sin autorizar:** ningún agente llama a una API de modelo de lenguaje.
 - **Código del producto congelado hasta el 2026-12-16:** en la Etapa 0 solo se crean documentos, scripts de medición, pruebas y datos de prueba construidos. Nada en `api/`, `aplicacion/`, `asistente/`, `core/`, `ml/` ni `frontend-desktop/`.
-- **Datos reales nunca al repositorio** (NORMAS §1). Los bancos son **ficticios**, y `scripts/meta_datos.py` debe seguir en verde.
+- **Los libros de la empresa y lo derivado de ellos no entran al repositorio** (NORMAS §1). Los bancos son **ficticios**, y `scripts/meta_datos.py` debe seguir en verde.
+
+## Pausa del 2026-11-29 por la noche (para retomar)
+
+Eugenio pausó el trabajo hasta reunirse con Nicolaz y revisar la tesis punto por punto. Se detuvieron los dos agentes en curso.
+- **E0-02:** el protocolo está a medio corregir (los bloqueantes 1 y 2 y los menores del revisor de requisitos). El archivo `docs/tesis/2026-11-29-protocolo-evaluacion-ia.md` está **sin commit**. Al retomar: leerlo entero, terminar las correcciones que faltan (el agente iba por la §12, la §13 nueva de preguntas abiertas y el Anexo P) y repetir la revisión de requisitos.
+- **E0-03:** el banco y la línea base están a medio hacer, **sin commit**. Al retomar: correr sus pruebas y ver qué falta antes de seguir.
+- **Pendiente de Eugenio:** aprobar el cambio a la regla 4 del manual de orquestación (subir la rama solo para correr la CI a mano, sin PR) y los ADR 13 a 18.
 
 ## Tablero
 
 | Tarjeta | Título | Dueño (agente y modelo) | Estado | Archivos (solo estos) | Compuerta para pasar a «Revisión» |
 |---|---|---|---|---|---|
 | E0-00 | Anotar D1 = A y B en el plan y en ESTADO | Claude (integrador) | **Hecha** | `docs/planes/2026-11-29-plan-maestro-tesis.md`, `docs/ESTADO.md` | — |
-| E0-01 | **v9 del anteproyecto** con cambios controlados | `general-purpose`, Opus | **En curso** (ola 1) | Sale **fuera del repositorio**: `Anteproyecto_TEG-v9_nicolaz_eugenio.docx` en la raíz de TESIS (ignorado, como el v8) | El documento abre; los cambios están controlados por el autor «Claude»; `validate.py` está en verde; la lista de cambios está cumplida |
-| E0-02 | **Protocolo de evaluación** de A y B | `general-purpose`, Opus | **En curso** (ola 1) | `docs/tesis/2026-11-29-protocolo-evaluacion-ia.md` | `silice-rev-hechos` y `silice-rev-requisitos` sin hallazgos bloqueantes |
-| E0-03 | **Banco A y su línea base por reglas** (cotizaciones ficticias, extractor por reglas, métrica por campo), con TDD | `silice-pruebas`, Opus | **En curso** (ola 1) | `tests/fixtures/cotizaciones/` (nuevo), `scripts/medicion_ia/__init__.py`, `scripts/medicion_ia/banco_cotizaciones.py`, `scripts/medicion_ia/linea_base_cotizaciones.py`, `scripts/medir_cotizaciones.py`, `tests/unit/test_banco_cotizaciones.py`, `tests/unit/test_linea_base_cotizaciones.py` | Pruebas nuevas en verde con `-W error`; ruff limpio; `meta_datos.py` en verde; `silice-rev-pruebas` sin hallazgos bloqueantes |
+| E0-01 | **v9 del anteproyecto** con cambios controlados | `general-purpose`, Opus | **Revisión de Eugenio** (2026-11-29: 49 inserciones y 22 borrados de «Claude», 7 comentarios; `validate.py` en verde; comprobado por el integrador) | Sale **fuera del repositorio**: `Anteproyecto_TEG-v9_nicolaz_eugenio.docx` en la raíz de TESIS (ignorado, como el v8) | El documento abre; los cambios están controlados por el autor «Claude»; `validate.py` está en verde; la lista de cambios está cumplida |
+| E0-02 | **Protocolo de evaluación** de A y B | `general-purpose`, Opus | **Revisión** (escrito el 2026-11-29; `meta_datos` 4/4; con `silice-rev-hechos` y `silice-rev-requisitos`) | `docs/tesis/2026-11-29-protocolo-evaluacion-ia.md` | `silice-rev-hechos` y `silice-rev-requisitos` sin hallazgos bloqueantes |
+| E0-03 | **Banco A y su línea base por reglas** (cotizaciones ficticias, extractor por reglas, métrica por campo), con TDD | `ecc:tdd-guide`, Opus (`silice-pruebas` no está registrado en la sesión del 2026-11-29) | **En curso** (ola 1) | `tests/fixtures/cotizaciones/` (nuevo), `scripts/medicion_ia/__init__.py`, `scripts/medicion_ia/banco_cotizaciones.py`, `scripts/medicion_ia/linea_base_cotizaciones.py`, `scripts/medir_cotizaciones.py`, `tests/unit/test_banco_cotizaciones.py`, `tests/unit/test_linea_base_cotizaciones.py` | Pruebas nuevas en verde con `-W error`; ruff limpio; `meta_datos.py` en verde; `silice-rev-pruebas` sin hallazgos bloqueantes |
 | E0-04 | **Banco B y su línea base por palabras clave** (errores de sentido sembrados en libros construidos) | `silice-auditoria-forense`, Opus | Lista (ola 2, al cerrar E0-03) | `scripts/medicion_ia/banco_sentido.py`, `scripts/medicion_ia/linea_base_sentido.py`, `scripts/medir_sentido.py`, `tests/unit/test_banco_sentido.py`, `tests/unit/test_linea_base_sentido.py` | Igual que E0-03 |
 | E0-05 | ADR 13 a 18 como enmienda de `docs/arquitectura.md` | Claude | **Bloqueada**: espera el sí de Eugenio | `docs/arquitectura.md` | Aprobación de Eugenio |
 | E0-06 | Instrucciones de A y B probadas contra el banco | Claude, con AI Studio | **Bloqueada**: Gemini vuelve en ~3 días y D3 sin tope | `scripts/medicion_ia/instrucciones/` | Bancos E0-03 y E0-04 cerrados y D3 decidido |
@@ -119,6 +126,23 @@ Se escribe al cerrar E0-03, con el esquema que ese banco deje. **Por adelantado:
 - los errores de sentido se siembran sobre los libros construidos de `tests/fixtures/libros_empresa.py`: un componente obligatorio que falta, un rendimiento fuera de rango, una unidad que no corresponde a la descripción y una partida duplicada con otra redacción;
 - la línea base es un conjunto de reglas por palabras clave, razonable y declarado (por ejemplo, «concreto → cemento»);
 - **este banco es de desarrollo.** La cifra oficial sale de la siembra a ciegas de Nicolaz (protocolo E0-02).
+
+## Tarjeta de reserva para la Etapa 2: enmiendas del ERS (propuestas por `silice-rev-requisitos`, 2026-11-29)
+
+No se aplican antes de la Etapa 2. Números libres: desde RF-215, RNF-31 y UC-31; hay que confirmarlos con `scripts/meta_silice.py`.
+
+1. **UC-31, «Leer una cotización y contrastarla con MaPreX» (A).** Propuesta con cita, precio literal normalizado, tasa declarada guardada como dato y nunca usada para calcular, y aceptación antes de `aplicacion/mercado.py`.
+2. **«Revisar el sentido» (B).** Hallazgos «S» informativos y bajo demanda. Enmendar RF-88 y RF-02 solo para aclararlo.
+3. **RF-91.** Acotar el «no existe campo de precio» a UC-09 y permitir un precio con cita literal solo en A.
+4. **RF-92 y RF-93.** Un tipo de propuesta por capacidad (ADR 14) y los estados pendiente, aceptada, editada y rechazada, con su rastro.
+5. **RF-94 y RNF-18 (b).** Ampliar la lista blanca: insumos y rendimientos sin precios (B), y la cotización del proveedor según D2.
+6. **RF nuevo:** el informe de costo por libro.
+7. **RNF nuevo:** cada capacidad funciona sin IA (ligado a RNF-08).
+8. **UC-09, RF-32 y RF-90 a RF-95.** Decidir si el interruptor de la IA se parte por capacidad (hallazgo 2 del protocolo).
+9. **RF-95.** Un RF para la evaluación reproducible de A y B (banco, línea base, sello SHA-256 y etiqueta).
+10. **RNF de eficiencia, esfuerzo y usabilidad** que remitan al criterio firmado del protocolo (G1 a G5), sin repetir las cifras.
+11. **§1.2 y §2.6.** C1, C4 y C5 diferidos; RS-8 en pausa; los libros de la empresa fuera del repositorio.
+12. **UC-07**, solo si el contraste con MaPreX pasa a ser una función del producto.
 
 ## Cierre de la ola 1 (lo hace el integrador)
 1. Comprobar cada entregable con sus comandos, no con el informe.

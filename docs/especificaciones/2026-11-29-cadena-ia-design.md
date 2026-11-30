@@ -104,8 +104,8 @@
 
 **Estados de una propuesta:**
 1. Se crea como `pendiente`.
-2. Desde ahí pasa a `aceptada`, `corregida` o `rechazada`.
-3. Una propuesta `aceptada` o `corregida` entra al módulo determinista. Una `rechazada` queda registrada.
+2. Desde ahí pasa a `aceptada`, `editada` o `rechazada` (los nombres que ya usan `asistente/propuestas.py:38-42` y el ERS, RF-92; corregido el 2026-11-29, antes decía «corregida»).
+3. Una propuesta `aceptada` o `editada` entra al módulo determinista. Una `rechazada` queda registrada.
 4. Cada transición deja su rastro: quién, cuándo, qué propuso la IA y qué quedó. Ese rastro es el dato de la medición.
 
 **Datos (corregido el 2026-11-29: no se crea una tabla nueva):**
@@ -138,7 +138,7 @@
 | Capacidad | Banco | Alternativa por reglas | Métrica |
 |---|---|---|---|
 | C1 | Plantillas construidas con formatos variados | Perfil genérico por rótulos conocidos | Porcentaje de libros que cuadran (totales iguales a los del libro); minutos por plantilla nueva |
-| C2 | Errores de sentido sembrados con el inyector de fallas | (a) las reglas de hoy; (b) reglas por palabras clave («si dice concreto, debe llevar cemento») | Detección, falsos avisos y kappa con el experto |
+| C2 | Errores de sentido sembrados **a mano** (corregido el 2026-11-29: `scripts/inyector_fallas.py:46-53` solo tiene operaciones de celda, ninguna de sentido) | (a) las reglas de hoy; (b) reglas por palabras clave («si dice concreto, debe llevar cemento») | Detección, falsos avisos y kappa con el experto |
 | C3 | Cotizaciones construidas (fotos, PDF y texto) | Expresiones regulares | Exactitud por campo, sobre todo moneda y tasa |
 | C4 | Insumos viales construidos, con su serie marcada por el experto | Coincidencia por palabras con los nombres de las series | Acierto en el primer candidato y entre los tres primeros |
 
