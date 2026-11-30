@@ -35,7 +35,7 @@
 | 0.3 | **El protocolo de evaluación**: tres grupos (Excel, Sílice sin IA y Sílice con IA), tareas, cronómetro, NASA-TLX y SUS, siembra a ciegas, criterio de éxito y de fracaso en blanco para el tutor, y el plan si la IA pierde | `ecc:eval-harness` | D1 | pendiente |
 | 0.4 | **El banco construido** de la IA central y su **alternativa por reglas**, como script local con pruebas (el patrón de `scripts/medir_inyeccion.py`: los resultados se guardan fuera del repositorio) | `ecc:tdd-workflow` | D1 | pendiente |
 | 0.5 | Las instrucciones de la IA central, probadas en AI Studio con el banco construido | — | D1, D3 | pendiente |
-| 0.6 | Los borradores de la carta a la empresa y del compromiso del experto (los envía Eugenio) | — | — | pendiente |
+| 0.6 | Los borradores de la carta a la empresa y del compromiso del experto (los envía Eugenio). La carta pregunta también D2 | — | — | hecho el 2026-11-29, en la carpeta «Decisiones Silice» del escritorio (fuera del repositorio) |
 | 0.7 | Las decisiones de arquitectura de la cadena (ADR 13 a 18), propuestas a Eugenio | `ecc:architecture-decision-records` | — | propuestas el 2026-11-29 |
 | — | **No tocar** la medición temprana del 2026-12-16 | — | — | — |
 
