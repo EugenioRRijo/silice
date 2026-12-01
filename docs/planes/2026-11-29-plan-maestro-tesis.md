@@ -67,6 +67,13 @@
 - La enmienda de la ERS (los RF y RNF de la IA central).
 - La redacción de los capítulos I a III.
 
+## 5 bis. Tarea de deuda D-1 (justo después del 2026-12-16; aprobada por Eugenio el 2026-12-01)
+
+Sale de la auditoría de código limpio (ub-mode + ECC) del 2026-11-29. Cada arreglo va con TDD y ub-mode: prueba en rojo primero, y después el cambio mínimo.
+- **A1. Un solo lector de cifras.** `aplicacion/composicion.py:92` (`decimal_desde_texto`, que usa `Decimal(texto)` con punto) pasa a la regla única `aplicacion/cifras.py:67` (`cifra_escrita`). Antes hay que comprobar qué manda hoy el front. Es condición para la IA A.
+- **A2. Un error del programa no se presenta como culpa del archivo.** `api/rutas/hoja_libro.py:161` usa la misma frontera que `api/rutas/libros.py:524` (`_rechazo`): 422 para lo que es del usuario, 500 con la traza en el registro para lo demás.
+- **A3. El primer arranque no falla en silencio.** `operacion/lanzador.py:304`: si no hay cuentas y no se pudo emitir el código de instalación, se avisa en la consola y se registra con traza.
+
 ## 6. Etapa 3: construcción (abril a julio de 2027, Fase 3)
 
 **Orden, con TDD (`ecc:tdd-workflow`) y la suite completa al cerrar cada tarea:**
