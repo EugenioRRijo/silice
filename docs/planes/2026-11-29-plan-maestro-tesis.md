@@ -72,6 +72,11 @@
 Sale de la auditoría de código limpio (ub-mode + ECC) del 2026-11-29. Cada arreglo va con TDD y ub-mode: prueba en rojo primero, y después el cambio mínimo.
 - **A1. Un solo lector de cifras.** `aplicacion/composicion.py:92` (`decimal_desde_texto`, que usa `Decimal(texto)` con punto) pasa a la regla única `aplicacion/cifras.py:67` (`cifra_escrita`). Antes hay que comprobar qué manda hoy el front. Es condición para la IA A.
 - **A2. Un error del programa no se presenta como culpa del archivo.** `api/rutas/hoja_libro.py:161` usa la misma frontera que `api/rutas/libros.py:524` (`_rechazo`): 422 para lo que es del usuario, 500 con la traza en el registro para lo demás.
+- **A4 y A5 y los atajos C (adoptados el 2026-12-01: Eugenio toma siempre las recomendaciones de ub-mode y de ECC):**
+  - un único traductor de errores a HTTP en la frontera de la API;
+  - los lectores de respuesta en `frontend-desktop/src/api/` para las rutas que use la IA (ADR 18);
+  - un tope de complejidad C901 en modo trinquete y mypy en la CI, empezando por los módulos nuevos;
+  - una regla de ESLint contra `Number()` sobre montos.
 - **A3. El primer arranque no falla en silencio.** `operacion/lanzador.py:304`: si no hay cuentas y no se pudo emitir el código de instalación, se avisa en la consola y se registra con traza.
 
 ## 6. Etapa 3: construcción (abril a julio de 2027, Fase 3)
@@ -101,6 +106,14 @@ Sale de la auditoría de código limpio (ub-mode + ECC) del 2026-11-29. Cada arr
 - C4 (con un catálogo de series más amplio) y C5.
 - Catálogo compartido entre constructoras (descartado por ahora).
 - Tipos de TypeScript generados desde `docs/api.json` (ver ADR 18).
+- **Del diagnóstico del «prompt maestro» (2026-12-01; se usó solo para comparar):**
+  - impedir que borrar un proyecto arrastre el registro forense (`ON DELETE CASCADE` en `registro_cambio` y `eslabon_version`);
+  - el estado del hallazgo (abierto, justificado, corregido o descartado);
+  - choques What-If por categoría (asfalto, agregados, transporte e inflación);
+  - un visor forense unificado;
+  - nombres de severidad traducidos al presentar;
+  - sub-APU con el patrón de la mezcla publicada como insumo.
+  - **No se toman:** Supabase o la nube, el trigger en la base, las fórmulas del prompt (rompen la línea base: 533,70 contra 8,60), la paleta azul marino, las notificaciones en tiempo real y el recálculo en cascada silencioso.
 
 ## 9. Riesgos
 
