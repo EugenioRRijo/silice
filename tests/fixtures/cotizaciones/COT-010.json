@@ -1,0 +1,79 @@
+{
+  "id": "COT-010",
+  "formato": "texto",
+  "archivo": "COT-010.txt",
+  "lineas": [
+    {
+      "insumo": "Pintura de tráfico blanca",
+      "unidad": "galón",
+      "precio": "27,75",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-04",
+      "validez_dias": 5,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": false,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Brocal prefabricado de concreto",
+      "unidad": "ml",
+      "precio": "14,06",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-04",
+      "validez_dias": 5,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": false,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Gasoil",
+      "unidad": "l",
+      "precio": "0,5",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-04",
+      "validez_dias": 5,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": false,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Geotextil no tejido",
+      "unidad": "m2",
+      "precio": "2,18",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-04",
+      "validez_dias": 5,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": false,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Cabilla de 1/2\"",
+      "unidad": "kg",
+      "precio": "1,25",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-04",
+      "validez_dias": 5,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": false,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Mezcla asfáltica en caliente",
+      "unidad": "t",
+      "precio": "103,1",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-04",
+      "validez_dias": 5,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": false,
+      "flete_aparte": null
+    }
+  ]
+}

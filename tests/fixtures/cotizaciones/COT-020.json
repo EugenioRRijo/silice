@@ -1,0 +1,67 @@
+{
+  "id": "COT-020",
+  "formato": "pdf",
+  "archivo": "COT-020.pdf",
+  "lineas": [
+    {
+      "insumo": "Base granular",
+      "unidad": "m3",
+      "precio": "18,47",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-25",
+      "validez_dias": 15,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": false,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Tubo de concreto de 36\"",
+      "unidad": "ml",
+      "precio": "139,86",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-25",
+      "validez_dias": 15,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": false,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Imprimación asfáltica MC-30",
+      "unidad": "l",
+      "precio": "1,22",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-25",
+      "validez_dias": 15,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": false,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Pintura de tráfico blanca",
+      "unidad": "galón",
+      "precio": "30,57",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-25",
+      "validez_dias": 15,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": false,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Arena lavada",
+      "unidad": "m3",
+      "precio": "24,19",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-25",
+      "validez_dias": 15,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": false,
+      "flete_aparte": true
+    }
+  ]
+}

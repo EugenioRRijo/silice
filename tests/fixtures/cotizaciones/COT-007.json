@@ -1,0 +1,55 @@
+{
+  "id": "COT-007",
+  "formato": "texto",
+  "archivo": "COT-007.txt",
+  "lineas": [
+    {
+      "insumo": "Pintura de tráfico blanca",
+      "unidad": "galón",
+      "precio": "1.254,18",
+      "moneda": "Bs",
+      "tasa_declarada": null,
+      "fecha": "2026-11-04",
+      "validez_dias": 7,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": null,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Cabilla de 1/2\"",
+      "unidad": "kg",
+      "precio": "66,73",
+      "moneda": "Bs",
+      "tasa_declarada": null,
+      "fecha": "2026-11-04",
+      "validez_dias": 7,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": null,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Cemento asfáltico AC-20",
+      "unidad": "kg",
+      "precio": "40,38",
+      "moneda": "Bs",
+      "tasa_declarada": null,
+      "fecha": "2026-11-04",
+      "validez_dias": 7,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": null,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Arena lavada",
+      "unidad": "m3",
+      "precio": "906,10",
+      "moneda": "Bs",
+      "tasa_declarada": null,
+      "fecha": "2026-11-04",
+      "validez_dias": 7,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": null,
+      "flete_aparte": null
+    }
+  ]
+}

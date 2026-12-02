@@ -1,0 +1,67 @@
+{
+  "id": "COT-005",
+  "formato": "texto",
+  "archivo": "COT-005.txt",
+  "lineas": [
+    {
+      "insumo": "Cemento asfáltico AC-20",
+      "unidad": "kg",
+      "precio": "0,82",
+      "moneda": "USD",
+      "tasa_declarada": "47,33",
+      "fecha": "2026-09-03",
+      "validez_dias": null,
+      "proveedor": "Distribuidora Calderal",
+      "iva_incluido": true,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Pintura de tráfico blanca",
+      "unidad": "galón",
+      "precio": "30",
+      "moneda": "USD",
+      "tasa_declarada": "47,33",
+      "fecha": "2026-09-03",
+      "validez_dias": null,
+      "proveedor": "Distribuidora Calderal",
+      "iva_incluido": true,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Mezcla asfáltica en caliente",
+      "unidad": "t",
+      "precio": "90",
+      "moneda": "USD",
+      "tasa_declarada": "47,33",
+      "fecha": "2026-09-03",
+      "validez_dias": null,
+      "proveedor": "Distribuidora Calderal",
+      "iva_incluido": true,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Emulsión asfáltica RC-250",
+      "unidad": "l",
+      "precio": "1,16",
+      "moneda": "USD",
+      "tasa_declarada": "47,33",
+      "fecha": "2026-09-03",
+      "validez_dias": null,
+      "proveedor": "Distribuidora Calderal",
+      "iva_incluido": true,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Base granular",
+      "unidad": "m3",
+      "precio": "25",
+      "moneda": "USD",
+      "tasa_declarada": "47,33",
+      "fecha": "2026-09-03",
+      "validez_dias": null,
+      "proveedor": "Distribuidora Calderal",
+      "iva_incluido": true,
+      "flete_aparte": false
+    }
+  ]
+}

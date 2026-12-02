@@ -1,0 +1,295 @@
+{
+  "descripcion": "Banco ficticio de cotizaciones de proveedores (tarjeta E0-03)",
+  "generador": "scripts/medicion_ia/banco_cotizaciones.py",
+  "semilla": 20261129,
+  "cotizaciones": [
+    {
+      "id": "COT-001",
+      "formato": "texto",
+      "archivo": "COT-001.txt",
+      "verdad": "COT-001.json"
+    },
+    {
+      "id": "COT-002",
+      "formato": "texto",
+      "archivo": "COT-002.txt",
+      "verdad": "COT-002.json"
+    },
+    {
+      "id": "COT-003",
+      "formato": "texto",
+      "archivo": "COT-003.txt",
+      "verdad": "COT-003.json"
+    },
+    {
+      "id": "COT-004",
+      "formato": "pdf",
+      "archivo": "COT-004.pdf",
+      "verdad": "COT-004.json"
+    },
+    {
+      "id": "COT-005",
+      "formato": "texto",
+      "archivo": "COT-005.txt",
+      "verdad": "COT-005.json"
+    },
+    {
+      "id": "COT-006",
+      "formato": "texto",
+      "archivo": "COT-006.txt",
+      "verdad": "COT-006.json"
+    },
+    {
+      "id": "COT-007",
+      "formato": "texto",
+      "archivo": "COT-007.txt",
+      "verdad": "COT-007.json"
+    },
+    {
+      "id": "COT-008",
+      "formato": "png",
+      "archivo": "COT-008.png",
+      "verdad": "COT-008.json"
+    },
+    {
+      "id": "COT-009",
+      "formato": "texto",
+      "archivo": "COT-009.txt",
+      "verdad": "COT-009.json"
+    },
+    {
+      "id": "COT-010",
+      "formato": "texto",
+      "archivo": "COT-010.txt",
+      "verdad": "COT-010.json"
+    },
+    {
+      "id": "COT-011",
+      "formato": "texto",
+      "archivo": "COT-011.txt",
+      "verdad": "COT-011.json"
+    },
+    {
+      "id": "COT-012",
+      "formato": "pdf",
+      "archivo": "COT-012.pdf",
+      "verdad": "COT-012.json"
+    },
+    {
+      "id": "COT-013",
+      "formato": "texto",
+      "archivo": "COT-013.txt",
+      "verdad": "COT-013.json"
+    },
+    {
+      "id": "COT-014",
+      "formato": "texto",
+      "archivo": "COT-014.txt",
+      "verdad": "COT-014.json"
+    },
+    {
+      "id": "COT-015",
+      "formato": "texto",
+      "archivo": "COT-015.txt",
+      "verdad": "COT-015.json"
+    },
+    {
+      "id": "COT-016",
+      "formato": "png",
+      "archivo": "COT-016.png",
+      "verdad": "COT-016.json"
+    },
+    {
+      "id": "COT-017",
+      "formato": "texto",
+      "archivo": "COT-017.txt",
+      "verdad": "COT-017.json"
+    },
+    {
+      "id": "COT-018",
+      "formato": "texto",
+      "archivo": "COT-018.txt",
+      "verdad": "COT-018.json"
+    },
+    {
+      "id": "COT-019",
+      "formato": "texto",
+      "archivo": "COT-019.txt",
+      "verdad": "COT-019.json"
+    },
+    {
+      "id": "COT-020",
+      "formato": "pdf",
+      "archivo": "COT-020.pdf",
+      "verdad": "COT-020.json"
+    },
+    {
+      "id": "COT-021",
+      "formato": "texto",
+      "archivo": "COT-021.txt",
+      "verdad": "COT-021.json"
+    },
+    {
+      "id": "COT-022",
+      "formato": "texto",
+      "archivo": "COT-022.txt",
+      "verdad": "COT-022.json"
+    },
+    {
+      "id": "COT-023",
+      "formato": "texto",
+      "archivo": "COT-023.txt",
+      "verdad": "COT-023.json"
+    },
+    {
+      "id": "COT-024",
+      "formato": "png",
+      "archivo": "COT-024.png",
+      "verdad": "COT-024.json"
+    },
+    {
+      "id": "COT-025",
+      "formato": "texto",
+      "archivo": "COT-025.txt",
+      "verdad": "COT-025.json"
+    },
+    {
+      "id": "COT-026",
+      "formato": "texto",
+      "archivo": "COT-026.txt",
+      "verdad": "COT-026.json"
+    },
+    {
+      "id": "COT-027",
+      "formato": "texto",
+      "archivo": "COT-027.txt",
+      "verdad": "COT-027.json"
+    },
+    {
+      "id": "COT-028",
+      "formato": "pdf",
+      "archivo": "COT-028.pdf",
+      "verdad": "COT-028.json"
+    },
+    {
+      "id": "COT-029",
+      "formato": "texto",
+      "archivo": "COT-029.txt",
+      "verdad": "COT-029.json"
+    },
+    {
+      "id": "COT-030",
+      "formato": "texto",
+      "archivo": "COT-030.txt",
+      "verdad": "COT-030.json"
+    },
+    {
+      "id": "COT-031",
+      "formato": "texto",
+      "archivo": "COT-031.txt",
+      "verdad": "COT-031.json"
+    },
+    {
+      "id": "COT-032",
+      "formato": "png",
+      "archivo": "COT-032.png",
+      "verdad": "COT-032.json"
+    },
+    {
+      "id": "COT-033",
+      "formato": "texto",
+      "archivo": "COT-033.txt",
+      "verdad": "COT-033.json"
+    },
+    {
+      "id": "COT-034",
+      "formato": "texto",
+      "archivo": "COT-034.txt",
+      "verdad": "COT-034.json"
+    },
+    {
+      "id": "COT-035",
+      "formato": "texto",
+      "archivo": "COT-035.txt",
+      "verdad": "COT-035.json"
+    },
+    {
+      "id": "COT-036",
+      "formato": "pdf",
+      "archivo": "COT-036.pdf",
+      "verdad": "COT-036.json"
+    },
+    {
+      "id": "COT-037",
+      "formato": "texto",
+      "archivo": "COT-037.txt",
+      "verdad": "COT-037.json"
+    },
+    {
+      "id": "COT-038",
+      "formato": "texto",
+      "archivo": "COT-038.txt",
+      "verdad": "COT-038.json"
+    },
+    {
+      "id": "COT-039",
+      "formato": "texto",
+      "archivo": "COT-039.txt",
+      "verdad": "COT-039.json"
+    },
+    {
+      "id": "COT-040",
+      "formato": "png",
+      "archivo": "COT-040.png",
+      "verdad": "COT-040.json"
+    },
+    {
+      "id": "COT-041",
+      "formato": "texto",
+      "archivo": "COT-041.txt",
+      "verdad": "COT-041.json"
+    },
+    {
+      "id": "COT-042",
+      "formato": "texto",
+      "archivo": "COT-042.txt",
+      "verdad": "COT-042.json"
+    },
+    {
+      "id": "COT-043",
+      "formato": "texto",
+      "archivo": "COT-043.txt",
+      "verdad": "COT-043.json"
+    },
+    {
+      "id": "COT-044",
+      "formato": "pdf",
+      "archivo": "COT-044.pdf",
+      "verdad": "COT-044.json"
+    },
+    {
+      "id": "COT-045",
+      "formato": "texto",
+      "archivo": "COT-045.txt",
+      "verdad": "COT-045.json"
+    },
+    {
+      "id": "COT-046",
+      "formato": "texto",
+      "archivo": "COT-046.txt",
+      "verdad": "COT-046.json"
+    },
+    {
+      "id": "COT-047",
+      "formato": "texto",
+      "archivo": "COT-047.txt",
+      "verdad": "COT-047.json"
+    },
+    {
+      "id": "COT-048",
+      "formato": "png",
+      "archivo": "COT-048.png",
+      "verdad": "COT-048.json"
+    }
+  ]
+}
