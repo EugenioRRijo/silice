@@ -173,8 +173,8 @@ Las celdas de PresconIA y OPUS ai salen del estudio del 2026-10-22. Antes de cit
 ## 10. Orden de construcción (lo detalla el plan)
 
 > **Enmienda del 2026-11-29 (consejo sobre la calidad de la tesis, plan maestro aprobado):** este orden queda **reemplazado**.
-> - La tesis se demuestra con **una sola IA central**, C3 o C2 (decisión D1 de Eugenio y Nicolaz, [plan maestro](../planes/2026-11-29-plan-maestro-tesis.md)). Se construye y se mide primero.
-> - La otra de las dos y C1 quedan como **exploratorias**; entran solo si la central ya ganó en su banco.
+> - **D1, decidida el 2026-11-29 por Eugenio: la IA de la tesis son A (C3, cotizaciones) y B (C2, sentido)**, medidas por separado y en ese orden ([plan maestro](../planes/2026-11-29-plan-maestro-tesis.md) §2). B pasa a exploratoria solo si el tiempo no alcanza. (Corregido el 2026-12-02: antes decía «una sola IA central, C3 o C2», que era la propuesta previa a D1.)
+> - C1 queda como **exploratoria**. Que A o B pierdan frente a su regla es un hallazgo que se informa, no una condición para construir la otra.
 > - **C4 y C5 pasan a «después de defender»:** C4, mientras el catálogo tenga solo tres series, lo iguala una regla.
 >
 > El orden de abajo se conserva como registro.
