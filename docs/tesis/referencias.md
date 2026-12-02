@@ -389,25 +389,26 @@ http://mriuc.bc.uc.edu.ve/bitstream/handle/123456789/6952/dchacon.pdf
   (`mriuc.bc.uc.edu.ve`) no respondió: la lectura por HTTPS fue rechazada y la descarga del PDF por
   HTTP agotó el tiempo de espera, así que no se pudo leer la portada.
 
-### Picón y Hernández (2026)
+### Hernández y Picón (2026)
 
-Sin referencia completa: es el antecedente que la v9 del anteproyecto contrasta, y el repositorio solo
-lo nombra por los apellidos y el año.
+Hernández, D. y Picón, M. (2026). *Sistema informático para el registro y automatización de los
+análisis de precios unitarios en obras civiles* [Trabajo Especial de Grado, Universidad Santa María,
+Sede La Florencia, Facultad de Ingeniería y Arquitectura, Escuela de Ingeniería en Sistemas]. Caracas.
+Tutor: Ing. Carlos Ferrer.
 
-- **Estado:** pendiente
-- **Lo que dicen los documentos del repositorio:** su sistema usa IA generativa (Gemini 2.5 Flash y
-  representaciones vectoriales) y la justifica con un cuestionario
+Es el antecedente que la v9 del anteproyecto contrasta. Los documentos del repositorio lo llaman
+«Picón y Hernández»; la portada pone a Hernández primero, así que se cita **Hernández y Picón (2026)**.
+
+- **Estado:** verificada (portada y texto)
+- **Verificación:** portada (pp. 1 y 2) del PDF que Eugenio aportó, leído el 2026‑12‑02: título, autores,
+  universidad, sede, escuela, ciudad, «Julio 2026» y tutor. El PDF es un documento de trabajo de Eugenio
+  y no se versiona; no se copian los datos personales de la portada.
+- **Lo que dicen los documentos del repositorio, contrastado con su texto:** su sistema usa IA
+  generativa, Gemini 2.5 Flash (desde el resumen, p. 23), con *embeddings* y representaciones vectoriales
+  (pp. 62-63 y 121-125), y la justifica con un cuestionario (pp. 79-84)
   ([orquestación de la Etapa 0](../planes/2026-11-29-orquestacion-etapa0.md), línea 61; plan maestro,
-  línea 63). Una nota de trabajo del 2026‑10‑30, fuera del repositorio, lo ubica como trabajo de grado
-  de Ingeniería de Sistemas de la Universidad Santa María, de julio de 2026; ese dato **no** se
-  comprobó en una fuente.
-- **Verificación:** búsqueda web, 2026‑12‑02, por los apellidos, el año, la universidad y el tema
-  (análisis de precios unitarios con IA generativa): **no se localizó** el trabajo en la web ni en un
-  repositorio institucional. No hay copia en el repositorio.
-- **Falta:** todo el registro bibliográfico, tomado de la portada del trabajo: nombres completos de los
-  autores, título exacto, universidad, escuela, ciudad, fecha, tutor y, si existe, la URL del
-  repositorio. Las afirmaciones de arriba se contrastan con su texto. Hasta entonces no se cita sin
-  «[verificación pendiente]».
+  línea 63). Coincide.
+- **Falta:** la URL de un repositorio institucional, si se publica.
 
 ## Inteligencia artificial acotada por algoritmos deterministas
 

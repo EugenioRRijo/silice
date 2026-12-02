@@ -205,8 +205,11 @@ subir nada.
   - DR4: «este proyecto se usó herramientas para la construcción de la tesis, no que se redactó por la IA»; la tesis declara las herramientas usadas para construir el sistema y Eugenio escribe la prosa;
   - DR6: una sección breve de componentes heredados y el detalle en anexo;
   - DR7: Eugenio lo habla con Nicolaz (tope 2026-12-06, con D6; domingo; el último día hábil es el viernes 2026-12-04).
-- **La carta a la empresa:** hay una copia v2 fuera del repositorio que propone «solo el texto» como respuesta
-  recomendada a D2. La carta pide respuesta antes del 13 de diciembre, que es domingo.
+- **La carta a la empresa:** la copia v2, fuera del repositorio, propone «solo el texto» como respuesta recomendada a
+  D2, pide el permiso para observar y cronometrar en diciembre (Eugenio lo aprobó el 2026-12-02), lleva la evaluación
+  en abril y mayo de 2027 y pide respuesta antes del viernes 11 de diciembre. Sale a más tardar el jueves 10.
+- **Diagnóstico (Etapa 1):** el [guion](tesis/2026-12-02-guion-diagnostico-etapa1.md) está listo; el capítulo I
+  hablará de los tipos de error, sin frecuencias (aprobado por Eugenio el 2026-12-02).
 
 **2026-12-02: enmienda de fechas.** Eugenio: «la tesis la entrego en junio del otro año, no en octubre». Entrega en
 **junio de 2027**: D-1 del 2026-12-17 al 31; Etapa 2 en enero; Etapa 3 de enero a marzo (la API, a fines de marzo);

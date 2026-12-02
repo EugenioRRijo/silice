@@ -61,7 +61,9 @@
 - Sale la lectura de modelos de edificaciones.
 - El aporte reclamado deja de ser «la Arquitectura Limpia, un enfoque poco explorado».
 - Se agrega literatura de errores en hojas de cálculo (Panko, EuSpRIG) y el contraste con la IA del antecedente de Picón y Hernández (2026).
-- Se agrega al planteamiento el problema de los errores en los presupuestos, que el diagnóstico medirá.
+- Se agrega al planteamiento el problema de los errores en los presupuestos, que el diagnóstico medirá. **Enmienda del
+  2026-12-02 (Eugenio aprobó la recomendación del guion del diagnóstico):** el diagnóstico registra los **tipos** de
+  error, sin frecuencias; contarlos exige auditar libros, que es otra medición (C3 de la brecha de los capítulos).
 - Si cambia el título, hay que rehacer la carta del tutor.
 
 ## 4. Etapa 1: diagnóstico (diciembre de 2026, Fase 1 del v8)
