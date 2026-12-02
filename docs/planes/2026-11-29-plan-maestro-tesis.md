@@ -77,6 +77,7 @@ Sale de la auditoría de código limpio (ub-mode + ECC) del 2026-11-29. Cada arr
   - los lectores de respuesta en `frontend-desktop/src/api/` para las rutas que use la IA (ADR 18);
   - un tope de complejidad C901 en modo trinquete y mypy en la CI, empezando por los módulos nuevos;
   - una regla de ESLint contra `Number()` sobre montos.
+- **A6. Una sola huella LF:** `aplicacion/manifiesto_corrida.py:57` y `scripts/medicion_ia/__init__.py` (`huella_lf`) hacen lo mismo; al descongelar `aplicacion/` queda una sola, pública, y la otra la importa (hallazgo del constructor de E0-04, 2026-12-02).
 - **A3. El primer arranque no falla en silencio.** `operacion/lanzador.py:304`: si no hay cuentas y no se pudo emitir el código de instalación, se avisa en la consola y se registra con traza.
 
 ## 6. Etapa 3: construcción (abril a julio de 2027, Fase 3)

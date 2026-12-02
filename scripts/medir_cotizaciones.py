@@ -21,7 +21,6 @@ desarrollo es una referencia, no la cifra de la tesis (protocolo E0-02).
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import sys
 from collections.abc import Callable, Mapping
@@ -33,9 +32,14 @@ if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
 from asistente.experimento.metricas import wilson  # noqa: E402
-from scripts.medicion_ia import DestinoInvalido, Extractor, destino_seguro  # noqa: E402
+from scripts.medicion_ia import (  # noqa: E402
+    DestinoInvalido,
+    Extractor,
+    Formato,
+    destino_seguro,
+    huella_lf,
+)
 from scripts.medicion_ia.banco_cotizaciones import (  # noqa: E402
-    FORMATOS,
     VerdadInvalida,
     validar_linea_verdad,
 )
@@ -55,7 +59,7 @@ from scripts.medir_auditoria_libro import (  # noqa: E402
 EXTRACTORES: dict[str, Callable[[], Extractor]] = {"reglas": ExtractorPorReglas}
 
 _LINEA_BASE = RAIZ / "scripts" / "medicion_ia" / "linea_base_cotizaciones.py"
-_NOMBRE_FORMATO = {"texto": "texto", "pdf": "PDF", "png": "imagen"}
+_NOMBRE_FORMATO = {Formato.TEXTO: "texto", Formato.PDF: "PDF", Formato.PNG: "imagen"}
 _CLAVES_INDICE = ("id", "formato", "archivo", "verdad")
 
 
@@ -72,7 +76,7 @@ class Entrada:
     """Una cotización del banco ya validada: su archivo y su verdad."""
 
     id: str
-    formato: str
+    formato: Formato
     archivo: Path
     verdad: list[dict]
 
@@ -110,10 +114,12 @@ def _entrada(banco: Path, cruda: object) -> Entrada:
         raise BancoInvalido(
             f"una entrada del índice no trae {', '.join(_CLAVES_INDICE)}: {cruda!r}"
         )
-    if cruda["formato"] not in FORMATOS:
-        raise BancoInvalido(f"{cruda['id']}: formato «{cruda['formato']}» desconocido")
+    try:
+        formato = Formato(cruda["formato"])
+    except ValueError:
+        raise BancoInvalido(f"{cruda['id']}: formato «{cruda['formato']}» desconocido") from None
     archivo, verdad = (_dentro(banco, cruda["id"], cruda[c]) for c in ("archivo", "verdad"))
-    return Entrada(cruda["id"], cruda["formato"], archivo, _verdad(cruda["id"], verdad))
+    return Entrada(cruda["id"], formato, archivo, _verdad(cruda["id"], verdad))
 
 
 def _dentro(banco: Path, cot_id: str, relativa: str) -> Path:
@@ -151,11 +157,6 @@ def cargar_banco(banco: Path) -> tuple[dict, list[Entrada]]:
 
 
 # --- la medición ----------------------------------------------------------------------------------
-
-
-def _huella_lf(ruta: Path) -> str:
-    """SHA-256 con finales LF: el mismo en Windows (core.autocrlf) y en Linux."""
-    return hashlib.sha256(ruta.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def _sumar(destino: dict[str, list[int]], parcial: Mapping[str, tuple[int, int]]) -> None:
@@ -197,7 +198,7 @@ def _carga(extractor: str, indice: dict, ruta_indice: Path, detalle: list[dict])
     solo_texto = {c: [0, 0] for c in CAMPOS}
     for una in detalle:
         _sumar(todo, una["por_campo"])
-        if una["formato"] == "texto":
+        if una["formato"] is Formato.TEXTO:
             _sumar(solo_texto, una["por_campo"])
     por_formato: dict[str, int] = {}
     for una in detalle:
@@ -206,8 +207,9 @@ def _carga(extractor: str, indice: dict, ruta_indice: Path, detalle: list[dict])
         "extractor": extractor,
         "manifiesto": {
             "semilla_banco": indice.get("semilla"),
-            "sha256_indice": _huella_lf(ruta_indice),
-            "sha256_linea_base": _huella_lf(_LINEA_BASE),
+            "sha256_indice": huella_lf(ruta_indice),
+            "sha256_linea_base": huella_lf(_LINEA_BASE),
+            "sha256_metrica": huella_lf(Path(__file__)),
         },
         "banco": {
             "cotizaciones": len(detalle),

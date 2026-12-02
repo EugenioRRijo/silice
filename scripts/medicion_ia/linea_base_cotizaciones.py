@@ -45,7 +45,7 @@ if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
 from aplicacion.cifras import BLANCOS, texto_de_cifra  # noqa: E402
-from scripts.medicion_ia import MESES, Extraccion, leer_cifra  # noqa: E402
+from scripts.medicion_ia import MESES, Extraccion, Formato, leer_cifra  # noqa: E402
 from scripts.medicion_ia.banco_cotizaciones import CAMPOS_VERDAD  # noqa: E402
 
 __all__ = [
@@ -336,9 +336,9 @@ class ExtractorPorReglas:
     en UTF-8; un PDF, una imagen o un texto en otra codificación se declaran no leídos."""
 
     nombre = "reglas"
-    formatos = frozenset({"texto"})
+    formatos = frozenset({Formato.TEXTO})
 
-    def extraer(self, ruta: Path, formato: str) -> Extraccion:
+    def extraer(self, ruta: Path, formato: Formato) -> Extraccion:
         if formato not in self.formatos:
             return Extraccion([], leida=False, motivo=MOTIVO_NO_LEE)
         try:

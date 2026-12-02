@@ -51,7 +51,13 @@ if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
 from aplicacion.cifras import texto_de_cifra  # noqa: E402
-from scripts.medicion_ia import MESES, DestinoInvalido, destino_seguro, leer_cifra  # noqa: E402
+from scripts.medicion_ia import (  # noqa: E402
+    MESES,
+    DestinoInvalido,
+    Formato,
+    destino_seguro,
+    leer_cifra,
+)
 
 __all__ = [
     "CAMPOS_VERDAD",
@@ -72,7 +78,7 @@ __all__ = [
 SEMILLA = 20261129
 #: Cotizaciones del banco: 36 en texto, 6 en PDF y 6 en imagen.
 CANTIDAD = 48
-FORMATOS = ("texto", "pdf", "png")
+FORMATOS = tuple(Formato)
 CARPETA_FIXTURE = RAIZ / "tests" / "fixtures" / "cotizaciones"
 
 #: Los campos de cada línea de la verdad, en este orden (el de la tarjeta E0-03).
@@ -214,7 +220,7 @@ class Cotizacion:
     verdad, una línea por insumo con los diez campos de `CAMPOS_VERDAD`."""
 
     id: str
-    formato: str
+    formato: Formato
     proveedor: str
     fecha: str
     texto: str
@@ -349,18 +355,20 @@ def _componer_documento(i: int, prov: str, f: date, filas, condiciones, moneda: 
 # --- el banco ----------------------------------------------------------------------------------
 
 
-def _formato(i: int, cantidad: int) -> str:
+def _formato(i: int, cantidad: int) -> Formato:
     # Uno de cada ocho en PDF y uno de cada ocho en imagen; el resto en texto.
-    return {3: "pdf", 7: "png"}.get(i % 8, "texto") if cantidad > 1 else "texto"
+    if cantidad <= 1:
+        return Formato.TEXTO
+    return {3: Formato.PDF, 7: Formato.PNG}.get(i % 8, Formato.TEXTO)
 
 
 def _es_chat(i: int) -> bool:
     return i % 4 in (0, 1)
 
 
-def _informal(i: int, formato: str) -> str | None:
+def _informal(i: int, formato: Formato) -> str | None:
     """La escritura informal de la cotización `i` (solo en texto; ver `ESCRITURAS_INFORMALES`)."""
-    if formato != "texto":
+    if formato is not Formato.TEXTO:
         return None
     elegida = ESCRITURAS_INFORMALES[(3 * i) % len(ESCRITURAS_INFORMALES)]
     if elegida == "linea_partida" and not _es_chat(i):
@@ -380,7 +388,7 @@ class _Plan:
     """Lo que vale para toda una cotización: lo que se escribe y lo que dice su verdad."""
 
     i: int
-    formato: str
+    formato: Formato
     proveedor: str
     fecha: date
     tasa: Decimal
@@ -426,7 +434,7 @@ def _plan(rng: random.Random, i: int, cantidad: int) -> _Plan:
     condiciones, verdad = _condiciones(rng, i, texto_de_cifra(tasa.normalize()), informal)
     verdad = {**verdad, "fecha": fecha.isoformat(), "proveedor": proveedor}
     estilo = _ESTILOS_CIFRA[i % len(_ESTILOS_CIFRA)]
-    moneda_global = formato == "texto" and i % 6 == 4
+    moneda_global = formato is Formato.TEXTO and i % 6 == 4
     return _Plan(i, formato, proveedor, fecha, tasa, moneda, estilo, moneda_global, informal,
                  condiciones, verdad)  # fmt: skip
 
@@ -436,10 +444,10 @@ def _fila_y_verdad(rng: random.Random, plan: _Plan, n: int, insumo_def) -> tuple
     insumo, unidad, minimo, maximo = insumo_def
     i, estilo, informal = plan.i, plan.estilo, plan.informal
     moneda = plan.moneda
-    if not plan.moneda_global and plan.formato == "texto" and i % 9 == 2 and n == 0:
+    if not plan.moneda_global and plan.formato is Formato.TEXTO and i % 9 == 2 and n == 0:
         moneda = "Bs" if moneda == "USD" else "USD"  # una cotización con dos monedas
     valor = _precio(rng, minimo, maximo, moneda, plan.tasa, estilo)
-    sin_marca = plan.formato != "texto" or plan.moneda_global
+    sin_marca = plan.formato is not Formato.TEXTO or plan.moneda_global
 
     def escribir(cifra: str) -> str:
         return cifra if sin_marca else _con_moneda(cifra, moneda, i + n, informal)
@@ -475,7 +483,7 @@ def _cotizacion(rng: random.Random, plan: _Plan) -> Cotizacion:
         validar_linea_verdad(linea)  # el generador cumple la misma forma que exige la medición
     if plan.informal == "flete_cobrado":
         filas.append(_fila_del_flete(rng, plan))
-    if plan.formato == "texto":
+    if plan.formato is Formato.TEXTO:
         cabecera = _MONEDA_GLOBAL[plan.moneda][plan.i % len(_MONEDA_GLOBAL[plan.moneda])]
         texto = _componer_texto(rng, plan.i, plan.proveedor, plan.fecha, filas, plan.condiciones,
                                 cabecera if plan.moneda_global else None)  # fmt: skip
@@ -603,10 +611,12 @@ def generar_banco(
     banco = construir_banco(semilla, cantidad)
     destino.mkdir(parents=True, exist_ok=True)
     for cot in banco:
-        if cot.formato == "texto":
+        if cot.formato is Formato.TEXTO:
             (destino / cot.archivo).write_bytes(cot.texto.encode("utf-8"))
         elif binarios:
-            (_escribir_pdf if cot.formato == "pdf" else _escribir_png)(destino / cot.archivo, cot)
+            (_escribir_pdf if cot.formato is Formato.PDF else _escribir_png)(
+                destino / cot.archivo, cot
+            )
         verdad = {"id": cot.id, "formato": cot.formato, "archivo": cot.archivo,
                   "lineas": list(cot.lineas)}  # fmt: skip
         (destino / cot.verdad).write_bytes(_json(verdad))
