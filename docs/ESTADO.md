@@ -199,7 +199,7 @@ verde, run 46775642502):
 - la tarea de deuda D-1 para después del 2026-12-16;
 - la poda de 281 ramas locales ya fusionadas.
 
-En curso: la ola 2 (E0-04, el banco de errores de sentido para B) y las correcciones de la v9 del anteproyecto. Las recomendaciones de ub-mode y de ECC se adoptan por defecto (decisión de Eugenio del 2026-12-01).
+Ola 2 (E0-04, el banco de errores de sentido para B) HECHA y aprobada por el árbitro en la ronda 2; la v9 del anteproyecto, terminada fuera del repositorio (se revisa en Word). Las recomendaciones de ub-mode y de ECC se adoptan por defecto (decisión de Eugenio del 2026-12-01).
 
 **2026-11-29: plan maestro de la tesis APROBADO** ([plan](planes/2026-11-29-plan-maestro-tesis.md),
 [diseño de la cadena con IA](especificaciones/2026-11-29-cadena-ia-design.md), en `feature/cadena-ia`). Lo manda

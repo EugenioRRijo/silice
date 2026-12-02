@@ -64,13 +64,16 @@ from adapters.hoja_empresa.perfil import cargar_perfil  # noqa: E402
 from aplicacion.cifras import texto_de_cifra  # noqa: E402
 from scripts.medicion_ia import (  # noqa: E402
     TIPOS_SENTIDO,
+    BancoInvalido,
     Componente,
     DestinoInvalido,
     ErrorSembrado,
     PartidaVista,
     TipoSentido,
+    dentro_del_banco,
     destino_seguro,
     leer_cifra,
+    leer_json,
 )
 from tests.fixtures.libros_empresa import (  # noqa: E402
     INSUMOS,
@@ -107,11 +110,6 @@ POR_TIPO = 8
 CARPETA_FIXTURE = RAIZ / "tests" / "fixtures" / "sentido"
 
 _CELDA = re.compile(r"^[A-Z][A-Z0-9 \-]*![A-Z]{1,3}[0-9]+$")
-
-
-class BancoInvalido(ValueError):  # noqa: N818 (nombre de dominio)
-    """El banco no tiene la forma que se mide (vacío, una clave o una vista mal formada) o los
-    parámetros no caben. El mensaje dice qué y dónde."""
 
 
 # --- el banco -----------------------------------------------------------------------------------
@@ -608,27 +606,6 @@ def _error_a_json(e: ErrorSembrado) -> dict:
     }
 
 
-def _leer_json(ruta: Path) -> dict:
-    try:
-        datos = json.loads(ruta.read_bytes().decode("utf-8"))
-    except FileNotFoundError:
-        raise BancoInvalido(f"falta «{ruta.name}» en el banco") from None
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        raise BancoInvalido(f"«{ruta.name}» no es un JSON legible") from None
-    if not isinstance(datos, dict):
-        raise BancoInvalido(f"«{ruta.name}» no es un objeto JSON")
-    return datos
-
-
-def _dentro(carpeta: Path, relativa: object) -> Path:
-    if not isinstance(relativa, str):
-        raise BancoInvalido(f"el índice nombra un archivo que no es texto: {relativa!r}")
-    ruta = (carpeta / relativa).resolve()
-    if not ruta.is_relative_to(carpeta.resolve()):
-        raise BancoInvalido(f"«{relativa}» queda fuera del banco")
-    return ruta
-
-
 def _texto(dato: Mapping, campo: str, donde: str) -> str:
     valor = dato.get(campo)
     if not isinstance(valor, str) or not valor.strip():
@@ -702,7 +679,7 @@ def _partida(dato: object, donde: str) -> PartidaVista:
 
 
 def _vista_de(ruta: Path, libro_id: str) -> tuple[PartidaVista, ...]:
-    partidas = _leer_json(ruta).get("partidas")
+    partidas = leer_json(ruta).get("partidas")
     if not isinstance(partidas, list) or not partidas:
         raise BancoInvalido(f"{libro_id}: la vista no trae partidas")
     vista = tuple(_partida(p, libro_id) for p in partidas)
@@ -723,25 +700,36 @@ def _error(dato: object, libros: Mapping[str, tuple[PartidaVista, ...]]) -> Erro
     filas = {p.fila for p in libros[libro]}
     if fila not in filas:
         raise BancoInvalido(f"{donde}: la fila {fila} no es una partida del libro")
-    tipo = _texto(dato, "tipo", donde)
-    if tipo not in TIPOS_SENTIDO:
-        raise BancoInvalido(f"{donde}: tipo «{tipo}» desconocido")
     par = dato.get("par")
-    if (tipo == TipoSentido.PARTIDA_DUPLICADA) != (par is not None) or (
-        par is not None and (type(par) is not int or par not in filas or par == fila)
-    ):
+    if par is not None and (type(par) is not int or par not in filas or par == fila):
+        raise BancoInvalido(f"{donde}: el par debe ser otra partida del libro")
+    campos = (libro, fila, _texto(dato, "tipo", donde), _texto(dato, "cambio", donde),
+              _texto(dato, "original", donde), _celdas(dato.get("celdas"), donde), par)  # fmt: skip
+    try:  # el tipo y la regla del par (solo en la duplicada) viven en ErrorSembrado
+        return ErrorSembrado(*campos)
+    except ValueError as error:
+        raise BancoInvalido(f"{donde}: {error}") from None
+
+
+def _clave(ruta: Path, libros: Mapping[str, tuple[PartidaVista, ...]]) -> tuple[ErrorSembrado, ...]:
+    """La clave validada: no vacía, cada error bien formado, una partida con un solo error y dos
+    duplicadas nunca con el mismo par."""
+    errores = leer_json(ruta).get("errores")
+    if not isinstance(errores, list) or not errores:
+        raise BancoInvalido("la clave no trae ningún error")
+    clave = tuple(_error(e, libros) for e in errores)
+    pares = Counter((e.libro, e.par) for e in clave if e.par is not None)
+    if repetido := next((p for p, n in pares.items() if n > 1), None):
         raise BancoInvalido(
-            f"{donde}: el par debe ser otra partida del libro, y solo en la duplicada"
+            f"clave: dos duplicadas con el mismo par ({repetido[0]}, fila {repetido[1]}); el "
+            "emparejamiento no sabría a cuál acreditar un aviso sobre el original"
         )
-    return ErrorSembrado(
-        libro,
-        fila,
-        tipo,
-        _texto(dato, "cambio", donde),
-        _texto(dato, "original", donde),
-        _celdas(dato.get("celdas"), donde),
-        par,
-    )
+    partidas = Counter((e.libro, e.fila) for e in clave)
+    if repetida := next((p for p, n in partidas.items() if n > 1), None):
+        raise BancoInvalido(
+            f"clave: la partida {repetida[0]}, fila {repetida[1]}, aparece dos veces"
+        )
+    return clave
 
 
 def cargar_banco(carpeta: Path) -> BancoCargado:
@@ -755,7 +743,7 @@ def cargar_banco(carpeta: Path) -> BancoCargado:
             f"«{carpeta}» no tiene indice.json: genere el banco con "
             "scripts/medicion_ia/banco_sentido.py --destino <carpeta>."
         )
-    indice = _leer_json(ruta_indice)
+    indice = leer_json(ruta_indice)
     entradas = indice.get("libros")
     if not isinstance(entradas, list) or not entradas:
         raise BancoInvalido("indice.json no lista ningún libro")
@@ -764,23 +752,10 @@ def cargar_banco(carpeta: Path) -> BancoCargado:
         if not isinstance(entrada, dict):
             raise BancoInvalido("indice.json: un libro no es un objeto")
         libro_id = _texto(entrada, "id", "indice.json")
-        libros[libro_id] = _vista_de(_dentro(carpeta, entrada.get("vista")), libro_id)
-    ruta_clave = _dentro(carpeta, indice.get("clave"))
-    errores = _leer_json(ruta_clave).get("errores")
-    if not isinstance(errores, list) or not errores:
-        raise BancoInvalido("la clave no trae ningún error")
-    clave = tuple(_error(e, libros) for e in errores)
-    pares = Counter((e.libro, e.par) for e in clave if e.par is not None)
-    if repetido := next((p for p, n in pares.items() if n > 1), None):
-        raise BancoInvalido(
-            f"clave: dos duplicadas con el mismo par ({repetido[0]}, fila {repetido[1]}); el "
-            "emparejamiento no sabría a cuál acreditar un aviso sobre el original"
-        )
-    vistos: set[tuple[str, int]] = set()
-    for e in clave:
-        if (e.libro, e.fila) in vistos:
-            raise BancoInvalido(f"clave: la partida {e.libro}, fila {e.fila}, aparece dos veces")
-        vistos.add((e.libro, e.fila))
+        ruta = dentro_del_banco(carpeta, entrada.get("vista"), "indice.json")
+        libros[libro_id] = _vista_de(ruta, libro_id)
+    ruta_clave = dentro_del_banco(carpeta, indice.get("clave"), "indice.json")
+    clave = _clave(ruta_clave, libros)
     semilla = indice.get("semilla")
     if type(semilla) is not int:
         raise BancoInvalido("indice.json: la semilla debe ser un entero")

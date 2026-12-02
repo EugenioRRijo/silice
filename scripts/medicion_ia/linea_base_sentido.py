@@ -118,8 +118,6 @@ OFICIOS: tuple[OficioClave, ...] = (
     ),
 )
 
-_UNIDAD = str.maketrans({"²": "2", "³": "3"})
-
 
 def oficio_de(descripcion: str) -> OficioClave | None:
     """El primer oficio de `OFICIOS` cuya palabra aparece en la descripción, o `None`."""
@@ -128,7 +126,8 @@ def oficio_de(descripcion: str) -> OficioClave | None:
 
 
 def _unidad(texto: str) -> str:
-    return normalizar_texto(texto.translate(_UNIDAD)).replace(" ", "")
+    # «m²» queda «m2»: normalizar_texto descompone con NFKD
+    return normalizar_texto(texto).replace(" ", "")
 
 
 def _faltantes(p: PartidaVista, o: OficioClave) -> list[Aviso]:

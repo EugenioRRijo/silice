@@ -13,6 +13,8 @@ Lo que comparten los bancos, las líneas base y las mediciones, cada cosa en un 
   vendrá.
 - `destino_seguro` y `DestinoInvalido`: los informes y los bancos completos se escriben fuera de
   todo repositorio y sin sobrescribir (NORMAS §1).
+- `BancoInvalido`, `leer_json` y `dentro_del_banco`: la lectura de un banco del disco, con la
+  misma negativa en los dos bancos.
 - `huella_lf`: el SHA-256 de un archivo de texto con fin de línea LF, el mismo en Windows y Linux,
   para el manifiesto de cada medición.
 """
@@ -20,6 +22,7 @@ Lo que comparten los bancos, las líneas base y las mediciones, cada cosa en un 
 from __future__ import annotations
 
 import hashlib
+import json
 from collections.abc import Mapping, Sequence, Set
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -34,6 +37,7 @@ __all__ = [
     "MESES",
     "TIPOS_SENTIDO",
     "Aviso",
+    "BancoInvalido",
     "Componente",
     "DestinoInvalido",
     "ErrorSembrado",
@@ -43,8 +47,10 @@ __all__ = [
     "PartidaVista",
     "Revisor",
     "TipoSentido",
+    "dentro_del_banco",
     "destino_seguro",
     "huella_lf",
+    "leer_json",
     "leer_cifra",
 ]
 
@@ -209,6 +215,39 @@ class Revisor(Protocol):
     nombre: str
 
     def revisar(self, partidas: Sequence[PartidaVista]) -> list[Aviso]: ...
+
+
+# --- leer un banco -------------------------------------------------------------------------------
+
+
+class BancoInvalido(ValueError):  # noqa: N818 (nombre de dominio)
+    """Un banco no tiene la forma que se mide (falta un archivo, un JSON es ilegible, una verdad,
+    una vista o una clave están mal formadas, o el banco está vacío) o sus parámetros no caben. Se
+    detecta al cargar, antes de medir y de escribir nada; el mensaje dice qué y dónde."""
+
+
+def leer_json(ruta: Path) -> dict:
+    """El objeto JSON de `ruta` (UTF-8); `BancoInvalido` si falta, no se lee o no es un objeto."""
+    try:
+        datos = json.loads(Path(ruta).read_bytes().decode("utf-8"))
+    except FileNotFoundError:
+        raise BancoInvalido(f"falta «{ruta.name}» en el banco") from None
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise BancoInvalido(f"«{ruta.name}» no es un JSON legible") from None
+    if not isinstance(datos, dict):
+        raise BancoInvalido(f"«{ruta.name}» no es un objeto JSON")
+    return datos
+
+
+def dentro_del_banco(carpeta: Path, relativa: object, donde: str) -> Path:
+    """La ruta de un archivo que nombra el índice; `BancoInvalido` si no es texto o si sale de la
+    carpeta del banco. `donde` encabeza el mensaje (la cotización o el índice)."""
+    if not isinstance(relativa, str):
+        raise BancoInvalido(f"{donde}: el índice nombra un archivo que no es texto: {relativa!r}")
+    ruta = (Path(carpeta) / relativa).resolve()
+    if not ruta.is_relative_to(Path(carpeta).resolve()):
+        raise BancoInvalido(f"{donde}: «{relativa}» queda fuera del banco")
+    return ruta
 
 
 # --- el destino de lo que se escribe ----------------------------------------------------------

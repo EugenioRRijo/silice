@@ -33,11 +33,14 @@ if str(RAIZ) not in sys.path:
 
 from asistente.experimento.metricas import wilson  # noqa: E402
 from scripts.medicion_ia import (  # noqa: E402
+    BancoInvalido,
     DestinoInvalido,
     Extractor,
     Formato,
+    dentro_del_banco,
     destino_seguro,
     huella_lf,
+    leer_json,
 )
 from scripts.medicion_ia.banco_cotizaciones import (  # noqa: E402
     VerdadInvalida,
@@ -63,11 +66,6 @@ _NOMBRE_FORMATO = {Formato.TEXTO: "texto", Formato.PDF: "PDF", Formato.PNG: "ima
 _CLAVES_INDICE = ("id", "formato", "archivo", "verdad")
 
 
-class BancoInvalido(ValueError):  # noqa: N818 (nombre de dominio)
-    """El banco no tiene la forma que se mide: falta el índice o una verdad, o una verdad está mal
-    formada. Se detecta al cargar, antes de medir y de escribir nada."""
-
-
 # --- la entrada: el banco se valida una vez, al cargarlo -----------------------------------------
 
 
@@ -81,20 +79,8 @@ class Entrada:
     verdad: list[dict]
 
 
-def _leer_json(ruta: Path) -> dict:
-    try:
-        datos = json.loads(ruta.read_bytes().decode("utf-8"))
-    except FileNotFoundError:
-        raise BancoInvalido(f"falta «{ruta.name}» en el banco") from None
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        raise BancoInvalido(f"«{ruta.name}» no es un JSON legible") from None
-    if not isinstance(datos, dict):
-        raise BancoInvalido(f"«{ruta.name}» no es un objeto JSON")
-    return datos
-
-
 def _verdad(cot_id: str, ruta: Path) -> list[dict]:
-    lineas = _leer_json(ruta).get("lineas")
+    lineas = leer_json(ruta).get("lineas")
     if not isinstance(lineas, list) or not lineas:
         raise BancoInvalido(f"{cot_id}: la verdad no tiene líneas")
     for linea in lineas:
@@ -118,16 +104,10 @@ def _entrada(banco: Path, cruda: object) -> Entrada:
         formato = Formato(cruda["formato"])
     except ValueError:
         raise BancoInvalido(f"{cruda['id']}: formato «{cruda['formato']}» desconocido") from None
-    archivo, verdad = (_dentro(banco, cruda["id"], cruda[c]) for c in ("archivo", "verdad"))
+    archivo, verdad = (
+        dentro_del_banco(banco, cruda[c], cruda["id"]) for c in ("archivo", "verdad")
+    )
     return Entrada(cruda["id"], formato, archivo, _verdad(cruda["id"], verdad))
-
-
-def _dentro(banco: Path, cot_id: str, relativa: str) -> Path:
-    """La ruta de un archivo del banco; `BancoInvalido` si el índice la saca de la carpeta."""
-    ruta = (banco / relativa).resolve()
-    if not ruta.is_relative_to(banco.resolve()):
-        raise BancoInvalido(f"{cot_id}: «{relativa}» queda fuera del banco")
-    return ruta
 
 
 def _comprobar_archivos(entradas: list[Entrada], motor: Extractor) -> None:
@@ -149,7 +129,7 @@ def cargar_banco(banco: Path) -> tuple[dict, list[Entrada]]:
             f"«{banco}» no tiene indice.json: genere el banco con "
             "scripts/medicion_ia/banco_cotizaciones.py --destino <carpeta>."
         )
-    indice = _leer_json(ruta_indice)
+    indice = leer_json(ruta_indice)
     crudas = indice.get("cotizaciones")
     if not isinstance(crudas, list) or not crudas:
         raise BancoInvalido("indice.json no lista ninguna cotización")
