@@ -229,32 +229,64 @@ def test_decimal_desde_texto_solo_acepta_el_punto_del_contrato(texto):
 - [ ] **Paso 4:** verde.
 - [ ] **Paso 5:** commit `fix(api): llevar a la Hoja ya no acepta exponentes; mercado y vial sin copia de la regla (A1)`.
 
-### Tarea 20 (A1-f): la validación de citas de la IA lee las cifras con la regla única
+### Tarea 20 (A1-f): una sola regla para la cifra citada, y la validación de la IA la usa
 
 **Archivos:**
 - Modificar: `aplicacion/cifras.py` (añadir), `asistente/validacion.py:80-103` (`normalizar`, `numeros_de` y
   `_NUMERO`)
+- Crear: `tests/fixtures/cifras_citadas.json` (la tabla de oráculos, escrita a mano)
 - Prueba: `tests/unit/test_asistente_validacion.py`, `tests/unit/test_aplicacion_cifras.py`
 
 **Interfaces:**
 - Consume: `cifra_escrita` y `decimal_de_maquina` (tarea 1).
-- Produce: `cifra_citada(texto: str) -> Decimal` en `aplicacion/cifras.py`: una cifra **dentro de un texto citado**
-  (una cotización, la respuesta de la IA). Se lee con `cifra_escrita` y, si no cumple esa regla, como
-  `decimal_de_maquina`. Es lo que hoy hace `normalizar` a mano: «1.200» es 1200, «1.234,56» es 1234.56, «7.5» es 7.5 y
-  «1.2345» es 1.2345. Lanza `CifraInvalida` si no es ninguna de las dos. `asistente/validacion.py` conserva el
-  **rastreo** (encontrar números en el texto y las unidades mm/cm/m), pero convierte cada número con `cifra_citada`. La
-  regla de miles y coma sale de `normalizar`, que solo junta los espacios y reescribe cada número con su forma canónica
-  para la comparación literal (`validacion.py:204,214`).
+- Produce: `cifra_citada(texto: str, *, con_punto_decimal: bool) -> Decimal` en `aplicacion/cifras.py`. Es **la regla
+  única** para leer una cifra **dentro de un texto citado** (una cotización, la respuesta de la IA). Se lee con
+  `cifra_escrita`; solo si `con_punto_decimal` es verdadero y no cumple esa regla, se lee como `decimal_de_maquina`.
+  Lanza `CifraInvalida` si no la acepta. Con `con_punto_decimal=True` hace lo que hoy hace `normalizar` a mano:
+  «1.200» es 1200, «1.234,56» es 1234.56, «7.5» es 7.5 y «1.2345» es 1.2345. El parámetro es **obligatorio y con
+  nombre**, sin valor por omisión: cada llamada declara si acepta la vía del punto.
+- Produce: `PUNTO_DECIMAL_EN_COTIZACIONES: Final[bool] = False` en `aplicacion/cifras.py`, con el comentario «falso
+  mientras esté abierta la pregunta P6 de la especificación de la capacidad A». Es **el único lugar** donde se decide
+  si A acepta la vía del punto: la capacidad A pasa siempre esta constante y nunca un literal. Si Eugenio decide P6
+  aceptando la forma «1,250.00», el cambio de gramática se hace dentro de `cifra_citada`, no en quien la llama.
+- `asistente/validacion.py` llama `cifra_citada(..., con_punto_decimal=True)`, para conservar lo que acepta hoy. Sigue
+  encargándose del **rastreo** (encontrar los números en el texto y las unidades mm/cm/m) y convierte cada número con
+  `cifra_citada`. La regla de miles y coma sale de `normalizar`, que solo junta los espacios y reescribe cada número
+  en su forma canónica para la comparación literal (`validacion.py:204,214`).
+- **Contrato para `cifras_en`** (T1 de la [especificación de la capacidad A](../especificaciones/2026-12-02-capacidad-a-design.md)):
+  se construye sobre `cifra_citada`. El rastreo de candidatos lo define **solo** la T1 de A (§3.6), no este plan.
+  Aplica `cifra_citada` a cada candidato y descarta los que lanzan
+  `CifraInvalida`. **No lleva ninguna otra gramática de números.** Su firma pasa el parámetro sin cambiarlo:
+  `cifras_en(texto: str, *, con_punto_decimal: bool) -> tuple[Decimal, ...]`. La T1 añade esta prueba, que lee la
+  misma tabla:
+
+```python
+@pytest.mark.parametrize("caso", _tabla("cifras_citadas.json"), ids=lambda c: c["texto"])
+@pytest.mark.parametrize("con_punto", [False, True])
+def test_cifras_en_da_lo_mismo_que_cifra_citada(caso, con_punto):
+    try:
+        esperado = (cifra_citada(caso["texto"], con_punto_decimal=con_punto),)
+    except CifraInvalida:
+        esperado = ()
+    assert cifras_en(caso["texto"], con_punto_decimal=con_punto) == esperado
+```
 
 - [ ] **Paso 1: fijar y rojo.** En `test_asistente_validacion.py`, una tabla que fija lo que `numeros_de` y
-  `normalizar` devuelven hoy («1.200 m», «1.234,56 Bs», «7.5 cm», «1.2345», «12 mm», «2,5»). Pasa hoy. En
-  `test_aplicacion_cifras.py`, en rojo: `cifra_citada` con esos mismos casos, más «1e3» y «١٢» rechazados.
+  `normalizar` devuelven hoy («1.200 m», «1.234,56 Bs», «7.5 cm», «1.2345», «12 mm», «2,5», «1,250.00»). Pasa hoy.
+  Escribir `tests/fixtures/cifras_citadas.json`, con filas `{"texto", "sin_punto", "con_punto"}`: el valor esperado
+  en cada modo, o `null` si se rechaza. Por ejemplo, «7.5» es `null` sin punto y `"7.5"` con punto; «1.234,56» es
+  `"1234.56"` en los dos; «1e3», «١٢» y «1,250.00» son `null` en los dos (P6 abierta). En `test_aplicacion_cifras.py`,
+  en rojo: `test_cifra_citada_cumple_la_tabla` con los dos modos, más
+  `test_la_capacidad_a_no_acepta_el_punto_mientras_p6_este_abierta`
+  (`assert PUNTO_DECIMAL_EN_COTIZACIONES is False`).
 - [ ] **Paso 2:** correr → solo fallan las de `cifra_citada` (`ImportError`).
-- [ ] **Paso 3:** implementar `cifra_citada`; `validacion.py` la importa (permitido por
+- [ ] **Paso 3:** implementar `cifra_citada` y la constante; `validacion.py` las importa (lo permite
   `tests/unit/test_arquitectura_asistente.py:54-60`, que admite `aplicacion.cifras`).
-- [ ] **Paso 4:** la tabla fijada sigue en verde, igual que `test_asistente_validacion.py`,
-  `tests/unit/test_asistente_explicar_riesgo.py` y `tests/unit/test_arquitectura_asistente.py`.
-- [ ] **Paso 5:** commit `refactor(asistente): las cifras citadas se leen con la regla de aplicacion/cifras.py (A1, ADR 16)`.
+- [ ] **Paso 4:** en verde la tabla fijada, `test_asistente_validacion.py`, `tests/unit/test_asistente_explicar_riesgo.py`
+  y `tests/unit/test_arquitectura_asistente.py`. Si un caso fijado cambia (lo esperable es «1,250.00», que hoy
+  `normalizar` parte en pedazos), el cambio se anota en el commit con su razón: lo ambiguo se rechaza. No se ajusta la
+  regla para imitar lo de antes.
+- [ ] **Paso 5:** commit `refactor(asistente): las cifras citadas se leen con la regla unica de aplicacion/cifras.py (A1, ADR 16)`.
 
 ### Tarea 6 (A2): un error del programa no se presenta como culpa del archivo
 
