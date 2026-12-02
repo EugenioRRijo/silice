@@ -13,3 +13,7 @@ docs/licencias_webview2/*.txt text eol=lf
 # Banco ficticio de cotizaciones (E0-03): tests/unit/test_banco_cotizaciones.py lo compara byte a byte con
 # el generador, que escribe LF; sin esto la CI de Windows con core.autocrlf lo sacaria en CRLF
 tests/fixtures/cotizaciones/* text eol=lf
+
+# Banco ficticio de errores de sentido (E0-04): tests/unit/test_banco_sentido.py lo compara byte a byte con el
+# generador, que escribe LF
+tests/fixtures/sentido/* text eol=lf

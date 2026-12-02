@@ -11,15 +11,18 @@ Los oráculos son cotizaciones escritas a mano en esta prueba y su lectura hecha
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from decimal import Decimal
+from enum import StrEnum
 from pathlib import Path
 
 import pytest
 
 from aplicacion.cifras import cifra_escrita
 from scripts import medir_cotizaciones as mc
+from scripts.medicion_ia import Extraccion, Formato, huella_lf
 from scripts.medicion_ia import banco_cotizaciones as bc
 from scripts.medicion_ia import linea_base_cotizaciones as lb
 
@@ -124,6 +127,8 @@ def test_moneda_declarada_para_toda_la_cotizacion() -> None:
         ("Se cancela a BCV del día", "BCV"),
         ("tasa 36,5", "36,5"),
         ("Calculado a tasa: 40,25 Bs/$", "40,25"),
+        # con las dos, manda la cifra: dice más que «BCV» (hallazgo 5 del árbitro)
+        ("Precios a tasa BCV 36,5 Bs/$", "36,5"),
         ("Pago de contado", None),
     ],
 )
@@ -205,6 +210,17 @@ def test_la_fecha(encabezado: str, fecha: str | None) -> None:
     assert linea["fecha"] == fecha
 
 
+def test_la_fecha_del_encabezado_del_chat_manda_sobre_la_del_cuerpo() -> None:
+    """Hallazgo 5 del árbitro: el precio vale el día en que se envió el mensaje, aunque el texto
+    pegado antes nombre otra fecha (aquí, la de una cotización anterior que se reenvía)."""
+    texto = (
+        "Reenvío la cotización N.° 45 del 10/11/2026 con precios nuevos\n"
+        "14/11/2026, 9:32 a. m. - Agregados Turbián C.A.: - Arena lavada: $ 22,50 el m3\n"
+    )
+    (linea,) = lb.extraer_por_reglas(texto)
+    assert linea["fecha"] == "2026-11-14"
+
+
 @pytest.mark.parametrize(
     ("texto", "proveedor"),
     [("Proveedor: Concretos Ostravel\n- Arena lavada: $ 22,50 el m3", "Concretos Ostravel"),
@@ -276,6 +292,52 @@ def test_el_extractor_lee_igual_un_texto_con_fin_de_linea_crlf(tmp_path: Path) -
     ruta = tmp_path / "c.txt"
     ruta.write_bytes(WHATSAPP.replace("\n", "\r\n").encode("utf-8"))
     assert lb.ExtractorPorReglas().extraer(ruta, "texto").lineas == lb.extraer_por_reglas(WHATSAPP)
+
+
+# --- la forma de una extracción y de un formato (hallazgo 6 del árbitro) -------------------------
+
+
+@pytest.mark.parametrize(
+    ("lineas", "leida", "motivo"),
+    [([{"insumo": "Arena"}], False, "no la leyó"), ([], True, "un motivo de más"),
+     ([], False, None), ([], False, "  "), ([], True, "")],
+    ids=["no-leida-con-lineas", "leida-con-motivo", "no-leida-sin-motivo", "motivo-en-blanco",
+         "leida-con-motivo-vacio"],
+)  # fmt: skip
+def test_una_extraccion_ilegal_no_se_puede_construir(lineas, leida: bool, motivo) -> None:
+    with pytest.raises(ValueError, match="extracción"):
+        Extraccion(lineas, leida=leida, motivo=motivo)
+
+
+def test_una_extraccion_legal_se_construye() -> None:
+    assert Extraccion([{"insumo": "Arena"}]).leida is True
+    assert Extraccion([], leida=False, motivo="no lee PDF").motivo == "no lee PDF"
+    assert Extraccion([]).lineas == []  # leída y sin líneas: una cotización vacía
+
+
+def test_los_formatos_son_un_conjunto_cerrado() -> None:
+    assert issubclass(Formato, StrEnum)
+    assert {f.value for f in Formato} == {"texto", "pdf", "png"}
+    assert bc.FORMATOS == tuple(Formato)
+    with pytest.raises(ValueError):
+        Formato("docx")
+
+
+def test_el_extractor_por_reglas_declara_sus_formatos_con_el_enum() -> None:
+    assert lb.ExtractorPorReglas().formatos == frozenset({Formato.TEXTO})
+
+
+def test_el_banco_cargado_trae_el_formato_como_enum() -> None:
+    _, entradas = mc.cargar_banco(bc.CARPETA_FIXTURE)
+    assert all(isinstance(e.formato, Formato) for e in entradas)
+    assert {e.formato for e in entradas} == set(Formato)
+
+
+def test_la_huella_lf_es_la_misma_con_crlf(tmp_path: Path) -> None:
+    lf, crlf = tmp_path / "lf.txt", tmp_path / "crlf.txt"
+    lf.write_bytes(b"a\nb\n")
+    crlf.write_bytes(b"a\r\nb\r\n")
+    assert huella_lf(lf) == huella_lf(crlf) == hashlib.sha256(b"a\nb\n").hexdigest()
 
 
 # --- exactitud_por_campo ---------------------------------------------------------------------
@@ -460,6 +522,8 @@ def _medir(banco: Path, tmp_path: Path) -> tuple[Path, str]:
 def test_medir_escribe_el_json_con_sus_claves(banco_en_disco: Path, tmp_path: Path) -> None:
     destino, _ = _medir(banco_en_disco, tmp_path)
     carga = json.loads(destino.read_text(encoding="utf-8"))
+    # la métrica también se congela con su huella (protocolo §3.6)
+    assert carga["manifiesto"]["sha256_metrica"] == huella_lf(Path(mc.__file__))
     assert set(carga) == {
         "extractor",
         "manifiesto",
