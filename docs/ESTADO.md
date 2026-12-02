@@ -194,8 +194,11 @@ subir nada.
 - **Tres líneas en un solo repositorio** ([manual de orquestación](manual_orquestacion.md) §5, regla 13): un árbol
   por carril, el checkout principal más dos árboles de `.worktrees/`, dentro de NORMAS §3. La CI por área pasó a
   «después de defender» (ub-mode: el repositorio es público y el ahorro era de unos 3 minutos).
-- **Por decidir antes del 2026-12-16 (Eugenio):** qué árboles de `.worktrees/` se retiran y qué pasa con su trabajo
-  sin guardar ([plan D-1](planes/2026-12-02-plan-deuda-d1.md), Paso 0). Eugenio pidió «inventario y propuesta».
+- **Paso 0 de D-1, HECHO el 2026-12-02** (Eugenio: «Sí, apégate a la propuesta» y «Moverlos a un respaldo local»):
+  se retiraron s2m3, s2mb-maprex, s2mc, s4 y s43 sin `--force`; su trabajo único quedó en las ramas locales
+  `archivo/s2mb-maprex`, `archivo/s2mc-tablero-control` y `archivo/front-b1-portada-2026-11-29` (sin subir); los datos
+  locales ignorados de s4 y s43 se movieron sin abrirlos a `C:/Users/euger/Silice-respaldos/2026-12-02`, fuera del
+  repositorio y de OneDrive. Quedan `sf` y `tanda`, limpias, para las líneas de D-1.
 - **Tesis** ([brecha de los capítulos](tesis/2026-12-02-brecha-capitulos.md)), decisiones de Eugenio:
   - DR1: seis capítulos, con el desarrollo aparte de los resultados;
   - DR2: marcadores en el repositorio y las cifras reales en un archivo local;
