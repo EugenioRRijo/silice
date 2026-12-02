@@ -467,7 +467,8 @@ def test_cifras_en_da_lo_mismo_que_cifra_citada(caso, con_punto):
 - Produce: un bloque con `files` = las carpetas y archivos que hoy vigilan las 14 pruebas con expresiones regulares
   (lista exacta: lo que recorre cada una; hoy son `src/paginas/hoja/**`, `src/paginas/versiones/**`,
   `src/paginas/mercado/**`, `src/bienvenida/**`, `src/comun/CampoConBusqueda.tsx` y
-  `src/paginas/control/AntesYDespues.tsx`), `ignores: ["**/*.test.*"]`, y `no-restricted-syntax` con estos
+  `src/paginas/control/AntesYDespues.tsx`; más `src/api/mercado.ts` y `src/api/librosAuditoria.ts`, que crean las
+  tareas 14 y 15, por eso la lista se mide después de ellas), `ignores: ["**/*.test.*"]`, y `no-restricted-syntax` con estos
   selectores y el mensaje «Los montos viajan como texto: use formatoEsVe o leerCifra, nunca Number.»:
   `CallExpression[callee.name=/^(Number|parseFloat|parseInt)$/]`,
   `CallExpression[callee.object.name='Number'][callee.property.name=/^(parseFloat|parseInt)$/]`,
@@ -621,13 +622,90 @@ Cierre de la Ola 1: suite completa de Python y del front, `ruff`, `meta_datos.py
 | 1. Frontera | 5 → 8 → 9 → 10 | 5 toca `libros.py` (carril 2 de la Ola 1); 8 a 10 tocan archivos de las tareas 3 y 4 y necesitan el traductor de la 7; la 8 mide el tope del trinquete sobre la Ola 1 ya unida |
 | 2. CI | 16 → 17 | 17 tipa `api/errores.py` y `aplicacion/cifras.py`; las dos tocan `ci.yml` |
 
-**Cómo se reparten los commits:** cada carril trabaja en su propio árbol (se reutilizan los de `.worktrees/`; no se
-crean nuevos, por el peso del repositorio) y en su propia rama (`feature/deuda-d1-cifras`, `-errores` y `-front`), y
+**Cómo se reparten los commits:** cada carril trabaja en su propia carpeta (el checkout principal o uno de los dos
+árboles de `.worktrees/` que permite NORMAS §3; no se crean nuevos, por el peso del repositorio; ver «Reparto por líneas», Paso 0) y en su propia rama (`feature/deuda-d1-cifras`, `-errores` y `-front`), y
 Claude las une en `feature/deuda-d1` al cerrar la ola. Los revisores `silice-rev-*` y el árbitro revisan cada tarea;
 `ecc:code-review` revisa la rama entera.
 
 **Orden si hay un solo agente:** 1, 2, 20, 6, 11, 3, 4, 7, 5, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19. Primero va lo que
 condiciona la IA A y el primer arranque, como pedía la recomendación de la auditoría.
+
+## Reparto por líneas (2026-12-02)
+
+Eugenio decidió el 2026-12-02 trabajar en tres líneas con agentes (manual de orquestación, §5, regla 13). Esta sección
+asigna las tareas de arriba a esas líneas sin cambiar su contenido. Los carriles de «Orden y paralelo» siguen valiendo:
+cada carril es un agente.
+
+**Lo que resulta del mapa de archivos:**
+- **Ninguna tarea de D-1 toca `migraciones/` ni el esquema de `instalacion.db`.** La línea de base de datos
+  (`silice-base-datos`) no tiene tarea en D-1. Su lugar entre los 3 agentes lo ocupa el segundo carril del back.
+- **Ninguna tarea cambia una ruta.** Las tareas 3, 4, 5 y 8 a 10 cambian qué entrada da 422, no la forma de las
+  respuestas. La tarea 7 deja `tests/unit/test_openapi.py` en verde. Las 14 y 15 leen respuestas que ya están en
+  `docs/api.json`: el front trabaja contra el contrato del commit en que empieza la ola, no contra el back de la otra
+  línea. Si una tarea descubre que necesita cambiar `docs/api.json`, se detiene. La línea back hace primero el commit del
+  contrato, que sale del código (regla 13: el modelo, la firma de la ruta, su prueba de contrato y `docs/api.json`
+  regenerado).
+
+| Tarea | Línea (agente) | Ola y carril | Archivos de producción | Espera a |
+|---|---|---|---|---|
+| 1 | back (`silice-backend`) | 1, cifras | `aplicacion/cifras.py` | — |
+| 2 | back (`silice-backend`) | 1, cifras | `aplicacion/composicion.py` | 1 |
+| 3 | back (`silice-backend`) | 1, cifras | `api/rutas/{fcas,riesgo,produccion}.py` | 1 |
+| 4 | back (`silice-backend`) | 1, cifras | `api/rutas/{mercado,hoja_llevar}.py`, `api/esquemas_vial.py` | 1, 2 |
+| 20 | back (`silice-asistente-ia`) | 1, cifras | `aplicacion/cifras.py`, `asistente/validacion.py`, `tests/fixtures/cifras_citadas.json` | 1 (mismo archivo: va después de 4, en el mismo árbol) |
+| 6 | back (`silice-backend`) | 1, errores | `api/errores.py` (nuevo), `api/rutas/{libros,hoja_libro}.py` | — |
+| 7 | back (`silice-backend`) | 1, errores | `api/errores.py`, `api/main.py` | 6 |
+| 11 | back (`silice-backend`) | 1, errores | `operacion/lanzador.py` | — (va en el carril para no abrir un cuarto agente) |
+| 12 | back (`silice-backend`) | 1, errores | `aplicacion/manifiesto_corrida.py`, `scripts/medicion_ia/__init__.py` | `scripts/medicion_ia/` en `main` |
+| 13 | front (`silice-frontend`) | 1, front | `frontend-desktop/src/api/lectores.ts` | — |
+| 14 | front (`silice-frontend`) | 1, front | `src/api/mercado.ts`, `src/paginas/mercado/*`, `src/paginas/hoja/ObjetivoDeMercado.tsx` | 13 |
+| 15 | front (`silice-frontend`) | 1, front | `src/api/librosAuditoria.ts`, `src/visor/Visor.tsx`, `src/api/tipos.ts` | 13 |
+| 18 | front (`silice-frontend`) | 1, front | `frontend-desktop/eslint.config.js` | 14 y 15 (su lista `files` incluye `src/api/mercado.ts` y `src/api/librosAuditoria.ts`, que crean ellas) |
+| 19 | front (`silice-frontend`) | 1, front | las 14 pruebas con expresiones regulares | 18 y 14 (`Cotizaciones.test.tsx` y `sinCalculo.test.ts` son de `paginas/mercado/`; ninguna de las 14 está en `visor/`) |
+| 5 | back (`silice-backend`) | 2, frontera | `api/rutas/libros.py` | cierre de la Ola 1 (6 tocó `libros.py`) |
+| 8 | back (`silice-backend`) | 2, frontera | `api/rutas/{indices,precios_empresa,fcas}.py` | 7 y la Ola 1 unida (mide el tope) |
+| 9 | back (`silice-backend`) | 2, frontera | `api/rutas/{produccion,vial,riesgo,revision,auditorias,rendimientos}.py` | 8 |
+| 10 | back (`silice-backend`) | 2, frontera | los 19 archivos de una sola ocurrencia | 9 |
+| 16 | back (`silice-backend`) | 2, CI | `scripts/trinquete_complejidad.py` y `.json`, `ci.yml` | cierre de la Ola 1 |
+| 17 | back (`silice-backend`) | 2, CI | `pyproject.toml`, `uv.lock`, `ci.yml` (y, si mypy lo pide, `aplicacion/cifras.py`, `api/errores.py` y `scripts/medicion_ia/`) | 16 (`ci.yml`), la Ola 1 (tipa `api/errores.py` y `aplicacion/cifras.py`) y `scripts/medicion_ia/` en `main` (PR #164) |
+
+**Por línea:**
+- **Back:** tareas 1 a 12, 16, 17 y 20, en dos carriles con un agente cada uno. En la Ola 1 son cifras
+  (1 → 2 → 3 → 4 → 20) y errores (6 → 7 → 11 → 12). En la Ola 2 son frontera (5 → 8 → 9 → 10) y CI (16 → 17).
+  La tarea 20 la hace `silice-asistente-ia` en el árbol del carril de cifras, después de la 4: comparte
+  `aplicacion/cifras.py` con la 1.
+- **Front:** tareas 13, 14, 15, 18 y 19, en la Ola 1 (13 → 14 → 15 → 18 → 19). En la Ola 2 no tiene tareas.
+- **Base de datos:** ninguna.
+
+**Agentes a la vez:** 3 en la Ola 1 (cifras, errores y front) y 2 en la Ola 2 (frontera y CI). Nunca más de 3.
+
+**Ola 2, archivos compartidos (2026-12-02):** el carril de frontera (5, 8, 9 y 10) no edita `aplicacion/cifras.py`,
+`api/errores.py` ni `scripts/`, que pueden ser de la tarea 17; si una tarea de 8 a 10 necesita una subclase de
+error, la crea en el módulo de `aplicacion/` que lanza el error. Si la 17 necesita tocar un archivo del carril de
+frontera para corregir mypy, espera a que ese carril lo suelte (un archivo, una línea a la vez: regla 13).
+
+**Paso 0, antes del 2026-12-16 (lo decide Eugenio):** hoy hay 7 árboles vivos en `.worktrees/`, más de los dos sin
+núcleo que permite NORMAS §3 además del checkout principal, y solo uno está limpio. Cambios sin guardar el
+2026-12-02 (`git -C .worktrees/<x> status --porcelain`): `s2m3` 3, `s2mb-maprex` 156, `s2mc` 9, `s4` 13, `s43` 1,
+`sf` 0 y `tanda` 1. Eugenio decide qué árboles se retiran y qué pasa con su trabajo sin guardar (guardarlo en una
+rama o descartarlo él). Se retiran con `git worktree remove <árbol>`, **nunca con `--force`**: si el comando se niega
+porque hay cambios, se para y se pregunta. Nada se borra a mano. Al final quedan dos árboles limpios para la Ola 1.
+
+**Carpetas y ramas:** un carril trabaja en el checkout principal y los otros dos en los dos árboles limpios del
+Paso 0 (regla 13: un árbol por carril, dentro del tope de NORMAS §3). Ningún árbol que se use tiene trabajo sin
+guardar
+(`git -C <árbol> status` limpio). Las ramas son `feature/deuda-d1-cifras`, `-errores` y `-front` en la Ola 1, y
+`-frontera` y `-ci` en la Ola 2, todas desde `feature/deuda-d1`.
+
+**Integración:** los agentes no hacen commit. El integrador (Claude) corre las pruebas de la tarea y hace sus commits
+(rojo y después verde). Al cerrar cada ola une los carriles en `feature/deuda-d1` en este orden:
+
+- **Ola 1:** errores → cifras → front. Errores crea `api/errores.py`, que nadie más toca, y los tres conjuntos de
+  archivos no se cruzan.
+- **Ola 2:** frontera → CI.
+
+Después de cada unión corre la suite completa y las guardias. Las fronteras entre capas las vigilan
+`tests/unit/test_arquitectura.py` y `scripts/guardia_nucleo.py`. Ningún carril edita `test_arquitectura.py`.
 
 ## Fuera del plan
 
@@ -638,6 +716,11 @@ condiciona la IA A y el primer arranque, como pedía la recomendación de la aud
 - **Lista «después de defender»:** los hallazgos B6 a B12 de la auditoría, incluido el tipo `ExistenciaRespuesta`
   desactualizado (sin `ultimo_conteo`), que no es una ruta de la IA; también generar los tipos desde `docs/api.json`
   (ADR 18).
+- **CI por área** (fue la tarea 21, añadida y retirada el 2026-12-02): el repositorio es público, los minutos no
+  cuestan y el ahorro era de unos 3 minutos por PR (ub-mode: Subtract Before You Add). Con eso quedan sin objeto los
+  hallazgos LA4 a LA8 de su revisión (la lista blanca de `resumen`, «ante la duda, corre todo», el fin de línea en
+  Windows, la clave `on` de YAML y la protección de `main`). Si se retoma, se corrigen antes. Hoy `main` no tiene
+  protección de ramas (verificado por la revisión el 2026-12-02).
 
 ## Riesgos
 

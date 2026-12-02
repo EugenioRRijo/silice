@@ -256,3 +256,20 @@ arquitectura y de la interfaz, a la corrida de CI con que se cruzó GC3.
 El tablero vive en un solo lugar: [capitulos/README.md](capitulos/README.md) (índice y estado de
 los capítulos, con el resumen del proyecto para quien llega de nuevo). Se actualiza al cerrar
 cada sesión de redacción, como la bitácora de un sprint.
+
+**Calendario vigente (enmienda del 2026-12-02: entrega en junio de 2027).** La brecha entre los capítulos de
+septiembre y la v9, con las tareas de 1 a 3 días, quién revisa y quién decide, está en
+[2026-12-02-brecha-capitulos.md](2026-12-02-brecha-capitulos.md). Hitos:
+
+| Hito | Fecha |
+|---|---|
+| Preparación (estructura, ficha de la v9, esqueleto, rúbrica y referencias) | 2026-12-03 → 2026-12-30 |
+| Capítulo I al tutor | 2027-01-15 |
+| Capítulo III al tutor | 2027-02-05 |
+| Capítulo II al tutor | 2027-02-26 |
+| Capítulo IV (la propuesta), a medida que se fusionan A y B; correcciones de I a III | 2027-03-01 → 2027-03-31 |
+| Resultados, después de la evaluación de abril; capítulos IV y V al tutor | 2027-04-05 → 2027-05-11 |
+| Conclusiones, introducción, correcciones y paso a Word | 2027-05-12 → 2027-06-02 |
+| Entrega (fecha supuesta; la real la confirma Eugenio con la escuela) | 2027-06-04 |
+
+Las secciones 1 a 5 de este guion son de septiembre de 2026 y se rehacen en la tarea R0-04 de ese archivo.
