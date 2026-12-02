@@ -190,6 +190,26 @@ subir nada.
 
 ## 4. Lo que espera a Eugenio
 
+**2026-12-02 (noche): líneas de trabajo, tesis y decisiones de Eugenio.**
+- **Tres líneas en un solo repositorio** ([manual de orquestación](manual_orquestacion.md) §5, regla 13): un árbol
+  por carril, el checkout principal más dos árboles de `.worktrees/`, dentro de NORMAS §3. La CI por área pasó a
+  «después de defender» (ub-mode: el repositorio es público y el ahorro era de unos 3 minutos).
+- **Por decidir antes del 2026-12-16 (Eugenio):** qué árboles de `.worktrees/` se retiran y qué pasa con su trabajo
+  sin guardar ([plan D-1](planes/2026-12-02-plan-deuda-d1.md), Paso 0). Eugenio pidió «inventario y propuesta».
+- **Tesis** ([brecha de los capítulos](tesis/2026-12-02-brecha-capitulos.md)), decisiones de Eugenio:
+  - DR1: seis capítulos, con el desarrollo aparte de los resultados;
+  - DR2: marcadores en el repositorio y las cifras reales en un archivo local;
+  - DR4: «este proyecto se usó herramientas para la construcción de la tesis, no que se redactó por la IA»; la tesis declara las herramientas usadas para construir el sistema y Eugenio escribe la prosa;
+  - DR6: una sección breve de componentes heredados y el detalle en anexo;
+  - DR7: Eugenio lo habla con Nicolaz (tope 2026-12-06, con D6; domingo; el último día hábil es el viernes 2026-12-04).
+- **La carta a la empresa:** hay una copia v2 fuera del repositorio que propone «solo el texto» como respuesta
+  recomendada a D2. La carta pide respuesta antes del 13 de diciembre, que es domingo.
+
+**2026-12-02: enmienda de fechas.** Eugenio: «la tesis la entrego en junio del otro año, no en octubre». Entrega en
+**junio de 2027**: D-1 del 2026-12-17 al 31; Etapa 2 en enero; Etapa 3 de enero a marzo (la API, a fines de marzo);
+Etapa 4 en abril y mayo (tabla al inicio del [plan maestro](planes/2026-11-29-plan-maestro-tesis.md)). La v9 del
+anteproyecto (Word, fuera del repositorio) tiene que llevar el mismo cronograma.
+
 **2026-12-02: olas 3 a 5 de la Etapa 2 HECHAS** en `feature/etapa2-especificaciones`, apilada sobre
 `feature/cadena-ia` (PR #164). Están subidas y no tienen PR propio:
 - **Especificaciones:**
@@ -210,11 +230,19 @@ subir nada.
 - **Decisión de Eugenio del 2026-12-02:** «dejemos pendiente esa api, ese será el último paso que hagamos». El gasto
   que le preocupa es el de la API de Gemini (Google AI Studio).
   - El arnés que somete a la IA se construye y se prueba entero con el proveedor guionado, con pruebas de hostilidad.
-  - La API real entra una sola vez al final, por lotes y con tope (D3): T12 de A y T10 de B.
+  - La API real entra solo al final (T12 de A y T10 de B): una prueba gratuita y la corrida oficial en la capa
+    gratuita (0 USD); solo si no alcanza, un piloto y la corrida pagados por lotes, con el tope de 20 USD (D3)
+    ([diseño de la corrida](especificaciones/2026-12-02-corrida-api-design.md); **aprobado por Eugenio el 2026-12-02**).
   - Por eso el entregable 0.5 del plan maestro pasa al final.
-  - **Modelo (2026-12-02):** Google AI Studio queda aprobado como el último paso, con el modelo más barato que pase:
-    Gemini Flash-Lite por la API por lotes (mitad de la tarifa normal); Flash solo si Flash-Lite no pasa las pruebas
-    de contrato en la capa gratuita.
+  - **Modelo (2026-12-02):** Google AI Studio queda aprobado como el último paso, con Gemini 4 Hydrogen en
+    razonamiento `low`, por la API por lotes (elegido por Eugenio sobre Flash-Lite, que es más barato). La ola 6 dejó el
+    [diseño de la corrida](especificaciones/2026-12-02-corrida-api-design.md): escalera de gasto (0 USD hasta el piloto), nunca pagar dos veces, reintentos
+    estrechos y tres topes. Costo: 0 USD por el camino principal (la corrida oficial en la capa gratuita, posible
+    porque usa solo los bancos ficticios); en el plan B, pagado por lotes, unos 3,4 USD con el piloto, contra el tope
+    de 20 USD que Eugenio ratificó («apruebo ese tope de 20»).
+  - **Ronda 3 de la ola 6, APROBADO (Eugenio, 2026-12-02: «Los tres pasos finales con la API no esperan a D2.
+    apruebo»):** los peldaños con casos construidos no esperan a D2; con D2 = «no», la diferencia con el modelo
+    local se declara como límite de validez (nota fechada en el protocolo §3.6).
 
 **2026-12-01: ola 1 de la Etapa 0 CERRADA** en `feature/cadena-ia` (subida solo para la CI, sin PR; CI completa en
 verde, run 46775642502):
@@ -234,10 +262,10 @@ con su tope:
 - D1, la IA central: **DECIDIDA el 2026-11-29: A y B** (A = C3 cotizaciones, primero; B = C2 sentido, después;
   [orquestación](planes/2026-11-29-orquestacion-etapa0.md));
 - D2, la privacidad de las cotizaciones (2026-12-03);
-- D3, el tope de gasto de API (2026-12-06);
+- D3, el tope de gasto de API: **decidido el 2026-12-02** (5 USD al mes por instalación y 20 USD de tope de la corrida, RNF-32);
 - D4, la carta de la empresa con el número de presupuestos viales (2026-12-13);
 - D5, el compromiso del experto externo (2026-12-13);
-- D6, el reparto con Nicolaz (2026-12-06);
+- D6, el reparto con Nicolaz (2026-12-06, domingo; el último día hábil es el viernes 2026-12-04);
 - D7, el aval del tutor a la v9 y al protocolo (antes de enero de 2027).
 
 0. **Hecho el 2026-11-24:** los huecos de reglas se cerraron (#145) y las reglas quedaron congeladas con la

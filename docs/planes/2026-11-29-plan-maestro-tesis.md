@@ -1,6 +1,18 @@
-# Plan maestro de la tesis (2026-11-29 → octubre de 2027)
+# Plan maestro de la tesis (2026-11-29 → junio de 2027)
 
 **Estado:** APROBADO por Eugenio el 2026-11-29 · **Método:** `ecc:plan` · **Regla:** sin desviaciones (ver §1)
+
+**Enmienda de fechas (2026-12-02, Eugenio):** «la tesis la entrego en junio del otro año, no en octubre». Las etapas se comprimen para entregar en **junio de 2027**; el contenido de cada una no cambia, y se agiliza con agentes en paralelo (como máximo 3 a la vez, `docs/manual_orquestacion.md`). La v9 del anteproyecto (Word, fuera del repositorio) tiene que llevar el mismo cronograma.
+
+| Etapa | Antes | Ahora |
+|---|---|---|
+| 0. Reestructurar | 2026-11-29 → 2026-12-16 | Igual |
+| D-1. Deuda | justo después del 2026-12-16 | 2026-12-17 → 2026-12-31 |
+| 1. Diagnóstico | diciembre de 2026 | Igual, en paralelo con D-1 |
+| 2. Diseño | enero a marzo de 2027 | Enero de 2027 (las especificaciones A y B y la enmienda del ERS ya están hechas); los capítulos I a III, hasta febrero |
+| 3. Construcción | abril a julio de 2027 | Enero a marzo de 2027: A en enero y febrero, B en febrero y marzo; la API del modelo, el último paso, a fines de marzo |
+| 4. Evaluación y cierre | agosto a octubre de 2027 | Abril y mayo de 2027: los tres grupos en abril; los capítulos IV y V en mayo |
+| Entrega | octubre de 2027 | **Junio de 2027** |
 
 **Fuentes:**
 - el diseño [docs/especificaciones/2026-11-29-cadena-ia-design.md](../especificaciones/2026-11-29-cadena-ia-design.md);
@@ -9,7 +21,7 @@
 
 ## 1. Regla para no desviarse
 
-- Hay **una sola línea de trabajo** hasta defender, alineada con las 4 fases del anteproyecto: diagnóstico (nov-dic 2026), diseño (ene-mar 2027), construcción (abr-jul 2027) y evaluación (ago-oct 2027).
+- Hay **una sola línea de trabajo** hasta defender, alineada con las 4 fases del anteproyecto: diagnóstico (nov-dic 2026), diseño (ene 2027), construcción (ene-mar 2027) y evaluación (abr-may 2027), con entrega en junio de 2027 (enmienda de fechas del 2026-12-02).
 - Toda idea nueva va a la **lista cerrada «después de defender»** (§8).
 - El plan solo cambia por decisión de Eugenio, anotada en `docs/ESTADO.md` §4 con su fecha.
 - La tesis se demuestra con **dos IA medidas, A y B** (D1), cada una contra su regla. C1 es exploratoria; C4 y C5 son trabajo futuro.
@@ -22,7 +34,7 @@
 |---|---|---|---|---|
 | D1 | La IA central: **C3** (leer cotizaciones y contrastarlas con MaPreX; el v8 ya mide «al menos cuatro horas por presupuesto») o **C2** (revisión de sentido) | Eugenio y Nicolaz | 2026-12-03 | La v9, el protocolo y el banco |
 | D2 | Si D1 = C3: ¿la cotización del proveedor puede ir a la nube, o solo con un modelo local? | Eugenio | 2026-12-03 | El proveedor y la lista blanca |
-| D3 | El tope de gasto de API (T20). Hasta entonces, la capa gratuita de AI Studio **solo con casos construidos** | Eugenio | 2026-12-06 | Correr los bancos |
+| D3 | El tope de gasto de API (T20). Hasta entonces, la capa gratuita de AI Studio **solo con casos construidos** | Eugenio | **Decidido el 2026-12-02**: 5 USD al mes por instalación y 20 USD de tope de la corrida (RNF-32; [diseño de la corrida](../especificaciones/2026-12-02-corrida-api-design.md)) | Correr los bancos |
 | D4 | La carta de la empresa: el número de presupuestos viales de 3 años, si conserva costos finales, y el permiso para publicar resultados agregados | Eugenio, con la empresa | 2026-12-13 | El título (viales u obras civiles) y el P50/P80 |
 | D5 | El compromiso escrito del experto externo, con nombre y fecha | Eugenio | 2026-12-13 | La verdad de referencia y el kappa |
 | D6 | El reparto con Nicolaz. Propuesta: él hace el diagnóstico, el catálogo de errores y la siembra a ciegas; Eugenio, el sistema, la IA y el protocolo | Los dos | 2026-12-06 | Quién hace cada tarea |
@@ -36,7 +48,7 @@
 | 0.2 | Corregir el diseño de la cadena: la IA central va primero, C4 pasa a trabajo futuro y se reutiliza el registro de propuestas que ya existe | `ecc:product-capability` | — | hecho el 2026-11-29 |
 | 0.3 | **El protocolo de evaluación**: tres grupos (Excel, Sílice sin IA y Sílice con IA), tareas, cronómetro, NASA-TLX y SUS, siembra a ciegas, criterio de éxito y de fracaso en blanco para el tutor, y el plan si la IA pierde | `ecc:eval-harness` | D1 | hecho el 2026-12-01 (b45d5bbb), aprobado por los revisores de hechos y de requisitos |
 | 0.4 | **El banco construido** de la IA central y su **alternativa por reglas**, como script local con pruebas (el patrón de `scripts/medir_inyeccion.py`: los resultados se guardan fuera del repositorio) | `ecc:tdd-workflow` | D1 | A: hecho el 2026-12-01 (07ccb413), aprobado por el revisor de pruebas; B: en curso (E0-04) |
-| 0.5 | Las instrucciones de la IA central, probadas en AI Studio con el banco construido | — | D1, D3 | **movida al final** el 2026-12-02 por decisión de Eugenio («dejemos pendiente esa api, ese será el último paso que hagamos»), para no gastar en la API de Gemini antes de tiempo: primero se construye y se prueba todo el arnés con el proveedor guionado, y la API real entra una sola vez, por lotes y con tope (D3). Se hace como T12 de la especificación A y T10 de la especificación B |
+| 0.5 | Las instrucciones de la IA central, probadas en AI Studio con el banco construido | — | D1, D3 | **movida al final** el 2026-12-02 por decisión de Eugenio («dejemos pendiente esa api, ese será el último paso que hagamos»), para no gastar en la API de Gemini antes de tiempo: primero se construye y se prueba todo el arnés con el proveedor guionado, y la API real entra solo al final, por lotes y con tope (D3): una prueba gratuita y un piloto de centavos con el banco de desarrollo y una sola corrida oficial (aprobado por Eugenio el 2026-12-02: «Los tres pasos finales con la API no esperan a D2. apruebo»). Se hace como T12 de la especificación A y T10 de la especificación B, con Gemini 4 Hydrogen en `low` y el [diseño de la corrida](../especificaciones/2026-12-02-corrida-api-design.md) (2026-12-02) |
 | 0.6 | Los borradores de la carta a la empresa y del compromiso del experto (los envía Eugenio). La carta pregunta también D2 | — | — | hecho el 2026-11-29, en la carpeta «Decisiones Silice» del escritorio (fuera del repositorio) |
 | 0.7 | Las decisiones de arquitectura de la cadena (ADR 13 a 18) | `ecc:architecture-decision-records` | — | aceptadas por Eugenio y escritas en `docs/arquitectura.md` el 2026-12-01 (72dc5382) |
 | — | **No tocar** la medición temprana del 2026-12-16 | — | — | — |
@@ -59,7 +71,7 @@
 - Nicolaz arma el catálogo de tipos de error antes de leer las reglas de auditoría.
 - Con D4 se fija el título.
 
-## 5. Etapa 2: diseño (enero a marzo de 2027, Fase 2)
+## 5. Etapa 2: diseño (enero de 2027, Fase 2)
 
 - La especificación detallada de la IA central (`ecc:product-capability`).
 - Ajustar los ADR 13 a 18 (aceptados el 2026-12-01) si la especificación detallada lo pide; el ADR 15 depende de D2.
@@ -67,7 +79,7 @@
 - La enmienda de la ERS (los RF y RNF de la IA central).
 - La redacción de los capítulos I a III.
 
-## 5 bis. Tarea de deuda D-1 (justo después del 2026-12-16; aprobada por Eugenio el 2026-12-01)
+## 5 bis. Tarea de deuda D-1 (2026-12-17 → 2026-12-31; aprobada por Eugenio el 2026-12-01)
 
 Sale de la auditoría de código limpio (ub-mode + ECC) del 2026-11-29. Cada arreglo va con TDD y ub-mode: prueba en rojo primero, y después el cambio mínimo.
 - **A1. Un solo lector de cifras.** `aplicacion/composicion.py:92` (`decimal_desde_texto`, que usa `Decimal(texto)` con punto) pasa a la regla única `aplicacion/cifras.py:67` (`cifra_escrita`). Antes hay que comprobar qué manda hoy el front. Es condición para la IA A.
@@ -80,7 +92,7 @@ Sale de la auditoría de código limpio (ub-mode + ECC) del 2026-11-29. Cada arr
 - **A6. Una sola huella LF:** `aplicacion/manifiesto_corrida.py:57` y `scripts/medicion_ia/__init__.py` (`huella_lf`) hacen lo mismo; al descongelar `aplicacion/` queda una sola, pública, y la otra la importa (hallazgo del constructor de E0-04, 2026-12-02).
 - **A3. El primer arranque no falla en silencio.** `operacion/lanzador.py:304`: si no hay cuentas y no se pudo emitir el código de instalación, se avisa en la consola y se registra con traza.
 
-## 6. Etapa 3: construcción (abril a julio de 2027, Fase 3)
+## 6. Etapa 3: construcción (enero a marzo de 2027, Fase 3)
 
 **Orden, con TDD (`ecc:tdd-workflow`) y la suite completa al cerrar cada tarea:**
 1. Ampliar `TipoPropuesta` y el registro `ia_*` con un tipo para A y otro para B (ADR 14), con una marca que el protocolo pueda comprobar en `ia_sesiones` e `ia_llamadas`.
@@ -91,7 +103,7 @@ Sale de la auditoría de código limpio (ub-mode + ECC) del 2026-11-29. Cada arr
 
 **Orden según D1:** primero A, después B. B pasa a exploratoria solo si el tiempo no alcanza, **no** si A pierde: que una capacidad pierda frente a su regla es un hallazgo y se informa (corregido el 2026-12-01; antes decía «la segunda capacidad solo entra si la central ya ganó»). Cada rama pasa por `ecc:code-review`, los revisores `silice-rev-*` y el árbitro; el PR lo fusiona Eugenio.
 
-## 7. Etapa 4: evaluación y cierre (agosto a octubre de 2027, Fase 4)
+## 7. Etapa 4: evaluación y cierre (abril y mayo de 2027, Fase 4; entrega en junio de 2027)
 
 - Los tres grupos con los economistas, el kappa con el experto y la estadística descriptiva.
 - Los capítulos IV y V, revisados con `ecc:scientific-thinking-scholar-evaluation`.
@@ -126,4 +138,4 @@ Sale de la auditoría de código limpio (ub-mode + ECC) del 2026-11-29. Cada arr
 | El tutor rechaza la v9 | Media | Llevarle cambios controlados, no un documento nuevo |
 | La IA central pierde frente a las reglas | Media | Medir en dos ejes (acierto, y tiempo y esfuerzo), pactado antes con el tutor; perder es un hallazgo |
 | La privacidad en C3 | Media | D2; si no se permite, un modelo local o C2 |
-| El costo de la API | Baja | Capa gratuita con casos construidos; modelo Flash por lotes para medir |
+| El costo de la API | Baja | Capa gratuita con casos construidos; Gemini 4 Hydrogen en `low` por lotes; la escalera del gasto y los topes del [diseño de la corrida](../especificaciones/2026-12-02-corrida-api-design.md) (2026-12-02) |

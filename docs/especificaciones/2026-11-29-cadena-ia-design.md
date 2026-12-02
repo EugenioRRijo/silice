@@ -189,7 +189,7 @@ Las celdas de PresconIA y OPUS ai salen del estudio del 2026-10-22. Antes de cit
    - C3;
    - C1;
    - C5 al final.
-3. **Medición de los tres grupos** en la fase de evaluación del v8 (ago-oct 2027).
+3. **Medición de los tres grupos** en la fase de evaluación del v8: abril y mayo de 2027, por la enmienda de fechas del 2026-12-02 del plan maestro (antes, ago-oct 2027).
 
 ## 11. Horizonte después de defender (no es parte de la tesis)
 

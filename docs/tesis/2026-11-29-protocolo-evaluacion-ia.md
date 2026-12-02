@@ -27,7 +27,7 @@ El método es el del manual `ecc:eval-harness`: la tarea, las métricas, las lí
 | 1. Definir | Este documento: tareas, métricas, líneas base, papeles, amenazas | Eugenio, con Claude | Etapa 0 (hasta 2026-12-16) |
 | 2. Firmar | El criterio de la §7, con sus valores | El tutor y Eugenio | Antes de enero de 2027 (D7) |
 | 3. Sellar | SHA-256 del protocolo firmado, del catálogo de errores, de las claves de los bancos de evaluación, de la línea base por reglas, de las instrucciones de la IA y del validador de la cita (ADR 16); etiqueta de git | Eugenio | Antes de la primera corrida de evaluación |
-| 4. Medir | Parte I (bancos) y después Parte II (personas) | Ver §2 | Fase 4 del v8 (ago-oct 2027) |
+| 4. Medir | Parte I (bancos) y después Parte II (personas) | Ver §2 | Fase 4 del v8: abril y mayo de 2027, por la enmienda de fechas del 2026-12-02 (antes, ago-oct 2027) |
 | 5. Informar | Lo que salga, tal cual, con la §8 si la IA pierde | Eugenio y Nicolaz | Capítulo IV |
 
 Desde el paso 3 no se cambia nada de lo sellado. Si algo se tiene que cambiar, se anota en la bitácora con fecha y
@@ -154,6 +154,14 @@ regla, los dos y ninguno. Es descriptiva: no se le aplica una prueba de hipótes
   (tiempo de espera, caída del servicio), se repite **solo esa cotización**, se anota y se informa.
 - **Ninguna corrida llama a la API** hasta que Eugenio decida D3 (gasto) y D2 (si la cotización puede ir a la nube).
   Si D2 es «no», A se mide con un modelo local y esa calidad es la que se informa (diseño, §12, pregunta 2).
+- **Nota del 2026-12-02, aprobada por Eugenio** («Los tres pasos finales con la API no esperan a D2. apruebo»). La
+  regla de D2 protege los datos de la empresa. Las llamadas del
+  [diseño de la corrida](../especificaciones/2026-12-02-corrida-api-design.md) (§3) usan solo casos construidos:
+  la prueba gratuita (y, en el plan B, el piloto) con el banco de desarrollo, y la corrida oficial con el banco de
+  evaluación ficticio. Por eso no esperan a D2, y Gemini se mide con casos construidos aunque D2 sea «no» (ADR 15;
+  especificación A §3.10). Con D2 = «no», el producto usaría el modo local para las cotizaciones reales, y eso se
+  informa como un límite de validez: la cifra es la de Gemini sobre casos construidos, no la del modelo que usaría
+  la empresa. La regla de arriba sigue rigiendo para todo envío de datos de la empresa.
 
 ### 3.7 Las herramientas de medición
 
