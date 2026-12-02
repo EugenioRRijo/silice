@@ -19,9 +19,9 @@ multidominio**, asistido por modelo BIM‑5D y aprendizaje automático.
   inconsistentes entre partidas.
 - **La evidencia.** Un presupuesto de drenaje de una clínica (5 partidas, 1 586,61 USD) con
   **siete inconsistencias** documentadas una a una en [linea_base.md](../../linea_base.md).
-  Es un **ejercicio académico ficticio**, igual que los presupuestos ARENAZA: casos
-  **didácticos** con el contenido y el formato de la práctica, no obras ejecutadas ni valores
-  reales ([NORMAS.md §1](../../../NORMAS.md#1-qué-es-este-proyecto)). La validación con
+  Es un **ejercicio académico ficticio**: un caso **didáctico** con el contenido y el formato de la
+  práctica, no una obra ejecutada ni valores reales. Los dos presupuestos ARENAZA, en cambio, son un
+  **caso real autorizado** (enmienda 1.5 del 2026-10-13, [NORMAS.md §1](../../../NORMAS.md#1-qué-es-este-proyecto)). La validación con
   presupuestos reales es una limitación declarada hasta que el usuario los suministre.
 - **La solución.** El sistema deriva las cantidades de una fuente trazable (IFC, reglas
   paramétricas, tablas), las costea con la estructura venezolana (FCAS, bono, administración y

@@ -389,6 +389,50 @@ http://mriuc.bc.uc.edu.ve/bitstream/handle/123456789/6952/dchacon.pdf
   (`mriuc.bc.uc.edu.ve`) no respondió: la lectura por HTTPS fue rechazada y la descarga del PDF por
   HTTP agotó el tiempo de espera, así que no se pudo leer la portada.
 
+### Picón y Hernández (2026)
+
+Sin referencia completa: es el antecedente que la v9 del anteproyecto contrasta, y el repositorio solo
+lo nombra por los apellidos y el año.
+
+- **Estado:** pendiente
+- **Lo que dicen los documentos del repositorio:** su sistema usa IA generativa (Gemini 2.5 Flash y
+  representaciones vectoriales) y la justifica con un cuestionario
+  ([orquestación de la Etapa 0](../planes/2026-11-29-orquestacion-etapa0.md), línea 61; plan maestro,
+  línea 63). Una nota de trabajo del 2026‑10‑30, fuera del repositorio, lo ubica como trabajo de grado
+  de Ingeniería de Sistemas de la Universidad Santa María, de julio de 2026; ese dato **no** se
+  comprobó en una fuente.
+- **Verificación:** búsqueda web, 2026‑12‑02, por los apellidos, el año, la universidad y el tema
+  (análisis de precios unitarios con IA generativa): **no se localizó** el trabajo en la web ni en un
+  repositorio institucional. No hay copia en el repositorio.
+- **Falta:** todo el registro bibliográfico, tomado de la portada del trabajo: nombres completos de los
+  autores, título exacto, universidad, escuela, ciudad, fecha, tutor y, si existe, la URL del
+  repositorio. Las afirmaciones de arriba se contrastan con su texto. Hasta entonces no se cita sin
+  «[verificación pendiente]».
+
+## Inteligencia artificial acotada por algoritmos deterministas
+
+### Castagnone y Nitti (2026)
+
+Castagnone, A., & Nitti, G. (2026). A neuro-symbolic framework for ensuring deterministic reliability
+in AI-assisted structural engineering: The SYNAPSE architecture. *Buildings, 16*(3), Artículo 534.
+https://doi.org/10.3390/buildings16030534
+
+- **Estado:** verificada (metadatos); contenido y modelo A COTEJAR
+- **Verificación:** Crossref, 2026‑12‑02: autores (Adriano Castagnone y Giuseppe Nitti), título,
+  revista, volumen 16, número 3, artículo 534, fecha (28 de enero de 2026), editorial (MDPI) y DOI.
+  Página del artículo en MDPI (`mdpi.com/2075-5309/16/3/534`), 2026‑12‑02: resumen y §5.3.
+- **Afirmación contrastada:** la arquitectura neurosimbólica enriquece la consulta del usuario y
+  delega las operaciones críticas en algoritmos externos deterministas («delegate critical operations
+  to deterministic external algorithms», resumen). El caso es un asistente conversacional del programa
+  3Muri, de análisis sísmico y estático de estructuras de mampostería. Con más de 200 preguntas
+  alcanza un 94 % de exactitud y respuestas en menos de 2 s.
+- **Límite:** el 94 % es la proporción de respuestas que **evaluadores expertos** calificaron como
+  exactas (§5.3), no una exactitud medida contra una verdad de referencia. Es de cálculo estructural,
+  no de presupuestos ni de APU. La lectura de la página registró que el resumen nombra el modelo
+  gemini-2.5-flash y el cuerpo describe GPT-4; contrastarlo en el PDF antes de citar el modelo.
+- **Lo que respalda:** el patrón «la IA propone y el núcleo decide» (ADR 13,
+  [arquitectura.md](../arquitectura.md)).
+
 ## Programas de presupuesto de uso regional
 
 ### DataLaing (s.f.)
@@ -631,6 +675,60 @@ la República Bolivariana de Venezuela N.º 6.076 Extraordinario (2012).
 - **Forma de cita:** documento legal; en el texto, «(Ley Orgánica del Trabajo, los Trabajadores y
   las Trabajadoras, 2012, art. 114)».
 
+### Ley de Contrataciones Públicas (2014)
+
+Decreto con Rango, Valor y Fuerza de Ley de Contrataciones Públicas, Decreto N.º 1.399, Gaceta Oficial
+de la República Bolivariana de Venezuela N.º 6.154 Extraordinario (2014).
+https://inea.gob.ve/wp-content/uploads/2026/04/Decreto-con-Rango-Valor-y-Fuerza-de-Ley-de-Contrataciones-Publicas.pdf
+
+- **Estado:** verificada (texto); vigencia A COTEJAR
+- **Verificación:** texto del decreto publicado por el Instituto Nacional de los Espacios Acuáticos
+  (enlace de arriba, 53 páginas), leído el 2026‑12‑02. Encabeza «Decreto N.º 1.399, mediante el cual
+  se dicta el Decreto con Rango, Valor y Fuerza de Ley de Contrataciones Públicas (Gaceta Oficial
+  N.º 6.154 Extraordinario del 19 de noviembre de 2014)»; el decreto está fechado en Caracas el 13 de
+  noviembre de 2014. Es una transcripción, no el facsímil de la gaceta.
+- **Vigencia:** la disposición derogatoria única deroga la ley de la Gaceta Oficial N.º 39.503 (6 de
+  septiembre de 2010) y conserva los actos normativos anteriores «en tanto no contradigan» el decreto.
+  Búsqueda web, 2026‑12‑02: no se encontró una reforma publicada en Gaceta Oficial después de 2014;
+  circula un anteproyecto de reforma parcial (agosto de 2026) sin publicar, y la reforma de la Ley
+  Orgánica de Hidrocarburos (Gaceta Oficial N.º 6.978 Extraordinario, 29 de enero de 2026) excluye a
+  las empresas mixtas de su ámbito, según un comentario de terceros no contrastado con esa gaceta.
+  Confirmarlo en `gacetaoficial.gob.ve` antes de la entrega.
+- **Afirmación contrastada:** el artículo 133 («Variaciones de precios») reconoce las variaciones de
+  precios aprobadas por el contratante según los mecanismos del contrato, «entre los cuales se señalan
+  el calculado con base en las variaciones de índices incluidos en fórmulas escalatorias o el de
+  comprobación directa», y remite al reglamento. El artículo 134 permite incorporar mecanismos de
+  ajuste en contratos de ejecución superior a un año, con la estructura de costos por partida, la
+  periodicidad y los índices seleccionados, «indicando para éste último el órgano competente que los
+  genere o los publique».
+- **Forma de cita:** documento legal; en el texto, «(Ley de Contrataciones Públicas, 2014, art. 133)».
+
+### Reglamento de la Ley de Contrataciones Públicas (2009)
+
+Reglamento de la Ley de Contrataciones Públicas, Decreto N.º 6.708, Gaceta Oficial de la República
+Bolivariana de Venezuela N.º 39.181 (2009).
+https://contraloriaestadomerida.gob.ve/contraloria_merida/Base_Normativa/Reglamentos/ReglamentoLCP_GONro39181.pdf
+
+- **Estado:** verificada
+- **Verificación:** texto del reglamento publicado por la Contraloría del Estado Mérida (enlace de
+  arriba, 48 páginas), leído el 2026‑12‑02: «Gaceta Oficial N.º 39.181 del 19 de mayo de 2009 —
+  Decreto N.º 6.708, 19 de mayo de 2009». Es una transcripción, no el facsímil de la gaceta.
+- **Vigencia:** reglamenta la Ley de Contrataciones Públicas (el texto no da su año; por la fecha, la de 2008
+  [A COTEJAR]); sigue aplicándose con la de 2014 por la disposición
+  derogatoria única de esta, en lo que no la contradiga. No se encontró un reglamento posterior
+  (búsqueda web del 2026‑12‑02).
+- **Afirmación contrastada:** su capítulo IV, «Variaciones del Contrato»,
+  regula el incremento de salarios por leyes, decretos o contratos colectivos, cuantificado con los
+  análisis de precios unitarios de cada partida del presupuesto original (art. 140); la variación de
+  precios de materiales, equipos y otros insumos por medidas arancelarias o de regulación, o por la
+  tasa cambiaria oficial en las partidas con componente importado, determinada con las fórmulas
+  polinómicas cuando el contrato las prevé (art. 141); el procedimiento sin fórmula polinómica, con
+  solicitud razonada y pruebas dentro de los tres meses siguientes al evento (art. 142); los aumentos
+  y disminuciones de obra (art. 143) y las obras adicionales: extras, complementarias y nuevas
+  (art. 144).
+- **Forma de cita:** documento legal; en el texto, «(Reglamento de la Ley de Contrataciones Públicas,
+  2009, art. 141)».
+
 ### Listados de precios MaPreX de julio de 2026 (datos de autoría por verificar)
 
 Datos observados en los archivos, no una referencia completa: tres listados impresos el 13/07/2026
@@ -741,8 +839,14 @@ research* (2.ª ed.). Morgan Kaufmann.
 - **Verificación (secundaria), 2026‑11‑25:** búsqueda web (MeasuringU, Bentley University UX Center,
   UXPA Journal). Esas fuentes dan 68 como el puntaje SUS del percentil 50 y una escala de notas
   curvada, construida con 241 estudios, en la que 68 queda en el centro de la C.
-- **Falta:** cotejar con el libro los metadatos (editorial, año, ISBN) y el corte exacto de la F. Las
-  fuentes secundarias dan 51,6 o 51,7.
+- **Metadatos, 2026‑12‑02:** ficha de Elsevier (`shop.elsevier.com`, ISBN 978‑0‑12‑802308‑2):
+  2.ª edición, Morgan Kaufmann (sello de Elsevier), 12 de julio de 2016. Crossref registra los
+  capítulos con ese ISBN; el de los cuestionarios es el 8, «Standardized usability questionnaires»,
+  pp. 185–248, https://doi.org/10.1016/B978-0-12-802308-2.00008-4. Los metadatos quedan confirmados.
+- **Falta:** el corte exacto de la F y el 68 del percentil 50, contrastados en el texto del libro
+  (capítulo 8). Las fuentes secundarias dan 51,6 o 51,7; el 2026‑12‑02 no se pudo abrir el libro ni
+  el artículo de Lewis y Sauro (2018) que reproduce la escala (el sitio de la revista devolvió una
+  página HTML en lugar del PDF).
 - **Lo que respalda:** la referencia de 68 del SUS y el umbral de «problema grave» de los criterios
   fijados antes de medir en el guion de la prueba con usuarios.
 
@@ -764,12 +868,152 @@ Sauro, J. (2011). *What is a good task-completion rate?* MeasuringU.
 Landis, J. R., & Koch, G. G. (1977). The measurement of observer agreement for categorical data.
 *Biometrics, 33*(1), 159–174. https://doi.org/10.2307/2529310
 
-- **Estado:** pendiente
+- **Estado:** verificada
 - **Verificación:** Crossref, 2026‑11‑24: autores, título, revista, volumen, número, página inicial
-  y DOI; la página final (174) según PubMed (PMID 843571).
-- **Falta:** contrastar con el texto original la escala de interpretación del kappa (0,41–0,60
-  «moderado», 0,61–0,80 «sustancial»), que hoy solo está confirmada por fuentes que la atribuyen a
-  este artículo. Hasta entonces la escala se cita con «[verificación pendiente]».
+  y DOI; la página final (174) según PubMed (PMID 843571). Texto: copia del PDF de JSTOR (portada con
+  «Biometrics, Vol. 33, No. 1 (Mar., 1977), pp. 159-174», URL estable
+  `jstor.org/stable/2529310`), alojada en `jjcurtin.github.io/book_iaml/pdfs/landis_1977_kappa.pdf`,
+  leída el 2026‑12‑02.
+- **Afirmación contrastada:** la tabla de la p. 165 asigna al kappa: < 0,00 «Poor»; 0,00–0,20
+  «Slight»; 0,21–0,40 «Fair»; 0,41–0,60 «Moderate»; 0,61–0,80 «Substantial»; 0,81–1,00 «Almost
+  Perfect». Los autores advierten que «these divisions are clearly arbitrary» y que solo dan puntos de
+  referencia («benchmarks») para discutir su ejemplo.
+- **Límite:** al citar la escala hay que decir que los propios autores la declaran arbitraria.
+
+### Cohen (1960)
+
+Cohen, J. (1960). A coefficient of agreement for nominal scales. *Educational and Psychological
+Measurement, 20*(1), 37–46. https://doi.org/10.1177/001316446002000104
+
+- **Estado:** verificada (metadatos).
+- **Verificación:** Crossref, 2026‑12‑02: autor (Jacob Cohen), título, revista, volumen 20, número 1,
+  páginas 37–46, fecha (abril de 1960), editorial (SAGE) y DOI.
+- **Lo que respalda:** el kappa de Cohen como coeficiente de acuerdo para escalas nominales, que es
+  lo que dice su título; lo usa el protocolo de evaluación para el acuerdo entre el experto y el
+  sistema.
+- **Límite:** el texto no se abrió. La fórmula del kappa no se cita de este artículo hasta
+  contrastarla en él.
+
+### Wilson (1927)
+
+Wilson, E. B. (1927). Probable inference, the law of succession, and statistical inference. *Journal
+of the American Statistical Association, 22*(158), 209–212.
+https://doi.org/10.1080/01621459.1927.10502953
+
+- **Estado:** verificada (metadatos).
+- **Verificación:** Crossref, 2026‑12‑02: autor (Edwin B. Wilson), título, revista, volumen 22, número
+  158, páginas 209–212, fecha (junio de 1927) y DOI.
+- **Lo que respalda:** el origen del intervalo de Wilson para una proporción, que usan las mediciones
+  de la auditoría y el protocolo de evaluación.
+- **Límite:** el texto no se abrió; la fórmula del intervalo no se cita de este artículo hasta
+  contrastarla en él.
+
+### Brooke (1996)
+
+Brooke, J. (1996). SUS: A «quick and dirty» usability scale. En P. W. Jordan, B. Thomas,
+B. A. Weerdmeester, & I. L. McClelland (Eds.), *Usability evaluation in industry* (pp. 189–194).
+Taylor & Francis. https://doi.org/10.1201/9781498710411-35
+
+- **Estado:** verificada (autores, editores y DOI); páginas A COTEJAR
+- **Verificación:** Crossref, 2026‑12‑02: capítulo «SUS: A 'Quick and Dirty' Usability Scale» del
+  libro *Usability Evaluation In Industry* (1996), con DOI, y el libro con sus cuatro editores
+  (Patrick W. Jordan, B. Thomas, Ian Lyall McClelland y Bernard Weerdmeester). Búsqueda web,
+  2026‑12‑02: CiNii y ResearchGate dan las páginas 189–194 y la editorial Taylor & Francis (Londres).
+- **Advertencias:** Crossref registra la reedición digital de CRC Press (ISBN 978‑0‑429‑15701‑1), cuya
+  paginación es 207–212; se citan las páginas de la edición impresa, 189–194. La inicial de McClelland
+  varía entre fuentes («A. L.» en algunas, «I. L.» en Crossref); se usa la de Crossref.
+- **Lo que respalda:** el cuestionario SUS y su cálculo, que usa el guion de la prueba con usuarios.
+- **Límite:** el texto del capítulo no se abrió: el cálculo de la puntuación (de 0 a 100) no se cita de
+  esta fuente hasta contrastarlo en él.
+
+### Hart y Staveland (1988)
+
+Hart, S. G., & Staveland, L. E. (1988). Development of NASA-TLX (Task Load Index): Results of
+empirical and theoretical research. En P. A. Hancock & N. Meshkati (Eds.), *Human mental workload*
+(pp. 139–183). North-Holland. https://doi.org/10.1016/S0166-4115(08)62386-9
+
+- **Estado:** verificada (editores Hancock y Meshkati, North-Holland y pp. 139–183); vol. 52,
+  nombres completos de los editores y «los pesos suman 15» A COTEJAR
+- **Verificación:** texto del capítulo, copia escaneada que publica la NASA
+  (`nasa.gov/wp-content/uploads/2026/01/hart-staveland-original-1.pdf`, 45 páginas), leído el
+  2026‑12‑02. La primera página dice «HUMAN MENTAL WORKLOAD — P.A. Hancock and N. Meshkati (Editors) —
+  Elsevier Science Publishers B.V. (North-Holland), 1988 — 139», y la última lleva el número 183.
+  Crossref, 2026‑12‑02: DOI del capítulo, páginas 139–183, año 1988, editorial Elsevier, libro *Human
+  Mental Workload* en la serie *Advances in Psychology* e ISBN 978‑0‑444‑70388‑0 (0‑444‑70388‑8).
+  La serie es el volumen 52, según ScienceDirect (búsqueda web del mismo día) [A COTEJAR: ScienceDirect no se
+  pudo abrir en la revisión del 2026‑12‑02].
+- **Editores (dato pedido en la v9):** P. A. Hancock y N. Meshkati (Eds.), *Human mental workload*,
+  Amsterdam, North-Holland (Elsevier Science Publishers B.V.), 1988, serie *Advances in Psychology*,
+  vol. 52 [A COTEJAR]; el capítulo ocupa las páginas 139–183. Los nombres completos (Peter A. y Najmedin)
+  quedan A COTEJAR: el escaneo solo da las iniciales.
+- **Afirmación contrastada:** el índice tiene seis escalas: exigencia mental, exigencia física,
+  exigencia temporal, rendimiento, esfuerzo y frustración (figura 8, «NASA-TLX rating scale
+  definitions»; en rendimiento los extremos son «good/poor»). La carga global es el promedio de las
+  seis escalas ponderado por la contribución de cada factor según quien califica, con pesos obtenidos
+  por comparaciones por pares (en el ejemplo del capítulo, los pesos suman 15 [A COTEJAR: el escaneo es ilegible en ese punto; con seis
+  escalas hay C(6,2) = 15 comparaciones por pares]).
+- **Límite:** la graduación de 0 a 100 en pasos de 5 que usa el protocolo no se localizó en el texto
+  de 1988; la respaldan Arquer y Nogareda (NTP 544: veinte intervalos iguales convertidos a una escala
+  sobre 100) y Díaz Ramiro et al. (2010: escala de 0 a 100 en intervalos de 5).
+
+### Hart (2006)
+
+Hart, S. G. (2006). NASA-Task Load Index (NASA-TLX); 20 years later. *Proceedings of the Human Factors
+and Ergonomics Society Annual Meeting, 50*(9), 904–908. https://doi.org/10.1177/154193120605000909
+
+- **Estado:** verificada
+- **Verificación:** Crossref, 2026‑12‑02: autora, título, actas, volumen 50, número 9, páginas
+  904–908, fecha (octubre de 2006) y DOI. Texto: copia que publica la NASA
+  (`nasa.gov/wp-content/uploads/2026/01/hfes-2006-paper.pdf`, 5 páginas), leída el 2026‑12‑02.
+- **Afirmación contrastada:** revisa 550 estudios que usaron o evaluaron el NASA-TLX. La modificación
+  más común es eliminar la ponderación: la forma «Raw TLX (RTLX)» promedia o suma las calificaciones;
+  en 29 estudios que la compararon con la original resultó más sensible, menos sensible o igual de
+  sensible, según el estudio. El índice se ha traducido a más de una docena de idiomas, entre ellos el
+  español, y la traducción exige volver a validarlo en cada cultura.
+- **Lo que respalda:** la forma sin ponderar del protocolo de evaluación.
+
+### Díaz Ramiro et al. (2010)
+
+Díaz Ramiro, E., Rubio Valdehita, S., Martín García, J., & Luceño Moreno, L. (2010). Estudio
+psicométrico del índice de carga mental NASA-TLX con una muestra de trabajadores españoles. *Revista
+de Psicología del Trabajo y de las Organizaciones, 26*(3), 191–199.
+https://doi.org/10.5093/tr2010v26n3a3
+
+- **Estado:** verificada
+- **Verificación:** Crossref, 2026‑12‑02: título, revista, volumen 26, número 3, páginas 191–199,
+  año y DOI (Crossref invierte nombre y apellido de los cuatro autores). Página del artículo en SciELO
+  España (`scielo.isciii.es`, pid S1576‑59622010000300003), 2026‑12‑02: autores en el orden citado,
+  resumen y método.
+- **Afirmación contrastada:** estudia las propiedades psicométricas del NASA-TLX en español con 398
+  trabajadores de siete sectores. La consistencia interna es aceptable (α de Cronbach = 0,69 en la
+  escala total, según la sección de resultados) y el análisis factorial da dos factores, uno formado
+  solo por la frustración. Las dimensiones se califican de 0 a 100 en intervalos de 5 y los pesos de las
+  comparaciones por pares van de 0 a 5. Para el procedimiento cita la NTP 544 y no dice quién tradujo
+  el instrumento.
+- **Lo que respalda:** que existe una versión en español del NASA-TLX con un estudio psicométrico
+  publicado.
+- **Límite:** es una muestra de España, no de Venezuela, y un estudio psicométrico, no una adaptación
+  transcultural. La validación de la versión que se use sigue a cargo de los expertos del protocolo
+  (pregunta Q9).
+
+### Arquer y Nogareda (NTP 544, año por verificar)
+
+Arquer, I. de, & Nogareda, C. (año por verificar). *NTP 544: Estimación de la carga mental de trabajo:
+el método NASA TLX* (Notas Técnicas de Prevención). Instituto Nacional de Seguridad e Higiene en el
+Trabajo. https://www.cso.go.cr/legislacion/notas_tecnicas_preventivas_insht/NTP%20544%20-%20Estimacion%20de%20la%20carga%20mental%20de%20trabajo%20el%20metodo%20NASA%20TLX.pdf
+
+- **Estado:** pendiente
+- **Verificación:** texto de la nota, copia alojada por el Consejo de Salud Ocupacional de Costa Rica
+  (`cso.go.cr`), leído el 2026‑12‑02: redactoras Isabel de Arquer y Clotilde Nogareda, Centro Nacional
+  de Condiciones de Trabajo. Da la versión en español de las seis escalas (exigencias mentales,
+  físicas y temporales, esfuerzo, rendimiento y frustración), la ponderación por 15 comparaciones por
+  pares y la calificación en una línea de 20 intervalos iguales convertida a una escala sobre 100.
+- **Falta:** el año. Díaz Ramiro et al. (2010) la citan como de 1999, la copia consultada no lo
+  muestra y otros catálogos dan 2000 o 2001. También falta la URL oficial en el sitio del INSST
+  (`insst.es`): el 2026‑12‑02 el enlace probado devolvió una página HTML en lugar del PDF. Hasta
+  confirmar el año no se cita.
+- **Lo que respalda:** una versión en español del NASA-TLX publicada por un organismo oficial
+  (España), útil como base de la que validen los expertos.
 
 ## Taxonomía de fallas para la medición no circular
 

@@ -35,7 +35,7 @@ observación tiene respuesta del tesista.
 | Código | Criterio | Qué mira el tutor |
 |---|---|---|
 | **T4** | Afirmaciones sobre la práctica con respaldo | Toda afirmación sobre cómo se presupuesta en la práctica, cuánto tiempo toma o qué errores ocurren se apoya en literatura citada; ninguna se sostiene solo en la opinión del autor |
-| **T5** | Casos presentados como didácticos | Los APU y presupuestos del repositorio (clínica, ARENAZA, `MNT-001`, `SIS-001`) se presentan como casos didácticos o construidos, con su alcance declarado; ninguno se presenta como obra ejecutada ni como dato real (`NORMAS.md` §1) |
+| **T5** | Casos presentados como didácticos | Los APU y presupuestos del repositorio (clínica, `MNT-001`, `SIS-001`) se presentan como casos didácticos o construidos, con su alcance declarado; ninguno se presenta como obra ejecutada ni como dato real (`NORMAS.md` §1). Los dos presupuestos ARENAZA son la excepción: se presentan como caso real autorizado (`NORMAS.md` §1, enmienda 1.5 del 2026-10-13; corrección de hecho del 2026-12-02, R0-02) |
 | **T6** | Cifras del proyecto trazables | Toda cifra del proyecto coincide con la tabla de cifras citables de `plan_redaccion.md` §5; las cifras de la literatura llevan su cita |
 | **T7** | Antecedentes con aporte explícito | Cada antecedente dice en una o dos oraciones qué aporta a **este** trabajo o qué vacío deja; no hay resúmenes sueltos |
 

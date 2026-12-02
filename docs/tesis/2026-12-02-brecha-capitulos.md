@@ -174,8 +174,8 @@ Viernes Santo (25 y 26 de marzo), el 19 de abril y el 1 de mayo. **Decide:** E =
 
 | # | Fechas | Tarea y producto | Fuentes | Revisión | Decide | Depende de |
 |---|---|---|---|---|---|---|
-| R0-01 | 2026-12-09 | Aplicar DR1 (seis capítulos): donde el esqueleto de resultados y el protocolo dicen «Capítulo IV — Resultados», pasa a «Capítulo V» | §1.0 de este archivo; manual de la USM (lo lee Eugenio) | — | E y T | — |
-| R0-02 | 2026-12-09 | Nota de DR2 (dónde vive el texto con cifras derivadas) y lista de correcciones de ARENAZA según NORMAS (DR3) | NORMAS §1; protocolo §11 | H | E | — |
+| R0-01 | 2026-12-09 (**hecho el 2026-12-02**) | Aplicar DR1 (seis capítulos): donde el esqueleto de resultados y el protocolo dicen «Capítulo IV — Resultados», pasa a «Capítulo V» | §1.0 de este archivo; manual de la USM (lo lee Eugenio) | — | E y T | — |
+| R0-02 | 2026-12-09 (**hecho el 2026-12-02**: [nota](2026-12-02-nota-dr2-dr3.md)) | Nota de DR2 (dónde vive el texto con cifras derivadas) y lista de correcciones de ARENAZA según NORMAS (DR3) | NORMAS §1; protocolo §11 | H | E | — |
 | R0-03 | 2026-12-14 → 12-15 | Ficha de la v9 para redactar: título vigente, interrogantes, OE1 a OE4, fases e instrumentos, **sin el nombre de la empresa** | v9 (Word, la dicta Eugenio) | H | E | 0.1 del plan maestro (v9) |
 | R0-04 | 2026-12-17 → 12-18 | Rehacer `esqueleto_tesis.md` (título, matriz y preguntas), `capitulos/README.md` (§1) y las §1 a §5 de `plan_redaccion.md` (convenciones, orden, guion y cifras citables) | R0-03; protocolo; este archivo | H y Rq | E | R0-01, R0-03 |
 | R0-05 | 2026-12-21 → 12-22 | Propuesta de rúbrica para la v9: T1 para los capítulos III a V; T5 con NORMAS 1.5; T12 y T14 revisados (los criterios nuevos van de T15 en adelante); criterios para métodos y resultados (criterio sellado antes de medir, resultado negativo informado, amenazas declaradas, la IA nunca escribe una cifra del cálculo) | rúbrica; protocolo §7 a §9 y §12 | Rb | T (lo propone E) | R0-04 |
