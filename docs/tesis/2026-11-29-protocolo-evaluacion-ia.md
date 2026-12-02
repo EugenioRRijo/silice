@@ -110,14 +110,14 @@ a la nube) y del permiso de la empresa; queda como pregunta abierta ([Q3](#13-pr
 ### 3.5 Métricas
 
 **Unidad:** el campo de una línea, con la métrica `exactitud_por_campo` de E0-03
-([linea_base_cotizaciones.py:410-425](../../scripts/medicion_ia/linea_base_cotizaciones.py), en construcción).
+([linea_base_cotizaciones.py:409-424](../../scripts/medicion_ia/linea_base_cotizaciones.py)).
 
 **Cómo se emparejan las líneas.** El insumo no es un campo que se acierte: es la **llave** del emparejamiento.
 - El nombre del insumo se normaliza así: descomposición Unicode, sin acentos, en minúsculas, cada signo que no sea
   letra o dígito pasa a espacio y los espacios se juntan («Emulsión asfáltica RC-250» = «emulsion asfaltica rc 250»;
-  [linea_base_cotizaciones.py:346-351](../../scripts/medicion_ia/linea_base_cotizaciones.py)).
+  [linea_base_cotizaciones.py:354-359](../../scripts/medicion_ia/linea_base_cotizaciones.py)).
 - Cada línea de la verdad se empareja con la **primera** propuesta libre que tenga **el mismo** insumo normalizado
-  ([linea_base_cotizaciones.py:391-407](../../scripts/medicion_ia/linea_base_cotizaciones.py)). No hay sinónimos:
+  ([linea_base_cotizaciones.py:390-406](../../scripts/medicion_ia/linea_base_cotizaciones.py)). No hay sinónimos:
   «cemento gris» y «cemento Portland» no se emparejan, y la línea cuenta como omitida y como inventada (límite en la
   §12).
 - Una línea de la verdad sin pareja falla en todos sus campos.
@@ -264,9 +264,8 @@ auditoría; si sale bajo, se revisan las instrucciones de la planilla del expert
 **Cuándo B pasa a exploratoria.** Según D1 (plan maestro, §2), A y B se miden por separado y en ese orden, y **B pasa
 a exploratoria si el tiempo no alcanza**; A no. Exploratoria quiere decir que B se mide con este mismo protocolo si
 llega a construirse, se informa así y no decide el aporte de la tesis. Que B pierda en su banco no la vuelve
-exploratoria: es un hallazgo (§8). El plan maestro, §6, escrito para una sola IA central, dice además que «la segunda
-capacidad solo entra si la central ya ganó en su banco»; si esa condición sigue valiendo con D1 lo confirma Eugenio
-([Q11](#13-preguntas-abiertas)).
+exploratoria: es un hallazgo (§8). El plan maestro, §6, y el diseño, §10, lo dicen igual desde el 2026-12-01: primero
+A y después B, y que una capacidad pierda no condiciona la construcción de la otra.
 
 **T-B en la Parte II si B no se construye:** ver la §5.1.
 
@@ -384,8 +383,8 @@ para que una sesión quepa en el tiempo máximo (Anexo P): un libro de tamaño r
 - **La referencia del reajuste** la prepara el experto con su propio método, a partir de la verdad de la clave, no
   Sílice: si la calculara Sílice, la medición sería circular. La tolerancia está en el Anexo P.
 - **El rastro de la IA mide uso y esfuerzo, nunca calidad** (diseño §13, decisión 6): el economista sería juez y parte.
-  En el código, el estado «corregida» del diseño se llama `editada`
-  ([propuestas.py:38-42](../../asistente/propuestas.py)).
+  Los estados son pendiente, aceptada, `editada` y rechazada, como en el código
+  ([propuestas.py:38-42](../../asistente/propuestas.py)) y en el diseño.
 - **Pista.** Como en el guion de usuarios: solo si la persona está trabada más de 2 minutos, y se anota exactamente qué
   se dijo. Una pista en una condición se informa junto a su tiempo.
 
@@ -621,7 +620,7 @@ Se numeran Q1, Q2… para no confundirlas con los presupuestos P0 a P3.
 | Q8 | ¿La siembra de B es a mano, o se construye una herramienta de siembra de sentido aparte de E0-04? | Eugenio | §4.3 |
 | Q9 | ¿Qué versión en español del NASA-TLX se usa y quién la valida? | Los 3 expertos del v8 | §5.4 y §5.5 |
 | Q10 | ¿Cuándo se enmienda el esqueleto del capítulo IV (Tabla 4.6 a tres condiciones; la 4.4 sale con la v9)? | Eugenio | §11 |
-| Q11 | Con D1 (A y B), ¿sigue valiendo la regla del plan maestro, §6, de que la segunda capacidad solo entra si la central ganó en su banco? | Eugenio | §4.6 |
+| Q11 | **Cerrada el 2026-12-02.** Con D1, B no depende de que A gane: el plan maestro §6 y el diseño §10 lo dicen así desde el 2026-12-01 | — | §4.6 |
 | Q12 | Si B no se construye, ¿se quita T-B de la Parte II para acortar las sesiones? | El tutor y Eugenio | §5.1 |
 | Q13 | ¿La clave de A admite una lista de variantes aceptadas por insumo para el emparejamiento? (cambia la métrica de E0-03) | Eugenio | §3.5 |
 | Q14 | ¿La consigna de S+IA (§5.2) basta para que no se usen otras funciones de IA, o hay que pedir el apagado por capacidad en la enmienda del ERS? | Eugenio, en la Etapa 2 | §5.2 |
