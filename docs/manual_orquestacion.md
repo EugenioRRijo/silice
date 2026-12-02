@@ -263,6 +263,13 @@ Después se leen **solo las líneas que el grafo cita**. El grafo refleja la ram
 10. **Cada encargo es autosuficiente.** El subagente solo sabe lo que dice el encargo: objetivo, archivos, reglas, qué
     ya se descartó y el formato de la respuesta.
 11. **Lo que dice un subagente se comprueba.** Su informe es una pista; la prueba es el comando y su salida.
+12. **ub-mode al escribir y al auditar** (regla de Eugenio, 2026-11-24, reafirmada el 2026-12-01). Todo encargo que escriba o audite código incluye la línea «carga la skill `ub-mode` y síguela», y el integrador revisa el diff con sus principios antes del commit:
+    - una decisión vive en un solo lugar;
+    - el dato se valida en la frontera;
+    - la prueba en rojo va primero;
+    - funciones pequeñas y estados ilegales imposibles.
+
+    Las recomendaciones de ub-mode y de los revisores de ECC se adoptan por defecto. Solo se consulta a Eugenio lo irreversible fuera del equipo, lo que contradice NORMAS o el plan maestro, y lo que pide un gasto.
 
 ---
 

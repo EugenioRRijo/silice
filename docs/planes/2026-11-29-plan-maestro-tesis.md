@@ -88,7 +88,7 @@ Sale de la auditoría de código limpio (ub-mode + ECC) del 2026-11-29. Cada arr
 4. Su pantalla, con `disenar-desde-la-tarea` e `interfaz-silice`.
 5. El registro de costo por libro (`ecc:cost-aware-llm-pipeline`).
 
-**La segunda capacidad solo entra si la central ya ganó en su banco.** Cada rama pasa por `ecc:code-review`, los revisores `silice-rev-*` y el árbitro; el PR lo fusiona Eugenio.
+**Orden según D1:** primero A, después B. B pasa a exploratoria solo si el tiempo no alcanza, **no** si A pierde: que una capacidad pierda frente a su regla es un hallazgo y se informa (corregido el 2026-12-01; antes decía «la segunda capacidad solo entra si la central ya ganó»). Cada rama pasa por `ecc:code-review`, los revisores `silice-rev-*` y el árbitro; el PR lo fusiona Eugenio.
 
 ## 7. Etapa 4: evaluación y cierre (agosto a octubre de 2027, Fase 4)
 
