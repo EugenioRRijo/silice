@@ -2216,6 +2216,9 @@ RF_SIN_PRUEBA: frozenset[str] = _rangos_de_rf(
     (166, 168),
     (170, 202),
     (204, 214),
+    # Cadena con IA (enmienda del ERS del 2026-12-02): propuestos, se construyen en la Etapa 3;
+    # RF-223 y RF-224 quedan reservados sin usar, pero el ERS los nombra.
+    (215, 231),
 )
 
 

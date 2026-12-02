@@ -265,7 +265,7 @@ Por eso una cotización en USD, en una carpeta en Bs, **no se puede registrar co
 
 **Rechazar** marca `rechazada` con la misma guarda y no escribe en `mp_observacion`.
 
-**Las capas (ampliación declarada de la guardia).** Hoy solo `aplicacion/entrega.py` puede importar `asistente` desde `aplicacion/`, y solo `asistente.registro` (`tests/unit/test_arquitectura_asistente.py:34` y `:83-97`). Lo admite el ruling RP9-3 (`docs/arquitectura.md:1731`). `aplicacion/cotizaciones.py` necesita `RegistroIA`, así que **la guardia se amplía, limitada igual a `asistente.registro`**:
+**Las capas (ampliación declarada de la guardia).** Hoy solo `aplicacion/entrega.py` puede importar `asistente` desde `aplicacion/`, y solo `asistente.registro` (`tests/unit/test_arquitectura_asistente.py:34` y `:83-97`). Ese tercer importador viene del ruling RP9-3, que **sigue pendiente de ratificar por Eugenio** (`docs/arquitectura.md:1731`); la ampliación que sigue queda atada a esa misma ratificación. `aplicacion/cotizaciones.py` necesita `RegistroIA`, así que **la guardia se amplía, limitada igual a `asistente.registro`**:
 - `IMPORTAN_ASISTENTE_APLICACION` pasa a `{"aplicacion/entrega.py", "aplicacion/cotizaciones.py"}`;
 - la comprobación de lo importado se aplica a los dos archivos: nada fuera de `{"asistente", "asistente.registro"}`;
 - la prueba en rojo es parte de T8: `aplicacion/cotizaciones.py` importando `asistente.propuestas` tiene que fallar.

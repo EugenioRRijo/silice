@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-**Actualizado:** 2026-11-26 · lo mantiene el orquestador (Claude) al cerrar cada fase o al fusionar un PR.
+**Actualizado:** 2026-12-02 · lo mantiene el orquestador (Claude) al cerrar cada fase o al fusionar un PR.
 
 Esta página es la **única fuente del estado actual**. Los planes de la raíz y de [planes/](planes/) y
 la [bitácora](bitacora/) cuentan cómo se llegó aquí; si dicen otra cosa, manda esta página. Las cifras
@@ -189,6 +189,28 @@ llegaron a commits locales y a una consulta a Gemini, sin nombres ni procedencia
 subir nada.
 
 ## 4. Lo que espera a Eugenio
+
+**2026-12-02: olas 3 a 5 de la Etapa 2 HECHAS** en `feature/etapa2-especificaciones`, apilada sobre
+`feature/cadena-ia` (PR #164). Están subidas y no tienen PR propio:
+- **Especificaciones:**
+  - [de la capacidad A](especificaciones/2026-12-02-capacidad-a-design.md), las cotizaciones;
+  - [de la capacidad B](especificaciones/2026-12-02-capacidad-b-design.md), el sentido de los APU;
+  - las dos siguen como **PROPUESTA** hasta que Eugenio las apruebe; el revisor de arquitectura dio su visto bueno en la ronda 3 y el de hechos, en la 2;
+  - una sola regla para leer cifras (`cifra_citada` y `cifras_en`) y un solo tope mensual (`asistente/gasto.py`).
+- **El [plan de la deuda D-1](planes/2026-12-02-plan-deuda-d1.md):** 20 tareas (las 8, 9 y 10 comparten un encabezado), para después del 2026-12-16.
+- **La enmienda del ERS del 2026-12-02:** UC-31 y UC-32, RF-215 a RF-222 y RF-225 a RF-231, y RNF-31 a RNF-37. Queda
+  **propuesta**, con las decisiones de Eugenio marcadas «POR DECIDIR»:
+  - el interruptor por capacidad;
+  - D2;
+  - P6;
+  - UC-07;
+  - RP9-3;
+  - las preguntas abiertas de A y B.
+- **Decisión de Eugenio del 2026-12-02:** «dejemos pendiente esa api, ese será el último paso que hagamos». El gasto
+  que le preocupa es el de la API de Gemini (Google AI Studio).
+  - El arnés que somete a la IA se construye y se prueba entero con el proveedor guionado, con pruebas de hostilidad.
+  - La API real entra una sola vez al final, por lotes y con tope (D3): T12 de A y T10 de B.
+  - Por eso el entregable 0.5 del plan maestro pasa al final.
 
 **2026-12-01: ola 1 de la Etapa 0 CERRADA** en `feature/cadena-ia` (subida solo para la CI, sin PR; CI completa en
 verde, run 46775642502):

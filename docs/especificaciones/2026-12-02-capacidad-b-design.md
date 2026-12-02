@@ -391,8 +391,8 @@ a `asistente.fabrica.proveedores` (`asistente/fabrica.py:19`).
 ([orquestación de la Etapa 0](../planes/2026-11-29-orquestacion-etapa0.md), tarjeta de reserva). **El reparto que
 sigue es una PROPUESTA de esta especificación** (no lo fijó nadie antes):
 
-- RF-215 a RF-224 para A (cotizaciones). A usa hoy RF-215 a RF-221.
-- RF-225 en adelante para B.
+- RF-215 a RF-221 para A (cotizaciones). La enmienda del ERS del 2026-12-02 usó **RF-222 para la evaluación reproducible de B** (punto 9 de la tarjeta) y dejó RF-223 y RF-224 reservados sin usar.
+- RF-225 en adelante para B; el informe de costo por libro quedó en RF-231.
 - UC-31 es de A (misma tarjeta); B propone **UC-32**.
 - RNF-31 a RNF-33 son de A (los usa su especificación); B empieza en **RNF-34**.
 
