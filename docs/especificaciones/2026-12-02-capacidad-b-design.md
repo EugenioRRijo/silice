@@ -1,6 +1,6 @@
 # Especificación: capacidad B («Revisar el sentido» de los APU de un libro)
 
-**Fecha:** 2026-12-02 · **Estado:** PROPUESTA para la Etapa 3 (tarjeta E2-B); la revisan `silice-rev-requisitos`,
+**Fecha:** 2026-12-01 · **Estado:** PROPUESTA para la Etapa 3 (tarjeta E2-B); la revisan `silice-rev-requisitos`,
 `silice-rev-hechos`, `silice-rev-arquitectura` y `silice-rev-seguridad`, y la aprueba Eugenio · **Formato:**
 `ecc:product-capability`, escrita con `ub-mode` (regla 12 del [manual de orquestación](../manual_orquestacion.md))
 **Detalla:** la fila C2 del [diseño de la cadena con IA](2026-11-29-cadena-ia-design.md) (§3, §4.5, §13.3), los
@@ -9,7 +9,10 @@ ADR 13 a 18 ([arquitectura.md §6](../arquitectura.md)), la Parte I.B del
 [plan maestro](../planes/2026-11-29-plan-maestro-tesis.md) (§6).
 **No cambia:** `core/`, las reglas de auditoría, sus contratos ni el dictamen.
 
-Cada afirmación sobre el código cita `archivo:línea` del árbol de `feature/etapa2-especificaciones` (2026-12-02).
+Cada afirmación sobre el código cita `archivo:línea` del árbol de `feature/etapa2-especificaciones` (2026-12-01).
+**Se apoya en** la [especificación de A](2026-12-02-capacidad-a-design.md) (la columna `capacidad` y el `decidir` con
+conteo de filas) y en el [plan de deuda D-1](../planes/2026-12-02-plan-deuda-d1.md) (tareas 6 y 13).
+**Ronda 2 (2026-12-01):** se adoptan todos los hallazgos de `silice-rev-arquitectura` y `silice-rev-hechos`.
 
 ---
 
@@ -64,38 +67,60 @@ con cita, bajo demanda y con costo acotado.
    `ProveedorIA` (`asistente/proveedores/base.py:111-123`). Ninguna tabla nueva; un campo nuevo va en una migración
    aditiva.
 8. **El contrato lo manda la API** (ADR 18): cada ruta nueva con su prueba de contrato, su entrada en `docs/api.json`
-   (`tests/unit/test_openapi.py:21-25`) y su lector de respuesta en `frontend-desktop/src/api/` (el parámetro `leer` de
-   `pedir`, `frontend-desktop/src/api/cliente.ts:181-186`).
+   (`tests/unit/test_openapi.py:21-25`) y su lector de respuesta en `frontend-desktop/src/api/`. El lector usa el
+   parámetro `leer` de `pedir` (`frontend-desktop/src/api/cliente.ts:181-186`) y se arma con los lectores pequeños de
+   `frontend-desktop/src/api/lectores.ts`, que crea la tarea 13 del plan D-1.
 9. **Coma decimal y punto de miles** en toda cifra mostrada; las cifras se leen con `aplicacion/cifras.py`
    (`cifra_escrita`).
 
-### 2.2 Ningún gasto hasta el último paso (requisito de Eugenio del 2026-12-02)
+### 2.2 Ningún gasto en la API del modelo hasta el último paso (requisito de Eugenio del 2026-12-01)
 
-1. **Todo el sistema que somete a la IA se construye y se prueba entero sin ninguna API.** Cada tarea de la §7, salvo
-   la última, usa el proveedor guionado (`asistente/proveedores/guionado.py:25-58`) con turnos grabados en JSON
-   (`turno_de_json` y `guion_desde_archivo`, `asistente/proveedores/guionado.py:61-75`). El guionado no abre la red y
-   guarda lo que recibe (`recibidos`, `asistente/proveedores/guionado.py:40`), así que las pruebas comprueban también
-   lo que se envió.
+En esta especificación, «API del modelo» es el servicio del proveedor de IA, el que cuesta dinero. Las rutas HTTP de
+Sílice se llaman siempre «rutas».
+
+1. **Todo el sistema que somete a la IA se construye y se prueba entero sin llamar a la API del modelo.** Cada tarea
+   de la §7, salvo la última, usa el proveedor guionado (`asistente/proveedores/guionado.py:25-58`) con turnos grabados
+   en JSON (`turno_de_json`, `asistente/proveedores/guionado.py:59`; `guion_desde_archivo`, `:74-75`). El guionado no
+   abre la red y guarda lo que recibe (`recibidos`, `asistente/proveedores/guionado.py:39`), así que las pruebas
+   comprueban también lo que se envió.
 2. Con turnos grabados se prueban: el esquema estricto del aviso; la cita de celdas que existen en la `PartidaVista`;
    el rechazo de avisos sobre filas o celdas inexistentes; la separación de los «S» del dictamen; la marca en `ia_*`;
    los topes; y la medición con el banco de sentido (`tests/fixtures/sentido/`).
 3. **Pruebas de hostilidad:** guiones que se portan mal (§3.3, tabla de rechazos). El sistema rechaza todo eso, lo
    registra en `ia_llamadas` con su motivo y conserva los avisos válidos.
 4. **El adaptador del modelo real va en la ÚLTIMA tarea** (T10), con **una sola corrida de medición oficial**: por
-   lotes, con el tope de gasto D3 y un costo estimado que se imprime y se confirma **antes** de correr. Antes de D3 no
-   se llama a ninguna API (protocolo §4.6).
+   lotes, con el tope de gasto en la API del modelo (D3) y un costo estimado que se imprime y se confirma **antes** de correr. Antes de D3 no
+   se llama a la API del modelo (protocolo §4.6).
 
 ### 2.3 Preferencias de arquitectura (de Claude; Eugenio las puede cambiar)
 
-- **El contrato de B sale de `scripts/` y entra al producto.** `TipoSentido`, `Componente`, `PartidaVista`, `Aviso` y
-  `Revisor` viven hoy en `scripts/medicion_ia/__init__.py:118-217`, y la API **no puede** importar `scripts`
+- **El contrato de B sale de `scripts/` y entra al paquete `asistente/sentido/`**, como A con `asistente/cotizaciones/`.
+  `TipoSentido`, `Componente`, `PartidaVista`, `Aviso` y `Revisor` viven hoy en
+  `scripts/medicion_ia/__init__.py:118-217`, y la API **no puede** importar `scripts`
   (`tests/unit/test_arquitectura.py:381`, `PROHIBIDOS_EN_API`; tampoco de forma transitiva,
-  `tests/unit/test_arquitectura.py:415`). Pasan a `aplicacion/sentido.py` y `scripts/medicion_ia/__init__.py` los
-  reexporta: una decisión en un solo lugar, y el revisor de IA cumple el mismo `Revisor` que mide `medir_sentido.py`.
+  `tests/unit/test_arquitectura.py:415`).
+- **No van en `aplicacion/`.** `asistente` solo puede importar `aplicacion.hoja`, `aplicacion.errores` y
+  `aplicacion.cifras` (`tests/unit/test_arquitectura_asistente.py:26-31` y `:54-60`), y el revisor de IA vive en
+  `asistente`.
+- **El reparto en `asistente/sentido/`:**
+
+  | Módulo | Qué tiene |
+  |---|---|
+  | `contrato.py` | el contrato |
+  | `vista.py` | `vista_de_libro` |
+  | `validacion.py` | `validar_aviso` |
+  | `revisor.py` | `RevisorIA` |
+  | `servicio.py` | la coordinación (§3.2) |
+
+  `scripts/medicion_ia/__init__.py` y `banco_sentido.py` importan de ahí: cada decisión vive en un solo lugar, y el
+  revisor de IA cumple el mismo `Revisor` que mide `medir_sentido.py`. `asistente` sí puede leer
+  `adapters.hoja_empresa`, como ya lee `adapters.espacio` (`asistente/privacidad.py:21`). `cifra_escrita` llega por
+  `aplicacion.cifras`, que está permitido.
 - **Ojo con el nombre:** ya existe otra `PartidaVista` en `asistente/catalogo.py:18` (la del catálogo de partidas, que
   usa `asistente/privacidad.py:23`). Las dos se importan siempre cualificadas (`sentido.PartidaVista`).
-- Las rutas van en un módulo propio, `api/rutas/libros_sentido.py`, como `api/rutas/libros_causas.py`, que existe
-  para que `api/rutas/libros.py` no pase el tope de líneas (`api/rutas/libros_causas.py:3-4`).
+- **Las rutas solo traducen HTTP.** Van en un módulo propio, `api/rutas/libros_sentido.py`, como
+  `api/rutas/libros_causas.py`, que existe para que `api/rutas/libros.py` no pase el tope de líneas
+  (`api/rutas/libros_causas.py:3-4`). Leer el libro, armar la vista y revisar es trabajo del servicio de `asistente`.
 
 ---
 
@@ -116,12 +141,19 @@ con cita, bajo demanda y con costo acotado.
 
 ### 3.2 Cómo se construye la `PartidaVista` desde un libro real
 
-**Con el lector de hoy y sin leer el libro dos veces.** `POST /v1/libros/auditoria` ya lee el libro con
-`procesar_libro`, que usa `adapters.hoja_empresa.lector.leer_libro` (`fusion/proceso.py:44`) y deja el `LibroLeido` en
-`ResultadoFusion.libro` (`fusion/proceso.py:183`). El banco de desarrollo ya hace la traducción en `_vista`
-(`scripts/medicion_ia/banco_sentido.py:484-516`); esa función pasa al producto como
-`aplicacion.sentido.vista_de_libro(libro: LibroLeido) -> tuple[PartidaVista, ...]`, y el banco la importa (una sola
-traducción). Lo que hace, comprobado en el código:
+**Con el único lector de hoy, dentro del servicio de `asistente`.**
+
+- `asistente/sentido/servicio.py::revisar_libro(datos, nombre, proveedor, registro, topes)` recibe los bytes del libro
+  que le pasa la ruta. Lee el libro con `adapters.hoja_empresa.lector.leer_libro`
+  (`adapters/hoja_empresa/lector.py:837`), el mismo que usa la auditoría (`fusion/proceso.py:44`), arma la vista y
+  revisa. La ruta no coordina nada.
+- El libro se lee una vez para auditar y otra para revisar: son dos peticiones y dos pulsaciones distintas, y el libro
+  no se guarda entre ellas (F-D9).
+- El banco de desarrollo ya hace la traducción en `_vista` (`scripts/medicion_ia/banco_sentido.py:484-516`). Esa
+  función pasa a `asistente/sentido/vista.py` como `vista_de_libro(libro: LibroLeido) -> tuple[PartidaVista, ...]`, y
+  el banco la importa: una sola traducción.
+
+Lo que hace `vista_de_libro`, comprobado en el código:
 
 | Campo de `PartidaVista` | De dónde sale | Cita |
 |---|---|---|
@@ -149,13 +181,13 @@ terminar_revision()
 ```
 
 - `tipo`: uno de los cuatro valores de `TipoSentido`.
-- `evidencia`: texto de 1 a 500 caracteres. El 500 es el mismo tope del mensaje del historial
-  (`TOPE_MENSAJE`, `fusion/historial.py:51`).
+- `evidencia`: texto de 1 a 500 caracteres. **El 500 es una PROPUESTA de esta especificación:** toma el valor del tope
+  del mensaje del historial (`TOPE_MENSAJE`, `fusion/historial.py:51`), que hoy rige solo los hallazgos del historial.
 - `celdas`: de 1 a 4 referencias `HOJA!REF`.
 - Sin ningún otro campo (`extra="forbid"`). No hay campo de cifra, de corrección ni de severidad.
 
-**La validación es una función pura** (`aplicacion.sentido.validar_aviso(argumentos, vista) -> Aviso | Rechazo`), en
-capas, como `asistente/validacion.py`:
+**La validación es una función pura** (`asistente/sentido/validacion.py::validar_aviso(argumentos, vista) -> Aviso |
+Rechazo`), en capas, como `asistente/validacion.py`:
 
 | Capa | Comprueba | Motivo del rechazo |
 |---|---|---|
@@ -165,11 +197,11 @@ capas, como `asistente/validacion.py`:
 | 2. Referencias | `fila` es una fila de la vista | `fila_inexistente` |
 | 2. Referencias | cada celda es de la partida `fila`: sus `celdas` (descripción, unidad, rendimiento) o la `celda` de uno de sus componentes | `celda_ajena` |
 | 2. Referencias | S4: las celdas citan la descripción de `fila` y la de **otra** partida existente (la misma convención de la clave, `scripts/medicion_ia/banco_sentido.py:540-541`); sin campo `par`, para no cambiar `Aviso` | `par_invalido` |
-| 3. Cifras | cada número de `evidencia`, leído con `cifra_escrita`, aparece en el texto o en el valor de una celda citada: el rendimiento, la cantidad de un componente o un número escrito en la descripción. La regla es la de «todo número trae su cita» (`asistente/validacion.py:46-48`) | `cifra_no_citada` |
+| 3. Cifras | cada número de `evidencia`, leído con `cifra_escrita`, aparece en el texto o en el valor de una celda citada: el rendimiento, la cantidad de un componente o un número escrito en la descripción. La regla es la de «todo número trae su cita» (`validar_citas`, `asistente/validacion.py:202-213`) | `cifra_no_citada` |
 | 4. Repetición | un segundo aviso con la misma `(fila, tipo)` se ignora: la unidad de la medición es la partida (protocolo §4.5) | (no es rechazo; se anota «repetido») |
 
 **El aviso aceptado** es el `Aviso(fila, tipo, evidencia, celdas)` de hoy (`scripts/medicion_ia/__init__.py:197-207`),
-ya movido a `aplicacion/sentido.py`. Lo que el sistema le suma para mostrarlo (el código S1 a S4, el texto del tipo y el
+ya movido a `asistente/sentido/contrato.py`. Lo que el sistema le suma para mostrarlo (el código S1 a S4, el texto del tipo y el
 estado) no viaja de vuelta al modelo.
 
 **Un rechazo vuelve al modelo** como `ResultadoHerramienta(es_error=True)` con el motivo
@@ -189,37 +221,61 @@ válido se guarda como una `Propuesta` pendiente (`asistente/propuestas.py:53-67
   determinista. Se trata igual que `SIN_PARTIDA` (`:132-133`).
 
 **Estados** (`asistente/propuestas.py:38-42`): `pendiente`, después `aceptada` («sí, es un error») o `rechazada` («no
-lo es»). En B no se ofrece `editada`, porque no hay dato que corregir (pregunta abierta 7). Cada decisión pasa por
-`RegistroIA.decidir` (`asistente/registro.py:229-234`) con quién y cuándo. Como manda el diseño §13.6, ese rastro mide
-el uso y el esfuerzo, **nunca la calidad**.
+lo es»). En B no se ofrece `editada`, porque no hay dato que corregir (pregunta abierta 7). Como manda el diseño §13.6,
+ese rastro mide el uso y el esfuerzo, **nunca la calidad**.
+
+**Decidir es una sola vez y se comprueba en la base.**
+
+- No se usa `Pendientes.marcar` (`asistente/propuestas.py:207-212`): vive en memoria y se pierde entre peticiones.
+- Se usa el `decidir` con conteo de filas que crea la tarea T8 de A: `UPDATE … WHERE estado = 'pendiente'`, y si no
+  cambió exactamente una fila, es 409 (especificación de A, §3.8).
+- Hoy `RegistroIA.decidir` (`asistente/registro.py:229-234`) no cuenta las filas que cambia. B no crea su propia
+  variante.
 
 **La marca** que pide el protocolo §5.2 para distinguir B de «armar con IA»:
 
-- `ia_sesiones` recibe una columna aditiva `capacidad` (`String(20)`, no nula, por omisión `"hoja"` para las filas que
-  ya existen): `"sentido"` en B (y `"cotizaciones"` en A, si la especificación de A la adopta: pregunta abierta 9).
-  Hoy la tabla no tiene campo de capacidad (`asistente/registro.py:35-49`).
+- **Un solo diseño de la columna, y es el de A.** La columna `ia_sesiones.capacidad` se define **una vez**, en
+  `asistente/registro.py`, como enumeración cerrada (`armar`, `cotizaciones`, `sentido`) con `armar` por omisión para
+  las sesiones que ya existen. La crea la tarea T3 de A con la migración `caso_0025_ia_capacidad` (RF-220 de A).
+  Hoy la tabla no tiene campo de capacidad (`asistente/registro.py:35-49`). B solo escribe `capacidad="sentido"`.
 - Las herramientas `avisar_sentido` y `terminar_revision` tienen nombres propios en `ia_llamadas.herramienta`
   (`asistente/registro.py:71`).
 - `ia_propuestas.tipo = "sentido"` (`asistente/registro.py:83`, `String(20)`).
 
-**Qué se guarda de una revisión, dentro de RNF-28.** Las columnas obligatorias de `ia_sesiones`
-(`asistente/registro.py:39-45`) se llenan así:
+**Qué se guarda de una revisión, dentro de RNF-28.** Las columnas obligatorias (`NOT NULL`) de `ia_sesiones`
+(`asistente/registro.py:39-46`) se llenan así:
 
-- `proyecto`: `"libro:"` seguido de los primeros 16 caracteres del SHA-256 del libro. El SHA-256 ya lo guarda el
-  historial.
-- `pedido`: `"revisar_sentido; instrucciones=<versión>; vista=<sha256 de la vista enviada>"`.
-- `topes`: los de la §3.7.
+| Columna | Valor |
+|---|---|
+| `proyecto` | `"libro:"` seguido de los primeros 16 caracteres del SHA-256 del libro (el SHA-256 ya lo guarda el historial) |
+| `version_partida` | `""`: la revisión no es de una versión, como en A (las columnas admiten el texto vacío) |
+| `proveedor` y `modelo_pedido` | `proveedor.nombre` y `proveedor.modelo` (`asistente/proveedores/base.py:112-113`) |
+| `pedido` | `"revisar_sentido; instrucciones=<versión>; vista=<sha256 de la vista enviada>"` |
+| `topes` | los de la §3.7 |
+| `inicio` | lo pone `RegistroIA.iniciar` con su reloj (`asistente/registro.py:151`) |
+| `capacidad` | `"sentido"` |
 
-La vista enviada **no se guarda**: solo su huella. `ia_turnos.texto` se corta con `limpiar` a 500 caracteres. La
-evidencia ya llega cortada a 500.
+La vista enviada **no se guarda**: solo su huella.
 
-**Dónde vive el registro (BLOQUEA: pregunta abierta 1).** `ia_*` es una tabla del **caso**
-(`asistente/registro.py:3`; migración `migraciones/caso/versions/caso_0007_s4_asistente.py`), pero la auditoría de un
-libro **no tiene caso**: corre en memoria y deja su historial en `instalacion.db` (`api/rutas/libros.py:28-30`). El
-diseño §13.1 dice que las propuestas de C2 viven en el caso. Propuesta de Claude: las mismas tablas `ia_*`, con el
-mismo `RegistroIA` (recibe una `Connection` cualquiera, `asistente/registro.py:116-125`), creadas también en
-`instalacion.db` por una migración aditiva de `migraciones/instalacion/`. Así no hay tabla nueva, pero se enmienda el
-§13.1.
+- **PROPUESTA nueva (no existe hoy):** el servicio corta el texto de cada turno con `limpiar(texto, 500)` **antes** de
+  `RegistroIA.turno`. Hoy `turno` escribe el texto tal cual (`asistente/registro.py:168-181`), y `limpiar` corta a 80
+  por omisión (`asistente/privacidad.py:26`, `:53-56`). La tarea T5 lo construye, con su prueba: un turno guionado de
+  501 caracteres queda en `ia_turnos.texto` con 500.
+- La evidencia llega cortada a 500 por el esquema (§3.3, también propuesta).
+
+**Dónde vive el registro.** Las tablas `ia_*` son del **caso** (`asistente/registro.py:3`; migración
+`migraciones/caso/versions/caso_0007_s4_asistente.py`). Pero la auditoría de un libro **no tiene caso**: corre en
+memoria y deja su historial en `instalacion.db` (`api/rutas/libros.py:28-30`). Por eso B guarda en `instalacion.db`
+**el mismo `METADATA_IA`** (`asistente/registro.py:33`), sin tabla nueva:
+
+- se registra también en `METADATAS_INSTALACION` (`migraciones/metadatos.py:53-60`);
+- la crea la migración aditiva `ins_0013_ia` (la última de hoy es `ins_0012_conteo_anulado`), con la columna
+  `capacidad` ya incluida;
+- una prueba compara columna por columna el esquema de `ia_*` en el caso y en la instalación: si una cambia, la
+  prueba se pone roja;
+- `RegistroIA` sirve igual, porque recibe una `Connection` cualquiera (`asistente/registro.py:116-125`).
+
+Esto enmienda el diseño §13.1 («C2 a C4 viven en el caso») solo para B.
 
 ### 3.5 La lista blanca ampliada (condicionada al permiso de la empresa)
 
@@ -279,7 +335,7 @@ proveedor disponible:
 
 **Si la IA falla a medias** (sin conexión, tope de costo o de tiempo, rechazos seguidos): la respuesta trae los avisos
 válidos que alcanzaron a llegar y el motivo del fin, como `MotivoFin` del orquestador
-(`asistente/orquestador.py:79-81`). La auditoría no se toca.
+(`asistente/orquestador.py:62`). La auditoría no se toca.
 
 ### 3.7 Los topes
 
@@ -291,21 +347,25 @@ válidos que alcanzaron a llegar y el motivo del fin, como `MotivoFin` del orque
 | Partidas por revisión | **300** (propuesta). Si el libro tiene más, la revisión **no corre** y lo dice; nunca revisa una parte en silencio, porque S4 necesita ver todas las partidas (`scripts/medicion_ia/__init__.py:212-213`) | Pregunta abierta 5 |
 | Avisos por revisión | **100** (propuesta). Los que pasen el tope se descartan y se cuentan | Pregunta abierta 5 |
 | Tiempo | **120 s** por revisión, dentro de la petición y sin cola de trabajos (ADR 15; ADR 9, un proceso y un hilo) | Pregunta abierta 5 |
-| Texto | descripciones a 80 caracteres; evidencia a 500 | `asistente/privacidad.py:26`; `fusion/historial.py:51` |
-| Medición (T10) | el costo se estima **antes** con `Tarifa.costo` (`asistente/proveedores/base.py:42-49`) sobre las fichas de la vista y el máximo de salida, y no se corre si pasa el tope D3 | Plan maestro §2, D3 |
+| Texto | descripciones a 80 caracteres (existe hoy); evidencia y `ia_turnos.texto` a 500 (**propuesta**, §3.3 y §3.4) | `asistente/privacidad.py:26`; el valor de `TOPE_MENSAJE`, `fusion/historial.py:51` |
+| Medición (T10) | el costo de la API del modelo se estima **antes** con `Tarifa.costo` (`asistente/proveedores/base.py:42-49`) sobre las fichas de la vista y el máximo de salida, y no se corre si pasa el tope D3 | Plan maestro §2, D3 |
 
 ### 3.8 Las rutas y sus pruebas de contrato
 
 Las rutas viven en `api/rutas/libros_sentido.py`, bajo el prefijo `/v1/libros` y la misma puerta `ACCESO_LIBROS`
 (`api/main.py:143`). La entrada multipart y sus errores son los de `entrada_del_libro`: 415, 413 y 422
-(`api/rutas/libros.py:464-508`). Un fallo propio usa la frontera `_rechazo` (`api/rutas/libros.py:524-533`).
+(`api/rutas/libros.py:464-508`). Un fallo propio pasa por la frontera única `api.errores.rechazo`, que crea la tarea 6
+del plan D-1 a partir del `_rechazo` de hoy (`api/rutas/libros.py:524-533`).
+
+**Lo que hace cada ruta:** valida la entrada, llama a `asistente/sentido/servicio.py` y traduce el resultado a HTTP. No
+lee el libro, no arma la vista ni revisa (§2.3).
 
 | Ruta | Entrada | Respuesta | Prueba de contrato |
 |---|---|---|---|
 | `GET /v1/libros/sentido/disponible` | — | `{disponible, motivo, envia_fuera_del_equipo, permiso_empresa}` | Asistente apagado: `disponible=false` y el motivo de `fabrica.py:30`. Proveedor guionado: `true` |
 | `POST /v1/libros/sentido/vista-previa` | `libro` | `{destino, texto, partidas, costo_estimado}` | El texto es igual a `vista_para_sentido` del libro construido. No contiene ningún precio del libro (se buscan todos los de `LineaApu.precio`) ni la PORTADA. **El guionado no recibe nada** (`recibidos` vacío) |
 | `POST /v1/libros/sentido` | `libro` | `{sesion, revisor, motivo_fin, avisos: [{id, codigo, tipo, tipo_texto, fila, evidencia, celdas, estado}], rechazados, descartados}` | Con un guion grabado: los avisos y el orden esperados, las filas `ia_*` esperadas y la marca `capacidad="sentido"`. Sin disponibilidad: **409** con mensaje fijo. Más de 300 partidas: **422** con el número |
-| `POST /v1/libros/sentido/{sesion}/avisos/{id}/decision` | `{estado: "aceptada" \| "rechazada"}` | `{id, estado}` | Deja `decidida_por` y `decidida_en`. `"editada"` da 422. Un aviso ya decidido da 409 (`Pendientes.marcar` solo cambia los pendientes, `asistente/propuestas.py:207-212`) |
+| `POST /v1/libros/sentido/{sesion}/avisos/{id}/decision` | `{estado: "aceptada" \| "rechazada"}` | `{id, estado}` | Deja `decidida_por` y `decidida_en`. `"editada"` da 422. Un aviso ya decidido da 409, por el `decidir` con conteo de filas de A (§3.4): el segundo intento cambia cero filas. La prueba decide dos veces la misma propuesta en dos peticiones |
 
 **La prueba que protege el dictamen.** Para el mismo libro, la respuesta de `POST /v1/libros/auditoria` es idéntica
 antes y después de una revisión de sentido: `cumple`, `por_severidad`, `hallazgos`, `causas` y `no_aplicables`
@@ -314,7 +374,8 @@ antes y después de una revisión de sentido: `cumple`, `por_severidad`, `hallaz
 **Para cada ruta:**
 
 - una entrada en `docs/api.json` (`tests/unit/test_openapi.py:21-25`);
-- un lector en `frontend-desktop/src/api/sentido.ts`, con su prueba de Vitest (ADR 18);
+- un lector en `frontend-desktop/src/api/sentido.ts`, armado con `frontend-desktop/src/api/lectores.ts` (tarea 13 de
+  D-1), con su prueba de Vitest (ADR 18);
 - en las pruebas, la dependencia del proveedor se sustituye por el `ProveedorGuionado`, sin red (RNF-18 (d)).
 
 **Hoy ninguna ruta de la API construye un proveedor de IA.** Solo `api/rutas/admin_asistente.py` importa `asistente`
@@ -326,12 +387,16 @@ a `asistente.fabrica.proveedores` (`asistente/fabrica.py:19`).
 ### 3.9 Requisitos propuestos para la enmienda del ERS (Etapa 2)
 
 **Numeración.** Los números libres empiezan en RF-215, RNF-31 y UC-31
-([orquestación de la Etapa 0](../planes/2026-11-29-orquestacion-etapa0.md), tarjeta de reserva). La reserva es esta:
+([orquestación de la Etapa 0](../planes/2026-11-29-orquestacion-etapa0.md), tarjeta de reserva). **El reparto que
+sigue es una PROPUESTA de esta especificación** (no lo fijó nadie antes):
 
-- **RF-215 a RF-224, para A** (cotizaciones). Esta especificación no los usa.
-- **B empieza en RF-225.**
+- RF-215 a RF-224 para A (cotizaciones). A usa hoy RF-215 a RF-221.
+- RF-225 en adelante para B.
 - UC-31 es de A (misma tarjeta); B propone **UC-32**.
-- Para los RNF se propone reservar RNF-31 a RNF-33 para A y empezar B en **RNF-34** (pregunta abierta 3).
+- RNF-31 a RNF-33 son de A (los usa su especificación); B empieza en **RNF-34**.
+
+**La marca de capacidad no tiene requisito propio en B:** la cubre RF-220 de A. B solo la usa, con
+`capacidad="sentido"`.
 
 Todos se confirman con `scripts/meta_silice.py` antes de entrar al ERS.
 
@@ -342,11 +407,10 @@ Todos se confirman con `scripts/meta_silice.py` antes de entrar al ERS.
 | RF-226 | Cada aviso cumple el esquema estricto y cita celdas que existen en la vista de su partida (o de su par en S4); un aviso que no cumple se rechaza con su motivo y los válidos se conservan | Esencial | Tabla de hostilidad (T3 y T5) |
 | RF-227 | Los avisos «S» no cambian `cumple`, `por_severidad`, `hallazgos`, `causas`, `no_aplicables` ni el historial | Esencial | Prueba de igualdad de la §3.8 |
 | RF-228 | La persona marca cada aviso como «es un error» o «no lo es»; queda quién y cuándo | Esencial | Ruta de decisión |
-| RF-229 | Cada revisión deja en `ia_*` la marca `capacidad="sentido"` y las herramientas propias de B | Esencial | Filas `ia_*` esperadas (T2 y T5) |
-| RF-230 | La vista previa muestra exactamente lo que se enviará; la lista blanca ampliada (insumos, cantidades y rendimientos, sin precios) solo se usa en la nube con el permiso de la empresa registrado | Esencial | Instantánea de `vista_para_sentido`; permiso apagado ⇒ no disponible |
-| RF-231 | Sin IA (apagada, sin permiso o con fallo) la pantalla y la auditoría son las de hoy | Esencial | Prueba de igualdad con el asistente apagado |
+| RF-229 | La vista previa muestra exactamente lo que se enviará; la lista blanca ampliada (insumos, cantidades y rendimientos, sin precios) solo se usa en la nube con el permiso de la empresa registrado | Esencial | Instantánea de `vista_para_sentido`; permiso apagado ⇒ no disponible |
+| RF-230 | Sin IA (apagada, sin permiso o con fallo) la pantalla y la auditoría son las de hoy | Esencial | Prueba de igualdad con el asistente apagado |
 | RNF-34 | Topes de la §3.7 (costo, turnos, partidas, avisos y tiempo), cada uno con su prueba en el turno exacto | Esencial | Proveedor guionado con `Uso` grabado |
-| RNF-35 | La vista enviada no se guarda: solo su SHA-256; `ia_*` respeta los cortes de RNF-28 | Esencial | Búsqueda de los textos de la vista en todas las tablas |
+| RNF-35 | La vista enviada no se guarda: solo su SHA-256. La evidencia y `ia_turnos.texto` se cortan a 500 caracteres | Esencial | Búsqueda de los textos de la vista en todas las tablas; turno guionado de 501 caracteres |
 | RNF-36 | Ninguna cifra que no esté en las celdas citadas aparece en un aviso aceptado | Esencial | Guion hostil `cifra_no_citada` |
 
 **Enmiendas de requisitos que ya existen** (de la tarjeta de reserva):
@@ -383,22 +447,21 @@ Todos se confirman con `scripts/meta_silice.py` antes de entrar al ERS.
 
 ## 5. OPEN QUESTIONS
 
-1. **(Bloquea T2 y T7.)** ¿Dónde vive el registro `ia_*` de una revisión de libro: en `instalacion.db` (propuesta de
-   la §3.4, que enmienda el diseño §13.1) o en un caso? Hoy la auditoría de libros no tiene caso.
+1. **Resuelta en la ronda 2:** el registro de B vive en `instalacion.db` (`ins_0013_ia`, §3.4). Falta que Eugenio
+   apruebe la enmienda del diseño §13.1 que eso supone.
 2. **(Bloquea el uso con libros reales.)** El permiso de la empresa para la lista blanca ampliada: diseño §12,
    pregunta 6. El encargo lo llama «D6/carta», pero en el plan maestro D6 es el reparto con Nicolaz; el permiso va en
    la carta (entregable 0.6, junto a D4). ¿Basta la casilla del administrador con la fecha y la referencia a la
    carta?
-3. La numeración de los RNF: ¿se reservan RNF-31 a RNF-33 para A y B empieza en RNF-34?
+3. El reparto de los números (§3.9) es una propuesta de esta especificación: ¿se acepta?
 4. El proveedor y el modelo de B en el producto (Claude ya existe; Gemini es para A, ADR 15). Para la medición, ¿qué
-   API por lotes?
+   API del modelo por lotes?
 5. Los topes de 300 partidas, 100 avisos y 120 s son propuestas. Se calibran con el diagnóstico de la Etapa 1: cuántas
    partidas tiene un libro vial de la empresa.
 6. ¿Entra el libro con un APU por hoja (el formato vial de F5) en el primer corte?
 7. ¿Hace falta `editada` en B, por ejemplo para que el economista cambie el tipo del aviso?
 8. ¿Los «S» aceptados se llevan al `.xlsx` devuelto o al PDF de hallazgos, como una hoja aparte?
-9. La columna `ia_sesiones.capacidad`: ¿la crea la primera tarea de la Etapa 3 para A y B juntas (plan maestro §6,
-   punto 1)?
+9. **Resuelta en la ronda 2:** la columna `capacidad` la define y la crea A (su T3); B solo la usa.
 10. En S+IA el interruptor es uno solo (protocolo §5.2). Se mantiene la consigna escrita al conductor.
 11. Si el grupo «S» (Sílice sin IA) debería tener la línea base por palabras clave. Hoy no: el diseño §4.6 dice
     «C2, solo las reglas».
@@ -407,26 +470,31 @@ Todos se confirman con `scripts/meta_silice.py` antes de entrar al ERS.
 
 ## 6. HANDOFF
 
-**Primero, revisión de arquitectura** de la pregunta 1 (y de la 2 para libros reales). El resto está listo para
-construirse en la Etapa 3, después de A (plan maestro §6), por la vía `ecc:tdd-workflow` y con `ub-mode`. Cada tarea
+**Lista para construir** en la Etapa 3, **después de A** (plan maestro §6), por la vía `ecc:tdd-workflow` y con
+`ub-mode`. Antes de empezar tienen que estar hechas:
+
+- de A, sus tareas T3 (la columna `capacidad`) y T8 (`decidir` con conteo de filas);
+- de D-1, sus tareas 6 (`api.errores.rechazo`) y 13 (`lectores.ts`).
+
+Con libros reales hace falta además la pregunta 2. Cada tarea
 cierra con la suite completa; la rama pasa por `ecc:code-review`, los revisores `silice-rev-*` y el árbitro; el PR lo
 fusiona Eugenio.
 
 ## 7. Tareas TDD de la Etapa 3, en orden
 
-Cada tarea empieza con su prueba en rojo, que falla por la razón esperada. **T0 a T9 no gastan nada:** usan el
-proveedor guionado y turnos grabados en `tests/fixtures/asistente/sentido/*.json`, construidos a mano.
+Cada tarea empieza con su prueba en rojo, que falla por la razón esperada. **T0 a T9 no llaman a la API del modelo:**
+usan el proveedor guionado y turnos grabados en `tests/fixtures/asistente/sentido/*.json`, construidos a mano.
 
 | # | Tarea | Prueba en rojo primero |
 |---|---|---|
-| T0 | Mover `TipoSentido`, `Componente`, `PartidaVista`, `Aviso` y `Revisor` a `aplicacion/sentido.py`, y `_vista` a `vista_de_libro`; `scripts/medicion_ia` los reexporta | `medir_sentido.py` da la misma carga JSON sobre `tests/fixtures/sentido/` antes y después; `test_arquitectura` en verde; `vista_de_libro` de un libro construido no trae ningún precio y todas sus celdas existen en el libro |
+| T0 | Mover `TipoSentido`, `Componente`, `PartidaVista`, `Aviso` y `Revisor` a `asistente/sentido/contrato.py`, y `_vista` a `asistente/sentido/vista.py` como `vista_de_libro`. `scripts/medicion_ia` y `banco_sentido.py` importan de ahí | `medir_sentido.py` da la misma carga JSON sobre `tests/fixtures/sentido/` antes y después; `test_arquitectura` y `test_arquitectura_asistente` en verde; `vista_de_libro` de un libro construido no trae ningún precio y todas sus celdas existen en el libro |
 | T1 | `TipoPropuesta.SENTIDO`, su `clave` y que `aplicar` lo ignore | `aplicar` con un `SENTIDO` deja el borrador igual; la clave es `S:<fila>:<tipo>` |
-| T2 | La columna `capacidad` en `ia_sesiones` (migración aditiva; prueba de deriva de RNF-20), según la pregunta 1 | Una sesión de B queda con `capacidad="sentido"` y las sesiones viejas con `"hoja"` |
-| T3 | `validar_aviso`, función pura, con la **tabla de hostilidad**: celda inventada, celda de otra partida, fila inexistente, tipo desconocido, evidencia vacía o de solo espacios, campo de más (`valor_sugerido`), cifra que no está en las celdas citadas, S4 sin par o con par en la misma fila, más de 4 celdas | Un caso por motivo y su frontera (500 y 501 caracteres; 4 y 5 celdas) |
+| T2 | `METADATA_IA` en `instalacion.db`: registrarlo en `METADATAS_INSTALACION` y escribir la migración `ins_0013_ia` (con la columna `capacidad` que definió A en su T3) | La prueba de deriva de RNF-20 en la instalación; el esquema de `ia_*` es igual, columna por columna, en el caso y en la instalación; una revisión deja `capacidad="sentido"` |
+| T3 | `validar_aviso` (`asistente/sentido/validacion.py`), función pura, con la **tabla de hostilidad**: celda inventada, celda de otra partida, fila inexistente, tipo desconocido, evidencia vacía o de solo espacios, campo de más (`valor_sugerido`), cifra que no está en las celdas citadas, S4 sin par o con par en la misma fila, más de 4 celdas | Un caso por motivo y su frontera (500 y 501 caracteres; 4 y 5 celdas) |
 | T4 | `privacidad.vista_para_sentido` y el permiso `sentido_en_la_nube` | Instantánea exacta del texto; ningún precio, PORTADA ni parámetro; con el permiso apagado y un proveedor de nube, B no está disponible |
-| T5 | `RevisorIA` (en `asistente/sentido.py`) sobre `ProveedorIA`: bucle de 2 turnos, devolución de rechazos, topes y registro `ia_*` | Guiones buenos y **guiones hostiles** (los de T3, más una respuesta cortada, `FinTurno.LIMITE` y `RECHAZO`, `asistente/proveedores/base.py:18-22`, y una excepción `ErrorDeProveedor`): conserva los válidos; filas `ia_*` exactas (`volcado`, `asistente/registro.py:266-273`); el tope de costo corta en el turno exacto |
+| T5 | `RevisorIA` (`asistente/sentido/revisor.py`) sobre `ProveedorIA`: bucle de 2 turnos, devolución de rechazos, topes y registro `ia_*` con el corte a 500 de `ia_turnos.texto` (propuesta nueva, §3.4). El servicio `asistente/sentido/servicio.py` lee el libro con `leer_libro`, arma la vista y revisa | Guiones buenos y **guiones hostiles** (los de T3, más una respuesta cortada, `FinTurno.LIMITE` y `RECHAZO`, `asistente/proveedores/base.py:18-22`, y una excepción `ErrorDeProveedor`): conserva los válidos; filas `ia_*` exactas (`volcado`, `asistente/registro.py:266-273`), con todas las columnas obligatorias de la §3.4; un turno de 501 caracteres queda en 500; el tope de costo corta en el turno exacto |
 | T6 | `RevisorIA` cumple `Revisor` y se mide con el banco de desarrollo | `medir_sentido.medir` con un revisor guionado que repite la clave da detección 100 % y cero falsos avisos; con un guion vacío, 0 % (`scripts/medir_sentido.py:123`); el guionado no se registra en `REVISORES` del producto |
-| T7 | Las rutas de la §3.8 con `proveedor_de_sentido` inyectable | Las pruebas de contrato de la §3.8, la de igualdad del dictamen y `docs/api.json` |
-| T8 | El lector `frontend-desktop/src/api/sentido.ts` y `ListaSentido` (antes, la ficha de `interfaz-silice`) | Vitest: el lector rechaza una respuesta mal formada; el conteo «Hallazgos (n)» no cambia con avisos «S»; sin disponibilidad, solo el motivo |
-| T9 | La estimación de costo (vista previa y medición) y el informe de costo por libro | Con una `Tarifa` de prueba, el costo estimado y el registrado se calculan a mano y coinciden |
+| T7 | Las rutas de la §3.8 con `proveedor_de_sentido` inyectable: solo traducen HTTP, con `api.errores.rechazo` (D-1, tarea 6), y deciden con el `decidir` con conteo de A (su T8) | Las pruebas de contrato de la §3.8; la de igualdad del dictamen; decidir dos veces da 409; `docs/api.json` |
+| T8 | El lector `frontend-desktop/src/api/sentido.ts`, armado con `lectores.ts` (D-1, tarea 13), y `ListaSentido` (antes, la ficha de `interfaz-silice`) | Vitest: el lector rechaza una respuesta mal formada; el conteo «Hallazgos (n)» no cambia con avisos «S»; sin disponibilidad, solo el motivo |
+| T9 | La estimación del costo de la API del modelo (vista previa y medición) y el informe de costo por libro | Con una `Tarifa` de prueba, el costo estimado y el registrado se calculan a mano y coinciden |
 | **T10 (ÚLTIMA)** | **El adaptador del modelo real:** unir `proveedor_de_sentido` a `asistente.fabrica.proveedores`, registrar el revisor de IA en `REVISORES` de `scripts/medir_sentido.py:71` y agregar a la medición las k corridas, el manifiesto con hashes y la estabilidad pass^k (protocolo §3.6 y §4.5) | Primero, con el guionado: el manifiesto, el costo estimado y la negativa a correr si pasa el tope D3. **Después, con D3 decidido, una sola corrida oficial por lotes**: se imprime el costo estimado, Eugenio lo confirma y se corre; una falla técnica repite solo ese libro y se anota |

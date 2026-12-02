@@ -49,6 +49,13 @@ desde `main`; Eugenio fusiona el PR.
   `_DECIMAL` en `api/rutas/fcas.py:52` y `api/rutas/riesgo.py:128`, `_DECIMAL_CON_PUNTO` en `api/rutas/mercado.py:119`,
   `_CIFRA` en `api/esquemas_vial.py:34`, y `Decimal(texto)` sin regla en `api/rutas/produccion.py:227`,
   `api/rutas/libros.py:447` y `api/rutas/hoja_llevar.py:137,142`.
+- **Hay un segundo lector de cifras fuera de `api/`:** `asistente/validacion.py:88-103` (`normalizar` y
+  `numeros_de`) lleva su propia regla de miles y coma para comprobar que cada cifra de la IA esté en su cita. Es la
+  regla con la que se validará la IA A (ADR 16: «leída con la misma regla `cifra_escrita`»), así que tiene dueño en
+  este plan (tarea 20). `asistente` puede importar `aplicacion.cifras` (`tests/unit/test_arquitectura_asistente.py:54-60`).
+- **Excepción declarada:** `adapters/vial/tabular.py:62` (`_SIN_COMA`) repite la regla del decimal con punto. Se
+  queda: un adaptador no importa `aplicacion` (la regla de dependencias), y la copia está documentada en el mismo
+  archivo como «la regla de `aplicacion/cifras.py`».
 - **Las «más de 100 llamadas»** no se confirman: `decimal_desde_texto` tiene 14 llamadas de producción en 7 archivos
   (`api/rutas/presupuestos_ayudas.py`, `api/rutas/rendimientos.py`, `aplicacion/composicion.py`, `elaboracion.py`,
   `hoja.py`, `reajuste.py` y la reexportación de `api/esquemas.py:15`). Como su firma no cambia, ninguna se toca.
@@ -60,8 +67,9 @@ desde `main`; Eugenio fusiona el PR.
   falta la consola del lanzador.
 - **A5:** `pedir` con `leer` ya existe y está probado (`frontend-desktop/src/api/cliente.test.ts:341-360`); falta
   usarlo. Las rutas que usará la IA según el [diseño de la cadena](../especificaciones/2026-11-29-cadena-ia-design.md):
-  A (C3) desemboca en el estudio de mercado (`/v1/mercado/*`) y B (C2) en el informe de auditoría por hoja
-  (`POST /v1/libros/apu-por-hoja`).
+  A (C3) desemboca en el estudio de mercado (`/v1/mercado/*`) y B (C2) en la auditoría del libro
+  (`POST /v1/libros/auditoria`, `LibroAuditadoRespuesta`, que hoy pide `frontend-desktop/src/visor/Visor.tsx:173,206`).
+  Los avisos «S» de B no se mezclan con los hallazgos de las reglas.
 - **C:** ruff no tiene trinquete propio y `--add-noqa` escribiría en `core/`; por eso el trinquete de C901 es un
   guion con su línea base. Las prohibiciones de `Number(` en el front hoy son expresiones regulares repetidas en 14
   archivos de prueba.
@@ -74,6 +82,7 @@ desde `main`; Eugenio fusiona el PR.
 | `aplicacion/composicion.py` | `decimal_desde_texto` delega en `decimal_de_maquina` y añade el campo | 2 |
 | `api/rutas/{fcas,riesgo,produccion}.py` | sus lectores `_decimal` usan la regla única | 3, 9 |
 | `api/rutas/mercado.py`, `api/rutas/hoja_llevar.py`, `api/esquemas_vial.py` | ídem | 4, 10 |
+| `asistente/validacion.py` | `normalizar` y `numeros_de` toman la regla de `aplicacion/cifras.py` | 20 |
 | `api/rutas/libros.py` | `_umbral` usa la regla; `_rechazo` se muda a `api/errores.py` | 5, 6 |
 | `api/errores.py` (nuevo) | la única frontera de errores a HTTP | 6, 7 |
 | `api/rutas/hoja_libro.py` | usa la frontera (A2) | 6 |
@@ -82,7 +91,7 @@ desde `main`; Eugenio fusiona el PR.
 | `aplicacion/manifiesto_corrida.py`, `scripts/medicion_ia/__init__.py` | una sola `huella_lf` | 12 |
 | `frontend-desktop/src/api/lectores.ts` (nuevo) | lectores pequeños y combinables | 13 |
 | `frontend-desktop/src/api/mercado.ts` (nuevo) | las llamadas de `/v1/mercado/*` con su lector | 14 |
-| `frontend-desktop/src/api/librosApuPorHoja.ts` (nuevo) | `POST /v1/libros/apu-por-hoja` y `/v1/hoja/libro` con su lector | 15 |
+| `frontend-desktop/src/api/librosAuditoria.ts` (nuevo) | `POST /v1/libros/auditoria` con el lector de `LibroAuditadoRespuesta` | 15 |
 | `scripts/trinquete_complejidad.py` y `.json` (nuevos) | trinquete de C901 | 16 |
 | `pyproject.toml`, `uv.lock`, `.github/workflows/ci.yml` | mypy y los pasos nuevos de la CI | 16, 17 |
 | `frontend-desktop/eslint.config.js` | la regla contra `Number()` en las carpetas de montos | 18, 19 |
@@ -208,6 +217,8 @@ def test_decimal_desde_texto_solo_acepta_el_punto_del_contrato(texto):
 - Consume: `decimal_de_maquina` (tarea 1) y `decimal_desde_texto` (tarea 2, vía `api.esquemas`).
 - `hoja_llevar` usa `decimal_desde_texto(p.cantidad, f"cantidad de {p.codigo}")` y
   `decimal_desde_texto(valor, f"parametro {nombre} de {p.codigo}")`, como ya hace `presupuestos_ayudas.py:284-290`.
+- **No entra:** `adapters/vial/tabular.py:62` (`_SIN_COMA`), excepción declarada arriba: un adaptador no importa
+  `aplicacion`.
 
 - [ ] **Paso 1: pruebas.** Mercado y vial: fijar el 422 actual ante «1e3» (ya lo rechazan). Hoja, **en rojo**:
   `test_una_cantidad_con_exponente_es_422_y_nombra_la_partida`: `POST /v1/hoja/llevar` con `cantidad="1e3"` → 422 con
@@ -217,6 +228,33 @@ def test_decimal_desde_texto_solo_acepta_el_punto_del_contrato(texto):
 - [ ] **Paso 3:** reemplazar cada lectura a mano por la regla; cada módulo conserva su mensaje.
 - [ ] **Paso 4:** verde.
 - [ ] **Paso 5:** commit `fix(api): llevar a la Hoja ya no acepta exponentes; mercado y vial sin copia de la regla (A1)`.
+
+### Tarea 20 (A1-f): la validación de citas de la IA lee las cifras con la regla única
+
+**Archivos:**
+- Modificar: `aplicacion/cifras.py` (añadir), `asistente/validacion.py:80-103` (`normalizar`, `numeros_de` y
+  `_NUMERO`)
+- Prueba: `tests/unit/test_asistente_validacion.py`, `tests/unit/test_aplicacion_cifras.py`
+
+**Interfaces:**
+- Consume: `cifra_escrita` y `decimal_de_maquina` (tarea 1).
+- Produce: `cifra_citada(texto: str) -> Decimal` en `aplicacion/cifras.py`: una cifra **dentro de un texto citado**
+  (una cotización, la respuesta de la IA). Se lee con `cifra_escrita` y, si no cumple esa regla, como
+  `decimal_de_maquina`. Es lo que hoy hace `normalizar` a mano: «1.200» es 1200, «1.234,56» es 1234.56, «7.5» es 7.5 y
+  «1.2345» es 1.2345. Lanza `CifraInvalida` si no es ninguna de las dos. `asistente/validacion.py` conserva el
+  **rastreo** (encontrar números en el texto y las unidades mm/cm/m), pero convierte cada número con `cifra_citada`. La
+  regla de miles y coma sale de `normalizar`, que solo junta los espacios y reescribe cada número con su forma canónica
+  para la comparación literal (`validacion.py:204,214`).
+
+- [ ] **Paso 1: fijar y rojo.** En `test_asistente_validacion.py`, una tabla que fija lo que `numeros_de` y
+  `normalizar` devuelven hoy («1.200 m», «1.234,56 Bs», «7.5 cm», «1.2345», «12 mm», «2,5»). Pasa hoy. En
+  `test_aplicacion_cifras.py`, en rojo: `cifra_citada` con esos mismos casos, más «1e3» y «١٢» rechazados.
+- [ ] **Paso 2:** correr → solo fallan las de `cifra_citada` (`ImportError`).
+- [ ] **Paso 3:** implementar `cifra_citada`; `validacion.py` la importa (permitido por
+  `tests/unit/test_arquitectura_asistente.py:54-60`, que admite `aplicacion.cifras`).
+- [ ] **Paso 4:** la tabla fijada sigue en verde, igual que `test_asistente_validacion.py`,
+  `tests/unit/test_asistente_explicar_riesgo.py` y `tests/unit/test_arquitectura_asistente.py`.
+- [ ] **Paso 5:** commit `refactor(asistente): las cifras citadas se leen con la regla de aplicacion/cifras.py (A1, ADR 16)`.
 
 ### Tarea 6 (A2): un error del programa no se presenta como culpa del archivo
 
@@ -249,11 +287,11 @@ def test_decimal_desde_texto_solo_acepta_el_punto_del_contrato(texto):
   `grep -rn "_rechazo" api/rutas/libros.py` no devuelve nada.
 - [ ] **Paso 5:** commit `fix(api): un fallo al llevar un libro a la Hoja es 500 con traza, no culpa del archivo (A2)`.
 
-### Tarea 7 (A4-a): el traductor único en la frontera y su trinquete
+### Tarea 7 (A4-a): el traductor único en la frontera
 
 **Archivos:**
 - Modificar: `api/errores.py` (añadir), `api/main.py:254-311` (los seis manejadores se mudan)
-- Prueba: `tests/unit/test_api_errores.py`, `tests/unit/test_trinquete_errores_api.py` (nuevo)
+- Prueba: `tests/unit/test_api_errores.py`
 
 **Interfaces:**
 - Consume: `LOG` y `rechazo` (tarea 6).
@@ -261,16 +299,14 @@ def test_decimal_desde_texto_solo_acepta_el_punto_del_contrato(texto):
   el mismo cuerpo `{"detalle": …}`. Cambio de conducta, uno solo: los de `ValueError` (422) y `LookupError` (404)
   registran en `LOG` con nivel WARNING, la ruta y `exc_info`. Así un defecto que sale como «dato inválido» o «no
   existe» deja su traza. `api/main.py` llama `instalar_manejadores(app)` donde hoy están los decoradores.
-- Produce: `TOPE_EXCEPT_VALUEERROR: int` en la prueba de trinquete, con el número que se mida ese día (44 el
-  2026-12-01). La prueba recorre con `ast` `api/rutas/*.py`, cuenta los `except` cuyo tipo incluye `ValueError` y exige
-  `cuenta <= TOPE`. Las tareas 8 a 10 bajan el tope.
+- **No toca `api/rutas/`** ni fija tope alguno: el carril 1 edita esos `except` en la misma ola (tareas 3 y 4). El
+  trinquete se mide en la tarea 8, después de unir la Ola 1.
 
 - [ ] **Paso 1: pruebas en rojo.** Con una app mínima de FastAPI y `instalar_manejadores`:
   `test_un_valueerror_es_422_con_su_mensaje_y_deja_traza` (cuerpo `{"detalle": "utilidad no puede ser negativo"}`,
   registro WARNING con `exc_info`), `test_un_keyerror_es_404_y_deja_traza`,
-  `test_sqlalchemyerror_sigue_siendo_503_con_mensaje_fijo`, `test_arithmeticerror_sigue_siendo_422_fijo`. Más la
-  prueba de trinquete.
-- [ ] **Paso 2:** correr → falla la importación de `instalar_manejadores` (el trinquete pasa: fija el estado de hoy).
+  `test_sqlalchemyerror_sigue_siendo_503_con_mensaje_fijo`, `test_arithmeticerror_sigue_siendo_422_fijo`.
+- [ ] **Paso 2:** correr → falla la importación de `instalar_manejadores`.
 - [ ] **Paso 3:** mudar los manejadores; añadir el registro a los dos.
 - [ ] **Paso 4:** verde; `tests/integration/test_api.py` y `tests/unit/test_openapi.py` en verde (el contrato no
   cambia).
@@ -364,24 +400,27 @@ def test_decimal_desde_texto_solo_acepta_el_punto_del_contrato(texto):
 - [ ] **Paso 4:** verdes `src/api/mercado.test.ts` y `src/paginas/mercado/`; `npm run lint`.
 - [ ] **Paso 5:** commit `feat(front): el estudio de mercado valida lo que responde la API (A5, ADR 18)`.
 
-### Tarea 15 (A5-c): el informe de auditoría por hoja (IA B, C2)
+### Tarea 15 (A5-c): la auditoría del libro (IA B, C2)
 
 **Archivos:**
-- Crear: `frontend-desktop/src/api/librosApuPorHoja.ts`
-- Modificar: `frontend-desktop/src/paginas/auditoria/AuditarApuPorHoja.tsx:87,93,470`
-- Prueba: `frontend-desktop/src/api/librosApuPorHoja.test.ts` (nuevo) y las de `paginas/auditoria/`
+- Crear: `frontend-desktop/src/api/librosAuditoria.ts`
+- Modificar: `frontend-desktop/src/visor/Visor.tsx:173,206` (las dos llamadas a `POST /v1/libros/auditoria`);
+  `LibroAuditadoRespuesta` sale de `frontend-desktop/src/api/tipos.ts` y se declara una sola vez en el módulo nuevo
+  (`Visor.test.tsx:5` cambia su importación)
+- Prueba: `frontend-desktop/src/api/librosAuditoria.test.ts` (nuevo) y `src/visor/Visor.test.tsx`
 
 **Interfaces:**
-- Produce: `auditarApuPorHoja(cuerpo: FormData)`, `hojasDelPresupuesto(cuerpo: FormData)` y
-  `llevarLibroALaHoja(cuerpo: FormData)`, con lectores de `InformeApuPorHoja` (incluidos sus hallazgos: ahí entrarán
-  los de clase «S» de C2) y de `LibroLlevado`.
+- Produce: `auditarLibro(cuerpo: FormData, senal?: AbortSignal): Promise<LibroAuditadoRespuesta>`, con
+  `pedir("/v1/libros/auditoria", { metodo: "POST", cuerpo, leer })` y el lector de `LibroAuditadoRespuesta` (el
+  modelo de `api/rutas/libros.py:218`). Los avisos «S» de C2 **no** se mezclan con los hallazgos de las reglas: este
+  lector no les reserva lugar; su forma la decide la Etapa 3.
 
-- [ ] **Paso 1: prueba en rojo:** un informe con un hallazgo sin `regla` rechaza con `"respuesta_invalida"`; uno
-  completo vuelve igual.
-- [ ] **Paso 2:** `npx vitest run src/api/librosApuPorHoja.test.ts` → falla la importación.
-- [ ] **Paso 3:** crear el módulo; la página lo llama.
-- [ ] **Paso 4:** verdes el archivo nuevo y `src/paginas/auditoria/`; `npm run lint`.
-- [ ] **Paso 5:** commit `feat(front): el informe por hoja valida lo que responde la API (A5, ADR 18)`.
+- [ ] **Paso 1: prueba en rojo:** una respuesta con un hallazgo sin su regla rechaza con `"respuesta_invalida"`; una
+  completa vuelve igual, con los montos como texto.
+- [ ] **Paso 2:** `npx vitest run src/api/librosAuditoria.test.ts` → falla la importación.
+- [ ] **Paso 3:** crear el módulo; `Visor.tsx` lo llama en sus dos lugares.
+- [ ] **Paso 4:** verdes el archivo nuevo y `src/visor/`; `npm run lint`.
+- [ ] **Paso 5:** commit `feat(front): la auditoria del libro valida lo que responde la API (A5, ADR 18)`.
 
 ### Tarea 18 (C3): ESLint prohíbe convertir cifras en las carpetas de montos
 
@@ -456,6 +495,10 @@ El mismo procedimiento para cada grupo; cada grupo es un commit y una revisión.
 
 **Interfaces:**
 - Consume: `instalar_manejadores` y `rechazo` (tareas 6 y 7).
+- **La tarea 8 crea el trinquete**, con el conteo medido **después de unir la Ola 1** (44 el 2026-12-01; las tareas
+  3 y 4 pueden cambiarlo): `tests/unit/test_trinquete_errores_api.py` con `TOPE_EXCEPT_VALUEERROR: int`. Recorre con
+  `ast` `api/rutas/*.py`, cuenta los `except` cuyo tipo incluye `ValueError` y exige `cuenta <= TOPE`. Es su paso 0:
+  pasa en verde al crearse, porque fija el estado de ese día. Las tareas 8 a 10 bajan el tope.
 - **Regla de decisión, una por `except`:**
   1. Responde 422 con `str(error)` y no hace nada más → se borra (lo hace el manejador global, que ahora deja
      traza).
@@ -528,9 +571,9 @@ El mismo procedimiento para cada grupo; cada grupo es un commit y una revisión.
 
 | Carril | Tareas, en orden | Archivos que toca |
 |---|---|---|
-| 1. Cifras | 1 → 2 → 3 → 4 | `aplicacion/cifras.py`, `aplicacion/composicion.py`, `api/rutas/{fcas,riesgo,produccion,mercado,hoja_llevar}.py`, `api/esquemas_vial.py` |
+| 1. Cifras | 1 → 2 → 3 → 4 → 20 | `aplicacion/cifras.py`, `aplicacion/composicion.py`, `asistente/validacion.py`, `api/rutas/{fcas,riesgo,produccion,mercado,hoja_llevar}.py`, `api/esquemas_vial.py` |
 | 2. Errores y arranque | 6 → 7 → 11 → 12 | `api/errores.py`, `api/rutas/{libros,hoja_libro}.py`, `api/main.py`, `operacion/lanzador.py`, `aplicacion/manifiesto_corrida.py`, `scripts/medicion_ia/__init__.py` |
-| 3. Front | 13 → 14 → 15 → 18 → 19 | `frontend-desktop/src/api/*`, `paginas/mercado/*`, `paginas/auditoria/AuditarApuPorHoja.tsx`, `paginas/hoja/ObjetivoDeMercado.tsx`, `eslint.config.js` y las 14 pruebas |
+| 3. Front | 13 → 14 → 15 → 18 → 19 | `frontend-desktop/src/api/*`, `paginas/mercado/*`, `visor/Visor.tsx`, `api/tipos.ts`, `paginas/hoja/ObjetivoDeMercado.tsx`, `eslint.config.js` y las 14 pruebas |
 
 Las pruebas nuevas de cada carril van en archivos propios: nadie toca `tests/unit/test_arquitectura.py`.
 
@@ -540,7 +583,7 @@ Cierre de la Ola 1: suite completa de Python y del front, `ruff`, `meta_datos.py
 
 | Carril | Tareas | Por qué después |
 |---|---|---|
-| 1. Frontera | 5 → 8 → 9 → 10 | 5 toca `libros.py` (carril 2 de la Ola 1); 8 a 10 tocan archivos de la tarea 3 y necesitan el traductor de la 7 |
+| 1. Frontera | 5 → 8 → 9 → 10 | 5 toca `libros.py` (carril 2 de la Ola 1); 8 a 10 tocan archivos de las tareas 3 y 4 y necesitan el traductor de la 7; la 8 mide el tope del trinquete sobre la Ola 1 ya unida |
 | 2. CI | 16 → 17 | 17 tipa `api/errores.py` y `aplicacion/cifras.py`; las dos tocan `ci.yml` |
 
 **Cómo se reparten los commits:** cada carril trabaja en su propio árbol (se reutilizan los de `.worktrees/`; no se
@@ -548,7 +591,7 @@ crean nuevos, por el peso del repositorio) y en su propia rama (`feature/deuda-d
 Claude las une en `feature/deuda-d1` al cerrar la ola. Los revisores `silice-rev-*` y el árbitro revisan cada tarea;
 `ecc:code-review` revisa la rama entera.
 
-**Orden si hay un solo agente:** 1, 2, 6, 11, 3, 4, 5, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19. Primero va lo que
+**Orden si hay un solo agente:** 1, 2, 20, 6, 11, 3, 4, 7, 5, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19. Primero va lo que
 condiciona la IA A y el primer arranque, como pedía la recomendación de la auditoría.
 
 ## Fuera del plan
@@ -568,6 +611,6 @@ condiciona la IA A y el primer arranque, como pedía la recomendación de la aud
 | Un cliente o un banco de pruebas manda hoy «1e3», «+5» o un exponente a una ruta de máquina, y pasará a recibir 422 | la suite completa al cerrar la Ola 1 lo muestra; `exacto` (`api/presentacion.py:62`) y `leerCifra` nunca los escriben. Si aparece, se corrige quien escribe, no la regla |
 | El banco del experimento o el asistente (`aplicacion/hoja.py:538`) escriben decimales que la regla estricta rechaza | correr `tests/unit/test_linea_base_*.py` y las pruebas de la Hoja en la tarea 2; la medición v1 ya está cerrada |
 | El registro WARNING de la tarea 7 llena el registro con errores normales del usuario | nivel WARNING, una línea por petición; si molesta, el nivel lo baja `ajustes.nivel_registro`, no el código |
-| La reestructuración del front cambia `paginas/mercado/` o `paginas/auditoria/` mientras corre el carril 3 | el carril 3 empieza solo si esas pantallas no están abiertas en otra rama; las funciones de `src/api/` sobreviven al cambio de cara |
+| La reestructuración del front cambia `paginas/mercado/` o `visor/` mientras corre el carril 3 | el carril 3 empieza solo si esas pantallas no están abiertas en otra rama; las funciones de `src/api/` sobreviven al cambio de cara |
 | Las pruebas de registro filtran por el nombre `api.rutas.libros` | la tarea 6, paso 4, las ajusta |
 | La línea base de C901 congela funciones que nadie va a bajar | es el propósito del trinquete: no exige arreglar, solo impide empeorar; `--actualizar` solo baja |

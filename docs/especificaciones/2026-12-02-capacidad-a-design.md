@@ -34,7 +34,7 @@ Cada afirmación sobre el código cita `archivo:línea` del árbol de `feature/e
 
 | # | Restricción |
 |---|---|
-| G1 | **El sistema que somete a la IA se construye y se prueba entero sin ninguna API.** Las tareas T1 a T11 (§6) usan solo el proveedor guionado (`asistente/proveedores/guionado.py:26-56`), con turnos grabados en JSON (`turno_de_json`, `guionado.py:59-71`). Así se prueban el esquema estricto, la validación de la cita y del precio literal, el rechazo de cifras inventadas, la aceptación, la marca en `ia_*` y la medición con el banco |
+| G1 | **El sistema que somete a la IA se construye y se prueba entero sin llamar a la API del modelo.** Lo que no se gasta es la API del modelo (Gemini, Claude o cualquier otro): las rutas HTTP de Sílice (T2 y T9) no cuestan nada y se construyen en su orden. Las tareas T1 a T11 (§6) usan solo el proveedor guionado (`asistente/proveedores/guionado.py:26-56`), con turnos grabados en JSON (`turno_de_json`, `guionado.py:59-71`). Así se prueban el esquema estricto, la validación de la cita y del precio literal, el rechazo de cifras inventadas, la aceptación, la marca en `ia_*` y la medición con el banco |
 | G2 | **Pruebas de hostilidad.** Hay guiones que se portan mal a propósito (§3.6): un precio inventado, un fragmento que no está en la cotización, la moneda cambiada, un JSON fuera del esquema, una cifra en formato anglosajón, un precio negativo, una tasa sin cita, una línea repetida, una orden inyectada en la cotización, un turno cortado, un rechazo del proveedor y una caída de la conexión. El sistema rechaza todo eso, y cada causa tiene su prueba |
 | G3 | **El adaptador del modelo real va en la ÚLTIMA tarea (T12)**, con **una sola corrida de medición oficial**: en modo por lotes, con el tope de gasto de D3 y con un costo estimado **antes** de correr. Si el estimado pasa el tope, no corre |
 | G4 | Ninguna prueba de la CI abre la red: la guardia de `tests/conftest.py:57-61` y `:204` ya lo impone (RNF-18 d, `docs/ERS.md:1271`). Las grabaciones para las pruebas de contrato del adaptador real salen de la capa gratuita de AI Studio con casos construidos (plan maestro §2, D3), no de llamadas pagadas |
@@ -79,16 +79,18 @@ No hay «Aceptar todas»: cada línea necesita su insumo de la carpeta.
 **Una lectura** (una fila de `ia_sesiones`, §3.4):
 
 ```
-(petición) ──► completa                    motivo_fin = "fin"
+(petición) ──► completa                    motivo_fin = "fin_del_modelo"
            ├─► incompleta  (propuestas parciales o ninguna)
-           │      motivo_fin ∈ {"limite", "esquema_invalido", "tope_de_costo"}
+           │      motivo_fin ∈ {"limite_de_salida", "esquema_invalido"*}
            └─► fallida     (ninguna propuesta; la pantalla ofrece teclear)
-                  motivo_fin ∈ {"sin_conexion", "clave_invalida", "tope_de_tiempo",
-                                "rechazo_del_proveedor", "otro"}
+                  motivo_fin ∈ {"rehusado", "error_de_proveedor", "tope_de_tiempo"*}
 ```
 
 - Una lectura no se reintenta sola. «Leer otra vez» abre otra sesión, con su costo.
-- `motivo_fin` cabe en `String(40)` (`registro.py:48`). Las categorías salen de `FinTurno` (`base.py:18-22`) y de `ErrorDeProveedor` (`base.py:103-108`).
+- `motivo_fin` cabe en `String(40)` (`registro.py:48`).
+- **Se reutilizan los motivos de `MotivoFin`** (`asistente/orquestador.py:62-73`): `fin_del_modelo`, `limite_de_salida`, `rehusado` (el proveedor rechazó el pedido, `FinTurno.RECHAZO`, `base.py:22`) y `error_de_proveedor`. La categoría del error (`sin_conexion`, `clave_invalida` u `otro`, `base.py:106`) va en la respuesta de la API, no en `motivo_fin`.
+- **Los motivos marcados con \* son NUEVOS** y se agregan a `MotivoFin` con su prueba: `tope_de_tiempo` (§3.11) y `esquema_invalido` (la envoltura no cumple el esquema, §3.6). No se crea un `rechazo_del_proveedor`: ya existe `rehusado`.
+- El tope de costo por lectura se comprueba **antes** de enviar (§3.11): si se alcanza, no hay lectura ni sesión, así que no hace falta `tope_de_costo` aquí.
 
 **Una propuesta** (una fila de `ia_propuestas`): `pendiente → aceptada | editada | rechazada`, con los estados de `EstadoPropuesta` (`propuestas.py:38-42`; RF-92). Los tres estados finales no tienen salida.
 - `aceptada`: entra con precio, moneda y fecha **iguales** a los propuestos (el precio se compara leído con `cifra_escrita`). Elegir el insumo no cuenta como edición.
@@ -100,11 +102,13 @@ No hay «Aceptar todas»: cada línea necesita su insumo de la carpeta.
 
 **El tipo nuevo.** `TipoPropuesta.OBSERVACION_PRECIO = "observacion_precio"` (18 caracteres; `ia_propuestas.tipo` es `String(20)`, `registro.py:83`). No va en `TABLA_DE` (`propuestas.py:46-50`) ni lo toca `aplicar` (`propuestas.py:118-162`): una observación de precio no entra a la Hoja.
 
-**La marca de la capacidad** (pedida por el protocolo §5.2): una columna nueva **`ia_sesiones.capacidad`**, `String(20)`, `NOT NULL`, con `server_default = "armar"`. La crea la migración aditiva `caso_0025_ia_capacidad`; la última de hoy es `caso_0024_desperdicio_responsable` (`migraciones/caso/versions/caso_0024_desperdicio_responsable.py:24`).
-- Valores: `armar` (todas las sesiones de antes, que son de «armar con IA»), `cotizaciones` (A) y `sentido` (B, cuando exista).
-- Es `NOT NULL` para que no exista una sesión sin capacidad.
-- La prueba de deriva de RNF-20 compara la migración con `METADATA_IA` (`registro.py:1-7`).
-- `RegistroIA.iniciar` (`registro.py:133-157`) recibe `capacidad` como argumento obligatorio de palabra clave.
+**La marca de la capacidad.** El protocolo §5.2 no pide una columna: pide poder distinguir A y B de «armar con IA» en `ia_sesiones` o en `ia_llamadas` (protocolo, líneas 336-338). **Este diseño elige una columna** para que esa comprobación sea posible con una sola consulta: **`ia_sesiones.capacidad`**. Es **un solo diseño del registro**, compartido con B:
+- **Se define una sola vez**, en `asistente/registro.py`, junto a `METADATA_IA` (`registro.py:33`), como enumeración cerrada `CapacidadIA(StrEnum)` con `armar`, `cotizaciones` y `sentido`, y **`armar` por omisión**: `String(20)`, `NOT NULL`, `server_default = "armar"`. Todas las sesiones de antes son de «armar con IA».
+- **La crea la tarea T3 de esta especificación**, con la migración aditiva `caso_0025_ia_capacidad`; la última de hoy es `caso_0024_desperdicio_responsable` (`migraciones/caso/versions/caso_0024_desperdicio_responsable.py:24`). **El único requisito de la columna es RF-220** (§3.14); B no define otro.
+- **B guarda el mismo `METADATA_IA` en `instalacion.db`** con su migración `ins_0013` (la última de hoy es `ins_0012_conteo_anulado`), y trae una prueba de que el esquema `ia_*` de las dos bases es igual. Eso lo escribe la especificación de B; aquí solo se fija que la columna y la enumeración son las mismas.
+- **Las dos capacidades deciden una propuesta con el mismo `decidir_con_conteo`** de la tarea T8 (§3.8).
+- Es `NOT NULL` para que no exista una sesión sin capacidad. La prueba de deriva de RNF-20 compara la migración con `METADATA_IA` (`registro.py:33`).
+- `RegistroIA.iniciar` (`registro.py:133-157`) recibe `capacidad: CapacidadIA` como argumento obligatorio de palabra clave.
 
 Se descartó usar solo el nombre de la herramienta en `ia_llamadas`, porque una lectura que falla antes de responder no deja ninguna llamada, y entonces la sesión no tendría marca.
 
@@ -189,7 +193,8 @@ Va en `asistente/cotizaciones/validacion.py`. Es una **función pura**: `validar
 
 **Qué se agrega para validar:**
 - **`cifras_en(texto) -> tuple[Decimal, ...]`**, en `aplicacion/cifras.py`. Busca en el texto cada cifra que cumpla la gramática `_CIFRA` (`cifras.py:60`) con límites de palabra. Es **la misma regla** que `cifra_escrita`, así que «1.250,00» y «1250» son el mismo número (diseño §13.4) y «1,25 mil» no se lee. Se prueba con la tabla de oráculos `tests/fixtures/cifras_escritas.json` (`cifras.py:12`).
-  - **No se usa `asistente/validacion.py:88-103` (`normalizar` y `numeros_de`).** Es un segundo lector de cifras con otra gramática; unificarlo es la tarea de deuda D-1 A1 (plan maestro §5 bis).
+  - **No se usa `asistente/validacion.py:88-103` (`normalizar` y `numeros_de`).** Es un segundo lector de cifras con otra gramática. Lo unifica la **tarea 20 (A1-f) del plan de deuda D-1** ([2026-12-02-plan-deuda-d1.md](../planes/2026-12-02-plan-deuda-d1.md), líneas 232-258).
+  - **B reutiliza `cifras_en`** (T1) para leer las cifras de sus citas; no escribe otro lector.
 - **La tabla de marcas de moneda** (USD: «$», «US$», «USD», «dólar», «dólares»; Bs: «Bs», «Bs.», «Bs.S», «bolívar», «bolívares»), en un solo lugar (`asistente/cotizaciones/monedas.py`) y con prueba por marca.
   - Se parece a `_MONTO` (`validacion.py:81-84`), pero esa expresión es la guarda de las notas de «armar» y no se toca aquí.
   - La línea base congelada tiene su propia tabla (`scripts/medicion_ia/linea_base_cotizaciones.py`, `_moneda`). No se unifica, porque su SHA-256 se sella antes de medir (protocolo §3.7).
@@ -246,12 +251,19 @@ Por eso una cotización en USD, en una carpeta en Bs, **no se puede registrar co
 **La aceptación** es una función de `aplicacion/` (por ejemplo, `aplicacion/cotizaciones.py::decidir_propuesta`). Hace todo en **una sola transacción**:
 1. Lee la propuesta de `ia_propuestas`: sesión con `capacidad="cotizaciones"`, `tipo="observacion_precio"` y `estado="pendiente"`. Si no está pendiente, `YaDecidida` (409).
 2. Llama a `registrar_observacion` con lo que decidió la persona: `codigo` del insumo elegido; `precio`, `moneda` y `fecha` (propuestos o editados); `fuente_tipo="cotizacion"`; `fuente` y `nota` de la §3.4. **Toda la validación de hoy se aplica igual que al teclear:** `CifraInvalida`, precio positivo, fecha no posterior a hoy (`mercado.py:291-292`), `NoExiste` y `CarpetaSinMoneda`.
-3. Marca la propuesta como `aceptada` o `editada` (regla de la §3.3), con `UPDATE … WHERE estado = 'pendiente'`. Si no cambió exactamente una fila, deshace todo. Hoy `RegistroIA.decidir` (`registro.py:229-234`) no comprueba cuántas filas cambió: hace falta una variante que lo diga.
+3. Marca la propuesta como `aceptada` o `editada` (regla de la §3.3) con **`RegistroIA.decidir_con_conteo`**, que hace `UPDATE … WHERE estado = 'pendiente'` y devuelve cuántas filas cambió. Si no cambió exactamente una, deshace todo. Hoy `RegistroIA.decidir` (`registro.py:229-234`) no lo comprueba. `decidir_con_conteo` es **el mismo para A y para B**.
 4. Confirma una vez: la observación y el estado quedan juntos o no queda ninguno.
    - El `RegistroIA` usa la conexión de la misma `Session`, sin `confirmar=True` (`registro.py:111-131`).
    - Aceptar dos veces la misma propuesta deja **una** observación y responde 409 la segunda vez (idempotente).
 
 **Rechazar** marca `rechazada` con la misma guarda y no escribe en `mp_observacion`.
+
+**Las capas (ampliación declarada de la guardia).** Hoy solo `aplicacion/entrega.py` puede importar `asistente` desde `aplicacion/`, y solo `asistente.registro` (`tests/unit/test_arquitectura_asistente.py:34` y `:83-97`). Lo admite el ruling RP9-3 (`docs/arquitectura.md:1731`). `aplicacion/cotizaciones.py` necesita `RegistroIA`, así que **la guardia se amplía, limitada igual a `asistente.registro`**:
+- `IMPORTAN_ASISTENTE_APLICACION` pasa a `{"aplicacion/entrega.py", "aplicacion/cotizaciones.py"}`;
+- la comprobación de lo importado se aplica a los dos archivos: nada fuera de `{"asistente", "asistente.registro"}`;
+- la prueba en rojo es parte de T8: `aplicacion/cotizaciones.py` importando `asistente.propuestas` tiene que fallar.
+
+Por eso la guarda de «pendiente» y los estados finales viven en `decidir_con_conteo`, dentro de `asistente/registro.py`, y no en `asistente/propuestas.py`: ese módulo importa `aplicacion.hoja` (`propuestas.py:18`). La ampliación se anota como ruling en `docs/arquitectura.md`, junto a RP9-3.
 
 ### 3.9 El flujo sin IA y el contraste con MaPreX
 
@@ -261,7 +273,7 @@ Por eso una cotización en USD, en una carpeta en Bs, **no se puede registrar co
 
 ### 3.10 La lista blanca condicionada a D2, y el modelo local
 
-**El puerto necesita adjuntos.** Hoy `Mensaje` solo lleva texto (`base.py:66-72`).
+**El puerto necesita adjuntos.** Hoy `Mensaje` lleva texto, llamadas, resultados y el bloque crudo del modelo, pero no adjuntos (`base.py:66-72`).
 - Se agrega `Adjunto(tipo: Literal["application/pdf", "image/png", "image/jpeg"], datos: bytes)` y el campo `Mensaje.adjuntos: tuple[Adjunto, ...] = ()`. El valor por omisión no cambia nada para «armar».
 - Se agrega `admite_adjuntos: bool` al protocolo `ProveedorIA` (`base.py:111-123`). Un proveedor sin adjuntos solo lee texto.
 - El guionado guarda lo que recibe (`guionado.py:39`, `recibidos`). Con eso, las pruebas de privacidad comprueban **qué se envió** sin abrir la red.
@@ -295,7 +307,7 @@ Todos los valores son **propuestas** que fija Eugenio con D3.
 | Fichas de salida | **4.096** | Parámetro del adaptador | `FinTurno.LIMITE` → `incompleta` |
 | Tiempo por lectura | **90 s** | El adaptador recibe el tope al construirse y, si se pasa, lanza `ErrorDeProveedor("otro", …)` (el protocolo `turno` no tiene tope de tiempo, `base.py:118-123`) | `fallida`, `tope_de_tiempo` |
 | Costo por lectura | **0,10 USD** | **Antes** de enviar: las fichas de entrada estimadas × la `Tarifa` (`base.py:33-49`). Si el estimado pasa el tope, no se envía | 422 «la cotización es demasiado larga para leerla con IA; tecléela» |
-| Costo por mes (D3) | El tope de D3 | La suma de `ia_turnos.costo` (texto `Decimal`, `registro.py:62`) de las sesiones con `capacidad="cotizaciones"` del mes | 503 `tope_mensual`; la pantalla ofrece teclear |
+| Costo por mes (D3) | El tope de D3, **por instalación** | La suma de `ia_turnos.costo` (texto `Decimal`, `registro.py:62`) de las sesiones del mes de **todas las capacidades**, en **todas las bases**: cada caso de la carpeta de casos y `instalacion.db` (donde B guarda su registro). Sumar solo el caso abierto dejaría gastar el tope una vez por caso. Lo calcula una función de solo lectura que recorre las bases de la instalación | 503 `tope_mensual`; la pantalla ofrece teclear |
 | Documento | **10 MB**, **5 páginas** de PDF, **20.000 caracteres** de texto, **60 líneas** (`max_length` del esquema) | Se valida al recibir | 422 |
 
 - El tope de 2 USD por sesión de «armar» (`asistente/orquestador.py:99-103`; `configuracion.py:26`) no cambia.
@@ -319,7 +331,9 @@ Todos los valores son **propuestas** que fija Eugenio con D3.
 **Las pruebas de contrato (ADR 18):**
 - `docs/api.json` se regenera, y `tests/unit/test_openapi.py:21-27` exige que tenga las mismas rutas que la aplicación.
 - Por cada ruta, `tests/unit/test_api_cotizaciones.py` comprueba cada código de estado de la tabla y la forma exacta del cuerpo, con el proveedor guionado inyectado.
-- En el front, `frontend-desktop/src/api/cotizaciones.ts` trae un **lector por respuesta**: la sobrecarga de `pedir` con `leer` (`frontend-desktop/src/api/cliente.ts:179`). Su prueba de vitest rechaza un cuerpo con un campo de menos o de otro tipo.
+- En el front, `frontend-desktop/src/api/cotizaciones.ts` trae un **lector por respuesta**: la sobrecarga de `pedir` con `leer` (`frontend-desktop/src/api/cliente.ts:179`), armado con los lectores de `frontend-desktop/src/api/lectores.ts` (`texto`, `decimal`, `objeto`, `lista`…). Esos lectores los crea la **tarea 13 (A5-a) del plan de deuda D-1** ([plan](../planes/2026-12-02-plan-deuda-d1.md), líneas 360-379). Su prueba de vitest rechaza un cuerpo con un campo de menos o de otro tipo.
+- La observación con moneda (T2) va en `frontend-desktop/src/api/mercado.ts`, que crea la **tarea 14 (A5-b) de D-1** (líneas 381-401).
+- **Los errores pasan por la frontera única** `api/errores.py` (`rechazo`: 422 con el mensaje de la persona para los errores suyos, 500 con mensaje fijo y la traza en el registro para los del programa). La crea la **tarea 6 (A2) de D-1** (líneas 259-288). `ReglaDeMercado`, `CifraInvalida`, `NoExiste` y `CarpetaSinMoneda` son del usuario; `YaDecidida` es 409, y la falta de IA es 503.
 
 ### 3.13 La medición: el adaptador real tiene que poder medirse
 
@@ -352,7 +366,7 @@ Hoy los últimos números son **RF-214** y **RNF-30**: lo comprobé con `grep` s
 | **RF-217** | La tasa declarada se guarda como dato, se avisa si difiere de la del BCV de su fecha y nunca se usa para calcular | Esencial | Cambiar la tasa de la nota no cambia `estadisticas`; el aviso aparece por encima de la tolerancia y no aparece por debajo |
 | **RF-218** | Cada propuesta se acepta, se edita o se rechaza una por una. Aceptar entra solo por `registrar_observacion`, con `fuente_tipo="cotizacion"`, en una transacción con el cambio de estado; se decide una sola vez | Esencial | Aceptar dos veces da una observación y un 409; una falla de `registrar_observacion` deja la propuesta pendiente |
 | **RF-219** | Una observación se registra en `Bs` o en `USD` aunque la carpeta tenga otra moneda, tecleada o aceptada, y se cita convertida con la tasa del BCV de su día | Esencial | Una observación en USD en una carpeta en Bs entra en `estadisticas` convertida, igual que la que hoy se inserta a mano |
-| **RF-220** | Toda sesión de IA lleva su capacidad en `ia_sesiones.capacidad` (`armar`, `cotizaciones`, `sentido`); las de A no entran en `anexos/ia.json` | Esencial | Migración contra RNF-20; una lectura deja `capacidad="cotizaciones"` aunque falle antes de responder |
+| **RF-220** | Toda sesión de IA lleva su capacidad en `ia_sesiones.capacidad`, una enumeración cerrada (`armar` por omisión, `cotizaciones`, `sentido`) definida una sola vez en `asistente/registro.py` y común a A y B; las de A no entran en `anexos/ia.json`. Es el único requisito de la columna | Esencial | Migración contra RNF-20; una lectura deja `capacidad="cotizaciones"` aunque falle antes de responder |
 | **RF-221** | La IA de A se mide con `ExtractorIA` sobre el banco: grabación por lotes con costo estimado y tope de D3, y reproducción sin costo por el mismo validador del producto | Esencial (tesis) | Con grabaciones de prueba, la medición da la misma tabla dos veces; el lote se niega si el estimado pasa el tope |
 | **RNF-31** | Sin IA o con la IA fallando, el estudio de mercado funciona entero y ofrece teclear | Esencial | Con `sin_conexion`, apagado o el tope mensual alcanzado, la ruta responde 503 con la categoría y `POST /v1/mercado/observaciones` funciona |
 | **RNF-32** | Los topes de la §3.11 (tiempo, fichas, costo por lectura y por mes, tamaño del documento) | Esencial | Con el guionado y una tarifa de prueba, cada tope se alcanza en el caso calculado a mano |
@@ -381,7 +395,7 @@ Hoy los últimos números son **RF-214** y **RNF-30**: lo comprobé con `grep` s
 | # | Pregunta | Quién | Bloquea |
 |---|---|---|---|
 | P1 | **D2:** ¿puede salir a la nube la cotización del proveedor? ¿Todo, solo el texto o nada? (tabla de la §3.10) | Eugenio, con la empresa | T6, T12 y el ADR 15 |
-| P2 | **D3:** el tope de gasto mensual y el de la corrida oficial | Eugenio | T7 (tope mensual) y T12 |
+| P2 | **D3:** el tope de gasto mensual (**por instalación**, sumando los casos e `instalacion.db`, §3.11; si se prefiere por caso, se declara por escrito) y el de la corrida oficial | Eugenio | T7 (tope mensual) y T12 |
 | P3 | ¿Se aceptan los topes propuestos de la §3.11 (90 s, 4.096 fichas, 0,10 USD por lectura, 10 MB, 5 páginas, 20.000 caracteres, 60 líneas)? | Eugenio | T7 |
 | P4 | ¿Se construye un panel de contraste con MaPreX en «Estudio de mercado» para las dos condiciones (con enmienda del protocolo §5.1), o se mide como hoy, con la búsqueda de la composición? Recomendación: medir como hoy | Eugenio y el tutor | T10 |
 | P5 | ¿Qué tolerancia separa una tasa declarada «igual» de una «distinta» a la del BCV? Propuesta: 1 % relativo | Eugenio | T8 |
@@ -397,20 +411,20 @@ Hoy los últimos números son **RF-214** y **RNF-30**: lo comprobé con `grep` s
 
 **Tareas TDD de la Etapa 3, en orden.**
 - Cada una empieza con la prueba en rojo por la razón esperada y cierra con la suite completa.
-- **De T1 a T11 no hay ninguna API**: solo el proveedor guionado (G1).
+- **De T1 a T11 no se llama a la API del modelo**: solo al proveedor guionado (G1). Las rutas HTTP de Sílice (T2 y T9) sí se construyen y se prueban, porque no cuestan nada.
 - El orden pone primero lo que sirve a todo lo que viene (ub-mode, «Do first whatever helps every later phase»).
 
 | # | Tarea | Prueba en rojo primero | Archivos |
 |---|---|---|---|
 | T1 | `cifras_en(texto)`: las cifras de un texto con la regla de `cifra_escrita` | Tabla de oráculos: «Bs 1.250,00 c/u» → {1250}; «1,250.00» → {} (o según P6); «25 sacos a 12,5» → {25; 12,5} | `aplicacion/cifras.py`, `tests/unit/test_cifras.py` |
-| T2 | La moneda al teclear (RF-219), **sin IA** | En una carpeta en Bs, una observación en USD se registra y entra convertida en `estadisticas`; «EUR» da `ReglaDeMercado`; el contrato de `POST /v1/mercado/observaciones` con `moneda` | `aplicacion/mercado.py`, `api/rutas/mercado.py`, `docs/api.json`, `AnotarObservacion.tsx` |
-| T3 | `TipoPropuesta.OBSERVACION_PRECIO`, la columna `ia_sesiones.capacidad` y la migración `caso_0025_ia_capacidad` (RF-220) | La prueba de deriva de RNF-20; `iniciar` sin `capacidad` falla; las filas viejas leen `armar` | `asistente/propuestas.py`, `asistente/registro.py`, `migraciones/caso/versions/` |
+| T2 | La moneda al teclear (RF-219), **sin IA** | En una carpeta en Bs, una observación en USD se registra y entra convertida en `estadisticas`; «EUR» da `ReglaDeMercado`; el contrato de `POST /v1/mercado/observaciones` con `moneda` | `aplicacion/mercado.py`, `api/rutas/mercado.py`, `docs/api.json`, `AnotarObservacion.tsx`, `frontend-desktop/src/api/mercado.ts` (de D-1, tarea 14) |
+| T3 | `TipoPropuesta.OBSERVACION_PRECIO`, la enumeración `CapacidadIA` y la columna `ia_sesiones.capacidad` (definidas una sola vez en `registro.py`; B las reutiliza) y la migración `caso_0025_ia_capacidad` (RF-220) | La prueba de deriva de RNF-20; `iniciar` sin `capacidad` falla; una capacidad fuera de la enumeración falla; las filas viejas leen `armar` | `asistente/propuestas.py`, `asistente/registro.py`, `migraciones/caso/versions/` |
 | T4 | El esquema estricto (§3.5) | Los guiones `json_fuera_de_esquema`, `cifra_anglo` y `precio_cero`; los 10 campos coinciden con `CAMPOS_VERDAD` | `asistente/cotizaciones/esquema.py` |
 | T5 | El validador puro y la tabla de monedas (§3.6, RF-216) | Cada guion hostil da su causa; `COT-001` con su guion bueno pasa entero; una línea mala no tumba a las demás | `asistente/cotizaciones/validacion.py`, `monedas.py`, `asistente/validacion.py` (`Causa`) |
-| T6 | Los adjuntos en el puerto y la preparación del envío (RNF-33) | `recibidos` del guionado: el nombre sembrado de la empresa no aparece; un secreto no se envía; una imagen no va a un proveedor de nube con D2 = «solo texto» | `asistente/proveedores/base.py`, `guionado.py`, `asistente/cotizaciones/envio.py`, `privacidad.py` (docstring) |
-| T7 | El servicio de lectura: una sesión `ia_*` con marca, un turno, topes, llamadas por línea y propuestas pendientes (RF-215, RNF-32) | El `volcado` (`registro.py:266-273`) de una lectura buena y de cada hostil coincide con el esperado; cada tope se alcanza en el caso calculado a mano | `asistente/cotizaciones/servicio.py` |
-| T8 | Aceptar, editar y rechazar dentro de `mercado.py`, y el aviso de la tasa (RF-217, RF-218) | Aceptar dos veces da una observación y un 409; una falla deja la propuesta pendiente; la tasa no cambia `estadisticas`; `aceptada` frente a `editada` | `aplicacion/cotizaciones.py`, `asistente/registro.py` (decidir con conteo) |
-| T9 | Las rutas `/v1/cotizaciones/...` y sus contratos (ADR 18, RNF-31) | Cada código de estado de la §3.12 con el guionado inyectado; `test_openapi`; los lectores del front con vitest | `api/rutas/cotizaciones.py`, `api/main.py`, `docs/api.json`, `frontend-desktop/src/api/cotizaciones.ts` |
+| T6 | Los adjuntos en el puerto y la preparación del envío (RNF-33) | `recibidos` del guionado: el nombre sembrado de la empresa no aparece; un secreto no se envía; una imagen no va a un proveedor de nube con D2 = «solo texto» | `asistente/proveedores/base.py`, `guionado.py`, `claude.py` y `ollama_local.py` (los dos declaran `admite_adjuntos`, porque cambia el puerto), `asistente/cotizaciones/envio.py`, `privacidad.py` (docstring) |
+| T7 | El servicio de lectura: una sesión `ia_*` con marca, un turno, topes, llamadas por línea y propuestas pendientes (RF-215, RNF-32) | El `volcado` (`registro.py:266-273`) de una lectura buena y de cada hostil coincide con el esperado; cada tope se alcanza en el caso calculado a mano; el tope mensual suma el gasto de dos casos y de `instalacion.db`; los dos motivos nuevos de `MotivoFin` (§3.3) | `asistente/cotizaciones/servicio.py`, `asistente/orquestador.py` (`MotivoFin`) |
+| T8 | Aceptar, editar y rechazar dentro de `mercado.py`, y el aviso de la tasa (RF-217, RF-218) | Aceptar dos veces da una observación y un 409; una falla deja la propuesta pendiente; la tasa no cambia `estadisticas`; `aceptada` frente a `editada`; la guardia ampliada rechaza que `aplicacion/cotizaciones.py` importe algo de `asistente` que no sea `asistente.registro` | `aplicacion/cotizaciones.py`, `asistente/registro.py` (`decidir_con_conteo`, el mismo para B), `tests/unit/test_arquitectura_asistente.py` (`IMPORTAN_ASISTENTE_APLICACION`, línea 34, y la prueba de las líneas 83-97), `docs/arquitectura.md` (ruling junto a RP9-3) |
+| T9 | Las rutas `/v1/cotizaciones/...` y sus contratos (ADR 18, RNF-31) | Cada código de estado de la §3.12 con el guionado inyectado; `test_openapi`; los lectores del front con vitest | `api/rutas/cotizaciones.py`, `api/main.py`, `docs/api.json`, `frontend-desktop/src/api/cotizaciones.ts`; usa `api/errores.rechazo` (D-1, tarea 6) y `src/api/lectores.ts` (D-1, tarea 13) |
 | T10 | La pantalla «Leer cotización», con el flujo de teclear | La ficha de 10 partes primero; vitest: sin IA el botón explica y deja teclear; cada línea pide el insumo; las líneas rechazadas ofrecen teclear | `frontend-desktop/src/paginas/mercado/` |
 | T11 | `ExtractorIA`, la medición extendida y el lote (RF-221), **con grabaciones de prueba** | Con una grabación de prueba, la medición da la misma tabla dos veces; el estimador niega por encima del tope; las rechazadas cuentan como omitidas | `scripts/medicion_ia/extractor_ia.py`, `scripts/medir_cotizaciones.py` |
 | **T12 (ÚLTIMA, la única que gasta)** | El adaptador real según D2 (Gemini, local o los dos), su tarifa en `precios_ia.json` y su entrada en la fábrica; después, **una sola corrida oficial** | Pruebas de contrato sobre respuestas grabadas en la capa gratuita, las mismas que pasa el guionado (como RF-90 a, `docs/ERS.md:1205`). La corrida: manifiesto sellado, costo estimado por debajo del tope de D3, k = 3 lotes, grabaciones fuera del repositorio y medición por T11 | `asistente/proveedores/gemini.py` (o el local), `asistente/fabrica.py`, `asistente/configuracion.py` (`PROVEEDORES`, `configuracion.py:15`) |
@@ -429,3 +443,12 @@ Hoy los últimos números son **RF-214** y **RNF-30**: lo comprobé con `grep` s
    - no hay ninguna ruta de usuario que use la IA (P9).
 3. Incorporé el requisito de Eugenio del 2026-12-02 (sin gasto hasta la última tarea) en la §2.2 y en el orden de la §6.
 4. Comprobé los números libres del ERS con `grep`: RF-214 y RNF-30 son los últimos.
+5. **Ronda 1 de revisión (2026-12-02, DEVUELTO por arquitectura y hechos; se adoptan todos los hallazgos):**
+   - un solo diseño del registro: `CapacidadIA` en `registro.py`, compartida con B, y `decidir_con_conteo` común (§3.4 y §3.8);
+   - la ampliación de la guardia de capas, limitada a `asistente.registro` (§3.8, T8);
+   - el tope mensual por instalación (§3.11);
+   - las piezas de D-1 citadas por tarea (tareas 6, 13, 14 y 20);
+   - `claude.py` y `ollama_local.py` en T6;
+   - «API del modelo» en G1 y en la §6;
+   - la frase sobre `Mensaje`, la línea de `METADATA_IA` y los motivos nuevos (reutilizando `MotivoFin` donde ya existe);
+   - la columna `capacidad` la pide este diseño, no el protocolo.
