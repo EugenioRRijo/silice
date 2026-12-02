@@ -1,0 +1,55 @@
+{
+  "id": "COT-008",
+  "formato": "png",
+  "archivo": "COT-008.png",
+  "lineas": [
+    {
+      "insumo": "Geotextil no tejido",
+      "unidad": "m2",
+      "precio": "75,45",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-15",
+      "validez_dias": 3,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": true,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Cabilla de 1/2\"",
+      "unidad": "kg",
+      "precio": "50,68",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-15",
+      "validez_dias": 3,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": true,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Gasoil",
+      "unidad": "l",
+      "precio": "20,51",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-15",
+      "validez_dias": 3,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": true,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Alquiler de motoniveladora",
+      "unidad": "día",
+      "precio": "28.756,73",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-15",
+      "validez_dias": 3,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": true,
+      "flete_aparte": true
+    }
+  ]
+}

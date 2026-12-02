@@ -1,0 +1,79 @@
+{
+  "id": "COT-043",
+  "formato": "texto",
+  "archivo": "COT-043.txt",
+  "lineas": [
+    {
+      "insumo": "Cemento Portland tipo I",
+      "unidad": "saco",
+      "precio": "443,41",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-19",
+      "validez_dias": 5,
+      "proveedor": "Distribuidora Calderal",
+      "iva_incluido": null,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Pintura de tráfico blanca",
+      "unidad": "galón",
+      "precio": "1.318,10",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-19",
+      "validez_dias": 5,
+      "proveedor": "Distribuidora Calderal",
+      "iva_incluido": null,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Gasoil",
+      "unidad": "l",
+      "precio": "23,04",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-19",
+      "validez_dias": 5,
+      "proveedor": "Distribuidora Calderal",
+      "iva_incluido": null,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Tubo de concreto de 48\"",
+      "unidad": "ml",
+      "precio": "10.652,69",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-19",
+      "validez_dias": 5,
+      "proveedor": "Distribuidora Calderal",
+      "iva_incluido": null,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Mezcla asfáltica en caliente",
+      "unidad": "t",
+      "precio": "3.401,75",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-19",
+      "validez_dias": 5,
+      "proveedor": "Distribuidora Calderal",
+      "iva_incluido": null,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Imprimación asfáltica MC-30",
+      "unidad": "l",
+      "precio": "51,33",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-19",
+      "validez_dias": 5,
+      "proveedor": "Distribuidora Calderal",
+      "iva_incluido": null,
+      "flete_aparte": true
+    }
+  ]
+}

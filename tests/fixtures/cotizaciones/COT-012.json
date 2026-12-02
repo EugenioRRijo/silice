@@ -1,0 +1,67 @@
+{
+  "id": "COT-012",
+  "formato": "pdf",
+  "archivo": "COT-012.pdf",
+  "lineas": [
+    {
+      "insumo": "Geotextil no tejido",
+      "unidad": "m2",
+      "precio": "1,9",
+      "moneda": "USD",
+      "tasa_declarada": "45,4",
+      "fecha": "2026-09-24",
+      "validez_dias": 2,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": false,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Piedra picada 3/4\"",
+      "unidad": "m3",
+      "precio": "31",
+      "moneda": "USD",
+      "tasa_declarada": "45,4",
+      "fecha": "2026-09-24",
+      "validez_dias": 2,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": false,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Mezcla asfáltica en caliente",
+      "unidad": "t",
+      "precio": "119",
+      "moneda": "USD",
+      "tasa_declarada": "45,4",
+      "fecha": "2026-09-24",
+      "validez_dias": 2,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": false,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Imprimación asfáltica MC-30",
+      "unidad": "l",
+      "precio": "0,98",
+      "moneda": "USD",
+      "tasa_declarada": "45,4",
+      "fecha": "2026-09-24",
+      "validez_dias": 2,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": false,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Alquiler de vibrocompactador",
+      "unidad": "día",
+      "precio": "225",
+      "moneda": "USD",
+      "tasa_declarada": "45,4",
+      "fecha": "2026-09-24",
+      "validez_dias": 2,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": false,
+      "flete_aparte": false
+    }
+  ]
+}

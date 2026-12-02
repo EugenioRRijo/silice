@@ -1,0 +1,43 @@
+{
+  "id": "COT-002",
+  "formato": "texto",
+  "archivo": "COT-002.txt",
+  "lineas": [
+    {
+      "insumo": "Gasoil",
+      "unidad": "l",
+      "precio": "0,6",
+      "moneda": "USD",
+      "tasa_declarada": "36,5",
+      "fecha": "2026-11-18",
+      "validez_dias": null,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": false,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Cemento Portland tipo I",
+      "unidad": "saco",
+      "precio": "12,6",
+      "moneda": "USD",
+      "tasa_declarada": "36,5",
+      "fecha": "2026-11-18",
+      "validez_dias": null,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": false,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Emulsión asfáltica RC-250",
+      "unidad": "l",
+      "precio": "1,15",
+      "moneda": "USD",
+      "tasa_declarada": "36,5",
+      "fecha": "2026-11-18",
+      "validez_dias": null,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": false,
+      "flete_aparte": false
+    }
+  ]
+}

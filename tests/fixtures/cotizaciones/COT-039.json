@@ -1,0 +1,55 @@
+{
+  "id": "COT-039",
+  "formato": "texto",
+  "archivo": "COT-039.txt",
+  "lineas": [
+    {
+      "insumo": "Brocal prefabricado de concreto",
+      "unidad": "ml",
+      "precio": "759,31",
+      "moneda": "Bs",
+      "tasa_declarada": null,
+      "fecha": "2026-10-30",
+      "validez_dias": 7,
+      "proveedor": "Suministros Pirindó",
+      "iva_incluido": null,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Imprimación asfáltica MC-30",
+      "unidad": "l",
+      "precio": "1,4",
+      "moneda": "USD",
+      "tasa_declarada": null,
+      "fecha": "2026-10-30",
+      "validez_dias": 7,
+      "proveedor": "Suministros Pirindó",
+      "iva_incluido": null,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Cemento asfáltico AC-20",
+      "unidad": "kg",
+      "precio": "0,81",
+      "moneda": "USD",
+      "tasa_declarada": null,
+      "fecha": "2026-10-30",
+      "validez_dias": 7,
+      "proveedor": "Suministros Pirindó",
+      "iva_incluido": null,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Cabilla de 1/2\"",
+      "unidad": "kg",
+      "precio": "1,48",
+      "moneda": "USD",
+      "tasa_declarada": null,
+      "fecha": "2026-10-30",
+      "validez_dias": 7,
+      "proveedor": "Suministros Pirindó",
+      "iva_incluido": null,
+      "flete_aparte": true
+    }
+  ]
+}

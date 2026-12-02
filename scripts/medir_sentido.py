@@ -1,0 +1,310 @@
+"""Mide un revisor de sentido sobre el banco de la capacidad B (C2, tarjeta E0-04).
+
+Herramienta LOCAL de la Etapa 0: carga y valida el banco (`scripts/medicion_ia/banco_sentido.py`),
+pasa cada libro por el revisor, empareja sus avisos con la clave de la siembra y mide, con el
+intervalo de Wilson al 95 % y en coma decimal (protocolo de evaluación, §4.5):
+
+- la **detección** por tipo y total: errores sembrados con un aviso del MISMO tipo en su partida;
+- los **falsos avisos**: avisos (uno por partida y tipo) que no están en la clave, sobre los
+  avisos emitidos;
+- el **kappa por partida** contra la clave (sanas incluidas), con la prevalencia y el acuerdo
+  bruto, con `kappa_por_partida` de `scripts/medir_partidas.py`.
+
+**El emparejamiento** (una sola regla, en `medir`): varios avisos de la misma partida y el mismo
+tipo cuentan una vez; un aviso `partida_duplicada` sobre el par de una duplicada sembrada se le
+acredita a la duplicada (las dos filas son la misma partida repetida, y no se castiga avisar la
+otra); un aviso de otro tipo en una partida sembrada es un falso aviso, vaya solo o junto al
+correcto, y sí cuenta como «señalada» en el kappa, que es por partida; `con_otro_tipo` cuenta las
+partidas sembradas que recibieron SOLO avisos de otro tipo (las vio, pero no supo qué tenían); un
+aviso que no cae en ninguna partida del libro se informa aparte y no entra en ninguna cifra.
+
+**No llama a ninguna IA.** El único revisor de hoy es «palabras_clave», la línea base
+(`scripts/medicion_ia/linea_base_sentido.py`). El de IA se registra en `REVISORES` cuando se
+autorice el gasto (D3), con el mismo contrato (`scripts.medicion_ia.Revisor`).
+
+Es un banco de DESARROLLO: su cifra es una COTA OPTIMISTA, no la de la tesis (protocolo §4.3).
+Solo los errores de entrada (banco, destino o revisor) devuelven el código 2.
+
+    uv run python scripts/medir_sentido.py --banco tests/fixtures/sentido --salida D:/medicion
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parents[1]
+if str(RAIZ) not in sys.path:
+    sys.path.insert(0, str(RAIZ))
+
+from asistente.experimento.metricas import wilson  # noqa: E402
+from scripts.medicion_ia import (  # noqa: E402
+    TIPOS_SENTIDO,
+    Aviso,
+    DestinoInvalido,
+    ErrorSembrado,
+    PartidaVista,
+    Revisor,
+    TipoSentido,
+    destino_seguro,
+    huella_lf,
+)
+from scripts.medicion_ia.banco_sentido import BancoInvalido, cargar_banco  # noqa: E402
+from scripts.medicion_ia.linea_base_sentido import RevisorPorPalabrasClave  # noqa: E402
+from scripts.medir_auditoria_libro import (  # noqa: E402
+    decimal_coma,
+    intervalo_wilson,
+    porcentaje_de,
+)
+from scripts.medir_partidas import (  # noqa: E402
+    ClasificacionSilice,
+    KappaPartidas,
+    kappa_por_partida,
+)
+
+#: Los revisores que se pueden medir, por nombre: cada uno cumple `Revisor`. Ninguno llama a un
+#: modelo de lenguaje; el de IA de la capacidad B se registra aquí cuando se autorice (D3).
+REVISORES: dict[str, Callable[[], Revisor]] = {"palabras_clave": RevisorPorPalabrasClave}
+
+_LINEA_BASE = RAIZ / "scripts" / "medicion_ia" / "linea_base_sentido.py"
+
+
+class RevisorDesconocido(ValueError):  # noqa: N818 (nombre de dominio)
+    """El revisor pedido no está en `REVISORES`."""
+
+
+# --- la medición (pura) -------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Medicion:
+    """Lo medido. `por_tipo` va por tipo: (detectados, sembrados)."""
+
+    por_tipo: Mapping[str, tuple[int, int]]
+    con_otro_tipo: int
+    avisos: int
+    falsos: int
+    fuera_de_partida: int
+    kappa: KappaPartidas
+    partidas: int
+    con_error: int
+
+    @property
+    def total(self) -> tuple[int, int]:
+        return (
+            sum(d for d, _ in self.por_tipo.values()),
+            sum(s for _, s in self.por_tipo.values()),
+        )
+
+
+def _emparejados(
+    libro: str, filas: set[int], clave: Sequence[ErrorSembrado], avisos: Sequence[Aviso]
+) -> tuple[set[tuple[str, int, str]], int]:
+    """Los avisos del libro como (libro, fila, tipo), sin repetir y con la duplicada avisada en su
+    par acreditada a la duplicada; y cuántos no caen en ninguna partida."""
+    par_de = {
+        e.par: e.fila for e in clave if e.libro == libro and e.tipo is TipoSentido.PARTIDA_DUPLICADA
+    }
+    dados: set[tuple[str, int, str]] = set()
+    fuera = 0
+    for a in avisos:
+        if a.fila not in filas:
+            fuera += 1
+            continue
+        fila = par_de.get(a.fila, a.fila) if a.tipo is TipoSentido.PARTIDA_DUPLICADA else a.fila
+        dados.add((libro, fila, a.tipo))
+    return dados, fuera
+
+
+def medir(
+    libros: Mapping[str, Sequence[PartidaVista]],
+    clave: Sequence[ErrorSembrado],
+    avisos: Mapping[str, Sequence[Aviso]],
+) -> Medicion:
+    """Empareja los avisos de cada libro con la clave y mide (ver el docstring del módulo)."""
+    sembrados = {(e.libro, e.fila, e.tipo) for e in clave}
+    dados: set[tuple[str, int, str]] = set()
+    fuera = 0
+    for libro, partidas in libros.items():
+        del_libro, f = _emparejados(libro, {p.fila for p in partidas}, clave, avisos.get(libro, ()))
+        dados |= del_libro
+        fuera += f
+    con_aviso = {(lib, fila) for lib, fila, _ in dados}
+    todas = [(lib, p.fila) for lib, partidas in libros.items() for p in partidas]
+    con_error = {(e.libro, e.fila) for e in clave}
+    kappa = kappa_por_partida(
+        {i: par in con_error for i, par in enumerate(todas)},
+        ClasificacionSilice(
+            partidas=tuple(range(len(todas))),
+            con_error=frozenset(i for i, par in enumerate(todas) if par in con_aviso),
+            sin_partida=(),
+        ),
+    )
+    return Medicion(
+        por_tipo={
+            t: (
+                sum(1 for s in sembrados if s[2] == t and s in dados),
+                sum(1 for s in sembrados if s[2] == t),
+            )
+            for t in TIPOS_SENTIDO
+        },
+        con_otro_tipo=sum(
+            1
+            for e in clave
+            if (e.libro, e.fila) in con_aviso and (e.libro, e.fila, e.tipo) not in dados
+        ),
+        avisos=len(dados),
+        falsos=len(dados - sembrados),
+        fuera_de_partida=fuera,
+        kappa=kappa,
+        partidas=len(todas),
+        con_error=len(con_error),
+    )
+
+
+# --- el informe ----------------------------------------------------------------------------------
+
+
+def _proporcion(aciertos: int, total: int) -> dict[str, object]:
+    return {
+        "aciertos": aciertos,
+        "total": total,
+        "porcentaje": porcentaje_de(aciertos, total),
+        "intervalo_wilson_95": list(wilson(aciertos, total)) if total else None,
+    }
+
+
+def _carga(revisor: str, cargado, m: Medicion, avisos: Mapping[str, Sequence[Aviso]]) -> dict:
+    k = m.kappa
+    acuerdo = k.ambos_si + k.ambos_no
+    return {
+        "revisor": revisor,
+        "manifiesto": {
+            "semilla_banco": cargado.semilla,
+            "sha256_indice": huella_lf(cargado.ruta_indice),
+            "sha256_clave": huella_lf(cargado.ruta_clave),
+            "sha256_linea_base": huella_lf(_LINEA_BASE),
+            "sha256_metrica": huella_lf(Path(__file__)),
+        },
+        "banco": {
+            "libros": len(cargado.libros),
+            "partidas": m.partidas,
+            "errores": len(cargado.clave),
+            "partidas_con_error": m.con_error,
+        },
+        "deteccion": {
+            "por_tipo": {t: _proporcion(*m.por_tipo[t]) for t in TIPOS_SENTIDO},
+            "total": _proporcion(*m.total),
+            "con_otro_tipo": m.con_otro_tipo,
+        },
+        "falsos_avisos": {
+            **_proporcion(m.falsos, m.avisos),
+            "falsos": m.falsos,
+            "fuera_de_partida": m.fuera_de_partida,
+        },
+        "kappa": {
+            "kappa": None if k.kappa is None else decimal_coma(float(k.kappa), 3),
+            "ambos_si": k.ambos_si,
+            "solo_clave": k.solo_experto,
+            "solo_revisor": k.solo_silice,
+            "ambos_no": k.ambos_no,
+            "prevalencia": porcentaje_de(m.con_error, m.partidas),
+            "acuerdo_bruto": porcentaje_de(acuerdo, m.partidas),
+        },
+        "avisos": {
+            libro: [
+                {"fila": a.fila, "tipo": a.tipo, "evidencia": a.evidencia, "celdas": list(a.celdas)}
+                for a in dados
+            ]
+            for libro, dados in avisos.items()
+        },
+    }
+
+
+def resumen_pantalla(carga: Mapping, *, destino: Path) -> str:
+    """Resumen en español con coma decimal, solo en caracteres cp1252."""
+    banco, det, falsos, k = (
+        carga["banco"],
+        carga["deteccion"],
+        carga["falsos_avisos"],
+        carga["kappa"],
+    )
+
+    def fila(titulo: str, p: Mapping) -> str:
+        return (
+            f"- {titulo}: {p['aciertos']} de {p['total']} ({p['porcentaje']}); "
+            f"Wilson 95 %: {intervalo_wilson(p['aciertos'], p['total'])}"
+        )
+
+    lineas = [
+        f"Revisor «{carga['revisor']}» sobre {banco['libros']} libros, {banco['partidas']} "
+        f"partidas y {banco['errores']} errores sembrados",
+        "Detección (aviso del mismo tipo en la partida sembrada):",
+        *(fila(t.replace("_", " "), p) for t, p in det["por_tipo"].items()),
+        fila("total", det["total"]),
+        f"Partidas sembradas avisadas con otro tipo: {det['con_otro_tipo']}",
+        fila("falsos avisos (sobre los avisos emitidos)", falsos),
+        f"Avisos fuera de toda partida: {falsos['fuera_de_partida']}",
+        f"Kappa por partida contra la clave: {k['kappa'] or 'sin dato'} (prevalencia "
+        f"{k['prevalencia']}, acuerdo bruto {k['acuerdo_bruto']})",
+        "Banco de DESARROLLO: su cifra es una COTA OPTIMISTA (el mismo autor escribió la siembra y "
+        "las palabras clave); la cifra de la tesis sale de la siembra a ciegas (protocolo §4.3).",
+        f"Informe JSON: {destino}",
+    ]
+    return "\n".join(lineas)
+
+
+def ejecutar(
+    banco: Path,
+    salida: Path,
+    *,
+    revisor: str = "palabras_clave",
+    raiz_repo: Path = RAIZ,
+) -> tuple[Path, str]:
+    """Valida el banco y el destino, corre el revisor sobre cada libro, mide y escribe el JSON."""
+    cargado = cargar_banco(Path(banco))
+    if revisor not in REVISORES:
+        raise RevisorDesconocido(
+            f"revisor «{revisor}» desconocido; los que hay: {', '.join(sorted(REVISORES))}"
+        )
+    destino = destino_seguro(Path(salida) / f"medicion_sentido_{revisor}.json", Path(raiz_repo))
+    motor = REVISORES[revisor]()
+    avisos = {libro: motor.revisar(partidas) for libro, partidas in cargado.libros.items()}
+    medicion = medir(cargado.libros, cargado.clave, avisos)
+    carga = _carga(revisor, cargado, medicion, avisos)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text(json.dumps(carga, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return destino, resumen_pantalla(carga, destino=destino)
+
+
+def main(argv: list[str] | None = None) -> int:
+    analizador = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    analizador.add_argument("--banco", required=True, help="carpeta del banco (con indice.json)")
+    analizador.add_argument("--salida", required=True, help="carpeta fuera del repositorio")
+    analizador.add_argument(
+        "--revisor",
+        default="palabras_clave",
+        help=f"revisor a medir ({', '.join(sorted(REVISORES))}; ninguno llama a una IA)",
+    )
+    analizador.add_argument("--raiz-repo", default=str(RAIZ))
+    args = analizador.parse_args(argv)
+    try:
+        _, texto = ejecutar(
+            Path(args.banco),
+            Path(args.salida),
+            revisor=args.revisor,
+            raiz_repo=Path(args.raiz_repo),
+        )
+    except (BancoInvalido, DestinoInvalido, RevisorDesconocido) as error:
+        print(error)  # errores de entrada; un defecto del programa sale con su traza
+        return 2
+    print(texto)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

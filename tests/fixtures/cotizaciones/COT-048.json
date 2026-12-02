@@ -1,0 +1,55 @@
+{
+  "id": "COT-048",
+  "formato": "png",
+  "archivo": "COT-048.png",
+  "lineas": [
+    {
+      "insumo": "Imprimación asfáltica MC-30",
+      "unidad": "l",
+      "precio": "45,34",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-02",
+      "validez_dias": 3,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": true,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Alquiler de vibrocompactador",
+      "unidad": "día",
+      "precio": "6.108,67",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-02",
+      "validez_dias": 3,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": true,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Brocal prefabricado de concreto",
+      "unidad": "ml",
+      "precio": "863,78",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-02",
+      "validez_dias": 3,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": true,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Arena lavada",
+      "unidad": "m3",
+      "precio": "1.196,78",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-02",
+      "validez_dias": 3,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": true,
+      "flete_aparte": true
+    }
+  ]
+}

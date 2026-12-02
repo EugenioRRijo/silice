@@ -1,0 +1,55 @@
+{
+  "id": "COT-019",
+  "formato": "texto",
+  "archivo": "COT-019.txt",
+  "lineas": [
+    {
+      "insumo": "Emulsión asfáltica RC-250",
+      "unidad": "l",
+      "precio": "39",
+      "moneda": "Bs",
+      "tasa_declarada": "36,89",
+      "fecha": "2026-11-14",
+      "validez_dias": 2,
+      "proveedor": "Asfaltos Miravel C.A.",
+      "iva_incluido": null,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Gasoil",
+      "unidad": "l",
+      "precio": "21",
+      "moneda": "Bs",
+      "tasa_declarada": "36,89",
+      "fecha": "2026-11-14",
+      "validez_dias": 2,
+      "proveedor": "Asfaltos Miravel C.A.",
+      "iva_incluido": null,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Tubo de concreto de 36\"",
+      "unidad": "ml",
+      "precio": "6.498",
+      "moneda": "Bs",
+      "tasa_declarada": "36,89",
+      "fecha": "2026-11-14",
+      "validez_dias": 2,
+      "proveedor": "Asfaltos Miravel C.A.",
+      "iva_incluido": null,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Alquiler de vibrocompactador",
+      "unidad": "día",
+      "precio": "7.294",
+      "moneda": "Bs",
+      "tasa_declarada": "36,89",
+      "fecha": "2026-11-14",
+      "validez_dias": 2,
+      "proveedor": "Asfaltos Miravel C.A.",
+      "iva_incluido": null,
+      "flete_aparte": false
+    }
+  ]
+}
