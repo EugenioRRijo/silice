@@ -1728,7 +1728,7 @@ los ayudantes compartidos de `tests/unit/test_arquitectura.py`, RV‑2; entra en
   de Ollama solo en `ollama_local.py`.
 - Ningún módulo usa `unsafe_allow_html` (prueba común de RV‑14).
 
-**RP9-3 (ruling, pendiente de Eugenio):** `aplicacion.entrega` (S3) es un tercer importador de `asistente`, limitado a `asistente.registro`, para armar `anexos/ia.json`; si no se ratifica, el anexo se inyecta desde `ui.paginas.hoja`.
+**RP9-3 (ruling, ratificado por Eugenio el 2026-12-02):** `aplicacion.entrega` (S3) es un tercer importador de `asistente`, limitado a `asistente.registro`, para armar `anexos/ia.json`. Desde la misma fecha vale también para `aplicacion.cotizaciones`, con el mismo límite (especificación de la capacidad A, §3.8 y T8).
 
 ### El bucle neutral (S4 §5.3)
 

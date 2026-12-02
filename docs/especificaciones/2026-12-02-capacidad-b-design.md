@@ -1,6 +1,6 @@
 # Especificación: capacidad B («Revisar el sentido» de los APU de un libro)
 
-**Fecha:** 2026-12-02 · **Estado:** PROPUESTA para la Etapa 3 (tarjeta E2-B); la revisan `silice-rev-requisitos`,
+**Fecha:** 2026-12-02 · **Estado:** APROBADA por Eugenio el 2026-12-02, para la Etapa 3 (tarjeta E2-B); la revisan `silice-rev-requisitos`,
 `silice-rev-hechos`, `silice-rev-arquitectura` y `silice-rev-seguridad`, y la aprueba Eugenio · **Formato:**
 `ecc:product-capability`, escrita con `ub-mode` (regla 12 del [manual de orquestación](../manual_orquestacion.md))
 **Detalla:** la fila C2 del [diseño de la cadena con IA](2026-11-29-cadena-ia-design.md) (§3, §4.5, §13.3), los
@@ -447,6 +447,8 @@ Todos se confirman con `scripts/meta_silice.py` antes de entrar al ERS.
 ---
 
 ## 5. OPEN QUESTIONS
+
+**Decididas el 2026-12-02.** Eugenio adoptó todas las recomendaciones («acepto todas las recomendaciones»), incluida la enmienda del diseño §13.1 de la pregunta 1: 2, basta la casilla del administrador con la fecha y la referencia a la carta (el permiso mismo espera la respuesta de la empresa); 3, se acepta el reparto de números; 4, Gemini por la API por lotes, el mismo proveedor de A, con el modelo más barato que pase (Flash-Lite primero; ERS, «Modelo de la corrida oficial»); 5, los topes quedan como provisionales hasta el diagnóstico de la Etapa 1; 6, fuera del primer corte; 7, sin `editada`; 8, no van; 10, un solo interruptor; 11, no. La lista queda como registro de lo que se preguntó.
 
 1. **Resuelta en la ronda 2:** el registro de B vive en `instalacion.db` (`ins_0013_ia`, §3.4). Falta que Eugenio
    apruebe la enmienda del diseño §13.1 que eso supone.

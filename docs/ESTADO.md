@@ -195,22 +195,26 @@ subir nada.
 - **Especificaciones:**
   - [de la capacidad A](especificaciones/2026-12-02-capacidad-a-design.md), las cotizaciones;
   - [de la capacidad B](especificaciones/2026-12-02-capacidad-b-design.md), el sentido de los APU;
-  - las dos siguen como **PROPUESTA** hasta que Eugenio las apruebe; el revisor de arquitectura dio su visto bueno en la ronda 3 y el de hechos, en la 2;
+  - las dos **APROBADAS por Eugenio el 2026-12-02**; el revisor de arquitectura dio su visto bueno en la ronda 3 y el de hechos, en la 2;
   - una sola regla para leer cifras (`cifra_citada` y `cifras_en`) y un solo tope mensual (`asistente/gasto.py`).
 - **El [plan de la deuda D-1](planes/2026-12-02-plan-deuda-d1.md):** 20 tareas (las 8, 9 y 10 comparten un encabezado), para después del 2026-12-16.
-- **La enmienda del ERS del 2026-12-02:** UC-31 y UC-32, RF-215 a RF-222 y RF-225 a RF-231, y RNF-31 a RNF-37. Queda
-  **propuesta**, con las decisiones de Eugenio marcadas «POR DECIDIR»:
-  - el interruptor por capacidad;
-  - D2;
-  - P6;
-  - UC-07;
-  - RP9-3;
-  - las preguntas abiertas de A y B.
+- **La enmienda del ERS del 2026-12-02:** UC-31 y UC-32, RF-215 a RF-222 y RF-225 a RF-231, y RNF-31 a RNF-37. El
+  2026-12-02 Eugenio adoptó todas las recomendaciones («acepto todas las recomendaciones»):
+  - un solo interruptor; RP9-3 ratificado y ampliado a `aplicacion/cotizaciones.py`; UC-07 no cambia (el contraste
+    con MaPreX se mide como hoy; se informa al tutor);
+  - P6: «1,250.00» se lee en el texto citado y «7.5» no; lo que escribe el modelo sigue en la forma de la casa;
+  - D3: 5 USD al mes por instalación y 20 USD como tope de la corrida oficial de A y B juntas;
+  - las demás preguntas de A y B, con la recomendación de cada especificación;
+  - **siguen abiertas:** D2 y el permiso de B, que decide la empresa por la carta (Eugenio propone «solo el
+    texto»), y P7 de A, que solo importa si D2 es «no».
 - **Decisión de Eugenio del 2026-12-02:** «dejemos pendiente esa api, ese será el último paso que hagamos». El gasto
   que le preocupa es el de la API de Gemini (Google AI Studio).
   - El arnés que somete a la IA se construye y se prueba entero con el proveedor guionado, con pruebas de hostilidad.
   - La API real entra una sola vez al final, por lotes y con tope (D3): T12 de A y T10 de B.
   - Por eso el entregable 0.5 del plan maestro pasa al final.
+  - **Modelo (2026-12-02):** Google AI Studio queda aprobado como el último paso, con el modelo más barato que pase:
+    Gemini Flash-Lite por la API por lotes (mitad de la tarifa normal); Flash solo si Flash-Lite no pasa las pruebas
+    de contrato en la capa gratuita.
 
 **2026-12-01: ola 1 de la Etapa 0 CERRADA** en `feature/cadena-ia` (subida solo para la CI, sin PR; CI completa en
 verde, run 46775642502):

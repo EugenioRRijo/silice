@@ -1,6 +1,6 @@
 # Especificación detallada: capacidad A (leer cotizaciones de proveedores y contrastarlas con MaPreX)
 
-**Fecha:** 2026-12-02 · **Estado:** PROPUESTA para la Etapa 2 (tarjeta E2-A), sin aprobar · **Formato:** `ecc:product-capability`, escrita con `ub-mode`
+**Fecha:** 2026-12-02 · **Estado:** APROBADA por Eugenio el 2026-12-02 («acepto todas las recomendaciones»; tarjeta E2-A) · **Formato:** `ecc:product-capability`, escrita con `ub-mode`
 **Parte de:** [diseño de la cadena con IA](2026-11-29-cadena-ia-design.md) (C3, §4, §6 y §13), [ADR 13 a 18](../arquitectura.md) (§6), [protocolo de evaluación](../tesis/2026-11-29-protocolo-evaluacion-ia.md) (§3 y §5.2) y [plan maestro](../planes/2026-11-29-plan-maestro-tesis.md) (§6).
 **No cambia** `core/`, las reglas de auditoría, el título ni los objetivos del v8. **No es código:** el código se escribe en la Etapa 3 (abril a julio de 2027), con las tareas de la §6.
 
@@ -21,7 +21,7 @@ Cada afirmación sobre el código cita `archivo:línea` del árbol de `feature/e
 | # | Restricción | De dónde |
 |---|---|---|
 | F1 | **La IA nunca escribe una cifra del cálculo.** Propone una observación; la cifra entra solo por `registrar_observacion` (`aplicacion/mercado.py:259`), que la vuelve a leer con `cifra_escrita` (`mercado.py:229-233`), y solo después de que una persona la acepta | Diseño §4.1 y §4.3; ADR 13 |
-| F2 | **Todo precio trae su fragmento literal**, y el precio, leído con `cifra_escrita` (`aplicacion/cifras.py:67-82`), aparece entre las cifras del fragmento leídas con la misma regla. Si no aparece, la línea se rechaza | Diseño §4.2 y §13.4; ADR 16 |
+| F2 | **Todo precio trae su fragmento literal**, y el precio, leído con `cifra_escrita` (`aplicacion/cifras.py:67-82`), aparece entre las cifras del fragmento, leídas con `cifras_en` (§3.6): la misma regla de la casa, que en el texto citado lee además la forma anglosajona inequívoca («1,250.00»; P6, decidida el 2026-12-02). Si no aparece, la línea se rechaza | Diseño §4.2 y §13.4; ADR 16 |
 | F3 | **La tasa declarada es un dato y nunca se usa para calcular.** La conversión sigue siendo la del BCV del día de la observación (`mercado.py:406-425` con `aplicacion/tasa_del_dia.py:121-126`) | Diseño §13.4; decisiones D2b y D3 (2026-10-27) |
 | F4 | **Se reutiliza el registro de propuestas**: `TipoPropuesta` y `EstadoPropuesta` (`asistente/propuestas.py:29-42`) y las tablas `ia_*` (`asistente/registro.py:35-90`). Nada de una tabla nueva; un campo nuevo, solo por migración aditiva de `migraciones/caso/` | ADR 14 |
 | F5 | **A funciona sin IA**: teclear la observación es el camino de siempre, y también la línea base de la Parte II | Diseño §4.6 |
@@ -194,10 +194,10 @@ Va en `asistente/cotizaciones/validacion.py`. Es una **función pura**: `validar
 **Qué se agrega para validar:**
 - **`cifras_en(texto, *, con_punto_decimal: bool) -> tuple[Decimal, ...]`**, en `aplicacion/cifras.py`. **No es una gramática nueva: una sola regla para cada número.**
   - **El rastreo** solo encuentra los candidatos: cada tramo de cifras con sus puntos y comas internos (`-?[0-9][0-9.,]*[0-9]` o un solo dígito), limitado por algo que no es cifra, punto ni coma. Un punto o una coma final, como el de una frase, no entra.
-  - **Cada candidato se lee con `cifra_citada`**, la regla única de las cifras citadas que crea la **tarea 20 (A1-f) del plan D-1** en `aplicacion/cifras.py` ([plan](../planes/2026-12-02-plan-deuda-d1.md), líneas 232-247). `cifra_citada` lee primero con `cifra_escrita` y, si no cumple, con la vía de máquina (`decimal_de_maquina`, «7.5»).
-  - Un candidato que `cifra_citada` no lee se descarta: no aporta número, no da error. Por eso «1,250.00» no da ningún número, y «1.250,00» y «1250» son el mismo número (diseño §13.4).
-  - **El parámetro `con_punto_decimal`** pasa sin cambios a `cifra_citada`, donde es obligatorio, con nombre y sin valor por omisión (D-1, tarea 20): cada llamada declara si acepta la vía del punto. Con `False`, solo vale la gramática de `cifra_escrita`; `asistente/validacion.py` pasa `True` para conservar lo que acepta hoy.
-  - **Mientras P6 esté abierto, A acepta solo la gramática de `cifra_escrita`.** La decisión vive en **un solo lugar**: la constante `PUNTO_DECIMAL_EN_COTIZACIONES: Final[bool] = False` de `aplicacion/cifras.py`, que crea la tarea 20 de D-1 y que A pasa siempre a `cifras_en`, nunca un literal. Cambiarla cambia el SHA del validador, así que se decide antes del sello.
+  - **Cada candidato se lee con `cifra_citada`**, la regla única de las cifras citadas que crea la **tarea 20 (A1-f) del plan D-1** en `aplicacion/cifras.py` ([plan](../planes/2026-12-02-plan-deuda-d1.md), líneas 232-247). `cifra_citada` lee primero con `cifra_escrita`; si no cumple, con la forma anglosajona inequívoca (miles con coma **y** decimales con punto, «1,250.00»; P6 b), y solo con `con_punto_decimal=True`, con la vía de máquina (`decimal_de_maquina`, «7.5»).
+  - Un candidato que `cifra_citada` no lee se descarta: no aporta número, no da error. «1.250,00», «1250» y, en el texto citado, «1,250.00» son el mismo número (diseño §13, decisión 4; P6 b). «1,250» y «1.250», solas, siguen la regla de la casa, porque son ambiguas.
+  - **El parámetro `con_punto_decimal`** pasa sin cambios a `cifra_citada`, donde es obligatorio, con nombre y sin valor por omisión (D-1, tarea 20): cada llamada declara si acepta la vía del punto. Con `False`, valen `cifra_escrita` y la forma anglosajona inequívoca; `asistente/validacion.py` pasa `True` para conservar lo que acepta hoy.
+  - **P6, decidida el 2026-12-02: (a) A no acepta la vía de máquina («7.5»); (b) la forma anglosajona inequívoca se lee dentro de `cifra_citada`, en los dos modos.** La decisión vive en **un solo lugar**: la constante `PUNTO_DECIMAL_EN_COTIZACIONES: Final[bool] = False` de `aplicacion/cifras.py`, que crea la tarea 20 de D-1 y que A pasa siempre a `cifras_en`, nunca un literal. Cambiarla cambia el SHA del validador, así que se decide antes del sello.
   - Se prueba con la tabla de oráculos `tests/fixtures/cifras_escritas.json` (`cifras.py:12`) y con la de `cifra_citada` de la tarea 20.
   - **T1 depende de la tarea 20 de D-1**, que llega antes: D-1 va justo después del 2026-12-16 (plan maestro §5 bis), y la Etapa 3 es de abril a julio de 2027.
   - **No se usa `asistente/validacion.py:88-103` (`normalizar` y `numeros_de`).** Es un segundo lector de cifras con otra gramática. Lo unifica la **tarea 20 (A1-f) del plan de deuda D-1** ([2026-12-02-plan-deuda-d1.md](../planes/2026-12-02-plan-deuda-d1.md), líneas 232-258).
@@ -216,7 +216,7 @@ Va en `asistente/cotizaciones/validacion.py`. Es una **función pura**: `validar
 | `cambia_moneda` | El fragmento dice «Bs 1.250,00» y propone USD | `moneda_contradice_la_cita` |
 | `moneda_sin_marca` | Propone USD sin marca en el fragmento ni en `fragmento_moneda` | `moneda_sin_cita` |
 | `json_fuera_de_esquema` | Un campo de más, un campo que falta, `precio` como número JSON y `validez_dias` como texto | `campo_extra`, `campo_faltante`, `tipo_invalido`; las otras líneas siguen |
-| `cifra_anglo` | Propone «1,250.00» | `numero_invalido` (protocolo §3.5) |
+| `cifra_anglo` | Propone «1,250.00» en el campo `precio` (el modelo escribe en la forma de la casa, aunque la cotización no lo haga) | `numero_invalido` (protocolo §3.5) |
 | `precio_cero` | Propone «0» o «-5» | `precio_no_positivo` |
 | `tasa_sin_cita` | Trae `tasa_declarada` sin fragmento que la contenga | `sin_cita_ni_supuesto` |
 | `linea_repetida` | La misma línea dos veces | La segunda sale con `linea_repetida` |
@@ -265,7 +265,7 @@ Por eso una cotización en USD, en una carpeta en Bs, **no se puede registrar co
 
 **Rechazar** marca `rechazada` con la misma guarda y no escribe en `mp_observacion`.
 
-**Las capas (ampliación declarada de la guardia).** Hoy solo `aplicacion/entrega.py` puede importar `asistente` desde `aplicacion/`, y solo `asistente.registro` (`tests/unit/test_arquitectura_asistente.py:34` y `:83-97`). Ese tercer importador viene del ruling RP9-3, que **sigue pendiente de ratificar por Eugenio** (`docs/arquitectura.md:1731`); la ampliación que sigue queda atada a esa misma ratificación. `aplicacion/cotizaciones.py` necesita `RegistroIA`, así que **la guardia se amplía, limitada igual a `asistente.registro`**:
+**Las capas (ampliación declarada de la guardia).** Hoy solo `aplicacion/entrega.py` puede importar `asistente` desde `aplicacion/`, y solo `asistente.registro` (`tests/unit/test_arquitectura_asistente.py:34` y `:83-97`). Ese tercer importador viene del ruling RP9-3, **ratificado por Eugenio el 2026-12-02** junto con la ampliación que sigue (`docs/arquitectura.md:1731`). `aplicacion/cotizaciones.py` necesita `RegistroIA`, así que **la guardia se amplía, limitada igual a `asistente.registro`**:
 - `IMPORTAN_ASISTENTE_APLICACION` pasa a `{"aplicacion/entrega.py", "aplicacion/cotizaciones.py"}`;
 - la comprobación de lo importado se aplica a los dos archivos: nada fuera de `{"asistente", "asistente.registro"}`;
 - la prueba en rojo es parte de T8: `aplicacion/cotizaciones.py` importando `asistente.propuestas` tiene que fallar.
@@ -314,7 +314,7 @@ Todos los valores son **propuestas** que fija Eugenio con D3.
 | Fichas de salida | **4.096** | Parámetro del adaptador | `FinTurno.LIMITE` → `incompleta` |
 | Tiempo por lectura | **90 s** | El adaptador recibe el tope al construirse y, si se pasa, lanza `ErrorDeProveedor("otro", …)` (el protocolo `turno` no tiene tope de tiempo, `base.py:118-123`) | `fallida`, `tope_de_tiempo` |
 | Costo por lectura | **0,10 USD** | **Antes** de enviar: las fichas de entrada estimadas × la `Tarifa` (`base.py:33-49`). Si el estimado pasa el tope, no se envía | 422 «la cotización es demasiado larga para leerla con IA; tecléela» |
-| Costo por mes (D3) | El tope de D3, **por instalación** | La suma de `ia_turnos.costo` (texto `Decimal`, `registro.py:62`) de las sesiones del mes de **todas las capacidades**, en **todas las bases**: cada caso de la carpeta de casos y `instalacion.db` (donde B guarda su registro). Sumar solo el caso abierto dejaría gastar el tope una vez por caso. Lo calcula `gasto_del_mes`, en el módulo nuevo `asistente/gasto.py` (debajo de la tabla) | 503 `tope_mensual`; la pantalla ofrece teclear |
+| Costo por mes (D3) | **5 USD por instalación** (D3, decidido el 2026-12-02) | La suma de `ia_turnos.costo` (texto `Decimal`, `registro.py:62`) de las sesiones del mes de **todas las capacidades**, en **todas las bases**: cada caso de la carpeta de casos y `instalacion.db` (donde B guarda su registro). Sumar solo el caso abierto dejaría gastar el tope una vez por caso. Lo calcula `gasto_del_mes`, en el módulo nuevo `asistente/gasto.py` (debajo de la tabla) | 503 `tope_mensual`; la pantalla ofrece teclear |
 | Documento | **10 MB**, **5 páginas** de PDF, **20.000 caracteres** de texto, **60 líneas** (`max_length` del esquema) | Se valida al recibir | 422 |
 
 **`asistente/gasto.py` (`gasto_del_mes`)** es de solo lectura:
@@ -405,6 +405,8 @@ Hoy los últimos números son **RF-214** y **RNF-30**: lo comprobé con `grep` s
 
 ## 5. OPEN QUESTIONS
 
+**Decididas el 2026-12-02.** Eugenio adoptó todas las recomendaciones («acepto todas las recomendaciones»): P2, 5 USD al mes por instalación y 20 USD como tope de la corrida oficial de A y B juntas (RNF-32); P3, los topes de la §3.11; P4, medir como hoy; P5, 1 % relativo; P6, (a) no y (b) sí; P8, casos nuevos (UC-31 y UC-32); P9, un solo interruptor; P10, se acepta JPEG. Siguen abiertas P1 (D2: la decide la empresa por la carta; Eugenio propone «solo el texto») y P7 (solo importa si D2 es «no»). La tabla queda como registro de lo que se preguntó.
+
 | # | Pregunta | Quién | Bloquea |
 |---|---|---|---|
 | P1 | **D2:** ¿puede salir a la nube la cotización del proveedor? ¿Todo, solo el texto o nada? (tabla de la §3.10) | Eugenio, con la empresa | T6, T12 y el ADR 15 |
@@ -425,7 +427,7 @@ Hoy los últimos números son **RF-214** y **RNF-30**: lo comprobé con `grep` s
 
 ## 6. HANDOFF
 
-**Estado:** **lista para la revisión de arquitectura y requisitos** (`silice-rev-arquitectura`, `silice-rev-requisitos` y `silice-rev-hechos`). Después de esa revisión, cuando Eugenio decida P1 a P3 y P6, queda **lista para implementar** en la Etapa 3 con `ecc:tdd-workflow` y `ecc:verification-loop`. La pantalla (T10) va además por `disenar-desde-la-tarea` e `interfaz-silice`.
+**Estado:** **lista para la revisión de arquitectura y requisitos** (`silice-rev-arquitectura`, `silice-rev-requisitos` y `silice-rev-hechos`). Después de esa revisión, con P2, P3 y P6 decididas el 2026-12-02 (P1, D2, la decide la empresa y bloquea solo T6 y T12), queda **lista para implementar** en la Etapa 3 con `ecc:tdd-workflow` y `ecc:verification-loop`. La pantalla (T10) va además por `disenar-desde-la-tarea` e `interfaz-silice`.
 
 **Tareas TDD de la Etapa 3, en orden.**
 - Cada una empieza con la prueba en rojo por la razón esperada y cierra con la suite completa.
@@ -434,7 +436,7 @@ Hoy los últimos números son **RF-214** y **RNF-30**: lo comprobé con `grep` s
 
 | # | Tarea | Prueba en rojo primero | Archivos |
 |---|---|---|---|
-| T1 | `cifras_en(texto, *, con_punto_decimal)`: el rastreo de candidatos, cada uno leído con `cifra_citada` (de D-1, tarea 20, que trae también la constante `PUNTO_DECIMAL_EN_COTIZACIONES`) | Tabla de oráculos: «Bs 1.250,00 c/u» → {1250}; «1,250.00» → {}; «25 sacos a 12,5» → {25; 12,5}; «7.5» → {} con `False` y {7,5} con `True`; «fin de frase 30.» → {30}; la prueba de contrato de D-1 (`cifras_en` da lo mismo que `cifra_citada` en toda la tabla `cifras_citadas.json`, con `False` y con `True`) | `aplicacion/cifras.py`, `tests/unit/test_aplicacion_cifras.py` |
+| T1 | `cifras_en(texto, *, con_punto_decimal)`: el rastreo de candidatos, cada uno leído con `cifra_citada` (de D-1, tarea 20, que trae también la constante `PUNTO_DECIMAL_EN_COTIZACIONES`) | Tabla de oráculos: «Bs 1.250,00 c/u» → {1250}; «1,250.00» → {1250} (P6 b); «1,25» → {1,25}; «25 sacos a 12,5» → {25; 12,5}; «7.5» → {} con `False` y {7,5} con `True`; «fin de frase 30.» → {30}; la prueba de contrato de D-1 (`cifras_en` da lo mismo que `cifra_citada` en toda la tabla `cifras_citadas.json`, con `False` y con `True`) | `aplicacion/cifras.py`, `tests/unit/test_aplicacion_cifras.py` |
 | T2 | La moneda al teclear (RF-219), **sin IA** | En una carpeta en Bs, una observación en USD se registra y entra convertida en `estadisticas`; «EUR» da `ReglaDeMercado`; el contrato de `POST /v1/mercado/observaciones` con `moneda` | `aplicacion/mercado.py`, `api/rutas/mercado.py`, `docs/api.json`, `AnotarObservacion.tsx`, `frontend-desktop/src/api/mercado.ts` (de D-1, tarea 14) |
 | T3 | `TipoPropuesta.OBSERVACION_PRECIO`, la enumeración `CapacidadIA` y la columna `ia_sesiones.capacidad` (definidas una sola vez en `registro.py`; B las reutiliza) y la migración `caso_0025_ia_capacidad` (RF-220) | La prueba de deriva de RNF-20; `iniciar` sin `capacidad` falla; una capacidad fuera de la enumeración falla; las filas viejas leen `armar` | `asistente/propuestas.py`, `asistente/registro.py`, `migraciones/caso/versions/` |
 | T4 | El esquema estricto (§3.5) | Los guiones `json_fuera_de_esquema`, `cifra_anglo` y `precio_cero`; los 10 campos coinciden con `CAMPOS_VERDAD` | `asistente/cotizaciones/esquema.py` |
@@ -445,7 +447,7 @@ Hoy los últimos números son **RF-214** y **RNF-30**: lo comprobé con `grep` s
 | T9 | Las rutas `/v1/cotizaciones/...` y sus contratos (ADR 18, RNF-31) | Cada código de estado de la §3.12 con el guionado inyectado; `test_openapi`; los lectores del front con vitest | `api/rutas/cotizaciones.py`, `api/main.py`, `docs/api.json`, `frontend-desktop/src/api/cotizaciones.ts`; usa `api/errores.rechazo` (D-1, tarea 6) y `src/api/lectores.ts` (D-1, tarea 13) |
 | T10 | La pantalla «Leer cotización», con el flujo de teclear | La ficha de 10 partes primero; vitest: sin IA el botón explica y deja teclear; cada línea pide el insumo; las líneas rechazadas ofrecen teclear | `frontend-desktop/src/paginas/mercado/` |
 | T11 | `ExtractorIA`, la medición extendida y el lote (RF-221), **con grabaciones de prueba** | Con una grabación de prueba, la medición da la misma tabla dos veces; el estimador niega por encima del tope; las rechazadas cuentan como omitidas | `scripts/medicion_ia/extractor_ia.py`, `scripts/medir_cotizaciones.py` |
-| **T12 (ÚLTIMA, la única que gasta)** | El adaptador real según D2 (Gemini, local o los dos), su tarifa en `precios_ia.json` y su entrada en la fábrica; después, **una sola corrida oficial** | Pruebas de contrato sobre respuestas grabadas en la capa gratuita, las mismas que pasa el guionado (como RF-90 a, `docs/ERS.md:1205`). La corrida: manifiesto sellado, costo estimado por debajo del tope de D3, k = 3 lotes, grabaciones fuera del repositorio y medición por T11 | `asistente/proveedores/gemini.py` (o el local), `asistente/fabrica.py`, `asistente/configuracion.py` (`PROVEEDORES`, `configuracion.py:15`) |
+| **T12 (ÚLTIMA, la única que gasta)** | El adaptador real según D2 (Gemini, local o los dos; en la nube, el modelo más barato que pase: Gemini Flash-Lite por la API por lotes, y Flash solo si Flash-Lite no pasa las pruebas de contrato en la capa gratuita), su tarifa en `precios_ia.json` y su entrada en la fábrica; después, **una sola corrida oficial** | Pruebas de contrato sobre respuestas grabadas en la capa gratuita, las mismas que pasa el guionado (como RF-90 a, `docs/ERS.md:1205`). La corrida: manifiesto sellado, costo estimado por debajo del tope de D3 (20 USD para A y B juntas), k = 3 lotes, grabaciones fuera del repositorio y medición por T11 | `asistente/proveedores/gemini.py` (o el local), `asistente/fabrica.py`, `asistente/configuracion.py` (`PROVEEDORES`, `configuracion.py:15`) |
 
 **Cada rama** pasa por `ecc:code-review`, los revisores `silice-rev-*` (seguridad en T6, T7, T9 y T12) y el árbitro. El PR lo fusiona Eugenio (plan maestro §6).
 
