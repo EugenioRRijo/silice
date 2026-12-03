@@ -29,6 +29,11 @@ LOG = logging.getLogger("silice.api")
 #: router): fijo, sin SQL, tablas ni rutas del servidor.
 MENSAJE_BASE = "No se pudo leer o guardar en la carpeta de trabajo. Intente de nuevo."
 
+#: Lo que arma un manejador global no se guarda en el navegador: las rutas con `RutaSinCache` no
+#: alcanzan estas respuestas, y al dejarles la traducción (plan D-1, tareas 8 a 10) no deben
+#: perder la cabecera que antes ponía su `HTTPException`.
+SIN_CACHE = {"Cache-Control": "no-store"}
+
 
 def rechazo(
     error: Exception,
@@ -75,13 +80,13 @@ def _dejar_traza(request: Request, exc: Exception) -> None:
 def manejar_lookup_error(request: Request, exc: LookupError) -> JSONResponse:
     """El recurso pedido (partida, insumo...) no existe en el catalogo."""
     _dejar_traza(request, exc)
-    return JSONResponse(status_code=404, content={"detalle": str(exc)})
+    return JSONResponse(status_code=404, content={"detalle": str(exc)}, headers=SIN_CACHE)
 
 
 def manejar_value_error(request: Request, exc: ValueError) -> JSONResponse:
     """Datos de entrada invalidos segun las reglas del nucleo."""
     _dejar_traza(request, exc)
-    return JSONResponse(status_code=422, content={"detalle": str(exc)})
+    return JSONResponse(status_code=422, content={"detalle": str(exc)}, headers=SIN_CACHE)
 
 
 def manejar_error_de_base(request: Request, exc: SQLAlchemyError) -> JSONResponse:
@@ -95,7 +100,7 @@ def manejar_error_de_base(request: Request, exc: SQLAlchemyError) -> JSONRespons
     return JSONResponse(
         status_code=503,
         content={"detalle": MENSAJE_BASE},
-        headers={"Cache-Control": "no-store"},
+        headers=SIN_CACHE,
     )
 
 
@@ -104,6 +109,7 @@ def manejar_error_aritmetico(_request: Request, _exc: ArithmeticError) -> JSONRe
     return JSONResponse(
         status_code=422,
         content={"detalle": "un importe esta mal formado o fuera de rango"},
+        headers=SIN_CACHE,
     )
 
 
