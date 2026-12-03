@@ -64,3 +64,24 @@ de las fallas producen un hallazgo en **otra** celda, y eso conviene mirarlo con
 
 **Cómo se cita.** Toda cifra de detección se cita con el commit de las herramientas de medición con que se obtuvo.
 
+## Segunda enmienda del 2026-12-03: la cifra oficial pasa a «cualquier hallazgo»
+
+**Decisión de Eugenio (2026-12-03, antes de abrir los libros nuevos):** ante la pregunta «la cifra de detección del
+ensayo, vuelta a medir, dio 3 de 12 (25 %) cuando se exige el hallazgo en la celda exacta, y 11 de 12 (92 %) cuando
+cuenta cualquier hallazgo nuevo. El umbral de fracaso es 50 %. ¿Qué hacemos?», eligió «Cambiar a "cualquier
+hallazgo"».
+
+**Qué cambia.** Para el criterio de fracaso del 50 % cuenta como detectada la falla que produce **cualquier hallazgo
+nuevo** (el modo de **una por vez**, que mide la reacción del auditor). La de **todas a la vez**, que exige la celda
+exacta y mide la localización, pasa a **secundaria**: se informa **siempre** al lado, con su intervalo de Wilson, y no
+decide el fracaso. Con evaluador sigue la segunda decisión del 2026-11-25: cuenta lo señalado **y** confirmado por el
+experto independiente.
+
+**Por qué, y qué hay que declarar.** El auditor avisa de la falla aunque no la marque en su celda, y eso es lo que usa
+el economista. **El cambio se decidió después de ver el ensayo ficticio**, que favorece a la medida elegida; por eso:
+- se declara así en la tesis (capítulos III y V), con las dos cifras del ensayo y esta acta;
+- las dos cifras de la medición real se informan juntas, sin elegir después de verlas;
+- después de abrir los libros nuevos ya no se revierte (como dice esta acta desde el 2026-11-25).
+
+**Lo que no cambia:** el umbral del 50 %, el del 40 % de falsos positivos y el del kappa 0,4, sellados en
+`reglas-congeladas-2026-11-24`; el texto sellado del plan no se edita.

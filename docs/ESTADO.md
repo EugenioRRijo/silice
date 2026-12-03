@@ -407,7 +407,7 @@ subir nada.
    - **Commit `534b382f`** (`feature/depurar-logica-1120`): el cuerpo del mensaje tiene una frase cortada («El resumen de
      la fusión pasa a ,»). Reescribir la historia espera decisión de Eugenio.
 16. **Rama `feature/front-b1` y enmienda del ensayo (2026-11-27):**
-    - **Ratificar las decisiones D1 a D12 de B2**
+    - **HECHO 2026-12-03 (E1): Eugenio ratificó las decisiones D1 a D12 de B2.** Antes decía: ratificar las decisiones D1 a D12 de B2
       ([ficha B2 §5](especificaciones/2026-11-26-cara-papel-y-resaltador/b2/ficha-b2.md)): tomadas por Claude como
       recomendación fundamentada y pendientes de ratificación o cambio por Eugenio (una sola página con tres secciones,
       tercer paso llamado «Conclusión y entrega», «Qué hacer» plegado y fuera de las tarjetas impresas de la prueba de
@@ -415,7 +415,9 @@ subir nada.
       marcada», alertas USD-Bs «dentro del umbral» ocultas y «no contrastables» agrupadas, retiro de «Auditar por mi
       cuenta» con recorrido guiado y fecha de revisión en «Más opciones», Historial solo con «Qué hacer» y sin estados
       inexistentes, reutilización de tokens `--silice-*`, `QueHacer` en `comun/` y título «Auditar un libro»).
-    - **Cifra de detección del ensayo (enmienda del 2026-11-27)**
+    - **HECHO 2026-12-03 (E2): la cifra oficial pasa a «cualquier hallazgo» (una por vez); la de la celda exacta queda
+      como secundaria y se informa siempre** ([segunda enmienda del acta](bitacora/2026-11-25-cifra-oficial-de-deteccion.md)).
+      Antes decía: cifra de detección del ensayo (enmienda del 2026-11-27)
       ([acta y enmienda](bitacora/2026-11-25-cifra-oficial-de-deteccion.md)): la auditoría independiente halló que el
       «4 de 12 / 10 de 12» del 2026-11-25 se había medido con el inyector de `890a6ed2` (corregido después en
       `2951ba20`). Al volver a medir el 2026-11-27 con las herramientas en `06ba7491` (mismo libro ficticio, taxonomía
@@ -433,7 +435,9 @@ subir nada.
         no puede); desde T5 cada cambio deja rastro con el valor anterior. Recomendación: dejarlo así.
       - **Tarjetas de la prueba de comprensión** ([T8](tesis/2026-11-28-tarjetas-comprension-alertas.md)): ratificar las
         frases de introducción, la clave de corrección y las preguntas marcadas «propuesta».
-      - **Dónde se ve el cliente de la obra (E3) y si los avisos de 3 minutos se agrupan (E4):** en la revisión visual
+      - **Decidido el 2026-12-03:** el cliente de la obra va en la cabecera de la obra (E3) y los avisos de 3 minutos
+        se agrupan en uno (E4); se construyen en esta rama. Antes decía: **dónde se ve el cliente de la obra (E3) y si
+        los avisos de 3 minutos se agrupan (E4):** en la revisión visual
         los avisos apilados taparon la campanita.
 
 ## 5. Trabajo técnico pendiente (orden recomendado)

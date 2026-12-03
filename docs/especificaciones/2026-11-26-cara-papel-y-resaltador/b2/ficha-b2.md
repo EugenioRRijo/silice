@@ -237,6 +237,8 @@ comportamiento; `npm run lint` y las pruebas del lote; commit lo hace Claude.
 ## 5. Decisiones: «Decisión de Claude, a ratificar por Eugenio»
 Se resolvieron con la recomendación más fundada (estándares y sistemas parecidos). Eugenio las ratifica o las cambia.
 
+**Ratificadas por Eugenio el 2026-12-03** («Ratificar las 12»): D1 a D12 quedan como están.
+
 | # | Decisión | Fundamento |
 |---|---|---|
 | D1 | **Una sola página con tres secciones** (subir, qué se encontró, conclusión y entrega), no un asistente de pantallas. El foco va al titular del resultado | Un resultado que cabe en una lectura vertical no necesita pasos que se pierdan; Carbon recomienda un indicador de progreso solo para flujos de varias pantallas; la guía de Google pide mover el foco al contenido nuevo |
