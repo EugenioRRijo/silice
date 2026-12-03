@@ -234,6 +234,16 @@ def test_la_coma_en_la_frontera_no_se_acepta(ana) -> None:
     assert r.status_code == 422, r.text
 
 
+def test_un_exponente_es_422_con_el_mensaje_de_siempre(ana) -> None:
+    """Fija el mensaje antes de que `_cifra` use la regla única de `aplicacion/cifras.py` (A1)."""
+    r = _guardar(ana, [{**TRAMO, "ancho_m": "1e3"}])
+    assert r.status_code == 422, r.text
+    assert r.json()["detalle"] == (
+        "tramo T1: ancho_m debe ser un número con punto decimal (por ejemplo 7.3), no '1e3'"
+    )
+    assert _filas_guardadas() == 0
+
+
 def test_version_o_proyecto_inexistente_es_404(ana) -> None:
     assert _leer(ana, "XXX-001").status_code == 404
     navegador, _ = ana
