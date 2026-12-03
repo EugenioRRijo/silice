@@ -190,6 +190,15 @@ subir nada.
 
 ## 4. Lo que espera a Eugenio
 
+**2026-12-03: Ola 1 de D-1 CERRADA en ramas, sin fusionar** ([bitácora](bitacora/2026-12-03-d1-ola1-cierre.md)).
+- Los tres carriles (errores, cifras y front) tienen la CI en verde y están unidos en `feature/deuda-d1` (apilada sobre
+  `feature/front-b1`; nada entra a `main` antes de `medicion-v1`).
+- Se respetaron las protecciones, por decisión de Eugenio:
+  - «Respetar el sello»: `api/rutas/libros.py` vuelve a su huella y su `_rechazo` queda como excepción declarada en
+    `api/errores.py`. Por eso la tarea 5 espera a después de la medición.
+  - «Re-congelar con acta»: [cuarto re-congelado](bitacora/2026-12-03-recongelado-experimento-4.md) por las tareas 2 y 20.
+- **La Ola 2 está en curso:** el carril de frontera (tareas 8, 9, 10 y 27) y el de calidad (16, 24 y 17 parcial).
+
 **2026-12-03: auditoría técnica del tutor** (H01 a H22, R1 a R15; [bitácora](bitacora/2026-12-03-auditoria-del-tutor.md)).
 Resumen del tutor: las pruebas y el código, bien; la base de datos, lo más débil; el límite de solicitudes solo en el login, mal.
 - **Decisiones de Eugenio:** «por fases». **Ahora**, solo lo que no cambia el programa: R8 y la CI de R13, en `feature/auditoria-tutor-ci`.

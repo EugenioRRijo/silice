@@ -38,6 +38,15 @@ desde `main`; Eugenio fusiona el PR.
   porqué y la prueba que lo demuestra.
 - **Herramientas de ub-mode sin instalar** (crapper, dryer y mutator): no se usan hasta que Eugenio lo decida. El
   trinquete de C901 (tarea 16) es su sustituto declarado.
+- **Enmienda del 2026-12-03 (cierre de la Ola 1; [bitácora](../bitacora/2026-12-03-d1-ola1-cierre.md)).** Todo
+  encargo de código:
+  - lista los archivos sellados (`tests/unit/test_sellos_de_reglas.py`) y los congelados
+    (`archivos_del_auditor` de `asistente/experimento/protocolo.json`);
+  - exige correr esas dos pruebas, `tests/unit/test_experimento_congelado_vigente.py` y `tests/unit/test_arquitectura.py`
+    antes de entregar.
+
+  `api/rutas/libros.py` queda sellado hasta la medición («Respetar el sello», Eugenio). Por eso la tarea 5 y la unión
+  de su `_rechazo` con `api/errores.py` van después de `medicion-v1`.
 
 ## Lo que se comprobó en el código antes de escribir (2026-12-01)
 
