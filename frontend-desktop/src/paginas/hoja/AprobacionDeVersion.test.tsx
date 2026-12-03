@@ -524,13 +524,4 @@ describe("Tarea 19: la aprobación de la versión en la Hoja", () => {
     pedirVersionPorLaRuta("VIV-001");
     await esperar(() => expect(document.querySelector(".silice-hoja__aprobacion-etiqueta")).toHaveTextContent("En aprobación"));
   });
-
-  test("ningún archivo de la aprobación convierte un texto en número", () => {
-    const fuentes = import.meta.glob("./AprobacionDeVersion*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-    expect(Object.keys(fuentes)).toContain("./AprobacionDeVersion.tsx");
-    for (const [ruta, codigo] of Object.entries(fuentes)) {
-      if (ruta.endsWith(".test.tsx")) continue;
-      expect(codigo, ruta).not.toMatch(/\bNumber\s*\(|\bparseFloat\s*\(|\bparseInt\s*\(|\.toFixed\s*\(/);
-    }
-  });
 });

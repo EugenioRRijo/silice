@@ -532,7 +532,7 @@ describe("CampoConBusqueda: texto de la API como texto (§3.4)", () => {
     expect(opciones[1]).toHaveTextContent("&lt;b&gt;negrita&lt;/b&gt;");
   });
 
-  test("el código del componente no convierte montos ni inyecta HTML", () => {
+  test("el código del componente no inyecta HTML", () => {
     const nodo = (
       globalThis as unknown as {
         process: { cwd(): string; getBuiltinModule(n: "node:fs"): { readFileSync(r: string, c: string): string } };
@@ -541,7 +541,7 @@ describe("CampoConBusqueda: texto de la API como texto (§3.4)", () => {
     const fs = nodo.getBuiltinModule("node:fs");
     for (const archivo of ["src/comun/CampoConBusqueda.tsx", "src/comun/logicaBusqueda.ts"]) {
       const codigo = fs.readFileSync(`${nodo.cwd()}/${archivo}`, "utf-8");
-      for (const prohibido of ["Number(", "parseFloat(", "toFixed(", "dangerouslySetInnerHTML", "innerHTML"]) {
+      for (const prohibido of ["dangerouslySetInnerHTML", "innerHTML"]) {
         expect(codigo.includes(prohibido), `${archivo}: ${prohibido}`).toBe(false);
       }
     }

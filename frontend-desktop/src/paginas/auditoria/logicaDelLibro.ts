@@ -1,4 +1,5 @@
-import type { CausaRaizRespuesta, HallazgoLibroRespuesta, LibroAuditadoRespuesta } from "../../api/tipos";
+import type { AlertaDePrecio, LibroAuditadoRespuesta } from "../../api/librosAuditoria";
+import type { CausaRaizRespuesta, HallazgoLibroRespuesta } from "../../api/tipos";
 import { formatoEsVe } from "../../indicadores/formatoEsVe";
 import { gravedad, normalizarSeveridad } from "../../severidad/severidad";
 import type { CatalogoQueHacer } from "../../comun/catalogoQueHacer";
@@ -6,23 +7,8 @@ import type { CatalogoQueHacer } from "../../comun/catalogoQueHacer";
 // Lógica pura de «Auditar un libro» (B2, ficha-b2 §1.5 y §1.10). Solo cuenta, agrupa y escribe frases: los montos, el
 // veredicto (`cumple`) y las causas los da el servidor, y nada aquí los recalcula.
 
-// Una alerta de precio de `POST /v1/libros/auditoria` (`alertas`). Ninguna pantalla las mostraba antes de B2.
-export interface AlertaDePrecio {
-  codigo: string;
-  descripcion: string;
-  // «sin fuente», «base de la empresa», «otra versión» o «USD-Bs» (`fusion/alertas.py`).
-  tipo: string;
-  moneda: string;
-  precio: string;
-  fecha: string;
-  fuente: string;
-  tasa?: string | null;
-  precio_bs?: string | null;
-  variacion?: string | null;
-  mensaje: string;
-}
-
-export type AuditoriaDelLibro = LibroAuditadoRespuesta & { alertas?: AlertaDePrecio[] };
+// La respuesta de `POST /v1/libros/auditoria` ya lleva las alertas de precio (`alertas`, B2): ver `api/librosAuditoria.ts`.
+export type AuditoriaDelLibro = LibroAuditadoRespuesta;
 
 export interface CuentaDeHallazgos {
   critico: number;

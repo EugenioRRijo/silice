@@ -1,14 +1,15 @@
 import { Button, Select, SelectItem } from "@carbon/react";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { ErrorDeApi, pedir } from "../../api/cliente";
+import { ErrorDeApi } from "../../api/cliente";
+import { anotarObservacion } from "../../api/mercado";
+import type { Lado } from "../../api/mercado";
 import { AvisoError } from "../../comun/AvisoError";
 import { CampoTexto } from "../../comun/CampoTexto";
 import { AYUDA_CIFRAS, leerCifra } from "../../indicadores/cifraEscrita";
 import { useAplicacion } from "../../shell/contexto";
 import { useFormularioSucio } from "../../shell/sucio";
 import { FUENTES, describirError, fuenteInicial, hoyIso } from "./logica";
-import type { Lado } from "./logica";
 
 interface Props {
   lado: Lado;
@@ -54,10 +55,7 @@ export function AnotarObservacion({ lado, codigo, moneda, alCambiar, alCambiarSu
     }
     setEnviando(true);
     try {
-      const r = await pedir<{ id: number }>("/v1/mercado/observaciones", {
-        metodo: "POST",
-        cuerpo: { lado, codigo, fuente_tipo: tipo, fuente, fecha, precio, nota },
-      });
+      const r = await anotarObservacion({ lado, codigo, fuente_tipo: tipo, fuente, fecha, precio, nota });
       setFuente("");
       setPrecio("");
       setNota("");

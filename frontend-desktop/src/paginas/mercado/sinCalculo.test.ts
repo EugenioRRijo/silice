@@ -11,8 +11,9 @@ const nodo = (globalThis as unknown as { process: { cwd(): string; getBuiltinMod
 const fs = nodo.getBuiltinModule("node:fs");
 const carpeta = `${nodo.cwd()}/src/paginas/mercado`;
 
-// Lo que convertiria un monto en numero de coma flotante o lo redondearia.
-const CALCULO = /\b(?:Number|parseFloat|parseInt)\s*\(|\bMath\.|\.toFixed\s*\(|\.toPrecision\s*\(|\bNumber\.|\bBigInt\s*\(/;
+// Lo que redondearia un monto o lo pasaria a otra aritmetica. Convertirlo con `Number(`, `parseFloat`, `parseInt`, `toFixed` o
+// el `+` unario lo prohibe ESLint en esta carpeta (`eslint.config.js`, vigilado por `src/reglasDeLint.test.ts`).
+const CALCULO = /\bMath\.|\.toPrecision\s*\(|\bBigInt\s*\(/;
 
 function sinComentarios(fuente: string): string {
   return fuente
@@ -24,15 +25,15 @@ function sinComentarios(fuente: string): string {
 
 const fuentes = fs.readdirSync(carpeta).filter((r) => /\.tsx?$/.test(r) && !/\.test\.tsx?$/.test(r));
 
-describe("el estudio de mercado no convierte montos en numeros", () => {
+describe("el estudio de mercado no redondea montos", () => {
   test("la guardia detecta las conversiones y deja pasar los textos", () => {
-    for (const malo of ["Number(precio)", "parseFloat(x)", "parseInt(dias, 10)", "Math.round(a)", "a.toFixed(2)", "Number.isFinite(x)"]) {
+    for (const malo of ["Math.round(a)", "Math.max(a, b)", "a.toPrecision(2)", "BigInt(x)"]) {
       expect(CALCULO.test(sinComentarios(malo)), malo).toBe(true);
     }
-    expect(CALCULO.test(sinComentarios('const t = formatoEsVe(precio); // Number(precio) no'))).toBe(false);
+    expect(CALCULO.test(sinComentarios('const t = formatoEsVe(precio); // Math.round(precio) no'))).toBe(false);
   });
 
-  test("ninguna fuente de la pagina usa Number, parseFloat, parseInt, Math ni toFixed", () => {
+  test("ninguna fuente de la pagina usa Math, toPrecision ni BigInt", () => {
     expect(fuentes).toEqual(expect.arrayContaining(["index.tsx", "logica.ts"])); // la guardia no recorre una lista vacia
     const conCalculo = fuentes.filter((r) => CALCULO.test(sinComentarios(fs.readFileSync(`${carpeta}/${r}`, "utf-8"))));
     expect(conCalculo).toEqual([]);

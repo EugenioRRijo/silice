@@ -1,55 +1,15 @@
-// Logica pura del «Estudio de mercado» (plan de montar un presupuesto, Tarea 15; diseno §5.1 y §10): los tipos del
-// contrato de `api/rutas/mercado.py`, los textos que dependen de una cuenta, la ruta del estudio y el buscador de
-// insumos. Sin React. Ningun monto se convierte en numero: llegan como texto con punto y se formatean al pintarlos
+// Logica pura del «Estudio de mercado» (plan de montar un presupuesto, Tarea 15; diseno §5.1 y §10): los textos que
+// dependen de una cuenta y el buscador de insumos (las llamadas y los tipos del contrato de `api/rutas/mercado.py` viven
+// en `api/mercado.ts`). Sin React. Ningun monto se convierte en numero: llegan como texto con punto y se formatean al pintarlos
 // (`formatoEsVe`), y lo que la persona teclea se envia tal cual (lo interpreta `aplicacion/cifras.py`).
 import { pedir } from "../../api/cliente";
-import type { Equivalencia } from "../../comun/LineaDeEquivalencia";
+import type { Lado } from "../../api/mercado";
 import type { GrupoDeResultados } from "../../comun/logicaBusqueda";
 import { plano } from "../../comun/normalizar";
 import { ORDEN_DE_SLOTS } from "../../comun/paletaGraficos";
 import { compararDecimales } from "../../comun/TablaDensa";
 import { unidadEscrita } from "../../comun/unidades";
 import { formatoEsVe } from "../../indicadores/formatoEsVe";
-
-export type Lado = "compra" | "cobro";
-
-export interface Estadisticas {
-  n: number;
-  minimo: string | null;
-  q1: string | null;
-  mediana: string | null;
-  promedio: string | null;
-  maximo: string | null;
-  ids: number[]; // las observaciones de las que salen las cifras
-  convertidas: number; // de las que entran en las cifras, las que estaban en otra moneda (convertidas)
-  sin_tasa: number; // observaciones en otra moneda sin tasa del BCV de su dia (no entran)
-  dias: number;
-}
-
-export interface Observacion {
-  id: number;
-  fuente_tipo: string;
-  fuente: string;
-  fecha: string;
-  moneda: string;
-  precio: string;
-  nota: string;
-  responsable: string;
-  cuenta: boolean; // entra en las cifras: esta en la moneda de la carpeta o se convirtio
-  equivalencia: Equivalencia | null; // en otra moneda con tasa de su dia: la cuenta (precio y moneda siguen siendo los originales)
-  sin_tasa: string | null; // «sin tasa del BCV del dd/mm/aaaa»: en otra moneda sin tasa de su dia, no entra
-}
-
-export interface Estudio {
-  lado: Lado;
-  codigo: string;
-  moneda: string;
-  estadisticas: Estadisticas;
-  propuesta: { precio: string | null; razon: string };
-  piso: string | null; // cobro: costo directo + administracion
-  precio_unitario: string | null; // cobro: con utilidad, sin IVA
-  observaciones: Observacion[];
-}
 
 // Los tipos de fuente de la API (`FuenteTipo`), en el orden del selector, con su nombre visible.
 export const FUENTES: readonly (readonly [string, string])[] = [
@@ -85,27 +45,6 @@ export function diasValidos(texto: string): boolean {
   if (!/^(?:[1-9][0-9]{0,3}|[1-3]\.[0-9]{3})$/.test(texto)) return false;
   const limpio = normalizarDias(texto);
   return limpio.length < 4 || limpio <= "3650";
-}
-
-export function rutaDelEstudio(lado: Lado, codigo: string, dias: string, proyecto: string | null): string {
-  const consulta = new URLSearchParams({ dias });
-  if (proyecto) consulta.set("proyecto", proyecto);
-  return `/v1/mercado/${lado}/${encodeURIComponent(codigo)}?${consulta.toString()}`;
-}
-
-export function rutaDeAfectados(codigo: string): string {
-  return `/v1/mercado/compra/${encodeURIComponent(codigo)}/afectados`;
-}
-
-// Dos rutas distintas en la API (`/compra/{codigo}/usar` y `/cobro/{codigo}/usar`), escritas enteras para que la prueba
-// de rutas del front (tests/unit/test_front_rutas_api.py) las reconozca.
-export function rutaDeUsar(lado: Lado, codigo: string): string {
-  const cual = encodeURIComponent(codigo);
-  return lado === "compra" ? `/v1/mercado/compra/${cual}/usar` : `/v1/mercado/cobro/${cual}/usar`;
-}
-
-export function rutaDeAnular(id: number): string {
-  return `/v1/mercado/observaciones/${id}/anular`;
 }
 
 // El TextInput de Carbon no enlaza su mensaje de error con el campo (solo la ayuda, y solo sin error): con error, el

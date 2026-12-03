@@ -1,7 +1,8 @@
 // Datos construidos (ficticios) para las pruebas de «Auditar un libro» (B2). Reproducen los formatos de las 6 alertas de
 // la prueba de comprensión (docs/tesis/2026-11-23-guion-prueba-con-usuarios.md, A1 a A6) sobre un libro de demostración;
 // ningún dato es de una empresa.
-import type { AlertaDePrecio, AuditoriaDelLibro } from "./logicaDelLibro";
+import type { AlertaDePrecio } from "../../api/librosAuditoria";
+import type { AuditoriaDelLibro } from "./logicaDelLibro";
 import type { CatalogoQueHacer, GuiaQueHacer } from "../../comun/catalogoQueHacer";
 
 function guia(codigo: string, titulo: string, significa: string, queHacer: string, sinAviso: string[] = []): GuiaQueHacer {

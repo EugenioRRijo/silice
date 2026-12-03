@@ -1,14 +1,15 @@
 import { Button } from "@carbon/react";
 import { useEffect, useRef, useState } from "react";
-import { ErrorDeApi, pedir } from "../../api/cliente";
+import { ErrorDeApi } from "../../api/cliente";
+import { anularObservacion } from "../../api/mercado";
+import type { Estudio, Observacion } from "../../api/mercado";
 import { AvisoError } from "../../comun/AvisoError";
 import { LineaDeEquivalencia } from "../../comun/LineaDeEquivalencia";
 import { TablaDensa } from "../../comun/TablaDensa";
 import type { ColumnaDensa, FilaDensa } from "../../comun/TablaDensa";
 import { fechaEsVe, formatoEsVe } from "../../indicadores/formatoEsVe";
 import { useAplicacion } from "../../shell/contexto";
-import { nombreDeFuente, rutaDeAnular } from "./logica";
-import type { Estudio, Observacion } from "./logica";
+import { nombreDeFuente } from "./logica";
 
 interface Props {
   estudio: Estudio;
@@ -39,7 +40,7 @@ export function Observaciones({ estudio, alCambiar }: Props) {
     setAnulando(true);
     setError(null);
     try {
-      await pedir(rutaDeAnular(o.id), { metodo: "POST" });
+      await anularObservacion(o.id);
       setHecho(`Observación n.º ${o.id} anulada. Queda constancia de quién y cuándo.`);
       setPidiendo(null);
       titulo.current?.focus();

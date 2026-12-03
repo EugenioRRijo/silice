@@ -1,7 +1,7 @@
 import { EstadoVacio } from "../../comun/EstadoVacio";
 import { formatoEsVe } from "../../indicadores/formatoEsVe";
 import { convertidasConLaTasa, deObservaciones, sinTasaDelDia } from "./logica";
-import type { Estudio } from "./logica";
+import type { Estudio } from "../../api/mercado";
 
 // Un monto de la API (texto con punto, ya en centimos) como se lee: «140,00 Bs». Se formatea una sola vez y nunca se
 // convierte en numero; el texto con punto decimal no se muestra en ninguna parte (ni en un `title`).

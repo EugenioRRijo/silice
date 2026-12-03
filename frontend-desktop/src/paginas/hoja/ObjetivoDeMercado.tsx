@@ -1,8 +1,9 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { ErrorDeApi, pedir } from "../../api/cliente";
+import { ErrorDeApi } from "../../api/cliente";
+import { objetivosDeMercado } from "../../api/mercado";
+import type { ObjetivoDeMercado } from "../../api/mercado";
 import { LineaDeEquivalencia } from "../../comun/LineaDeEquivalencia";
-import type { Equivalencia } from "../../comun/LineaDeEquivalencia";
 import type { ColumnaDensa, FilaDensa } from "../../comun/TablaDensa";
 import { formatoEsVe } from "../../indicadores/formatoEsVe";
 import { useAplicacion } from "../../shell/contexto";
@@ -13,22 +14,6 @@ import type { FilaPresupuesto } from "./logica";
 // lo calcula la API (`GET /v1/mercado/objetivos` con `pu` y `moneda`); aquí solo se formatea lo que llega con punto.
 // Un objetivo en otra moneda que la obra llega convertido por la API con la tasa del BCV del día en que se fijó (Tarea
 // D3b): se muestra su línea de equivalencia y el margen sobre el convertido; sin tasa de ese día, el motivo.
-
-export interface ObjetivoDeMercado {
-  codigo: string;
-  precio: string;
-  moneda: string;
-  // (objetivo − precio unitario) / precio unitario, en % con una cifra decimal; null si la API no lo pudo comparar.
-  margen: string | null;
-  // La cuenta de un objetivo en otra moneda que la obra (null en la misma moneda o sin tasa de su día).
-  equivalencia?: Equivalencia | null;
-  // «sin tasa del BCV del dd/mm/aaaa» si estaba en otra moneda y no hay tasa de ese día.
-  sin_tasa?: string | null;
-}
-
-interface RespuestaObjetivos {
-  objetivos: ObjetivoDeMercado[];
-}
 
 export const AYUDA_OBJETIVO =
   "Objetivo de mercado: el precio de venta que guardó en «Estudio de mercado». El margen lo compara con el precio unitario " +
@@ -138,11 +123,11 @@ export function useObjetivosDeMercado(
   useEffect(() => {
     if (clave === "") return;
     let vigente = true;
-    Promise.all(clave.split("\n").map((ruta) => pedir<RespuestaObjetivos>(ruta))).then(
+    Promise.all(clave.split("\n").map((ruta) => objetivosDeMercado(ruta))).then(
       (respuestas) => {
         if (!vigente) return;
         const objetivos = new Map<string, ObjetivoDeMercado>();
-        for (const r of respuestas) for (const o of r?.objetivos ?? []) objetivos.set(o.codigo, o);
+        for (const r of respuestas) for (const o of r.objetivos) objetivos.set(o.codigo, o);
         setLeidos({ clave, objetivos, error: null });
       },
       (e: unknown) => {

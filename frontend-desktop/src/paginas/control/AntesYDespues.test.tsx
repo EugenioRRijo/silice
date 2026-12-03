@@ -144,14 +144,4 @@ describe("Control de obra: antes y después de las partidas cambiadas (Tarea 26)
     montar("Otra obra");
     await vi.waitFor(() => expect(alExpirar).toHaveBeenCalled());
   });
-
-  test("el archivo no convierte cifras (sin Number, parseFloat, toFixed ni + unario)", () => {
-    const fuentes = import.meta.glob("./AntesYDespues.tsx", { query: "?raw", import: "default", eager: true }) as Record<
-      string,
-      string
-    >;
-    expect(fuentes["./AntesYDespues.tsx"]).not.toMatch(
-      /\bNumber\s*\(|\bparseFloat\s*\(|\bparseInt\s*\(|\.toFixed\s*\(|(?:[=(,:?]|\breturn)\s*\+\s*[A-Za-z_$(]/,
-    );
-  });
 });

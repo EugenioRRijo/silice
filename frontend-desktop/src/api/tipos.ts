@@ -149,27 +149,6 @@ export interface HallazgoLibroRespuesta {
   nombre_regla?: string;
 }
 
-export interface LibroAuditadoRespuesta {
-  libro: { nombre: string; sha256: string };
-  fecha_libro: string | null;
-  fecha_devolucion: string | null;
-  cumple: boolean;
-  por_severidad: Record<string, number>;
-  totales_libro: Record<string, string>;
-  totales_silice: Record<string, string>;
-  hallazgos: HallazgoLibroRespuesta[];
-  // Campo aditivo de la 2.3b: una API anterior no lo trae.
-  indicadores?: IndicadorRespuesta[];
-  // Campo aditivo de V-16: numeros de las partidas con el costo directo incompleto (L4). Una API anterior no lo trae.
-  partidas_con_omision?: number[];
-  // Campo aditivo de RF-144: aviso cuando no se pudo guardar la auditoria en el historial.
-  aviso_historial?: string | null;
-  // Campos aditivos (2026-11-23): los hallazgos agrupados por causa raiz y las posiciones en `hallazgos` de los avisos
-  // de regla no aplicable (R2 y R7 sin curva ni plan). Una API anterior no los trae.
-  causas?: CausaRaizRespuesta[];
-  no_aplicables?: number[];
-}
-
 // Hallazgos con la misma regla y la misma causa (`aplicacion/causas_raiz.py`): `indices` son las posiciones de sus casos
 // en `hallazgos`; `descripcion` es la del primero y `severidad`, la mas grave.
 export interface CausaRaizRespuesta {

@@ -2,7 +2,7 @@
 // Los textos de las tablas ya vienen presentados por la API; aqui no se recalcula ningun monto.
 import { useCallback, useState } from "react";
 import { ErrorDeApi } from "../../api/cliente";
-import type { Equivalencia } from "../../comun/LineaDeEquivalencia";
+import type { Equivalencia } from "../../api/mercado";
 import type { FilaDensa } from "../../comun/TablaDensa";
 import { leerCifra, textoParaEscribir } from "../../indicadores/cifraEscrita";
 import { formatoEsVe, formatoMontoEsVe } from "../../indicadores/formatoEsVe";

@@ -47,12 +47,6 @@ describe("estilos de la bienvenida (F16, parte de BCP-4)", () => {
 });
 
 describe("la interfaz no calcula (F18) y los formularios usan CampoTexto (VB-18)", () => {
-  test("ningún archivo de la carpeta usa Number(, parseFloat ni toFixed", () => {
-    for (const { n, texto } of fuentes) {
-      const sinComentarios = texto.replace(/\/\/.*$/gm, "");
-      expect(sinComentarios, n).not.toMatch(/\bNumber\(|parseFloat|toFixed/);
-    }
-  });
 
   test("no importan TextInput de Carbon ni el Modal: campos con CampoTexto, sin diálogos de Carbon", () => {
     for (const { n, texto } of fuentes) {
