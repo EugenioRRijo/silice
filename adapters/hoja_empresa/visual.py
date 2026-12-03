@@ -74,7 +74,7 @@ from openpyxl.cell.cell import Cell
 from openpyxl.utils.cell import column_index_from_string, get_column_letter
 
 from adapters.hoja_empresa.escritor.estilos import _INDEXADOS, _colores_tema
-from adapters.hoja_empresa.guardia import ArchivoRechazado, verificar_archivo
+from adapters.hoja_empresa.guardia import ArchivoRechazado, miles, verificar_archivo
 from adapters.hoja_empresa.lector import (
     _abrir,
     _celdas_reales,
@@ -414,7 +414,7 @@ def _hoja(
             continue
         usadas += 1
         if usadas > MAX_CELDAS_VISUALES:
-            tope = f"{MAX_CELDAS_VISUALES:,}".replace(",", ".")
+            tope = miles(MAX_CELDAS_VISUALES)
             raise LibroDemasiadoGrande(
                 f"El libro tiene más de {tope} celdas con valor o formato; es demasiado grande "
                 "para mostrarlo en el visor."

@@ -38,6 +38,13 @@ MAX_HOJAS_DECLARADAS = 256
 _HOJA_DE_FECHA = re.compile(r"\d{8}")
 
 
+def miles(n: int) -> str:
+    """Entero con punto de miles (2.000.000). Copia de `aplicacion.cifras.entero_con_miles`, que un
+    adaptador no puede importar; `tests/unit/test_paridad_adaptadores.py` vigila que no se aparte.
+    """
+    return f"{n:,}".replace(",", ".")
+
+
 def _es_necesaria(nombre: str, hoja_inpc: str) -> bool:
     limpio = nombre.strip()
     return bool(_HOJA_DE_FECHA.fullmatch(limpio)) or limpio.casefold() == hoja_inpc
@@ -182,7 +189,7 @@ def abrir_libro(ruta: Path) -> Libro:
             # E2E-3: dicho para quien carga el libro; el «cómo» (float de Excel llevado a Decimal
             # con repr, sin redondear) queda en este comentario y no en el aviso.
             (
-                f"{floats:,}".replace(",", ".")
+                miles(floats)
                 + (" cifra del libro se leyó" if floats == 1 else " cifras del libro se leyeron")
                 + " con todos los decimales que guarda Excel.",
             )
