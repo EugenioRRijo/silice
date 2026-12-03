@@ -198,6 +198,11 @@ subir nada.
     `api/errores.py`. Por eso la tarea 5 espera a después de la medición.
   - «Re-congelar con acta»: [cuarto re-congelado](bitacora/2026-12-03-recongelado-experimento-4.md) por las tareas 2 y 20.
 - **La Ola 2 está en curso:** el carril de frontera (tareas 8, 9, 10 y 27) y el de calidad (16, 24 y 17 parcial).
+- **Decisiones de Eugenio (2026-12-03), con la recomendación:**
+  - `a_decimal` (`asistente/herramientas.py`, congelado) espera al próximo re-congelado, el de después de `medicion-v1`.
+  - Las copias del punto de miles en `adapters/` y las cuatro de `_parsear_especificaciones` llevan una «prueba de
+    paridad» (`tests/unit/test_paridad_adaptadores.py`, en `feature/deuda-d1-calidad`): ni `core/` ni la regla de
+    arquitectura cambian.
 
 **2026-12-03: auditoría técnica del tutor** (H01 a H22, R1 a R15; [bitácora](bitacora/2026-12-03-auditoria-del-tutor.md)).
 Resumen del tutor: las pruebas y el código, bien; la base de datos, lo más débil; el límite de solicitudes solo en el login, mal.
