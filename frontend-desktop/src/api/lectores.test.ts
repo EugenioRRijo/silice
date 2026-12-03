@@ -42,7 +42,7 @@ describe("rutas de error", () => {
   });
 
   test("un campo que falta se nombra; algo que no es objeto o lista también", () => {
-    expect(mensajeDe(() => objeto({ a: texto })({}))).toContain("a");
+    expect(mensajeDe(() => objeto({ faltante: texto })({}))).toContain("faltante");
     expect(() => objeto({ a: texto })(null)).toThrow();
     expect(() => objeto({ a: texto })([])).toThrow();
     expect(() => lista(texto)({})).toThrow();
