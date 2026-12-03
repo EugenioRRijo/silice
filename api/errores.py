@@ -6,6 +6,11 @@ Un error del usuario es 422 con su mensaje tal cual. Cualquier otro es un defect
 `silice.api`. Las rutas traducen sus errores con `rechazo`; lo que no traducen lo atrapan los
 manejadores globales que `instalar_manejadores` pone en la aplicación (`api/main.py`), todos con
 el mismo cuerpo `{"detalle": ...}`.
+
+Excepción declarada: `api/rutas/libros.py` conserva su propio `_rechazo` (que también usa
+`api/rutas/libros_informe.py`) porque está sellado por `reglas-congeladas-2026-11-24` hasta la
+medición de la auditoría (decisión de Eugenio, 2026-12-03: «Respetar el sello»). Se une a `rechazo`
+después de la medición.
 """
 
 from __future__ import annotations

@@ -83,7 +83,6 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
-from functools import partial
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -103,7 +102,6 @@ from adapters.hoja_empresa.perfil_apu_por_hoja import (
 )
 from adapters.hoja_empresa.visual import LibroVisual, replicar_libro
 from api.dependencias import USUARIO_API, SesionDep
-from api.errores import rechazo
 from api.presentacion import exacto, exacto_o_nada, exacto_sin_ceros, monto, porcentaje
 from api.proteccion import LIMITE_CUERPO
 from api.rutas.libros_causas import CausaRaizRespuesta, causas_de_tabla
@@ -138,8 +136,6 @@ UMBRAL_POR_OMISION = Decimal("0.05")
 ERRORES_DEL_USUARIO = (ArchivoRechazado, LibroNoInterpretable)  # su mensaje es para el usuario
 MENSAJE_LIBRO = "El libro no se pudo interpretar."
 MENSAJE_PDF = "El PDF no se pudo interpretar."
-#: La frontera de las rutas de libros: sus errores del usuario son ERRORES_DEL_USUARIO.
-rechazo_del_libro = partial(rechazo, del_usuario=ERRORES_DEL_USUARIO)
 #: El aviso cuando la auditoría salió bien pero no pudo quedar en el historial (RF-144).
 AVISO_HISTORIAL = "No se pudo guardar la auditoría en el historial."
 #: Indicadores de la franja (RS2-7): clave del total -> título, en el orden en que se muestran.
@@ -525,6 +521,18 @@ def contexto_de_la_api(sesion: SesionDep, entrada: EntradaDep) -> ContextoPrecio
 ContextoDep = Annotated[ContextoPrecios, Depends(contexto_de_la_api)]
 
 
+def _rechazo(error: Exception, mensaje_fijo: str, que: str) -> HTTPException:
+    """Frontera: un error del usuario es 422 con su mensaje tal cual; cualquier otro es un fallo
+    del servidor, 500 con un mensaje fijo, y el detalle (con la traza) solo al registro.
+
+    Revisión de calidad V5: responder 422 a un defecto propio lo hacía pasar por error del cliente.
+    """
+    if isinstance(error, ERRORES_DEL_USUARIO):
+        return HTTPException(422, str(error))
+    LOG.error("%s: fallo inesperado (%s)", que, type(error).__name__, exc_info=error)
+    return HTTPException(500, mensaje_fijo)
+
+
 async def _procesar(entrada: _Entrada, contexto: ContextoPrecios) -> ResultadoFusion:
     try:
         return await run_in_threadpool(
@@ -541,7 +549,7 @@ async def _procesar(entrada: _Entrada, contexto: ContextoPrecios) -> ResultadoFu
             )
         )
     except Exception as error:  # noqa: BLE001 - frontera: nunca un 500 ni una traza al cliente
-        raise rechazo_del_libro(error, mensaje_fijo=MENSAJE_LIBRO, que="POST /v1/libros") from None
+        raise _rechazo(error, MENSAJE_LIBRO, "POST /v1/libros") from None
 
 
 # --- Historial (RM-6) ----------------------------------------------------------------------------
@@ -771,9 +779,7 @@ async def devolver_libro(entrada: EntradaDep, contexto: ContextoDep) -> Response
     try:
         contenido = await run_in_threadpool(devolver, r)
     except Exception as error:  # noqa: BLE001 - frontera: nunca un 500 ni una traza al cliente
-        raise rechazo_del_libro(
-            error, mensaje_fijo=MENSAJE_LIBRO, que="POST /v1/libros/devolucion"
-        ) from None
+        raise _rechazo(error, MENSAJE_LIBRO, "POST /v1/libros/devolucion") from None
     return Response(
         content=contenido,
         media_type=TIPO_XLSX,
@@ -803,9 +809,7 @@ async def revisar_pdf(
     try:
         r = await run_in_threadpool(auditar_pdf_simple, datos, nombre)
     except Exception as error:  # noqa: BLE001 - frontera: nunca un 500 ni una traza al cliente
-        raise rechazo_del_libro(
-            error, mensaje_fijo=MENSAJE_PDF, que="POST /v1/libros/pdf"
-        ) from None
+        raise _rechazo(error, MENSAJE_PDF, "POST /v1/libros/pdf") from None
     ahora = _ahora()
     aviso = await run_in_threadpool(
         _guardar,
@@ -846,9 +850,7 @@ async def replicar(
     try:
         return await run_in_threadpool(lambda: _visual(replicar_libro(datos, nombre)))
     except Exception as error:  # noqa: BLE001 - frontera: nunca un 500 ni una traza al cliente
-        raise rechazo_del_libro(
-            error, mensaje_fijo=MENSAJE_LIBRO, que="POST /v1/libros/replica"
-        ) from None
+        raise _rechazo(error, MENSAJE_LIBRO, "POST /v1/libros/replica") from None
 
 
 class PerfilApuPorHojaRespuesta(BaseModel):
@@ -902,9 +904,7 @@ async def hojas_del_libro(
     try:
         hojas = await run_in_threadpool(lambda: list(leer_hojas(datos, nombre, lambda _t: False)))
     except Exception as error:  # noqa: BLE001 - frontera: nunca un 500 ni una traza al cliente
-        raise rechazo_del_libro(
-            error, mensaje_fijo=MENSAJE_LIBRO, que="POST /v1/libros/hojas"
-        ) from None
+        raise _rechazo(error, MENSAJE_LIBRO, "POST /v1/libros/hojas") from None
     return HojasDelLibroRespuesta(hojas=hojas)
 
 
@@ -954,9 +954,7 @@ async def auditar_apu_por_hoja_ruta(
     except PerfilInvalido as error:
         raise HTTPException(422, str(error)) from None
     except Exception as error:  # noqa: BLE001 - frontera: nunca un 500 ni una traza al cliente
-        raise rechazo_del_libro(
-            error, mensaje_fijo=MENSAJE_LIBRO, que="POST /v1/libros/apu-por-hoja"
-        ) from None
+        raise _rechazo(error, MENSAJE_LIBRO, "POST /v1/libros/apu-por-hoja") from None
     por_severidad: dict[str, int] = {}
     for h in r.hallazgos:
         por_severidad[h.severidad] = por_severidad.get(h.severidad, 0) + 1
