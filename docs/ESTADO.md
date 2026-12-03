@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-**Actualizado:** 2026-12-02 · lo mantiene el orquestador (Claude) al cerrar cada fase o al fusionar un PR.
+**Actualizado:** 2026-12-03 · lo mantiene el orquestador (Claude) al cerrar cada fase o al fusionar un PR.
 
 Esta página es la **única fuente del estado actual**. Los planes de la raíz y de [planes/](planes/) y
 la [bitácora](bitacora/) cuentan cómo se llegó aquí; si dicen otra cosa, manda esta página. Las cifras
@@ -189,6 +189,15 @@ llegaron a commits locales y a una consulta a Gemini, sin nombres ni procedencia
 subir nada.
 
 ## 4. Lo que espera a Eugenio
+
+**2026-12-03: auditoría técnica del tutor** (H01 a H22, R1 a R15; [bitácora](bitacora/2026-12-03-auditoria-del-tutor.md)).
+Resumen del tutor: las pruebas y el código, bien; la base de datos, lo más débil; el límite de solicitudes solo en el login, mal.
+- **Decisiones de Eugenio:** «por fases». **Ahora**, solo lo que no cambia el programa: R8 y la CI de R13, en `feature/auditoria-tutor-ci`.
+  **Desde el 2026-12-17, con D-1:** R6, R5, R12, R11, R7, R4 y R10 ([tareas 21 a 27](planes/2026-12-02-plan-deuda-d1.md)).
+  **Con expediente:** H02, H03, H06, H07, H13 y H15. **Aparte:** las copias v2 del SQL y del documento al tutor.
+  **El front:** «no hagas nada aún» (el e2e de H21, sin fecha). **Después de defender:** R14 y R15.
+- **Pendiente para Eugenio:** llevar al tutor los [expedientes AUD-E1 a AUD-E6](expedientes/2026-12-03-expedientes-auditoria.md)
+  y traer su firma; cotejar con el PDF las R marcadas «por confirmar»; decidir si H20 y la parte de H21 sin navegador entran en alguna fase.
 
 **2026-12-03: los escritos formales quedan en pausa (decisión de Eugenio).** «cancela los escritos de cartas y documentos, eso no es obligatorio ahora, ese punto es el unico que modificaremos, pero dejaremos una documentacion escrita».
 - **Qué se pausa:** la carta a la empresa (entregable 0.6; D4), el mensaje al experto externo (D5) y los demás

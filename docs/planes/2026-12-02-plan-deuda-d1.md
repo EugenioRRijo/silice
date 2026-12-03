@@ -744,3 +744,167 @@ arreglan por causa raíz (ub-mode: «A guard that only hides the crash is not a 
 - `tests/unit/test_vial_derivacion.py:316` (`test_rendimiento_quinientos_tramos`, `< 2` s; dio 2,84 s en Ubuntu,
   CI run 46998016200).
 Se asignan a la línea back en la Ola 2 (carril de frontera), después de las tareas de errores.
+
+## Ola de la auditoría del tutor (desde el 2026-12-17)
+
+**Nota fechada (2026-12-03).** El tutor entregó una auditoría técnica (H01 a H22, R1 a R15), resumida y verificada en
+[la bitácora del 2026-12-03](../bitacora/2026-12-03-auditoria-del-tutor.md). Eugenio la ordenó «por fases»: lo que
+no cambia el programa va ahora en `feature/auditoria-tutor-ci` (R8 y la parte de CI de R13); lo de abajo entra con
+D-1 desde el 2026-12-17; lo que toca `core/` o `aplicacion/hoja.py` espera el aval del tutor
+([expedientes AUD-E1 a AUD-E6](../expedientes/2026-12-03-expedientes-auditoria.md)). Las restricciones globales de
+este plan valen igual (TDD, comandos de verificación, ningún dato de la empresa, commits del integrador). El número 21
+lo tuvo la CI por área, retirada el 2026-12-02 sin código («Fuera del plan»); desde aquí lo lleva R6.
+
+**El front no se toca aún** (Eugenio, 2026-12-03): ninguna tarea de esta ola cambia `frontend-desktop/`. Si una ruta
+cambia, cambia de forma compatible: los parámetros nuevos son opcionales y la respuesta de hoy no cambia.
+
+| Tarea | R (H) | Línea (regla 13) | Espera a | Aval |
+|---|---|---|---|---|
+| 21 | R6 (H10) | back | cierre de la Ola 1 (la tarea 7 toca `api/main.py`) y `feature/front-b1` en `main` | — |
+| 22 | R5 (H09) | back; base de datos para la migración | 21 | — |
+| 23 | R12 (H07, H18) | base de datos para los índices; back para el N+1 y la paginación | cierre de la Ola 1 | la parte de `core/models/`: **espera el aval AUD-E2** |
+| 24 | R11 (H17) | back, carril de cifras | 20 | — |
+| 25 | R7 (H11) | back; base de datos para la migración | 22 | — |
+| 26 | R4 (H08) | back | 11 (toca `operacion/lanzador.py`) | — |
+| 27 | R10 (H16) | back | cierre de la Ola 1 | — |
+
+### Tarea 21 (R6, H10): límite de solicitudes por equipo y por ruta, sin freno global
+
+**Archivos:** `seguridad/cuentas.py:88-119` (`FrenoGlobal`, sale), `seguridad/limites.py` (nuevo: la única regla de
+límites), `api/main.py` (la instala en las rutas que escriben), `seguridad/solicitudes.py:594-595` (deja de usar
+`FRENO`; el archivo llega con `feature/front-b1`). Prueba: `tests/unit/test_limites.py` (nueva).
+
+**Diseño:** una sola regla con la clave (equipo, ruta). El equipo sale de `clave_de_equipo`, que hoy está en
+`seguridad/solicitudes.py` de `feature/front-b1` (IPv6 agrupado por `/64`) y se muda a `seguridad/limites.py`. La IP
+es `request.client.host`; no se confía en `X-Forwarded-For` (no hay proxy). El estado vive en el proceso, como
+declara ADR 9. El freno por cuenta del login se queda: protege una contraseña, no el servidor.
+
+- [ ] **Paso 1: prueba en rojo.** (a) 20 fallos de login desde el equipo A no hacen esperar al equipo B (hoy sí: el
+  freno es global y cualquiera bloquea a todos); (b) pasado el tope, una ruta que escribe y no es el login responde
+  429 con `Retry-After` (hoy no hay límite); (c) el tope de una ruta no consume el de otra.
+- [ ] **Paso 2:** correr → fallan (a), (b) y (c) por la razón esperada.
+- [ ] **Paso 3:** `seguridad/limites.py`; `api/main.py` la instala; sale `FrenoGlobal`; `solicitudes.py` usa la regla.
+- [ ] **Paso 4:** verde, y `tests/unit/test_cuentas*.py` y `tests/unit/test_api_sesion*.py` en verde.
+- [ ] **Paso 5:** commit `fix(seguridad): limite por equipo y por ruta en vez del freno global (R6, H10)`.
+
+### Tarea 22 (R5, H09): la clave de API con alcance y con nombre en la bitácora
+
+**Archivos:** `api/sesion_web.py:127-129` (hoy acepta la clave sin mirar el rol), `seguridad/claves_api.py` (`crear`
+recibe el alcance), el modelo `ClaveApi` de `seguridad/modelo.py`, `seguridad/eventos.py` (la acción hecha con una
+clave queda a su nombre) y una migración de `instalacion.db` (la siguiente libre, hoy `ins_0013`, con `downgrade`).
+Prueba: `tests/unit/test_claves_api_alcance.py` (nueva).
+
+- [ ] **Paso 1: prueba en rojo.** (a) una clave de alcance «leer» que llama una ruta de `EDITAR` recibe 403 (hoy
+  pasa); (b) una acción hecha con una clave deja en la bitácora la etiqueta de la clave (`claves_api.etiqueta`), no un
+  actor vacío; (c) tras la migración, las claves que ya existen pueden lo mismo que hoy (el alcance por omisión es el
+  de hoy; Eugenio puede restringirlas después).
+- [ ] **Paso 2:** correr → fallan (a) y (b).
+- [ ] **Paso 3:** la línea de base de datos hace la migración (columna de alcance, `downgrade` y la prueba de subir,
+  bajar y subir); la línea back, el resto. El alcance se resuelve con la misma tabla de `seguridad/permisos.py`: una
+  clave tiene un rol, no una lista propia de permisos.
+- [ ] **Paso 4:** verde, y `tests/unit/test_claves_api_y_red.py` y `tests/unit/test_openapi.py` en verde.
+- [ ] **Paso 5:** commits `feat(migraciones): alcance de las claves de API` y `fix(api): la clave de API respeta su
+  alcance y firma la bitacora (R5, H09)`.
+
+### Tarea 23 (R12, H07 y H18): índices, N+1 y paginación
+
+**Archivos:** migraciones de casos y de `instalacion.db` con los índices de las claves foráneas de las tablas **fuera**
+de `core/` (`aplicacion/tablas_*.py`, `seguridad/modelo.py`); `aplicacion/tablero.py:171-173` (N+1);
+`api/rutas/catalogo.py:21-29` y una consulta paginada en `aplicacion/` (no en `core/catalog/`). Pruebas:
+`tests/unit/test_indices_fuera_del_nucleo.py` (nueva), `tests/unit/test_aplicacion_tablero.py` y
+`tests/integration/test_api.py`.
+
+**Espera el aval AUD-E2** la parte de los modelos de `core/models/` y las fechas con zona; esta tarea no los toca.
+
+- [ ] **Paso 1: prueba en rojo.** (a) toda clave foránea de las tablas fuera de `core/` tiene un índice que empieza
+  por ella (hoy falla con la lista); (b) el tablero de un caso construido con 30 versiones hace un número de consultas
+  que no crece con las versiones (se cuentan con el evento `before_cursor_execute`; hoy crece); (c)
+  `GET /partidas?limite=10&desde=10` devuelve las filas 11 a 20 en el orden de hoy, y sin parámetros devuelve lo mismo
+  que hoy.
+- [ ] **Paso 2:** correr → fallan (a), (b) y (c).
+- [ ] **Paso 3:** la línea de base de datos hace las migraciones (con `downgrade`); la línea back, el N+1 (una sola
+  consulta) y la paginación. La paginación cambia la firma de la ruta: contrato primero (regla 13), con `docs/api.json`
+  regenerado. Los parámetros son opcionales y el front no cambia.
+- [ ] **Paso 4:** verde, y `tests/unit/test_aplicacion_tablero.py`, `tests/integration/test_api.py` y
+  `tests/unit/test_openapi.py`.
+- [ ] **Paso 5:** commits `feat(migraciones): indices de las claves foraneas fuera del nucleo (R12, H07)`,
+  `perf(aplicacion): el tablero sin N+1 (R12, H18)` y `feat(api): paginacion opcional de partidas e insumos (R12, H18)`.
+
+### Tarea 24 (R11, H17): una sola regla para escribir los miles, unida a la tarea 20
+
+**Archivos:** `aplicacion/cifras.py` (el mismo archivo y el mismo carril que las tareas 1 y 20; va después de la 20),
+`aplicacion/consulta.py:123-128` (`_con_coma`) y `aplicacion/plan_rendimientos.py:139-140` (`_entero_con_miles`).
+Prueba: `tests/unit/test_aplicacion_cifras.py`.
+
+**Sin duplicar la tarea 20:** la 20 deja en `aplicacion/cifras.py` la regla para **leer** cifras citadas; esta añade
+solo la de **escribir** los miles, junto a `texto_de_cifra` (`aplicacion/cifras.py:85`), que ya la lleva por dentro.
+No crea otra gramática de números ni otro módulo.
+
+- [ ] **Paso 1: fijar y rojo.** Una tabla fija lo que `_con_coma` y `_entero_con_miles` escriben hoy («1.234,50»,
+  «0,00», «1.000»; `_con_coma` completa a dos decimales y `texto_de_cifra` no, y así se quedan). En rojo:
+  `test_escribir_miles_es_una_sola_regla` (`ImportError` de la función nueva).
+- [ ] **Paso 2:** correr → solo falla la nueva.
+- [ ] **Paso 3:** la función de miles en `aplicacion/cifras.py`; `texto_de_cifra`, `_con_coma` y `_entero_con_miles` la
+  usan.
+- [ ] **Paso 4:** verde la tabla fijada, `tests/unit/test_aplicacion_cifras.py`,
+  `tests/unit/test_consulta_unidades_y_proveedores.py` y `tests/unit/test_plan_rendimientos.py`.
+- [ ] **Paso 5:** commit `refactor(aplicacion): una sola regla para escribir los miles (R11, H17)`.
+
+**`_parsear_especificaciones` no se une en esta tarea.** Tiene 4 copias (`adapters/civil/tabular.py:49`,
+`adapters/industrial/adaptador.py:26`, `adapters/sistemas/adaptador.py:44`, `adapters/telecom/adaptador.py:26`), y un
+adaptador solo importa la biblioteca estándar, `core.contracts` y su propio paquete (`tests/unit/test_arquitectura.py:3`).
+Un lugar común sería `core/contracts/` (pide expediente) o un cambio de esa regla. Mientras tanto, una prueba de paridad
+corre la misma tabla de casos sobre las cuatro copias para que se comporten igual. Lo decide Eugenio.
+
+### Tarea 25 (R7, H11): membresía por caso
+
+**Archivos:** una tabla de membresía (caso, usuario, rol) en `instalacion.db` con su migración (`downgrade`);
+`seguridad/permisos.py` (la decisión de permiso mira el rol **y** la membresía, en una sola función);
+`api/caso_web.py` (elegir un caso exige ser miembro); la lista de casos en `aplicacion/`; rutas nuevas para administrar
+miembros (contrato primero, regla 13; el front las usará más adelante). Prueba: `tests/unit/test_membresia_caso.py`
+(nueva).
+
+- [ ] **Paso 1: prueba en rojo.** (a) un usuario con rol de armar que no es miembro de un caso recibe 403 al abrirlo
+  (hoy lo abre); (b) la lista de casos solo muestra aquellos de los que es miembro; (c) el administrador ve todos; (d)
+  tras la migración, todo usuario que existía es miembro de todo caso que existía (nadie pierde acceso el día del
+  cambio).
+- [ ] **Paso 2:** correr → fallan (a), (b) y (d).
+- [ ] **Paso 3:** la línea de base de datos, la tabla y la migración; la línea back, la regla y las rutas.
+- [ ] **Paso 4:** verde, y `tests/unit/test_permisos.py`, `tests/unit/test_api_casos*.py`,
+  `tests/unit/test_api_caso_web_hoja.py` y `tests/unit/test_openapi.py`.
+- [ ] **Paso 5:** commits `feat(migraciones): membresia por caso` y `feat(seguridad): permisos por caso (R7, H11)`.
+
+### Tarea 26 (R4, H08): TLS en la red local y cookie `Secure`
+
+**Archivos:** `api/sesion_web.py:59,63` (`secure` deja de ser `False` fijo), `operacion/lanzador.py` (Uvicorn con
+certificado en el modo de red local), `seguridad/red.py` y la creación de un certificado propio de la instalación en
+`operacion/`. Prueba: `tests/unit/test_tls_red_local.py` (nueva).
+
+- [ ] **Paso 1: prueba en rojo.** (a) en el modo de red local, la cookie de sesión lleva `Secure`; (b) el modo de red
+  local no arranca sin certificado; (c) en el bucle local (`127.0.0.1`) la ventana sigue entrando (los navegadores
+  tratan `localhost` como contexto seguro; se comprueba con la ventana de pywebview antes de cerrar la tarea).
+- [ ] **Paso 2:** correr → fallan (a) y (b).
+- [ ] **Paso 3:** implementar; la regla de cuándo la cookie es `Secure` vive en un solo lugar.
+- [ ] **Paso 4:** verde, y `tests/unit/test_api_sesion_web.py`, `tests/unit/test_claves_api_y_red.py` y
+  `tests/unit/test_lanzador.py`.
+- [ ] **Paso 5:** commit `feat(operacion): TLS en la red local y cookie Secure (R4, H08)`.
+
+### Tarea 27 (R10, H16): un registro de adaptadores
+
+**Archivos:** `api/rutas/computos.py:47-87` (`_adaptador`, la cadena de `if` de las líneas 56-87) y un registro
+(dominio y extensión → fábrica) en un solo lugar fuera de `core/`. Prueba: `tests/unit/test_registro_adaptadores.py`
+(nueva).
+
+- [ ] **Paso 1: fijar y rojo.** Fijar lo de hoy: civil con `.ifc`, civil tabular con y sin `codigos`, telecom,
+  industrial, sistemas, dominio desconocido y el 400 sin el extra de IFC. En rojo: todo `Dominio` tiene su entrada en
+  el registro (`ImportError` del registro).
+- [ ] **Paso 2:** correr → solo falla la nueva.
+- [ ] **Paso 3:** el registro; `_adaptador` lo consulta. Las importaciones siguen siendo perezosas (el extra de IFC
+  es opcional).
+- [ ] **Paso 4:** verde la tabla fijada, `tests/integration/test_api_computo_coma_decimal.py` y
+  `tests/integration/test_api.py`.
+- [ ] **Paso 5:** commit `refactor(api): registro de adaptadores en vez de la cadena de if (R10, H16)`.
+
+**Orden si hay un solo agente:** 24 (sigue a la 20 en el carril de cifras), 21, 22, 25, 23, 27 y 26. Como siempre, 3
+agentes a la vez como máximo. Lo de núcleo (AUD-E1 a AUD-E4 y AUD-E6) va en su propio carril, uno a la vez, cuando
+llegue el aval; AUD-E5 (`aplicacion/hoja.py`), en su rama, después de `medicion-v1` y del aval.
