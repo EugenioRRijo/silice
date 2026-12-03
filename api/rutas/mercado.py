@@ -54,7 +54,6 @@ fallo de la base.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -70,7 +69,7 @@ from api.presentacion import exacto, exacto_o_nada, monto, monto_o_nada
 from api.sesion_web import ahora, exigir_clave_o_sesion
 from api.sin_cache import RutaSinCache
 from api.sin_eco import RutaSinEco
-from aplicacion.cifras import CifraInvalida, cifra_escrita
+from aplicacion.cifras import CifraInvalida, cifra_escrita, decimal_de_maquina
 from aplicacion.listas_para_armar import SinListaParaArmar
 from aplicacion.mercado import (
     CarpetaSinMoneda,
@@ -115,8 +114,6 @@ MENSAJE_BASE = "No se pudo leer ni guardar el estudio de mercado de la carpeta d
 MENSAJE_INESPERADO = "No se pudo procesar el estudio de mercado con esos datos."
 _LARGO_CODIGO = 40
 _DIAS_MAXIMO = 3650
-#: Los precios unitarios de la Hoja: un decimal con punto, sin exponente (`exacto(x)`).
-_DECIMAL_CON_PUNTO = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
 
 #: Los valores de `aplicacion.mercado.LADOS` y `FUENTES` (una prueba vigila que coincidan).
 Lado = Literal["compra", "cobro"]
@@ -333,15 +330,12 @@ def _precios_unitarios(pu: str, moneda: str | None) -> dict[str, Decimal]:
             continue
         codigo, separador, texto = parte.rpartition(":")
         codigo = codigo.strip()
-        texto = texto.strip()
-        if (
-            not separador
-            or not codigo
-            or len(codigo) > _LARGO_CODIGO
-            or _DECIMAL_CON_PUNTO.fullmatch(texto) is None
-        ):
+        if not separador or not codigo or len(codigo) > _LARGO_CODIGO:
             raise _pu_invalido()
-        valor = Decimal(texto)
+        try:  # los precios unitarios de la Hoja: decimal con punto, sin exponente (`exacto(x)`)
+            valor = decimal_de_maquina(texto)
+        except CifraInvalida:
+            raise _pu_invalido() from None
         if precios.setdefault(codigo, valor) != valor:
             raise _pu_invalido()
     if precios and moneda is None:
