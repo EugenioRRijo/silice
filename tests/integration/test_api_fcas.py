@@ -140,6 +140,16 @@ def test_texto_no_decimal_422(campo: str, texto: str) -> None:
     assert "detalle" in r.json()
 
 
+@pytest.mark.parametrize("campo", ["dias_calendario", "dias_trabajados", "fcas_version"])
+def test_un_exponente_es_422_con_el_mensaje_de_siempre(campo: str) -> None:
+    """Fija el mensaje antes de que el lector use la regla única de `aplicacion/cifras.py` (A1)."""
+    r = Web("ana").post(CALCULAR, json=_cuerpo(**{campo: "1e3"}))
+    assert r.status_code == 422, r.text
+    assert r.json()["detalle"] == (
+        f"{campo}: escriba un número decimal con punto, por ejemplo 217.28."
+    )
+
+
 def test_valor_de_componente_no_decimal_422() -> None:
     r = Web("ana").post(CALCULAR, json=_cuerpo({**BONIFICACION, "valor": "23,13"}))
     assert r.status_code == 422, r.text

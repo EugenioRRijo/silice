@@ -21,8 +21,11 @@ from aplicacion.cifras import (
     BLANCOS,
     MENSAJE_CIFRA,
     MENSAJE_CIFRA_VACIA,
+    PUNTO_DECIMAL_EN_COTIZACIONES,
     CifraInvalida,
+    cifra_citada,
     cifra_escrita,
+    decimal_de_maquina,
     texto_de_cifra,
 )
 
@@ -116,3 +119,59 @@ def test_escribir_algo_que_no_es_un_monto_es_un_error_de_programacion(valor):
 
 def test_nunca_pasa_por_float():
     assert "float(" not in inspect.getsource(cifras)
+
+
+# --- la regla del decimal de máquina (tarea 1 del plan D-1, A1) -----------------------------------
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("7.5", "7.5"),
+        (" 7.5 ", "7.5"),
+        ("-0.5", "-0.5"),
+        ("12", "12"),
+        ("-0.0", "0.0"),
+        ("12345678901234567890.123456789012345", "12345678901234567890.123456789012345"),
+    ],
+)
+def test_decimal_de_maquina_lee_el_punto_exacto(texto, esperado):
+    assert decimal_de_maquina(texto) == Decimal(esperado)
+    assert str(decimal_de_maquina(texto)) == esperado  # sin perder la escala ni el exponente
+
+
+@pytest.mark.parametrize(
+    "texto",
+    ["", "  ", "1e3", "1E-7", "1_000", "+5", "1,5", "1.234,5", ".5", "5.", "NaN",
+     "Infinity", "-Infinity", "١٢", "１２", "1 000", "--1"],
+)
+def test_decimal_de_maquina_rechaza_lo_que_no_es_el_contrato(texto):
+    with pytest.raises(CifraInvalida, match="punto"):
+        decimal_de_maquina(texto)
+
+
+# --- la cifra citada (tarea 20 del plan D-1, A1-f; ADR 16) ----------------------------------------
+
+CITADAS = json.loads(
+    (Path(__file__).parents[1] / "fixtures" / "cifras_citadas.json").read_text(encoding="utf-8")
+)["casos"]
+
+
+@pytest.mark.parametrize("caso", CITADAS, ids=lambda c: repr(c["texto"]))
+@pytest.mark.parametrize(("con_punto", "columna"), [(False, "sin_punto"), (True, "con_punto")])
+def test_cifra_citada_cumple_la_tabla(caso, con_punto, columna):
+    esperado = caso[columna]
+    if esperado is None:
+        with pytest.raises(CifraInvalida):
+            cifra_citada(caso["texto"], con_punto_decimal=con_punto)
+    else:
+        assert format(cifra_citada(caso["texto"], con_punto_decimal=con_punto), "f") == esperado
+
+
+def test_la_capacidad_a_no_acepta_el_punto_de_maquina():
+    assert PUNTO_DECIMAL_EN_COTIZACIONES is False
+
+
+def test_cifra_citada_exige_declarar_la_via_del_punto():
+    with pytest.raises(TypeError):
+        cifra_citada("7.5")  # type: ignore[call-arg]

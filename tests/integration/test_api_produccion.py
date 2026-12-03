@@ -339,6 +339,27 @@ def test_movimiento_invalido_responde_422_y_no_guarda(http, cuerpo, que) -> None
     assert contar(Movimiento) == 0
 
 
+@pytest.mark.parametrize("texto", ["1e3", "NaN"])
+def test_un_decimal_con_exponente_o_nan_es_422(http, texto) -> None:
+    """`Decimal` aceptaba «1e3» (mil) y «NaN»: el decimal del contrato es con punto y sin
+    exponente (regla única de `aplicacion/cifras.py`, A1)."""
+    _material(http, "ARENA", "m3", "20", "1.60")
+    r = http.post(
+        "/v1/produccion/movimientos",
+        json={
+            "material_codigo": "ARENA",
+            "tipo": "entrada",
+            "fecha": "2026-10-01",
+            "cantidad": texto,
+        },
+    )
+    assert r.status_code == 422, r.text
+    assert r.json()["detalle"] == (
+        f"'cantidad' debe ser un número decimal con punto (por ejemplo 12.5): «{texto}»."
+    )
+    assert contar(Movimiento) == 0
+
+
 def test_una_cantidad_como_numero_json_se_rechaza(http) -> None:
     """Las cantidades entran como texto: un número JSON (float) es 422."""
     _material(http, "ARENA", "m3", "20", "1.60")

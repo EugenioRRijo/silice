@@ -17,6 +17,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ValidationError
 
+from aplicacion.cifras import CifraInvalida, cifra_citada
 from aplicacion.hoja import Borrador, HojaInvalida
 from asistente.catalogo import CatalogoVista
 from asistente.herramientas import (
@@ -77,7 +78,11 @@ NUMERICOS: dict[str, tuple[str, ...]] = {
 }
 #: Dimensiones que deben ser positivas (la hoja las rechaza igual, pero el motivo es mas claro).
 POSITIVOS = frozenset({"largo", "ancho", "alto", "cantidad"})
-_NUMERO = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)?)\s*(mm|cm|m)?(?![\w])", re.IGNORECASE)
+#: Dónde hay una cifra en el texto (el rastreo, no la regla): grupos de 0-9 unidos por un punto o
+#: una coma, enteros (atómico: «1,250.00» no se parte en pedazos), con su unidad de longitud.
+_NUMERO = re.compile(r"(?<![\w.,])((?>[0-9]+(?:[.,][0-9]+)*))\s*(mm|cm|m)?(?!\w)", re.IGNORECASE)
+#: Lo mismo, sin mirar letras alrededor: lo que `normalizar` reescribe en su forma canónica.
+_CANDIDATO = re.compile(r"(?<![0-9.,])[0-9]+(?:[.,][0-9]+)*")
 _MONTO = re.compile(
     r"(\d[\d.,]*\s*(\$|us\$|usd|bs\.?|bolivares|dolares))|((\$|us\$|usd|bs\.?)\s*\d)",
     re.IGNORECASE,
@@ -85,18 +90,33 @@ _MONTO = re.compile(
 _A_METROS = {"mm": Decimal("0.001"), "cm": Decimal("0.01"), "m": Decimal(1)}
 
 
+def _cifra(crudo: str) -> Decimal | None:
+    """La cifra con la regla única de `aplicacion/cifras.py`, con la vía del punto («7.5»), como
+    la guarda aceptaba antes; `None` si la regla no la acepta (no se adivina)."""
+    try:
+        return cifra_citada(crudo, con_punto_decimal=True)
+    except CifraInvalida:
+        return None
+
+
+def _canonica(hallada: re.Match[str]) -> str:
+    valor = _cifra(hallada[0])
+    return hallada[0] if valor is None else format(valor, "f")
+
+
 def normalizar(texto: str) -> str:
-    """Espacios colapsados, punto de miles fuera y coma decimal como punto (NORMAS: «1.200» es
+    """Espacios colapsados y cada cifra en su forma canónica, leída con `cifra_citada` («1.200» es
     1200 y «1.234,56» es 1234.56): lo unico que la cita literal tolera."""
-    sin_miles = re.sub(r"(?<=\d)\.(?=\d{3}(?!\d))", "", " ".join(texto.split()))
-    return re.sub(r"(?<=\d),(?=\d)", ".", sin_miles)
+    return _CANDIDATO.sub(_canonica, " ".join(texto.split()))
 
 
 def numeros_de(texto: str) -> set[Decimal]:
     """Los numeros de un texto, tal cual y convertidos a metros (cm -> m, mm -> m)."""
     encontrados: set[Decimal] = set()
-    for crudo, unidad in _NUMERO.findall(normalizar(texto)):
-        valor = Decimal(crudo)
+    for crudo, unidad in _NUMERO.findall(" ".join(texto.split())):
+        valor = _cifra(crudo)
+        if valor is None:
+            continue
         encontrados.add(valor)
         if unidad:
             encontrados.add(valor * _A_METROS[unidad.lower()])

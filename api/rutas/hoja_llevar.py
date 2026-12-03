@@ -33,7 +33,6 @@ base, 503.
 from __future__ import annotations
 
 from datetime import date
-from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Request
@@ -41,6 +40,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 from sqlalchemy.exc import SQLAlchemyError
 
 from api.dependencias import SesionDep, url_de_la_peticion
+from api.esquemas import decimal_desde_texto
 from api.esquemas_ola2 import MAX_ITEMS
 from api.rutas.hoja import MENSAJE_BASE, CuentaDeLaHoja
 from api.sin_cache import RutaSinCache
@@ -134,12 +134,15 @@ def llevar_a_la_hoja(
     partidas = [
         elaboracion.PartidaParaLlevar(
             p.codigo.strip(),
-            Decimal(p.cantidad),
+            decimal_desde_texto(p.cantidad, f"cantidad de {p.codigo}"),
             p.calculo,
             unidad=p.unidad.strip(),
             origen=p.origen.strip(),
             regla=p.regla.strip(),
-            parametros={nombre: Decimal(valor) for nombre, valor in p.parametros.items()},
+            parametros={
+                nombre: decimal_desde_texto(valor, f"parametro {nombre} de {p.codigo}")
+                for nombre, valor in p.parametros.items()
+            },
         )
         for p in datos.partidas
     ]

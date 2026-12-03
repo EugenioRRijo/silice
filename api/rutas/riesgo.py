@@ -50,7 +50,6 @@ no repite lo enviado (`_RutaRiesgo`, como `_RutaVial`): `MENSAJE_MEJORA` en `/me
 
 from __future__ import annotations
 
-import re
 from datetime import date
 from decimal import Decimal
 from typing import Annotated
@@ -75,6 +74,7 @@ from api.sesion_web import ahora, exigir_clave_o_sesion
 from api.sin_cache import RutaSinCache
 from api.sin_eco import RutaSinEco, sin_eco
 from aplicacion import reportes_viales
+from aplicacion.cifras import CifraInvalida, decimal_de_maquina
 from aplicacion.riesgo import obra
 from aplicacion.riesgo.mapa_guardado import MapaPrecargado
 from aplicacion.riesgo.mejora import mejora_de_estimacion
@@ -124,9 +124,6 @@ __all__ = [
     "router",
 ]
 
-#: Un decimal con punto, sin exponente, NaN ni infinito (lo mismo que el resto de la API).
-_DECIMAL = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
-
 
 class MejoraEntrada(BaseModel):
     costo_final_real: StrictStr  # decimal con punto
@@ -141,12 +138,13 @@ class MejoraRespuesta(BaseModel):
 
 
 def _decimal(nombre: str, texto: str) -> Decimal:
-    if not _DECIMAL.fullmatch(texto.strip()):
+    try:
+        return decimal_de_maquina(texto)
+    except CifraInvalida:
         raise HTTPException(
             status_code=422,
             detail=f"{nombre}: escriba un número decimal con punto, por ejemplo 1250.50.",
-        )
-    return Decimal(texto.strip())
+        ) from None
 
 
 @router.post("/mejora", response_model=MejoraRespuesta, dependencies=[LEER])
