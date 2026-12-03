@@ -38,6 +38,11 @@ MENSAJE_SIN_XLRD = (
 MAXIMO_TEXTO_INFORME = 50_000  # lo que se guarda del informe en la base; los rechazos se acotan
 
 
+class IndiceInvalido(ValueError):  # noqa: N818 (nombre del dominio, como FormatoNoReconocido)
+    """Lo que la importación de índices no acepta por sí misma: un `.xls` sin `xlrd`, un tipo de
+    archivo ajeno o una serie del CSV sin declarar. Es un `ValueError`, como los del núcleo."""
+
+
 def texto_del_informe(informe: InformeImportacion, maximo: int = MAXIMO_TEXTO_INFORME) -> str:
     """El texto del informe que se guarda con la importacion. Las series y las advertencias van
     siempre; los rechazos entran mientras quepan en `maximo` caracteres y el resto se cuenta."""
@@ -63,7 +68,7 @@ def _abrir(ruta: Path):
         return abrir_libro(ruta)
     except ImportError as error:  # solo `xlrd` se importa dentro de `abrir_libro` para un .xls
         if getattr(error, "name", None) == "xlrd":
-            raise ValueError(MENSAJE_SIN_XLRD) from None
+            raise IndiceInvalido(MENSAJE_SIN_XLRD) from None
         raise
 
 
@@ -80,7 +85,7 @@ def leer(ruta: Path, tipo: str, *, fuente: str, fecha_descarga: date) -> Informe
         )
     if tipo == "inpc":
         return leer_inpc(libro, fuente=fuente, fecha_descarga=fecha_descarga, formato=formatos.inpc)
-    raise ValueError(f"tipo {tipo!r}; se espera uno de {TIPOS}")
+    raise IndiceInvalido(f"tipo {tipo!r}; se espera uno de {TIPOS}")
 
 
 def _definicion(serie, definiciones_csv) -> DefinicionSerie:
@@ -98,7 +103,7 @@ def _definicion(serie, definiciones_csv) -> DefinicionSerie:
             serie.base,
         )
     if serie.clave not in (definiciones_csv or {}):
-        raise ValueError(
+        raise IndiceInvalido(
             f"declare nombre, organismo, unidad y periodicidad de la serie {serie.clave}"
         )
     return definiciones_csv[serie.clave]
@@ -176,6 +181,7 @@ def confirmar(sesion, informe, *, responsable, definiciones_csv=None, ahora=None
 
 
 __all__ = [
+    "IndiceInvalido",
     "MENSAJE_SIN_XLRD",
     "PERIODICIDADES",
     "ROTULOS_TIPO",

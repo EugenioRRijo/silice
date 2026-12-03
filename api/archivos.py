@@ -23,13 +23,17 @@ _RESERVADOS = frozenset(
 )
 
 
+class NombreInutilizable(ValueError):  # noqa: N818 (nombre del dominio, como FormatoNoReconocido)
+    """El nombre que manda el cliente no deja ningún componente con el que guardar el archivo."""
+
+
 def nombre_seguro(nombre: str | None) -> str:
     """El ultimo componente del nombre, valido en Windows (`CON.csv` -> `_CON.csv`; lo que sigue a
-    un `:` se descarta). `ValueError` si no queda nada."""
+    un `:` se descarta). `NombreInutilizable` (un `ValueError`) si no queda nada."""
     ultimo = re.split(r"[\\/]", nombre or "")[-1].split(":", 1)[0]
     limpio = _PROHIBIDOS.sub("_", ultimo).strip().rstrip(" .")
     if not limpio:
-        raise ValueError(MENSAJE_SIN_NOMBRE)
+        raise NombreInutilizable(MENSAJE_SIN_NOMBRE)
     if limpio.split(".")[0].rstrip().upper() in _RESERVADOS:
         limpio = f"_{limpio}"
     if len(limpio) > LONGITUD_NOMBRE:
