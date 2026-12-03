@@ -133,3 +133,14 @@ def test_un_valor_con_exponente_es_422_y_nombra_el_campo(cliente):
     r = _registrar(cliente, "1e3")
     assert r.status_code == 422
     assert "valor" in r.json()["detalle"]
+
+
+# --- Tarea 9 de D-1: fija estado y detalle de los except ValueError de la ruta ---------------
+
+
+def test_un_tipo_desconocido_es_422_con_su_texto(cliente):
+    r = _registrar(cliente, "75", tipo="adivinado")
+    assert (r.status_code, r.json()) == (
+        422,
+        {"detalle": "tipo de rendimiento desconocido: 'adivinado' (use 'estimado' o 'medido')"},
+    )
