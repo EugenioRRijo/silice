@@ -1,9 +1,9 @@
 """Pruebas de `scripts/trinquete_complejidad.py` (tarea 16 del plan D-1, C1).
 
-El trinquete no deja empeorar la complejidad ciclomática (C901 de ruff, umbral 10): una función nueva
-por encima del umbral, una función que sube o un archivo con más funciones complejas que en la línea
-base fallan; bajar o quitar una función compleja pasa. Ninguna prueba corre ruff: `leer_salida` recibe
-su JSON y `main` recibe la medición sustituida.
+El trinquete no deja empeorar la complejidad ciclomática (C901 de ruff, umbral 10): una función
+nueva por encima del umbral, una función que sube o un archivo con más funciones complejas que en
+la línea base fallan; bajar o quitar una función compleja pasa. Ninguna prueba corre ruff:
+`leer_salida` recibe su JSON y `main` recibe la medición sustituida.
 """
 
 import json

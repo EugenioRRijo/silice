@@ -48,6 +48,11 @@ jobs:
       - name: Ruff
         run: uv run --no-sync ruff check .
 
+      # C901 con umbral 10 contra la linea base scripts/trinquete_complejidad.json: lo que ya
+      # existe no empeora (plan D-1, tarea 16). Para bajar la base: el mismo guion con --actualizar.
+      - name: Trinquete de complejidad (C901)
+        run: uv run --no-sync python scripts/trinquete_complejidad.py
+
       - name: Guardia del nucleo
         env:
           EVENTO: ${{ github.event_name }}
