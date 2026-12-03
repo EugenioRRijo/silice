@@ -279,8 +279,9 @@ def test_la_guarda_rechaza_la_cifra_de_la_ia_mil_veces_menor_y_acepta_la_correct
     _ok("proponer_partida", {**partida, "cantidad": "1200"}, textos=textos)
 
 
-# Fija lo que la guarda lee hoy, antes de que use la regla única de `aplicacion/cifras.py`
-# (tarea 20 del plan D-1). «1,250.00» lo parte en pedazos: es el caso que se espera que cambie.
+# Fija lo que la guarda lee, antes y después de usar la regla única de `aplicacion/cifras.py`
+# (tarea 20 del plan D-1). «1,250.00» cambió: antes se partía en pedazos (1.250); la regla única la
+# lee como 1250 (P6 b): lo inequívoco se lee y lo ambiguo se rechaza.
 @pytest.mark.parametrize(
     ("texto", "normal", "numeros"),
     [
@@ -291,7 +292,7 @@ def test_la_guarda_rechaza_la_cifra_de_la_ia_mil_veces_menor_y_acepta_la_correct
         ("12 mm", "12 mm", {Decimal("12"), Decimal("0.012")}),
         ("2,5", "2.5", {Decimal("2.5")}),
         ("un  ancho de 1,5   m.", "un ancho de 1.5 m.", {Decimal("1.5")}),
-        ("1,250.00", "1.250.00", {Decimal("1.250")}),
+        ("1,250.00", "1250.00", {Decimal("1250.00")}),
     ],
 )
 def test_la_guarda_lee_las_cifras_citadas_como_hoy(texto, normal, numeros):
