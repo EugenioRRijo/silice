@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from typing import Literal
 
+from aplicacion.cifras import entero_con_miles
 from core.budget import PeriodoPlan
 from core.budget.curva import FORMATO_PERIODO
 from core.contracts.apu import ComposicionAPU
@@ -136,10 +137,6 @@ def _etiqueta(numero: int, unidad: Unidad) -> str:
     return _FORMATOS[unidad].format(n=numero)
 
 
-def _entero_con_miles(numero: int) -> str:
-    return f"{numero:,}".replace(",", ".")
-
-
 def plan_por_rendimientos(
     duraciones: Sequence[Duracion],
     *,
@@ -159,7 +156,7 @@ def plan_por_rendimientos(
     total = _periodos(mayor_fin, unidad)
     if total > MAXIMO_DE_PERIODOS:
         raise PlanDemasiadoLargo(
-            f"El plan desde los rendimientos tendría {_entero_con_miles(total)} períodos y la "
+            f"El plan desde los rendimientos tendría {entero_con_miles(total)} períodos y la "
             f"matriz admite {MAXIMO_DE_PERIODOS}: {_SALIDAS[unidad]}"
         )
     repartos: list[list[tuple[str, Decimal]]] = [[] for _ in range(total)]
@@ -336,14 +333,14 @@ def plan_que_cabe(
             return (
                 plan,
                 unidad,
-                f"El plan por días tendría {_entero_con_miles(por_dias)} períodos y la matriz "
+                f"El plan por días tendría {entero_con_miles(por_dias)} períodos y la matriz "
                 f"admite {MAXIMO_DE_PERIODOS}: se armó por {_NOMBRES[unidad]} "
-                f"({_entero_con_miles(len(plan))} períodos). Puede rehacerlo con cuadrillas en "
+                f"({entero_con_miles(len(plan))} períodos). Puede rehacerlo con cuadrillas en "
                 "«Plan y equilibrio».",
             )
     raise PlanDemasiadoLargo(
         f"El plan desde los rendimientos tendría "
-        f"{_entero_con_miles(_periodos(mayor_fin, 'mes'))} meses y la matriz admite "
+        f"{entero_con_miles(_periodos(mayor_fin, 'mes'))} meses y la matriz admite "
         f"{MAXIMO_DE_PERIODOS} períodos: en «Plan y equilibrio» asigne más cuadrillas a las "
         "partidas largas, haga el plan desde los rendimientos por meses y vuelva a guardar."
     )

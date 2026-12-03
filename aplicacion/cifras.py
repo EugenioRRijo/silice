@@ -51,6 +51,7 @@ __all__ = [
     "cifra_citada",
     "cifra_escrita",
     "decimal_de_maquina",
+    "entero_con_miles",
     "leer_banda",
     "precision_para",
     "texto_de_cifra",
@@ -143,6 +144,14 @@ def cifra_citada(texto: str, *, con_punto_decimal: bool) -> Decimal:
     raise CifraInvalida(MENSAJE_CIFRA)
 
 
+def entero_con_miles(entero: int) -> str:
+    """El entero con punto de miles: «1.234.567», «-1.000», «999».
+
+    Es la única regla para escribir los miles en `aplicacion/` (R11, H17): `texto_de_cifra` y los
+    textos que ve la persona (la tasa del BCV en `consulta`, los períodos del plan) la usan."""
+    return f"{entero:,}".replace(",", ".")
+
+
 def texto_de_cifra(valor: Decimal) -> str:
     """El `Decimal` como lo escribiría la persona en un campo: «1.234,5», «0,12», «3,000».
 
@@ -158,8 +167,7 @@ def texto_de_cifra(valor: Decimal) -> str:
     fijo = format(valor, "f")
     signo = "-" if fijo.startswith("-") else ""
     entera, _, decimales = fijo.lstrip("-").partition(".")
-    grupos = f"{int(entera):,}".replace(",", ".")
-    return f"{signo}{grupos}" + (f",{decimales}" if decimales else "")
+    return f"{signo}{entero_con_miles(int(entera))}" + (f",{decimales}" if decimales else "")
 
 
 def precision_para(*valores: Decimal) -> int:
