@@ -3,16 +3,26 @@
 
 Un error del usuario es 422 con su mensaje tal cual. Cualquier otro es un defecto del programa:
 500 con un mensaje fijo, sin traza en el cuerpo (RNF del ERS), y la traza va al registro
-`silice.api`.
+`silice.api`. Las rutas traducen sus errores con `rechazo`; lo que no traducen lo atrapan los
+manejadores globales que `instalar_manejadores` pone en la aplicación (`api/main.py`), todos con
+el mismo cuerpo `{"detalle": ...}`.
 """
 
 from __future__ import annotations
 
 import logging
 
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
+
+from core.catalog import CatalogoIncompleto
 
 LOG = logging.getLogger("silice.api")
+
+#: El 503 de un fallo de la base que la ruta no tradujo con su propio texto (`MENSAJE_BASE` de cada
+#: router): fijo, sin SQL, tablas ni rutas del servidor.
+MENSAJE_BASE = "No se pudo leer o guardar en la carpeta de trabajo. Intente de nuevo."
 
 
 def rechazo(
@@ -31,3 +41,73 @@ def rechazo(
         return HTTPException(422, str(error))
     LOG.error("%s: fallo inesperado (%s)", que, type(error).__name__, exc_info=error)
     return HTTPException(500, mensaje_fijo)
+
+
+def manejar_catalogo_incompleto(_request: Request, exc: CatalogoIncompleto) -> JSONResponse:
+    """Falta un dato imprescindible en el catalogo (precio o rendimiento vigente)."""
+    return JSONResponse(status_code=409, content={"detalle": str(exc)})
+
+
+def manejar_http_exception(_request: Request, exc: HTTPException) -> JSONResponse:
+    """Un conflicto o error explicito de una ruta (ej. codigo de presupuesto ambiguo entre
+    proyectos, o UC-02 sin nada que confirmar): mismo formato `{"detalle": ...}` que el resto de
+    la API, en vez del `{"detail": ...}` que usa FastAPI por defecto.
+    """
+    # Las cabeceras de la excepcion (p. ej. `Retry-After` del 429) viajan con la respuesta.
+    return JSONResponse(
+        status_code=exc.status_code, content={"detalle": exc.detail}, headers=exc.headers
+    )
+
+
+def _dejar_traza(request: Request, exc: Exception) -> None:
+    """Un `ValueError` o un `LookupError` que llega aquí puede ser un dato del usuario o un defecto
+    del programa (el núcleo no los distingue: «Fuera del plan» de D-1). Se responde igual que antes,
+    pero queda una línea WARNING con la ruta y la traza. `exc_info=exc` porque el manejador corre
+    fuera del `except` (en el threadpool)."""
+    LOG.warning("dato rechazado en %s (%s)", request.url.path, type(exc).__name__, exc_info=exc)
+
+
+def manejar_lookup_error(request: Request, exc: LookupError) -> JSONResponse:
+    """El recurso pedido (partida, insumo...) no existe en el catalogo."""
+    _dejar_traza(request, exc)
+    return JSONResponse(status_code=404, content={"detalle": str(exc)})
+
+
+def manejar_value_error(request: Request, exc: ValueError) -> JSONResponse:
+    """Datos de entrada invalidos segun las reglas del nucleo."""
+    _dejar_traza(request, exc)
+    return JSONResponse(status_code=422, content={"detalle": str(exc)})
+
+
+def manejar_error_de_base(request: Request, exc: SQLAlchemyError) -> JSONResponse:
+    """Un fallo de la base (ocupada, ilegible, una restriccion) en una ruta que no lo traduce: 503
+    con un texto fijo en vez de un 500 con la traza. El detalle va al registro, no al cuerpo, y la
+    respuesta no se guarda en el navegador (la arma este manejador, no la ruta: `RutaSinCache` no
+    la alcanza). Las rutas que ya capturan `SQLAlchemyError` conservan su propio mensaje.
+    `exc_info=exc` porque este manejador corre fuera del `except` (en el threadpool): sin ella el
+    registro decia «NoneType: None» en vez de la traza."""
+    LOG.error("fallo de la base en %s", request.url.path, exc_info=exc)
+    return JSONResponse(
+        status_code=503,
+        content={"detalle": MENSAJE_BASE},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+def manejar_error_aritmetico(_request: Request, _exc: ArithmeticError) -> JSONResponse:
+    """Un importe mal formado o fuera de rango (`decimal.InvalidOperation`, `Overflow`)."""
+    return JSONResponse(
+        status_code=422,
+        content={"detalle": "un importe esta mal formado o fuera de rango"},
+    )
+
+
+def instalar_manejadores(app: FastAPI) -> None:
+    """Registra en `app` los seis manejadores globales (mismo estado y mismo cuerpo que tenían en
+    `api/main.py`)."""
+    app.add_exception_handler(CatalogoIncompleto, manejar_catalogo_incompleto)
+    app.add_exception_handler(HTTPException, manejar_http_exception)
+    app.add_exception_handler(LookupError, manejar_lookup_error)
+    app.add_exception_handler(ValueError, manejar_value_error)
+    app.add_exception_handler(SQLAlchemyError, manejar_error_de_base)
+    app.add_exception_handler(ArithmeticError, manejar_error_aritmetico)
