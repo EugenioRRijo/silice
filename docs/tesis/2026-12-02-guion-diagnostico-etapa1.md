@@ -3,6 +3,11 @@
 **Fecha:** 2026-12-02 · **Estado:** borrador para Eugenio y Nicolaz; **nada medido** · **Para:** Eugenio y Nicolaz,
 que miden en la empresa en diciembre · **Método:** `ub-mode` y `ecc:scientific-thinking-scholar-evaluation`
 
+> **Nota del 2026-12-03:** Eugenio pausó la carta a la empresa y los demás escritos formales (ESTADO §4). Donde
+> este guion dice que la empresa autoriza «por la carta», el permiso para observar y cronometrar lo gestiona Eugenio
+> directamente; las fechas de la carta (lun 7 y jue 10) dejan de aplicar. El consentimiento de cada economista no
+> cambia.
+
 **Por qué existe.** La Etapa 1 del [plan maestro](../planes/2026-11-29-plan-maestro-tesis.md) (§4) pide cuatro cosas:
 cronometrar en la empresa el contraste de cotizaciones y la preparación de reajustes (la línea base), contar los
 presupuestos y los costos finales disponibles, que Nicolaz arme el catálogo de tipos de error antes de leer las reglas

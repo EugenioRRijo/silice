@@ -190,6 +190,29 @@ subir nada.
 
 ## 4. Lo que espera a Eugenio
 
+**2026-12-03: los escritos formales quedan en pausa (decisión de Eugenio).** «cancela los escritos de cartas y documentos, eso no es obligatorio ahora, ese punto es el unico que modificaremos, pero dejaremos una documentacion escrita».
+- **Qué se pausa:** la carta a la empresa (entregable 0.6; D4), el mensaje al experto externo (D5) y los demás
+  escritos formales hacia afuera. No es obligatorio hacerlos ahora y no tienen fecha. Los borradores siguen, sin
+  borrar, en la carpeta «Decisiones Silice», fuera del repositorio. Es el único cambio del plan.
+- **Lo que rige mientras tanto:**
+  - D2 sigue sin respuesta: la cotización no sale del equipo, como hoy, y B no se ofrece con un proveedor de nube
+    (RF-229). La corrida con la API no cambia, porque usa solo casos construidos (aprobado el 2026-12-02).
+  - D4: el título ya lo fijó Eugenio (2026-12-03). El número de presupuestos y de costos finales se cuenta en el
+    diagnóstico, y el P50/P80 y el costo final siguen como exploratorios.
+  - D5: sin el compromiso del experto no hay fecha para la verdad de referencia ni para el kappa. Hace falta antes
+    de la Etapa 4 (abril de 2027).
+  - Diagnóstico: el permiso de la empresa para observar y cronometrar lo gestiona Eugenio directamente; el
+    consentimiento de cada economista sigue como dice el guion.
+
+**2026-12-03: título vigente y ficha de la v9.**
+- **Título (Eugenio, 2026-12-03):** «Sistema de auditoría de los presupuestos de obras viales y de anticipación del
+  aumento de sus costos en una empresa productora de asfalto y agregados del estado Miranda». Es la forma nominal
+  del objetivo general de la v9. Queda puesto en la carta v2.
+- **[Ficha de la v9](tesis/2026-12-03-ficha-v9.md) (R0-03):** las interrogantes, los objetivos, el método y el
+  cronograma, sin el nombre de la empresa. **Para Eugenio, en el Word de la v9:**
+  - la portada todavía dice «DESARROLLAR UN SISTEMA PARA AUDITAR…»;
+  - el Cuadro 1 sigue con la Fase 3 de abril a julio y la Fase 4 de agosto a octubre, y con «doce (12) meses».
+
 **2026-12-02 (noche): líneas de trabajo, tesis y decisiones de Eugenio.**
 - **Tres líneas en un solo repositorio** ([manual de orquestación](manual_orquestacion.md) §5, regla 13): un árbol
   por carril, el checkout principal más dos árboles de `.worktrees/`, dentro de NORMAS §3. La CI por área pasó a

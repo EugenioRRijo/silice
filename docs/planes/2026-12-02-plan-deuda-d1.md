@@ -732,3 +732,15 @@ Después de cada unión corre la suite completa y las guardias. Las fronteras en
 | La reestructuración del front cambia `paginas/mercado/` o `visor/` mientras corre el carril 3 | el carril 3 empieza solo si esas pantallas no están abiertas en otra rama; las funciones de `src/api/` sobreviven al cambio de cara |
 | Las pruebas de registro filtran por el nombre `api.rutas.libros` | la tarea 6, paso 4, las ajusta |
 | La línea base de C901 congela funciones que nadie va a bajar | es el propósito del trinquete: no exige arreglar, solo impide empeorar; `--actualizar` solo baja |
+
+## Deuda observada en la CI (2026-12-03)
+
+Tres pruebas fallan a veces cuando la máquina está cargada y pasan al repetirlas, con el mismo código. Se
+arreglan por causa raíz (ub-mode: «A guard that only hides the crash is not a fix»), nunca subiendo el tiempo:
+- `tests/unit/test_api_aprobaciones.py:768` (`assert tardo < 4`; dio 7,49 s con «database is locked», CI del
+  2026-12-02);
+- `tests/unit/test_api_hoja_versiones.py::test_dos_peticiones_a_la_vez_obtienen_codigos_distintos_y_la_cadena_queda_sana`
+  (falló en local bajo carga el 2026-12-02 y pasó tres veces sola);
+- `tests/unit/test_vial_derivacion.py:316` (`test_rendimiento_quinientos_tramos`, `< 2` s; dio 2,84 s en Ubuntu,
+  CI run 46998016200).
+Se asignan a la línea back en la Ola 2 (carril de frontera), después de las tareas de errores.
