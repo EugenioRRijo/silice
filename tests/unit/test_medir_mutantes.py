@@ -172,12 +172,14 @@ def test_un_hallazgo_previo_con_otra_cifra_no_acredita_la_falla_una_por_vez(
     assert datos["totales"]["detectadas"] == 0
 
 
-def test_una_por_vez_trae_wilson_criterio_y_nota_de_cifra_secundaria(tmp_path: Path) -> None:
+def test_una_por_vez_es_la_cifra_oficial_con_wilson_y_criterio(tmp_path: Path) -> None:
+    # Acta de la cifra oficial, segunda enmienda (2026-12-03): una por vez decide el fracaso.
     datos, texto = _una_por_vez(tmp_path, n=3)
     assert len(datos["totales"]["intervalo_wilson_95"]) == 2
-    assert datos["cifra_oficial"] is False
+    assert datos["cifra_oficial"] is True
     assert "Wilson" in texto
-    assert "secundaria" in texto
+    assert "Esta cifra (una por vez) es secundaria" not in texto
+    assert "La cifra oficial de detección es la de una por vez" in texto
     assert "Detección < 50 %" in texto
 
 
