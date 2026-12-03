@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FocusEvent, JSX } from "react";
 import { EnlaceDeNotificacionVista } from "./EnlaceDeNotificacionVista";
 import { useNotificaciones } from "./ProveedorDeNotificaciones";
-import { duracionDeNotificacion, gravedadEnPalabra } from "./modelo";
+import { avisoAgrupado, duracionDeNotificacion, gravedadEnPalabra } from "./modelo";
 import type { Notificacion } from "./modelo";
 import "./RegionDeNotificaciones.scss";
 
@@ -13,7 +13,8 @@ interface PropsDeTarjeta {
   alCerrarPorTiempo: (id: string) => void;
   alCerrarManual: (id: string, teniaFoco: boolean) => void;
   alSeguirEnlace: (id: string) => void;
-  registrarBotonCerrar: (id: string, boton: HTMLButtonElement | null) => void;
+  // Un botón de acción en lugar del enlace (el aviso agrupado abre la lista de notificaciones).
+  accion?: { texto: string; alPulsar: () => void };
 }
 
 function TarjetaDeNotificacion({
@@ -22,7 +23,7 @@ function TarjetaDeNotificacion({
   alCerrarPorTiempo,
   alCerrarManual,
   alSeguirEnlace,
-  registrarBotonCerrar,
+  accion,
 }: PropsDeTarjeta): JSX.Element {
   const duracion = duracionDeNotificacion(notificacion.gravedad);
   const [conCursor, setConCursor] = useState(false);
@@ -60,13 +61,6 @@ function TarjetaDeNotificacion({
     }
   };
 
-  const refCerrar = useCallback(
-    (boton: HTMLButtonElement | null) => {
-      registrarBotonCerrar(notificacion.id, boton);
-    },
-    [notificacion.id, registrarBotonCerrar],
-  );
-
   return (
     <article
       ref={tarjetaRef}
@@ -82,7 +76,6 @@ function TarjetaDeNotificacion({
         </span>
         <span className="silice-notificacion-tarjeta__titulo">{notificacion.titulo}</span>
         <button
-          ref={refCerrar}
           type="button"
           className="silice-notificacion-cerrar"
           aria-label={`Cerrar: ${notificacion.titulo}`}
@@ -105,21 +98,20 @@ function TarjetaDeNotificacion({
           alSeguir={() => alSeguirEnlace(notificacion.id)}
         />
       )}
+      {accion !== undefined && (
+        <button type="button" className="silice-notificacion-tarjeta__enlace" onClick={accion.alPulsar}>
+          {accion.texto}
+        </button>
+      )}
     </article>
   );
 }
 
 // Región fija abajo a la derecha («Notificaciones nuevas»), sin región viva propia (usa Anunciador) y sin robar el foco.
 export function RegionDeNotificaciones(): JSX.Element {
-  const { emergentes, cerrar, marcarLeida, enfocarCampanita, modalAbierto } = useNotificaciones();
-  const botonesCerrarRef = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const { emergentes, cerrar, marcarLeida, enfocarCampanita, abrirPanel, modalAbierto } = useNotificaciones();
   const focoPrevioExternoRef = useRef<HTMLElement | null>(null);
   const regionRef = useRef<HTMLDivElement | null>(null);
-
-  const registrarBotonCerrar = useCallback((id: string, boton: HTMLButtonElement | null) => {
-    if (boton === null) botonesCerrarRef.current.delete(id);
-    else botonesCerrarRef.current.set(id, boton);
-  }, []);
 
   const alEntrarFocoRegion = (evento: FocusEvent<HTMLDivElement>) => {
     const origen = evento.relatedTarget;
@@ -128,29 +120,41 @@ export function RegionDeNotificaciones(): JSX.Element {
     }
   };
 
+  // Al cerrar con el foco dentro, el foco vuelve a donde estaba la persona, o a la campanita.
+  const devolverElFoco = useCallback(() => {
+    const externo = focoPrevioExternoRef.current;
+    if (externo !== null && externo.isConnected) externo.focus();
+    else enfocarCampanita();
+  }, [enfocarCampanita]);
+
   const alCerrarManual = useCallback(
     (id: string, teniaFoco: boolean) => {
-      const indice = emergentes.findIndex((n) => n.id === id);
-      const siguiente =
-        indice >= 0 ? (emergentes[indice + 1] ?? emergentes[indice - 1] ?? null) : null;
       cerrar(id);
-      if (!teniaFoco) return;
-      if (siguiente !== null) {
-        const botonSiguiente = botonesCerrarRef.current.get(siguiente.id);
-        if (botonSiguiente !== undefined && botonSiguiente.isConnected) {
-          botonSiguiente.focus();
-          return;
-        }
-      }
-      const externo = focoPrevioExternoRef.current;
-      if (externo !== null && externo.isConnected) {
-        externo.focus();
-        return;
-      }
-      enfocarCampanita();
+      if (teniaFoco) devolverElFoco();
     },
-    [cerrar, emergentes, enfocarCampanita],
+    [cerrar, devolverElFoco],
   );
+
+  // Con más de un aviso a la vez se ve uno solo, que cierra o abre la lista de todos juntos.
+  const [primero, ...resto] = emergentes;
+  const agrupado = primero !== undefined && resto.length > 0 ? avisoAgrupado([primero, ...resto]) : null;
+
+  const cerrarTodos = useCallback(() => {
+    for (const n of emergentes) cerrar(n.id);
+  }, [cerrar, emergentes]);
+
+  const alCerrarAgrupado = useCallback(
+    (_id: string, teniaFoco: boolean) => {
+      cerrarTodos();
+      if (teniaFoco) devolverElFoco();
+    },
+    [cerrarTodos, devolverElFoco],
+  );
+
+  const verLista = useCallback(() => {
+    cerrarTodos();
+    abrirPanel();
+  }, [cerrarTodos, abrirPanel]);
 
   return (
     <div
@@ -160,17 +164,28 @@ export function RegionDeNotificaciones(): JSX.Element {
       className="silice-notificaciones-region"
       onFocus={alEntrarFocoRegion}
     >
-      {emergentes.map((notificacion) => (
+      {agrupado !== null ? (
         <TarjetaDeNotificacion
-          key={notificacion.id}
-          notificacion={notificacion}
+          key={agrupado.id}
+          notificacion={agrupado}
           modalAbierto={modalAbierto}
-          alCerrarPorTiempo={cerrar}
-          alCerrarManual={alCerrarManual}
+          alCerrarPorTiempo={cerrarTodos}
+          alCerrarManual={alCerrarAgrupado}
           alSeguirEnlace={marcarLeida}
-          registrarBotonCerrar={registrarBotonCerrar}
+          accion={{ texto: "Ver las notificaciones", alPulsar: verLista }}
         />
-      ))}
+      ) : (
+        emergentes.map((notificacion) => (
+          <TarjetaDeNotificacion
+            key={notificacion.id}
+            notificacion={notificacion}
+            modalAbierto={modalAbierto}
+            alCerrarPorTiempo={cerrar}
+            alCerrarManual={alCerrarManual}
+            alSeguirEnlace={marcarLeida}
+          />
+        ))
+      )}
     </div>
   );
 }

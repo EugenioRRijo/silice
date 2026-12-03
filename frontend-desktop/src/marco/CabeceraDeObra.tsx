@@ -45,6 +45,8 @@ export function CabeceraDeObra({ carpeta, obraId, nombre, version, ficha }: Prop
   const usables = base?.sesion ? oferta.secciones.map((s) => s.id) : undefined;
   // La moneda de la obra la da el servidor en su ficha: undefined mientras carga, null si no hay dato.
   const monedaDeLaObra = ficha.estado === "lista" ? ficha.obra.moneda : ficha.estado === "sin_dato" ? null : undefined;
+  // El cliente, de la misma ficha (decisión E3, 2026-12-03): sin él (vacío o sin ficha) no se dice nada.
+  const cliente = ficha.estado === "lista" ? (ficha.obra.cliente ?? "").trim() : "";
   return (
     <section aria-label="Obra abierta" className="silice-obra-abierta">
       <BarraDeObra
@@ -56,6 +58,7 @@ export function CabeceraDeObra({ carpeta, obraId, nombre, version, ficha }: Prop
         usables={usables}
       />
       <ul className="silice-obra-abierta__datos">
+        {cliente !== "" && <li>Cliente: {cliente}</li>}
         {ficha.estado === "lista" && (
           <li>
             Estado: <EtapaDeObra etapa={ficha.obra.etapa} texto={ficha.obra.etapa_texto} />

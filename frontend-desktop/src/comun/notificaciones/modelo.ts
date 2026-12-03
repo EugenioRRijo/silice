@@ -1,4 +1,5 @@
 // Modelo y funciones puras de las notificaciones (lote C11, cara «Papel y resaltador»).
+import { formatoEsVe } from "../../indicadores/formatoEsVe";
 
 export type GravedadDeNotificacion = "listo" | "info" | "advertencia" | "error";
 
@@ -53,6 +54,26 @@ export function gravedadEnPalabra(gravedad: GravedadDeNotificacion): string {
 export function duracionDeNotificacion(gravedad: GravedadDeNotificacion): number | null {
   if (gravedad === "listo" || gravedad === "info") return DURACION_CONFIRMACION_MS;
   return null;
+}
+
+const PESO_DE_GRAVEDAD: Readonly<Record<GravedadDeNotificacion, number>> = { listo: 0, info: 1, advertencia: 2, error: 3 };
+
+export const ID_DEL_AVISO_AGRUPADO = "avisos-agrupados";
+
+// Con más de un aviso emergente a la vez se ve uno solo («N avisos nuevos»): lleva la gravedad más alta de los que junta,
+// y con ella su duración (una advertencia o un error no se cierran solos, una confirmación sí).
+export function avisoAgrupado(lista: readonly [Notificacion, ...Notificacion[]]): Notificacion {
+  const gravedad = lista.reduce<GravedadDeNotificacion>(
+    (peor, n) => (PESO_DE_GRAVEDAD[n.gravedad] > PESO_DE_GRAVEDAD[peor] ? n.gravedad : peor),
+    lista[0].gravedad,
+  );
+  return {
+    id: ID_DEL_AVISO_AGRUPADO,
+    gravedad,
+    titulo: `${formatoEsVe(String(lista.length))} avisos nuevos`,
+    creada: lista[0].creada,
+    leida: false,
+  };
 }
 
 export function contarSinLeer(lista: readonly Notificacion[]): number {
