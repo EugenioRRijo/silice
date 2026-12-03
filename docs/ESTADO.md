@@ -196,7 +196,7 @@ subir nada.
   borrar, en la carpeta «Decisiones Silice», fuera del repositorio. Es el único cambio del plan.
 - **Lo que rige mientras tanto:**
   - D2 sigue sin respuesta: la cotización no sale del equipo, como hoy, y B no se ofrece con un proveedor de nube
-    (RF-229). La corrida con la API no cambia, porque usa solo casos construidos (aprobado el 2026-12-02).
+    (RF-240). La corrida con la API no cambia, porque usa solo casos construidos (aprobado el 2026-12-02).
   - D4: el título ya lo fijó Eugenio (2026-12-03). El número de presupuestos y de costos finales se cuenta en el
     diagnóstico, y el P50/P80 y el costo final siguen como exploratorios.
   - D5: sin el compromiso del experto no hay fecha para la verdad de referencia ni para el kappa. Hace falta antes
@@ -247,7 +247,7 @@ anteproyecto (Word, fuera del repositorio) tiene que llevar el mismo cronograma.
   - las dos **APROBADAS por Eugenio el 2026-12-02**; el revisor de arquitectura dio su visto bueno en la ronda 3 y el de hechos, en la 2;
   - una sola regla para leer cifras (`cifra_citada` y `cifras_en`) y un solo tope mensual (`asistente/gasto.py`).
 - **El [plan de la deuda D-1](planes/2026-12-02-plan-deuda-d1.md):** 20 tareas (las 8, 9 y 10 comparten un encabezado), para después del 2026-12-16.
-- **La enmienda del ERS del 2026-12-02:** UC-31 y UC-32, RF-215 a RF-222 y RF-225 a RF-231, y RNF-31 a RNF-37. El
+- **La enmienda del ERS del 2026-12-02:** UC-31 y UC-32, RF-226 a RF-233 y RF-236 a RF-242, y RNF-31 a RNF-37. El
   2026-12-02 Eugenio adoptó todas las recomendaciones («acepto todas las recomendaciones»):
   - un solo interruptor; RP9-3 ratificado y ampliado a `aplicacion/cotizaciones.py`; UC-07 no cambia (el contraste
     con MaPreX se mide como hoy; se informa al tutor);

@@ -236,7 +236,7 @@ ese rastro mide el uso y el esfuerzo, **nunca la calidad**.
 
 - **Un solo diseño de la columna, y es el de A.** La columna `ia_sesiones.capacidad` se define **una vez**, en
   `asistente/registro.py`, como enumeración cerrada (`armar`, `cotizaciones`, `sentido`) con `armar` por omisión para
-  las sesiones que ya existen. La crea la tarea T3 de A con la migración `caso_0025_ia_capacidad` (RF-220 de A).
+  las sesiones que ya existen. La crea la tarea T3 de A con la migración `caso_0025_ia_capacidad` (RF-231 de A).
   Hoy la tabla no tiene campo de capacidad (`asistente/registro.py:35-49`). B solo escribe `capacidad="sentido"`.
 - Las herramientas `avisar_sentido` y `terminar_revision` tienen nombres propios en `ia_llamadas.herramienta`
   (`asistente/registro.py:71`).
@@ -388,16 +388,16 @@ a `asistente.fabrica.proveedores` (`asistente/fabrica.py:19`).
 
 ### 3.9 Requisitos propuestos para la enmienda del ERS (Etapa 2)
 
-**Numeración.** Los números libres empiezan en RF-215, RNF-31 y UC-31
+**Numeración.** Los números libres empiezan en RF-226, RNF-31 y UC-31
 ([orquestación de la Etapa 0](../planes/2026-11-29-orquestacion-etapa0.md), tarjeta de reserva). **El reparto que
 sigue es una PROPUESTA de esta especificación** (no lo fijó nadie antes):
 
-- RF-215 a RF-221 para A (cotizaciones). La enmienda del ERS del 2026-12-02 usó **RF-222 para la evaluación reproducible de B** (punto 9 de la tarjeta) y dejó RF-223 y RF-224 reservados sin usar.
-- RF-225 en adelante para B; el informe de costo por libro quedó en RF-231.
+- RF-226 a RF-232 para A (cotizaciones). La enmienda del ERS del 2026-12-02 usó **RF-233 para la evaluación reproducible de B** (punto 9 de la tarjeta) y dejó RF-234 y RF-235 reservados sin usar.
+- RF-236 en adelante para B; el informe de costo por libro quedó en RF-242.
 - UC-31 es de A (misma tarjeta); B propone **UC-32**.
 - RNF-31 a RNF-33 son de A (los usa su especificación); B empieza en **RNF-34**.
 
-**La marca de capacidad no tiene requisito propio en B:** la cubre RF-220 de A. B solo la usa, con
+**La marca de capacidad no tiene requisito propio en B:** la cubre RF-231 de A. B solo la usa, con
 `capacidad="sentido"`.
 
 Todos se confirman con `scripts/meta_silice.py` antes de entrar al ERS.
@@ -405,12 +405,12 @@ Todos se confirman con `scripts/meta_silice.py` antes de entrar al ERS.
 | N.º | Requisito | Prioridad | Verificación |
 |---|---|---|---|
 | UC-32 | Revisar el sentido de los APU de un libro | — | — |
-| RF-225 | «Revisar el sentido» corre **bajo demanda** sobre el libro abierto y devuelve avisos S1 a S4 | Esencial | Ruta `POST /v1/libros/sentido` con guion grabado |
-| RF-226 | Cada aviso cumple el esquema estricto y cita celdas que existen en la vista de su partida (o de su par en S4); un aviso que no cumple se rechaza con su motivo y los válidos se conservan | Esencial | Tabla de hostilidad (T3 y T5) |
-| RF-227 | Los avisos «S» no cambian `cumple`, `por_severidad`, `hallazgos`, `causas`, `no_aplicables` ni el historial | Esencial | Prueba de igualdad de la §3.8 |
-| RF-228 | La persona marca cada aviso como «es un error» o «no lo es»; queda quién y cuándo | Esencial | Ruta de decisión |
-| RF-229 | La vista previa muestra exactamente lo que se enviará; la lista blanca ampliada (insumos, cantidades y rendimientos, sin precios) solo se usa en la nube con el permiso de la empresa registrado | Esencial | Instantánea de `vista_para_sentido`; permiso apagado ⇒ no disponible |
-| RF-230 | Sin IA (apagada, sin permiso o con fallo) la pantalla y la auditoría son las de hoy | Esencial | Prueba de igualdad con el asistente apagado |
+| RF-236 | «Revisar el sentido» corre **bajo demanda** sobre el libro abierto y devuelve avisos S1 a S4 | Esencial | Ruta `POST /v1/libros/sentido` con guion grabado |
+| RF-237 | Cada aviso cumple el esquema estricto y cita celdas que existen en la vista de su partida (o de su par en S4); un aviso que no cumple se rechaza con su motivo y los válidos se conservan | Esencial | Tabla de hostilidad (T3 y T5) |
+| RF-238 | Los avisos «S» no cambian `cumple`, `por_severidad`, `hallazgos`, `causas`, `no_aplicables` ni el historial | Esencial | Prueba de igualdad de la §3.8 |
+| RF-239 | La persona marca cada aviso como «es un error» o «no lo es»; queda quién y cuándo | Esencial | Ruta de decisión |
+| RF-240 | La vista previa muestra exactamente lo que se enviará; la lista blanca ampliada (insumos, cantidades y rendimientos, sin precios) solo se usa en la nube con el permiso de la empresa registrado | Esencial | Instantánea de `vista_para_sentido`; permiso apagado ⇒ no disponible |
+| RF-241 | Sin IA (apagada, sin permiso o con fallo) la pantalla y la auditoría son las de hoy | Esencial | Prueba de igualdad con el asistente apagado |
 | RNF-34 | Topes de la §3.7 (costo, turnos, partidas, avisos y tiempo), cada uno con su prueba en el turno exacto | Esencial | Proveedor guionado con `Uso` grabado |
 | RNF-35 | La vista enviada no se guarda: solo su SHA-256. La evidencia y `ia_turnos.texto` se cortan a 500 caracteres | Esencial | Búsqueda de los textos de la vista en todas las tablas; turno guionado de 501 caracteres |
 | RNF-36 | Ninguna cifra que no esté en las celdas citadas aparece en un aviso aceptado | Esencial | Guion hostil `cifra_no_citada` |

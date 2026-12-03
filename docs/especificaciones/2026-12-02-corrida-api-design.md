@@ -4,7 +4,7 @@
 `ecc:contract-first`, escrita con `ub-mode`
 
 **Parte de:** [especificación A](2026-12-02-capacidad-a-design.md) (§3.13, T7, T11 y T12),
-[especificación B](2026-12-02-capacidad-b-design.md) (§3.7, T7, T9 y T10), [ERS](../ERS.md) (RF-221, RF-222, RF-229,
+[especificación B](2026-12-02-capacidad-b-design.md) (§3.7, T7, T9 y T10), [ERS](../ERS.md) (RF-232, RF-233, RF-240,
 RNF-32 y RNF-34) y [protocolo de evaluación](../tesis/2026-11-29-protocolo-evaluacion-ia.md) (§3.3, §3.6 y Anexo P).
 
 **Pedido de Eugenio (2026-12-02):** «dejemos esto como paso final, y las pruebas de la api de gemini optimicemos al
@@ -154,7 +154,7 @@ en el proyecto con facturación, con el tope de la corrida de RNF-32.
     porque reproduce en orden y no mira la petición (`asistente/proveedores/guionado.py:51-53`); sigue siendo el de las
     pruebas de T1 a T10.
 
-**El manifiesto** (protocolo §3.6; RF-221 y RF-222 remiten aquí). Es la única lista:
+**El manifiesto** (protocolo §3.6; RF-232 y RF-233 remiten aquí). Es la única lista:
 - el SHA-256 del banco, de la clave, de la línea base, de las instrucciones, del validador (en A,
   `asistente/cotizaciones/validacion.py` y `aplicacion/cifras.py`; en B, `asistente/sentido/validacion.py`), de las
   grabaciones y de `asistente/precios_ia.json`;
@@ -180,10 +180,10 @@ en el proyecto con facturación, con el tope de la corrida de RNF-32.
 - **Reanudar** envía solo las claves sin respuesta grabada y sin trabajo vivo. Volver a medir es leer las
   grabaciones: 0 USD.
 - **Una falla del modelo es un resultado.** Un rechazo, una respuesta fuera del esquema o `FinTurno.LIMITE` se graban
-  y se miden como `fallida` o `incompleta` (RF-215; A §3.3). No se vuelven a pedir ni detienen la corrida. Por
+  y se miden como `fallida` o `incompleta` (RF-226; A §3.3). No se vuelven a pedir ni detienen la corrida. Por
   inferencia del protocolo: cuenta como omitida la propuesta rechazada (§3.5) y solo se repite ante una falla técnica
   (§3.6).
-- **El turno 2 de B no es un reintento**, es comportamiento del producto (RF-226: «un rechazo vuelve al modelo con su
+- **El turno 2 de B no es un reintento**, es comportamiento del producto (RF-237: «un rechazo vuelve al modelo con su
   motivo»). La medición de B lo envía en una segunda ronda (§6).
 
 **Las grabaciones:**
@@ -240,7 +240,7 @@ ensayo en seco**:
 |---|---|---|
 | `a_json`, `Tarifa.cota` y `fichas_de_entrada_cota`, puras | `asistente/proveedores/base.py` | T7 de A |
 | `peticion_gemini(sistema, mensajes, herramientas) -> dict` y `turno_de_respuesta(dict) -> Turno`: funciones puras que comparten el modo normal y el de lotes, con las constantes de temperatura y razonamiento, así lo que se mide es lo que el producto envía | `asistente/proveedores/gemini.py` (por crear) | T12 de A |
-| El `turno` del adaptador, que **nunca reintenta**: una lectura del producto con 503 termina `fallida` (RF-215; RNF-32: «sin reintento») | `asistente/proveedores/gemini.py` | T12 de A |
+| El `turno` del adaptador, que **nunca reintenta**: una lectura del producto con 503 termina `fallida` (RF-226; RNF-32: «sin reintento») | `asistente/proveedores/gemini.py` | T12 de A |
 | **El cliente de lotes real** (`ClienteDeLotesGemini`), con el mismo transporte, la misma lectura de la clave y la misma clasificación de errores (400, 401, 403, 429 y 5xx) que `turno`; declara la tarifa `gemini-4-hydrogen:lotes` | `asistente/proveedores/gemini.py` | T12 de A |
 | **El envío uno por uno de la capa gratuita** (`ClienteUnoPorUno`): cumple el mismo `Protocol` que el cliente de lotes, envía cada petición en modo normal con `peticion_gemini` y `turno_de_respuesta`, y se detiene sin error al llegar al límite diario; el día siguiente, la reanudación (§4) sigue con las claves pendientes. El diario, la clave y la grabación no cambian; declara la tarifa normal `gemini-4-hydrogen` | `asistente/proveedores/gemini.py` | T12 de A |
 | `ClienteDeLotes`, un `Protocol` inyectable (crear, estado, resultados y listar), con uno de mentira para las pruebas | `scripts/medicion_ia/corrida.py` (por crear) | T11 de A |
@@ -303,7 +303,7 @@ cliente real vive ahí, la guardia de terceros lo controla; `scripts/` lo usa po
 **Dos proyectos de Google:**
 - **sin facturación**, para el peldaño 1 y, en el camino principal, para la corrida oficial (capa gratuita). Un
   proyecto sin facturación no se puede cobrar [verificar]; el conductor registra igual el uso de cada respuesta, que no
-  suma a lo gastado, y el informe de costo por libro (RF-231) lo muestra con la tarifa normal como referencia;
+  suma a lo gastado, y el informe de costo por libro (RF-242) lo muestra con la tarifa normal como referencia;
 - **con facturación**, una alerta de presupuesto y, si la consola lo ofrece, un tope de gasto, solo para el plan B
   (el piloto y la corrida pagada) [verificar].
 - **Plan B:** si el modelo no tiene capa gratuita, o si la API por lotes exige facturación, el peldaño 1 se paga en
