@@ -21,6 +21,7 @@ bono: 4 × 30 × 3,5 ÷ 4.000 × 1,265 = 0,132825 → 0,13 (impreso 0,20).
 from __future__ import annotations
 
 import io
+import logging
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
@@ -34,9 +35,11 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from adapters.hoja_empresa.modelo import LibroNoInterpretable
 from api import caso_web, dependencias
 from api.main import app
 from api.rutas import hoja as rutas_hoja
+from api.rutas.libros import MENSAJE_LIBRO
 from aplicacion import hoja_borradores, libro_a_la_hoja
 from core import models
 from core.budget.moneda import declarar_moneda
@@ -376,6 +379,41 @@ def test_si_falla_al_final_el_borrador_que_ya_estaba_queda_como_estaba(
     assert len(antes) == 10
     assert _rev(navegador, id_) == rev
     assert sorted(_partidas_del_libro()) == [f"VF-00{n}" for n in range(1, 6)]
+
+
+# --- La frontera de errores al auditar (deuda D-1, tarea 6, A2) ------------------------------------
+#
+# Un defecto del programa al auditar el libro no se presenta como culpa del archivo: 500 con el
+# mensaje fijo y la traza en el registro. Un libro ilegible sigue siendo 422 con su mensaje.
+
+
+def test_un_defecto_al_auditar_es_500_con_traza_y_no_culpa_al_archivo(
+    ana, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def defecto(*_a, **_k):
+        raise RuntimeError("defecto")
+
+    monkeypatch.setattr("api.rutas.hoja_libro.auditar_apu_por_hoja", defecto)
+    with caplog.at_level(logging.ERROR, logger="silice.api"):
+        r = _llevar(ana)
+
+    assert r.status_code == 500
+    assert r.json()["detalle"] == MENSAJE_LIBRO
+    (registro,) = [x for x in caplog.records if x.name == "silice.api"]
+    assert "POST /v1/hoja/libro" in registro.getMessage()
+    assert registro.exc_info is not None and isinstance(registro.exc_info[1], RuntimeError)
+    assert _partidas_del_libro() == []
+
+
+def test_un_libro_ilegible_sigue_siendo_422(ana, monkeypatch: pytest.MonkeyPatch) -> None:
+    def ilegible(*_a, **_k):
+        raise LibroNoInterpretable("hoja sin APU")
+
+    monkeypatch.setattr("api.rutas.hoja_libro.auditar_apu_por_hoja", ilegible)
+    r = _llevar(ana)
+
+    assert r.status_code == 422
+    assert r.json()["detalle"] == "hoja sin APU"
 
 
 def test_las_hojas_del_presupuesto_tienen_tope(ana) -> None:
