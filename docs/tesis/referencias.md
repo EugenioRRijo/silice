@@ -828,7 +828,13 @@ Factors, 7*(4), e21161. https://doi.org/10.2196/21161
   el 2020‑12‑16). Resumen (JMIR y DOAJ), 2026‑11‑24: traducción directa e inversa, validación con 10
   expertos, validez aparente con 10 usuarios y confiabilidad con 88 usuarios en México; α de
   Cronbach = 0,812 (IC 95 % 0,748–0,866).
-- **Lo que respalda:** el SUS en español del guion de la prueba con usuarios (quinto instrumento).
+- **Verificación repetida, 2026‑12‑03 (R0-04):** Crossref (`api.crossref.org/works/10.2196/21161`) confirma de nuevo
+  los siete autores, el título, *JMIR Human Factors*, el volumen 7, el número 4 y la fecha (2020‑12‑16); el DOI
+  resuelve a `humanfactors.jmir.org/2020/4/e21161`. Crossref escribe el primer apellido sin tilde
+  («Sevilla-Gonzalez»); la [ficha de la v9](2026-12-03-ficha-v9.md) lo escribe con tilde y la da por pendiente de
+  verificar: la entrada ya estaba verificada desde el 2026‑11‑24 y no se duplica.
+- **Lo que respalda:** el SUS en español del guion de la prueba con usuarios (quinto instrumento) y la versión en
+  español del SUS que cita la v9 (sexto instrumento de la ficha, §4).
 - **Límite:** validado en México con usuarios de aplicaciones electrónicas, no con presupuestistas.
 
 ### Sauro y Lewis (2016)

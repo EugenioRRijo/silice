@@ -6,11 +6,20 @@ este documento añade lo que hace falta para sentarse a redactar: el guión de c
 cifras ya medidas listas para citar con su comando de regeneración, las dependencias con las
 decisiones del [dossier de G0](../dossier_g0.md) y el tablero de avance.
 
-**Dónde se escribe:** un archivo por capítulo en `docs/tesis/capitulos/`
-(`01-el-problema.md`, `02-marco-teorico.md`, `03-marco-metodologico.md`, `04-desarrollo.md`,
-`05-resultados.md`, `06-conclusiones.md`, `00-introduccion.md` — la introducción se escribe de
-última). Cada archivo abre con la tabla `capítulo / estado / última revisión` y se registra en el
-tablero de la sección 6.
+**Título vigente** (lo fijó Eugenio el 2026-12-03; fuente única: [ficha de la v9](2026-12-03-ficha-v9.md) §1):
+**Sistema de auditoría de los presupuestos de obras viales y de anticipación del aumento de sus costos en una empresa
+productora de asfalto y agregados del estado Miranda.**
+
+**Dónde se escribe:** un archivo por capítulo en `docs/tesis/capitulos/`, seis capítulos (DR1): `01-el-problema.md`
+(I), `02-marco-teorico.md` (II), `03-marco-metodologico.md` (III), `04-desarrollo.md` (IV, Desarrollo de la
+propuesta), `05-resultados.md` (V, Resultados) y `06-conclusiones.md` (VI, Conclusiones y recomendaciones), más
+`00-introduccion.md`, que se escribe de última. Cada archivo abre con la tabla `capítulo / estado / última revisión`
+y se registra en el tablero de la sección 6.
+
+**Vigencia (R0-04, 2026-12-03).** De este guion solo se rehicieron el título y el orden de los capítulos (§2). Las
+secciones 1, 3, 4 y 5 son de septiembre de 2026, de la tesis de las Bases: para los capítulos I y II manda la
+[brecha de capítulos](2026-12-02-brecha-capitulos.md) (§1.2 y §1.3). Capítulos III en adelante: se trabajan en clase
+con la vicerrectora (Eugenio, 2026-12-03).
 
 ---
 
@@ -31,23 +40,19 @@ tablero de la sección 6.
 - **DRY documental:** los capítulos citan y resumen; no copian páginas de la ERS ni de los
   manuales — esos van como anexos (esqueleto §1, fila «Anexos»).
 
-## 2. Orden de escritura recomendado
+## 2. Orden de escritura
 
-No se escribe en el orden del índice sino del material más consolidado al menos:
+Los seis capítulos van en este orden (DR1): I El problema, II Marco teórico, III Marco metodológico, IV Desarrollo de
+la propuesta, V Resultados y VI Conclusiones y recomendaciones; la introducción, de última.
 
-| Orden | Capítulo | Por qué |
+| Orden | Capítulo | Cuándo |
 |---|---|---|
-| 1.º | IV. Desarrollo | todo existe: código, docs, bitácoras; cero dependencias externas |
-| 2.º | V. Resultados | cuatro de los cinco indicadores están medidos; el 3 (tiempo) y el juicio de expertos de RNF‑04 se miden en la fase Med con sus protocolos |
-| 3.º | III. Marco metodológico | `docs/metodologia.md` ya es el 80 % del capítulo |
-| 4.º | II. Marco teórico | exige leer `docs/fuentes/Estado_del_Arte_BIM5D_ML_APU.pdf`; D4 puede esperar como nota |
-| 5.º | I. El problema | los objetivos dependen de la decisión D3 (OE7 o complementario) |
-| 6.º | Conclusiones | responden a lo ya escrito |
-| 7.º | Introducción | se escribe cuando el resto existe |
+| 1.º | I. El problema | enero de 2027; al tutor el 2027-01-15 ([brecha](2026-12-02-brecha-capitulos.md) §2.2, R1) |
+| 2.º | II. Marco teórico | febrero de 2027; al tutor el 2027-02-26 (brecha §2.2, R2) |
+| — | III a VI e introducción | Capítulos III en adelante: se trabajan en clase con la vicerrectora (Eugenio, 2026-12-03) |
 
-La única dependencia dura con G0 es la **D3** (redacción de los objetivos): si la reunión se
-atrasa, se escribe todo lo demás y el capítulo I queda con los objetivos en las dos variantes,
-listas para elegir.
+**Retirado por la v9 (2026-12-03):** el orden de septiembre (IV, V, III, II, I, conclusiones, introducción), que
+suponía la tesis de las Bases con el capítulo IV ya escrito y la dependencia de la decisión D3 del G0 (OE7).
 
 ## 3. Guión por capítulo
 
@@ -272,4 +277,5 @@ septiembre y la v9, con las tareas de 1 a 3 días, quién revisa y quién decide
 | Conclusiones, introducción, correcciones y paso a Word | 2027-05-12 → 2027-06-02 |
 | Entrega (fecha supuesta; la real la confirma Eugenio con la escuela) | 2027-06-04 |
 
-Las secciones 1 a 5 de este guion son de septiembre de 2026 y se rehacen en la tarea R0-04 de ese archivo.
+R0-03 (la [ficha de la v9](2026-12-03-ficha-v9.md)) y R0-04 (título y orden de los capítulos) se hicieron el 2026-12-03.
+Las secciones 1, 3, 4 y 5 de este guion siguen siendo de septiembre de 2026 (ver «Vigencia», al principio).

@@ -10,34 +10,19 @@ capítulo, las cifras citables y las convenciones de redacción están en
 
 ## 1. El proyecto en una página (para quien llega de nuevo)
 
-Trabajo de grado: **sistema de generación y auditoría de Análisis de Precios Unitarios (APU)
-multidominio**, asistido por modelo BIM‑5D y aprendizaje automático.
+Trabajo de grado (título vigente, [ficha de la v9](../2026-12-03-ficha-v9.md) §1): **Sistema de auditoría de los
+presupuestos de obras viales y de anticipación del aumento de sus costos en una empresa productora de asfalto y
+agregados del estado Miranda.** La ficha es la fuente única del título, las interrogantes, los objetivos y el método;
+qué capítulo informa cada objetivo, en [esqueleto_tesis.md](../esqueleto_tesis.md) §2.
 
-- **El problema.** Los presupuestos de obra se elaboran a mano (croquis → cómputo en hoja de
-  cálculo → APU → presupuesto → plan de trabajo) y acumulan errores sin que nadie los detecte:
-  cantidades sin respaldo geométrico, unidades incompatibles, curvas que no cierran, criterios
-  inconsistentes entre partidas.
-- **La evidencia.** Un presupuesto de drenaje de una clínica (5 partidas, 1 586,61 USD) con
-  **siete inconsistencias** documentadas una a una en [linea_base.md](../../linea_base.md).
-  Es un **ejercicio académico ficticio**: un caso **didáctico** con el contenido y el formato de la
-  práctica, no una obra ejecutada ni valores reales. Los dos presupuestos ARENAZA, en cambio, son un
-  **caso real autorizado** (enmienda 1.5 del 2026-10-13, [NORMAS.md §1](../../../NORMAS.md#1-qué-es-este-proyecto)). La validación con
-  presupuestos reales es una limitación declarada hasta que el usuario los suministre.
-- **La solución.** El sistema deriva las cantidades de una fuente trazable (IFC, reglas
-  paramétricas, tablas), las costea con la estructura venezolana (FCAS, bono, administración y
-  utilidad en cascada, todo en `Decimal`), produce presupuesto y curva de inversión, **verifica
-  automáticamente** con siete reglas (R1–R7) generando siempre el informe de auditoría, y
-  contrasta los precios con el mercado mediante ML.
-- **La hipótesis arquitectónica.** El núcleo (`core/`) no cambia al agregar dominios (civil,
-  telecom, industrial, sistemas): se demuestra con `git diff --stat core/` vacío y las pruebas
-  de arquitectura de `tests/unit/test_arquitectura.py` ([NORMAS.md](../../../NORMAS.md) — hipótesis central).
-- **Los resultados ya medidos** (procedencia y regeneración en
-  [plan_redaccion.md §5](../plan_redaccion.md#5-cifras-citables-y-cómo-regenerarlas)):
-  7 de 7 inconsistencias detectadas · desviación 0,00 % vs línea base corregida · recálculo de
-  100 partidas en 1,17 s · núcleo intacto tras tres adaptadores · MAPE 12,46 % por reglas
-  (degradación G2 declarada).
-- **Metodología.** Híbrido Scrum‑Cascada con compuertas G0–G2 y criterios de degradación
-  declarados a priori ([metodologia.md](../../metodologia.md)).
+**Capítulos (DR1, seis), en este orden:** I El problema · II Marco teórico · III Marco metodológico · IV Desarrollo de
+la propuesta · V Resultados · VI Conclusiones y recomendaciones; más la introducción, que se escribe al final.
+
+Capítulos III en adelante: se trabajan en clase con la vicerrectora (Eugenio, 2026-12-03).
+
+El resumen de septiembre que vivía aquí (BIM‑5D, aprendizaje automático, multidominio y el caso de la clínica como
+evidencia) quedó retirado por la v9: ver [esqueleto_tesis.md](../esqueleto_tesis.md) §3. El tablero de abajo conserva
+el estado y el orden de escritura de septiembre hasta que empiece la redacción de enero.
 
 ## 2. Tablero de estado
 
