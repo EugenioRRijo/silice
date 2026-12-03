@@ -8,7 +8,7 @@ import type { ObraAbierta } from "../../marco/obraAbierta";
 import { ContextoAplicacion } from "../../shell/contexto";
 import type { Aplicacion } from "../../shell/contexto";
 import { UsarPrecio } from "./UsarPrecio";
-import type { Estudio } from "./logica";
+import type { Estudio } from "../../api/mercado";
 
 // Tarea 25 (plan de montar un presupuesto; diseno §11, meta 4): al usar un precio de compra, la casilla «Declararlo
 // precio del corte» lo deja ademas como precio del corte de la obra abierta, para que Control de obra separe el desvio

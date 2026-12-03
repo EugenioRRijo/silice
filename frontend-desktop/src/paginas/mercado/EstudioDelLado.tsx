@@ -1,7 +1,9 @@
 import { Button } from "@carbon/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { ErrorDeApi, pedir } from "../../api/cliente";
+import { ErrorDeApi } from "../../api/cliente";
+import { estudioDelLado, rutaDelEstudio } from "../../api/mercado";
+import type { Estudio, Lado } from "../../api/mercado";
 import { AvisoError } from "../../comun/AvisoError";
 import { CampoConBusqueda } from "../../comun/CampoConBusqueda";
 import { CampoTexto } from "../../comun/CampoTexto";
@@ -15,8 +17,7 @@ import { AnotarObservacion } from "./AnotarObservacion";
 import { Cifras } from "./Cifras";
 import { Observaciones } from "./Observaciones";
 import { UsarPrecio } from "./UsarPrecio";
-import { DIAS_POR_OMISION, buscadorDeInsumos, describirError, diasValidos, normalizarDias, rutaDelEstudio } from "./logica";
-import type { Estudio, Lado } from "./logica";
+import { DIAS_POR_OMISION, buscadorDeInsumos, describirError, diasValidos, normalizarDias } from "./logica";
 
 interface Elegido {
   codigo: string;
@@ -59,7 +60,7 @@ function useEstudio(ruta: string | null, version: number, alExpirar: () => void)
   useEffect(() => {
     if (ruta === null) return;
     let vigente = true;
-    pedir<Estudio>(ruta).then(
+    estudioDelLado(ruta).then(
       (estudio) => {
         if (vigente) setCarga({ ruta, version, valor: { estado: "listo", estudio, recargando: false } });
       },

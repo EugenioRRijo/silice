@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import { LineaDeEquivalencia, textoDeEquivalencia, textoDeEquivalenciaExacta } from "./LineaDeEquivalencia";
-import type { Equivalencia } from "./LineaDeEquivalencia";
+import type { Equivalencia } from "../api/mercado";
 
 // Tarea D2 (decisiones del 27/10/2026): un precio del corte en otra moneda se convierte con la tasa del BCV y la
 // conversion queda a la vista en una linea. Las cifras llegan como texto exacto (punto decimal) y la pantalla solo las

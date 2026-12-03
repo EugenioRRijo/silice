@@ -9,7 +9,7 @@ import { CampoTexto } from "../../comun/CampoTexto";
 import { EsqueletoPagina } from "../../comun/EsqueletoPagina";
 import { mensajeDeError } from "../../comun/errores";
 import { textoDeEquivalenciaExacta } from "../../comun/LineaDeEquivalencia";
-import type { Equivalencia } from "../../comun/LineaDeEquivalencia";
+import type { Equivalencia } from "../../api/mercado";
 import { Severidad } from "../../comun/Severidad";
 import { TablaDensa } from "../../comun/TablaDensa";
 import type { ColumnaDensa, FilaDensa } from "../../comun/TablaDensa";
