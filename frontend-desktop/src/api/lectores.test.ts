@@ -1,6 +1,6 @@
 // Lectores pequeños de la frontera con la API (ADR 18, A5): cada uno valida un dato desconocido y dice DÓNDE falló.
 import { describe, expect, test } from "vitest";
-import { booleano, decimal, entero, lista, nulable, objeto, opcional, texto } from "./lectores";
+import { booleano, decimal, entero, lista, nulable, objeto, opcional, registro, texto, uno } from "./lectores";
 
 function mensajeDe(fn: () => unknown): string {
   try {
@@ -68,5 +68,23 @@ describe("combinadores", () => {
     expect(booleano(false)).toBe(false);
     expect(() => booleano("true")).toThrow();
     expect(() => texto(3)).toThrow();
+  });
+});
+
+describe("uno y registro", () => {
+  test("uno acepta solo los valores declarados y el tipo queda acotado", () => {
+    const lado = uno("compra", "cobro");
+    expect(lado("cobro")).toBe("cobro");
+    expect(mensajeDe(() => objeto({ lado })({ lado: "venta" }))).toContain("lado");
+    expect(() => lado(1)).toThrow();
+  });
+
+  test("registro lee un diccionario de claves libres y nombra la clave que falló", () => {
+    const leer = registro(entero);
+    expect(leer({ CRITICO: 1, ERROR: 0 })).toEqual({ CRITICO: 1, ERROR: 0 });
+    expect(mensajeDe(() => objeto({ por_severidad: leer })({ por_severidad: { CRITICO: "1" } }))).toContain(
+      "por_severidad.CRITICO",
+    );
+    expect(() => leer([])).toThrow();
   });
 });
