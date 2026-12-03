@@ -6,7 +6,8 @@ import { App } from "./App";
 import { useAnunciar } from "./comun/Anunciador";
 import { PAGINAS } from "./shell/rutas";
 import oraculo from "../../tests/fixtures/replica/libro_minimo.json";
-import type { LibroAuditadoRespuesta, LibroVisualRespuesta } from "./api/tipos";
+import type { LibroAuditadoRespuesta } from "./api/librosAuditoria";
+import type { LibroVisualRespuesta } from "./api/tipos";
 import { crearHojaFalsa } from "./visor/hojaFalsa";
 
 function json(cuerpo: unknown, estado = 200): Response {
