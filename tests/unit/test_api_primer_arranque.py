@@ -673,8 +673,8 @@ def test_con_veinte_fallos_de_todo_el_equipo_el_reclamo_da_429_sin_calcular_hash
 
 @pytest.mark.usefixtures("vacia")
 def test_una_base_ocupada_es_503(monkeypatch) -> None:
-    def ocupada(_sesion) -> None:
-        raise ValueError(MENSAJE_OCUPADA)
+    def ocupada(_sesion) -> None:  # el tipo que lanza `_tomar_escritura` de verdad
+        raise cuentas.BaseOcupada(MENSAJE_OCUPADA)
 
     codigo = emitir()
     original = cuentas._tomar_escritura
