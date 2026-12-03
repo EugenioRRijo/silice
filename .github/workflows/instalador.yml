@@ -60,8 +60,8 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
         with:
           version: "0.11.9"
           enable-cache: true
@@ -86,17 +86,17 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: astral-sh/setup-uv@v10.1.0
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
         with:
           version: "0.11.9"
           enable-cache: true
 
       - name: Instalar Node 22 (solo para compilar la interfaz; no viaja)
-        uses: actions/setup-node@v6.5.0 # etiqueta exacta, sin v6 flotante
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
           cache: npm
@@ -220,7 +220,7 @@ jobs:
 
       - name: Subir el instalador y sus sumas
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: instalador-${{ matrix.perfil }}
           path: |
@@ -232,7 +232,7 @@ jobs:
 
       - name: Subir el tamaño
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: tamanos-${{ matrix.perfil }}
           path: build/salida/tamanos-${{ matrix.perfil }}.json
@@ -240,7 +240,7 @@ jobs:
 
       - name: Subir el resultado de pip-audit
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: pip-audit-${{ matrix.perfil }}
           path: build/salida/pip-audit-${{ matrix.perfil }}.json
@@ -248,7 +248,7 @@ jobs:
 
       - name: Subir los registros de la prueba de humo
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: humo-${{ matrix.perfil }}
           path: humo-salida
