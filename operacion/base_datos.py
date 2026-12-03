@@ -1,12 +1,16 @@
 """Abrir una base de Sílice: `preparar_base` y la lista de casos (RF-96; spec S5 §6.4 y §6.6).
 
 Un caso se abre **solo** con `preparar_base` (RV-5). Una base nueva nace en `head` por las
-revisiones. Una base anterior (sin `alembic_version`: la 0.5.0 o una de desarrollo creada con
-`create_all`) o con una revisión vieja se **respalda** (juego con ficha, `operacion.respaldo`), se
-migra sobre una **copia de trabajo** y, solo si llega entera a `head`, se devuelve a su archivo con
-la API de respaldo de `sqlite3`, que es transaccional: si algo falla antes, el archivo original no
-se tocó (su SHA-256 es el de antes). Una base de una versión más nueva, ilegible, bloqueada o no
-adoptable se rechaza con un mensaje que dice qué hacer, sin modificarla.
+revisiones, en un archivo aparte de la misma carpeta que se publica de una vez al terminar
+(`publicar_sin_pisar`): quien lee la ruta a la vez (la cartera recorre todas las carpetas) la ve
+inexistente o entera, nunca a medio migrar, y dos peticiones a la vez la crean una sola vez (la
+segunda espera el cerrojo y la encuentra al día). Una base anterior (sin `alembic_version`: la
+0.5.0 o una de desarrollo creada con `create_all`) o con una revisión vieja se **respalda** (juego
+con ficha, `operacion.respaldo`), se migra sobre una **copia de trabajo** y, solo si llega entera a
+`head`, se devuelve a su archivo con la API de respaldo de `sqlite3`, que es transaccional: si algo
+falla antes, el archivo original no se tocó (su SHA-256 es el de antes). Una base de una versión
+más nueva, ilegible, bloqueada o no adoptable se rechaza con un mensaje que dice qué hacer, sin
+modificarla.
 
 Dos destinos (DA-S5-7): la base de cada caso y la de la instalación, cada una con su entorno en
 `migraciones/<destino>/` y su `alembic_version`. Sin `alembic.ini`: la configuración se arma aquí.
@@ -20,9 +24,12 @@ arranca (el lanzador, las pruebas), no entrada del usuario: se preparan sin pasa
 from __future__ import annotations
 
 import functools
+import os
 import re
+import secrets
 import shutil
 import sqlite3
+import threading
 import unicodedata
 from collections.abc import Mapping, Sequence
 from contextlib import closing
@@ -133,6 +140,11 @@ def deshacer_revisiones(ruta: Path, destino: Destino, objetivo: str = "base") ->
 
 
 SUFIJO_TRABAJO = ".migrando"
+#: El archivo donde nace una base nueva: `<nombre>.<azar>.naciendo`, en su misma carpeta (el
+#: renombrado es atómico solo dentro de un volumen) y sin `.db` al final, así que `listar_casos` no
+#: lo ve. Lo que deja SQLite a su lado lleva el mismo nombre más `-journal`, `-wal` o `-shm`.
+SUFIJO_NACIMIENTO = ".naciendo"
+AUXILIARES_SQLITE = ("-journal", "-wal", "-shm")
 EXTENSION = ".db"
 LARGO_MAXIMO_NOMBRE = 80
 CABECERA_SQLITE = b"SQLite format 3\x00"
@@ -257,14 +269,84 @@ def _clasificar(ruta: Path, destino: Destino) -> tuple[str, EstadoBase]:
     return "pendiente", estado
 
 
-def _crear(ruta: Path, destino: Destino) -> None:
-    ruta.parent.mkdir(parents=True, exist_ok=True)
+#: Una base nueva se crea de a una por proceso: quien llega segundo espera y vuelve a mirar.
+_naciendo = threading.Lock()
+
+
+def _todo_en_el_archivo(ruta: Path) -> None:
+    """Pasa la base cerrada `ruta` al diario DELETE: todo lo escrito queda en el archivo principal
+    (ni `-wal` ni `-shm` que pierda un renombrado). Los motores de Sílice vuelven a WAL al
+    conectarse."""
+    with closing(sqlite3.connect(ruta)) as conexion:
+        conexion.execute("PRAGMA journal_mode = DELETE").fetchall()
+
+
+def publicar_sin_pisar(origen: Path, destino: Path) -> None:
+    """Lleva la base `origen` (cerrada) a `destino` de una vez, sin pisar nada: `FileExistsError`
+    si `destino` ya existe, y entonces `origen` queda donde estaba. Antes deja todo en el archivo
+    principal (`_todo_en_el_archivo`). En Windows `os.rename` falla si el destino existe; en POSIX
+    pisaría, así que se enlaza (falla igual) y se quita el origen."""
+    _todo_en_el_archivo(origen)
+    if os.name == "nt":
+        os.rename(origen, destino)
+        return
     try:
-        aplicar_revisiones(ruta, destino)
+        os.link(origen, destino)
+    except FileExistsError:
+        raise
+    except OSError:  # un volumen sin enlaces duros (FAT, algunas unidades de red)
+        if destino.exists():
+            raise FileExistsError(destino) from None
+        os.rename(origen, destino)
+        return
+    origen.unlink()
+
+
+def _quitar_con_auxiliares(ruta: Path) -> None:
+    for resto in (ruta, *(ruta.with_name(ruta.name + s) for s in AUXILIARES_SQLITE)):
+        try:
+            resto.unlink(missing_ok=True)
+        except OSError:
+            pass  # Windows: aún abierto; lo nombra `SUFIJO_NACIMIENTO` y no se lista
+
+
+def _crear(ruta: Path, destino: Destino) -> None:
+    """Migra a `head` un archivo nuevo junto a `ruta` y lo publica en `ruta` al terminar. Si
+    `ruta` existe (vacía o sin tablas: `_clasificar` ya lo dijo, con el cerrojo tomado) se
+    reemplaza; si otro proceso la publicó entre tanto, gana el primero y la nuestra se descarta.
+    Un fallo no deja nada: ni `ruta` ni el archivo de trabajo."""
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    trabajo = ruta.with_name(f"{ruta.name}.{secrets.token_hex(8)}{SUFIJO_NACIMIENTO}")
+    try:
+        aplicar_revisiones(trabajo, destino)  # dispone su motor: el archivo queda cerrado
+        if ruta.exists():
+            _todo_en_el_archivo(trabajo)
+            os.replace(trabajo, ruta)  # vacía o sin tablas: no hay nada que perder
+        else:
+            try:
+                publicar_sin_pisar(trabajo, ruta)
+            except FileExistsError:
+                pass  # otro proceso la creó a la vez: el primero gana
     except ErrorDeBase:
         raise
     except Exception as error:  # una revisión puede lanzar cualquier cosa
         raise MigracionFallida(f"No se pudo crear {ruta.name}: {error}.") from error
+    finally:
+        _quitar_con_auxiliares(trabajo)
+
+
+def _clasificar_y_crear(ruta: Path, destino: Destino) -> tuple[str, EstadoBase]:
+    """`_clasificar`; si la base es nueva, la crea con el cerrojo tomado tras volver a mirar
+    (otra petición pudo crearla mientras esperaba) y devuelve «creada»."""
+    clase, estado = _clasificar(ruta, destino)
+    if clase != "nueva":
+        return clase, estado
+    with _naciendo:
+        clase, estado = _clasificar(ruta, destino)
+        if clase != "nueva":
+            return clase, estado
+        _crear(ruta, destino)
+        return "creada", estado
 
 
 def _devolver(
@@ -354,12 +436,11 @@ def preparar_base(
     anterior, la respalda y la migra (spec S5 §6.4). Idempotente. `motivo` rotula el juego de
     respaldo (las subidas usan `MOTIVO_SUBIDA` para no desplazar al de la migración real)."""
     ruta = Path(ruta)
-    clase, estado = _clasificar(ruta, destino)
+    clase, estado = _clasificar_y_crear(ruta, destino)
     head = revision_head(destino)
     if clase == "al_dia":
         return ResultadoPreparacion(ruta, destino, estado.revision, head, None, False)
-    if clase == "nueva":
-        _crear(ruta, destino)
+    if clase == "creada":
         return ResultadoPreparacion(ruta, destino, None, head, None, True)
     juego = _migrar([(ruta, destino)], entorno, motivo)
     return ResultadoPreparacion(ruta, destino, estado.revision, head, juego, False)
@@ -372,14 +453,13 @@ def migrar_todo(entorno: Mapping[str, str] | None = None) -> list[ResultadoPrepa
     resultados: list[ResultadoPreparacion] = []
     pendientes: list[tuple[Path, Destino, str | None]] = []
     for ruta, destino in candidatos:
-        clase, estado = _clasificar(ruta, destino)
+        clase, estado = _clasificar_y_crear(ruta, destino)
         head = revision_head(destino)
         if clase == "al_dia":
             resultados.append(
                 ResultadoPreparacion(ruta, destino, estado.revision, head, None, False)
             )
-        elif clase == "nueva":
-            _crear(ruta, destino)
+        elif clase == "creada":
             resultados.append(ResultadoPreparacion(ruta, destino, None, head, None, True))
         else:
             pendientes.append((ruta, destino, estado.revision))

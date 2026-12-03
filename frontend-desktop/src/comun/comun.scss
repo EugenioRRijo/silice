@@ -200,6 +200,28 @@ html .cds--cc--tooltip p {
   font-size: 0.75rem !important;
 }
 
+// Carbon Charts pone en `.cds--chart-holder` su propia tabla de tokens (la del tema white o g100, según la opción `theme`),
+// y esa tabla tapa la de Sílice (tokens.scss), que vive en :root y en `.cds--g10`: dentro del gráfico el área de trazado
+// salía blanca o #161616 sobre una hoja crema o #1C1A18, y el título, los ejes, la cuadrícula, el globo y el hueco de cada
+// punto en los grises fríos de Carbon (revisión visual T3, 2026-11-28; graficosCarbon.estilos.test.ts). Aquí se vuelven a
+// apuntar a la cara. `html` sube la especificidad a (0,2,1) para ganarle a `.cds--chart-holder[data-carbon-theme=g100]`
+// (0,2,0) sin depender del orden de las hojas; el color de cada serie no se toca (lo manda paletaGraficos.ts).
+html .cds--chart-holder[data-carbon-theme],
+html .cds--chart-holder {
+  --cds-grid-bg: var(--silice-hoja);
+  --cds-layer-accent-01: var(--silice-linea);
+  --cds-text-primary: var(--silice-t1);
+  --cds-text-secondary: var(--silice-t2);
+  --cds-layer-01: var(--silice-hoja);
+  --cds-layer-02: var(--silice-alzado);
+}
+
+// La cifra del globo de Producción y de Mercado va en un <strong>: dentro de un globo angosto «3.100,00 Bs» se partía y la
+// unidad quedaba sola en la segunda línea.
+html .cds--cc--tooltip strong {
+  white-space: nowrap;
+}
+
 // Un código de partida («C-000.000.001») se lee entero: no se parte en dos líneas.
 .silice-informe__codigo {
   white-space: nowrap;

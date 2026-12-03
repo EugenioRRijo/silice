@@ -6,6 +6,8 @@ import { pedir } from "../../api/cliente";
 import type { Equivalencia } from "../../comun/LineaDeEquivalencia";
 import type { GrupoDeResultados } from "../../comun/logicaBusqueda";
 import { plano } from "../../comun/normalizar";
+import { ORDEN_DE_SLOTS } from "../../comun/paletaGraficos";
+import { compararDecimales } from "../../comun/TablaDensa";
 import { unidadEscrita } from "../../comun/unidades";
 import { formatoEsVe } from "../../indicadores/formatoEsVe";
 
@@ -227,3 +229,100 @@ export function cotizacionEsVe(texto: string): string {
   return m ? `${m[1]}${m[4]}/${m[3]}/${m[2]}` : texto;
 }
 
+
+// --- Histórico de precios: la familia de un insumo y qué insumos se grafican --------------------------------------------
+// El catálogo no trae una familia de material (solo el tipo: material, equipo o mano de obra), así que la familia sale de
+// una regla simple y escrita: la primera palabra del nombre («Tubería PVC 4 pulg» y «Tuberia PVC 6 pulg» son de la familia
+// Tubería; «Cemento Portland», de Cemento). Se agrupa sin tildes ni mayúsculas y se muestra con su primera mayúscula (con
+// tilde si alguna de las grafías la trae). Un nombre sin palabra de dos letras o más cae en «Otros». Si el catálogo llega a
+// traer una familia propia, solo cambia esta función.
+export interface FamiliaDeInsumos {
+  clave: string;
+  nombre: string;
+  insumos: string[];
+}
+
+const PALABRA = /\p{L}[\p{L}\p{M}]+/u;
+
+const llevaTilde = (texto: string) => plano(texto) !== texto.toLowerCase();
+
+export function familiaDelInsumo(descripcion: string): { clave: string; nombre: string } {
+  const palabra = PALABRA.exec(descripcion)?.[0];
+  if (palabra === undefined) return { clave: "otros", nombre: "Otros" };
+  const minusculas = palabra.toLowerCase();
+  return { clave: plano(palabra), nombre: minusculas.charAt(0).toUpperCase() + minusculas.slice(1) };
+}
+
+// Las familias de una lista de insumos, ordenadas por nombre; cada una con sus insumos en el orden en que llegan.
+export function familiasDeInsumos(insumos: readonly string[]): FamiliaDeInsumos[] {
+  const porClave = new Map<string, FamiliaDeInsumos>();
+  for (const insumo of insumos) {
+    const { clave, nombre } = familiaDelInsumo(insumo);
+    const previa = porClave.get(clave);
+    if (previa === undefined) {
+      porClave.set(clave, { clave, nombre, insumos: [insumo] });
+      continue;
+    }
+    previa.insumos.push(insumo);
+    // Entre «Tuberia» y «Tubería» se muestra la que lleva tilde.
+    if (!llevaTilde(previa.nombre) && llevaTilde(nombre)) previa.nombre = nombre;
+  }
+  return [...porClave.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+}
+
+// Cuántos insumos caben a la vez en el gráfico: uno por cada tono de la paleta, que no se recicla.
+export const MAXIMO_DE_INSUMOS = ORDEN_DE_SLOTS.length;
+
+// Los insumos que se grafican cuando la persona no eligió: todos si caben en `tope`; si no, los `tope` de mayor variación
+// (en valor absoluto, sube o baja, la mayor de sus cambios del período), que se muestran en el orden de `orden` (la lista
+// completa del período). El empate lo decide ese orden. `fuera` son los que no entraron. Se compara el texto de la API, sin
+// convertirlo en número.
+export function insumosPorOmision(
+  cambios: readonly { insumo: string; variacion: string }[],
+  orden: readonly string[],
+  tope: number = MAXIMO_DE_INSUMOS,
+): { mostrados: string[]; fuera: string[] } {
+  if (orden.length <= tope) return { mostrados: [...orden], fuera: [] };
+  const mayor = new Map<string, string>();
+  for (const { insumo, variacion } of cambios) {
+    const absoluta = variacion.replace(/^-/, "");
+    const previa = mayor.get(insumo);
+    if (previa === undefined || compararDecimales(absoluta, previa) > 0) mayor.set(insumo, absoluta);
+  }
+  const clasificados = [...orden].sort((a, b) => compararDecimales(mayor.get(b) ?? "0", mayor.get(a) ?? "0") || orden.indexOf(a) - orden.indexOf(b));
+  const quedan = new Set(clasificados.slice(0, tope));
+  return { mostrados: orden.filter((n) => quedan.has(n)), fuera: orden.filter((n) => !quedan.has(n)) };
+}
+
+// Lo que muestra el histórico de precios con la familia y los insumos elegidos. `orden` es la lista completa del período
+// (la identidad de cada insumo: de ahí sale su color); `elegidos` es nulo mientras la persona no eligió insumos uno a uno.
+// Con una elección, se grafica esa (lo de otra familia se descarta); sin ella, todos los de la familia si caben en ocho, y si
+// no, los ocho de mayor variación (`fuera` dice cuáles no entraron).
+export interface VistaDelHistorico {
+  presentes: string[]; // los insumos de los cambios que llegaron, en el orden de `orden`
+  familias: FamiliaDeInsumos[];
+  familiaActiva: string; // la clave de la familia elegida ("" = todas)
+  enFamilia: string[]; // los insumos entre los que se puede elegir
+  visibles: string[]; // los que se grafican
+  fuera: string[]; // los de la familia que no caben por omisión
+}
+
+export function vistaDelHistorico(
+  cambios: readonly { insumo: string; variacion: string }[],
+  orden: readonly string[],
+  familia: string,
+  elegidos: readonly string[] | null,
+): VistaDelHistorico {
+  const hay = new Set(cambios.map((c) => c.insumo));
+  const presentes = [...orden.filter((n) => hay.has(n)), ...[...hay].filter((n) => !orden.includes(n))];
+  const familias = familiasDeInsumos(presentes);
+  const familiaActiva = familias.some((f) => f.clave === familia) ? familia : "";
+  const enFamilia = familiaActiva === "" ? presentes : (familias.find((f) => f.clave === familiaActiva)?.insumos ?? presentes);
+  const propios = new Set((elegidos ?? []).filter((n) => enFamilia.includes(n)));
+  if (propios.size > 0) return { presentes, familias, familiaActiva, enFamilia, visibles: enFamilia.filter((n) => propios.has(n)), fuera: [] };
+  const { mostrados, fuera } = insumosPorOmision(
+    cambios.filter((c) => enFamilia.includes(c.insumo)),
+    enFamilia,
+  );
+  return { presentes, familias, familiaActiva, enFamilia, visibles: mostrados, fuera };
+}
