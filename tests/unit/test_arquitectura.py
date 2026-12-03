@@ -1768,7 +1768,7 @@ MODULOS_GRANDES: dict[str, int] = {
     "scripts/recorrido_ux_playwright.py": 2185,
     "scripts/fusion_verificar.py": 2124,
     "adapters/hoja_empresa/reglas.py": 1145,
-    "aplicacion/composicion.py": 1471,
+    "aplicacion/composicion.py": 1469,
     "adapters/hoja_empresa/pdf.py": 1389,
     "adapters/hoja_empresa/escritor/calculos.py": 1317,
     "scripts/probar_precios_maprex.py": 1222,
