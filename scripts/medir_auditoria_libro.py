@@ -335,9 +335,19 @@ def intervalo_wilson(aciertos: int, total: int) -> str:
     return f"[{porcentaje(bajo)}; {porcentaje(alto)}]"
 
 
+#: El modo de inyección cuya cifra decide el criterio de fracaso del 50 %. Es la única fuente de
+#: esa decisión (acta de la cifra oficial, segunda enmienda del 2026-12-03, Eugenio: «Cambiar a
+#: "cualquier hallazgo"»).
+MODO_OFICIAL = "una_por_vez"
+_NOMBRE_DEL_MODO = {
+    "una_por_vez": "una por vez (cualquier hallazgo nuevo)",
+    "todas_a_la_vez": "todas las fallas a la vez (celda exacta)",
+}
+_MODO_SECUNDARIO = next(m for m in _NOMBRE_DEL_MODO if m != MODO_OFICIAL)
 NOTA_CIFRA_OFICIAL = (
-    "La cifra oficial de detección es la de todas las fallas a la vez (acta del 2026-11-25); "
-    "la de una por vez es secundaria y no decide el fracaso."
+    f"La cifra oficial de detección es la de {_NOMBRE_DEL_MODO[MODO_OFICIAL]}; la de "
+    f"{_NOMBRE_DEL_MODO[_MODO_SECUNDARIO]} es secundaria, se informa siempre y no decide el "
+    "fracaso."
 )
 
 
