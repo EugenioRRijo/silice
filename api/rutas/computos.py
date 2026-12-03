@@ -15,11 +15,11 @@ from api.acceso import EDITAR
 from api.archivos import guardar_subida
 from api.esquemas import ItemComputoRespuesta
 from aplicacion.computo_csv import a_la_forma_de_siempre
-from core.contracts import AdaptadorDominio, Dominio, ItemComputo
+from aplicacion.registro_adaptadores import SinElExtraDeIfc, adaptador_para
+from core.contracts import AdaptadorDominio, ItemComputo
 
 router = APIRouter(tags=["computos"])
 
-_EXTENSION_IFC = ".ifc"
 #: El 422 de unos `codigos` que no son el mapeo: fijo, no repite lo enviado ni el error de `json`.
 MENSAJE_CODIGOS = (
     "'codigos' debe ser un objeto JSON que asocie cada tipo de elemento a su codigo de partida, "
@@ -47,44 +47,13 @@ def _mapeo_de_codigos(texto: str | None) -> dict[str, str] | None:
 def _adaptador(
     dominio: str, codigos: dict[str, str] | None, nombre_archivo: str | None = None
 ) -> AdaptadorDominio:
-    """El adaptador del dominio pedido.
-
-    El civil acepta dos entradas, decididas por la extension del archivo subido (seccion 7 de la
-    spec de F.1): `.ifc` (compuerta G1, `Pset_APU` ya trae el codigo de partida, no hace falta
-    `codigos`) o tabular (CSV, exige el mapeo `codigos` de tipo de elemento a codigo_partida).
-    """
-    if dominio == Dominio.CIVIL:
-        if (nombre_archivo or "").lower().endswith(_EXTENSION_IFC):
-            try:
-                from adapters.civil.ifc import AdaptadorCivilIFC
-            except ImportError as exc:
-                raise HTTPException(
-                    status_code=400,
-                    detail="no se pudo leer el archivo .ifc: instala el extra civil (ifcopenshell)",
-                ) from exc
-
-            return AdaptadorCivilIFC()
-        if codigos is None:
-            raise ValueError(
-                "el dominio civil exige 'codigos' (mapeo de tipo de elemento a codigo_partida) "
-                "cuando el archivo no es .ifc"
-            )
-        from adapters.civil.tabular import AdaptadorCivilTabular
-
-        return AdaptadorCivilTabular(codigos)
-    if dominio == Dominio.TELECOM:
-        from adapters.telecom.adaptador import AdaptadorTelecom
-
-        return AdaptadorTelecom()
-    if dominio == Dominio.INDUSTRIAL:
-        from adapters.industrial.adaptador import AdaptadorIndustrial
-
-        return AdaptadorIndustrial()
-    if dominio == Dominio.SISTEMAS:
-        from adapters.sistemas.adaptador import AdaptadorSistemas
-
-        return AdaptadorSistemas()
-    raise ValueError(f"dominio no reconocido: {dominio!r}")
+    """El adaptador del dominio pedido, del registro único (`aplicacion/registro_adaptadores.py`).
+    Sin el extra de IFC, un `.ifc` es 400; un dominio sin entrada o un civil tabular sin `codigos`
+    es el `ValueError` que el manejador global responde con 422."""
+    try:
+        return adaptador_para(dominio, nombre_archivo or "", codigos)
+    except SinElExtraDeIfc as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
 
 
 @router.post("/computos/{dominio}", response_model=list[ItemComputoRespuesta], dependencies=EDITAR)
