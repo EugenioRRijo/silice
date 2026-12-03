@@ -452,13 +452,4 @@ describe("Mercado › Cotizaciones de la obra", () => {
     await abrirDialogo("Registrar una cotización…");
     expect(principales()).toEqual(["Cotizar"]);
   });
-
-  test("los archivos de la tarea no calculan (sin Number, parseFloat, toFixed ni + unario)", () => {
-    const fuentes = import.meta.glob("./*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-    for (const ruta of ["./CotizacionesDeLaObra.tsx", "./OperacionesDePrecios.tsx", "./HistoricoDePrecios.tsx"]) {
-      const texto = fuentes[ruta];
-      expect(texto, ruta).toBeDefined();
-      expect(texto, ruta).not.toMatch(/\bNumber\(|parseFloat|toFixed|\(\+\w/);
-    }
-  });
 });

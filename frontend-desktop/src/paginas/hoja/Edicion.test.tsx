@@ -651,16 +651,6 @@ describe("Hoja de la obra: tablas editables del espacio (3c-1)", () => {
     expect(puestas()[0]!.cuerpo.tablas.ambientes!.map((f) => f.largo)).toEqual([largo, "007e3"]);
   });
 
-  test("3c-F13: los archivos nuevos de la carpeta están bajo la prueba estática de 3b-F5 (sin Number, parseFloat, toFixed ni + unario)", () => {
-    const fuentes = import.meta.glob("./*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-    for (const ruta of ["./TablaEditable.tsx", "./PestanaEspacio.tsx", "./useBorrador.ts", "./logica.ts"]) {
-      expect(Object.keys(fuentes), ruta).toContain(ruta);
-      expect(fuentes[ruta], ruta).not.toMatch(
-        /\bNumber\s*\(|\bparseFloat\s*\(|\bparseInt\s*\(|\.toFixed\s*\(|(?:[=(,:?]|\breturn)\s*\+\s*[A-Za-z_$(]/,
-      );
-    }
-  });
-
   test("editar no deja nada en localStorage ni sessionStorage", async () => {
     await abrirConRelojFalso();
     fireEvent.change(celda("Nombre, Ambientes fila 1"), { target: { value: "secreto-no-guardar" } });

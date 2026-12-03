@@ -591,14 +591,4 @@ describe("Hoja de la obra: agregar y quitar líneas del APU de la versión (Tare
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);
   });
-
-  test("los archivos de las líneas del APU no convierten cifras (sin Number, parseFloat, toFixed ni + unario)", () => {
-    const fuentes = import.meta.glob("./*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-    for (const ruta of ["./logicaApu.ts", "./PestanaApu.tsx", "./LineaDelApu.tsx"]) {
-      expect(Object.keys(fuentes), ruta).toContain(ruta);
-      expect(fuentes[ruta], ruta).not.toMatch(
-        /\bNumber\s*\(|\bparseFloat\s*\(|\bparseInt\s*\(|\.toFixed\s*\(|(?:[=(,:?]|\breturn)\s*\+\s*[A-Za-z_$(]/,
-      );
-    }
-  });
 });

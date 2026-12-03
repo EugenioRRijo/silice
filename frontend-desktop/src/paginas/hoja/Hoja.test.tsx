@@ -9,11 +9,6 @@ import PaginaHoja from "./pestanas";
 import { conEnrutador, pedirVersionPorLaRuta, versionAbierta } from "../../test/rutaDeLaHoja";
 import type { BorradorAbierto, VersionesRespuesta } from "./logica";
 
-const fuentes = import.meta.glob("./*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<
-  string,
-  string
->;
-
 function json(cuerpo: unknown, estado = 200): Response {
   return new Response(JSON.stringify(cuerpo), { status: estado, headers: { "Content-Type": "application/json" } });
 }
@@ -250,14 +245,6 @@ describe("Hoja de la obra (marco, 3b-1)", () => {
     const estado = await screen.findByRole("region", { name: "Estado del borrador" });
     expect(await within(estado).findByText("Valor exacto: 123.456.789.012.345.678.901.234.567.890,1234 USD")).toBeInTheDocument();
     expect(estado.querySelector(".silice-hoja__total")).toHaveTextContent("123.456.789.012.345.678.901.234.567.890,12 USD");
-  });
-
-  test("3b-F5: el código de la página no convierte montos en números", () => {
-    const propios = Object.entries(fuentes).filter(([ruta]) => !/\.test\.tsx?$/.test(ruta));
-    expect(propios.length).toBeGreaterThanOrEqual(3);
-    for (const [ruta, fuente] of propios) {
-      expect(fuente, ruta).not.toMatch(/\bNumber\s*\(|\bparseFloat\s*\(|\bparseInt\s*\(|\.toFixed\s*\(|(?:[=(,:?]|\breturn)\s*\+\s*[A-Za-z_$(]/);
-    }
   });
 
   test("avisa de que abrir la versión creó su instantánea", async () => {

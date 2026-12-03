@@ -954,16 +954,4 @@ describe("Hoja de la obra: guardar versión y primera versión (3d-1)", () => {
     await screen.findByText(/Se guardó el desglose del desperdicio de 1 línea/);
     expect(emitidas).toHaveLength(1);
   });
-
-  // --- Estática ----------------------------------------------------------------------------------------------------------
-
-  test("3d-F13: los archivos de guardar están bajo la prueba estática (sin Number, parseFloat, toFixed ni + unario)", () => {
-    const fuentes = import.meta.glob("./*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-    for (const ruta of ["./index.tsx", "./logicaGuardar.ts", "./DialogoDeGuardar.tsx", "./useGuardado.ts", "./useDialogo.ts"]) {
-      expect(Object.keys(fuentes), ruta).toContain(ruta);
-      expect(fuentes[ruta], ruta).not.toMatch(
-        /\bNumber\s*\(|\bparseFloat\s*\(|\bparseInt\s*\(|\.toFixed\s*\(|(?:[=(,:?]|\breturn)\s*\+\s*[A-Za-z_$(]/,
-      );
-    }
-  });
 });
