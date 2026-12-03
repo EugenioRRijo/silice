@@ -381,7 +381,7 @@ def test_si_falla_al_final_el_borrador_que_ya_estaba_queda_como_estaba(
     assert sorted(_partidas_del_libro()) == [f"VF-00{n}" for n in range(1, 6)]
 
 
-# --- La frontera de errores al auditar (deuda D-1, tarea 6, A2) ------------------------------------
+# --- La frontera de errores al auditar (deuda D-1, tarea 6, A2) -----------------------------------
 #
 # Un defecto del programa al auditar el libro no se presenta como culpa del archivo: 500 con el
 # mensaje fijo y la traza en el registro. Un libro ilegible sigue siendo 422 con su mensaje.

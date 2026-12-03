@@ -20,7 +20,15 @@ from fastapi import APIRouter
 from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 
-from api.rutas.libros import INDICADORES, ContextoDep, EntradaDep, _ahora, _procesar, _rechazo
+from api.errores import rechazo
+from api.rutas.libros import (
+    ERRORES_DEL_USUARIO,
+    INDICADORES,
+    ContextoDep,
+    EntradaDep,
+    _ahora,
+    _procesar,
+)
 from api.sin_cache import RutaSinCache
 from aplicacion.hallazgos_pdf import (
     FilaDeHallazgo,
@@ -97,7 +105,12 @@ async def pdf_de_la_auditoria(entrada: EntradaDep, contexto: ContextoDep) -> Res
     try:
         contenido = await run_in_threadpool(lambda: pdf_de_hallazgos(informe_de(r, emitido)))
     except Exception as error:  # noqa: BLE001 - frontera: nunca un 500 con traza al cliente
-        raise _rechazo(error, MENSAJE_PDF_HALLAZGOS, "POST /v1/libros/auditoria/pdf") from None
+        raise rechazo(
+            error,
+            del_usuario=ERRORES_DEL_USUARIO,
+            mensaje_fijo=MENSAJE_PDF_HALLAZGOS,
+            que="POST /v1/libros/auditoria/pdf",
+        ) from None
     nombre = nombre_del_pdf_de_hallazgos(entrada.nombre)
     return Response(
         content=contenido,

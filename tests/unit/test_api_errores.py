@@ -13,15 +13,15 @@ import pytest
 from api.errores import rechazo
 
 
-class _DelUsuario(Exception):
+class _DelUsuarioError(Exception):
     """Un error cuyo mensaje es para quien usa el programa."""
 
 
 def test_un_error_del_usuario_es_422_con_su_mensaje(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.ERROR, logger="silice.api"):
         http = rechazo(
-            _DelUsuario("hoja sin APU"),
-            del_usuario=(_DelUsuario,),
+            _DelUsuarioError("hoja sin APU"),
+            del_usuario=(_DelUsuarioError,),
             mensaje_fijo="El libro no se pudo interpretar.",
             que="POST /v1/prueba",
         )
@@ -37,7 +37,7 @@ def test_un_defecto_es_500_con_el_mensaje_fijo_y_la_traza_al_registro(
     with caplog.at_level(logging.ERROR, logger="silice.api"):
         http = rechazo(
             defecto,
-            del_usuario=(_DelUsuario,),
+            del_usuario=(_DelUsuarioError,),
             mensaje_fijo="El libro no se pudo interpretar.",
             que="POST /v1/prueba",
         )

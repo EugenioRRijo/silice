@@ -20,7 +20,8 @@ Como el resto de la Hoja: solo con una cuenta con `editar_hoja` (la clave de API
 `Origin` propios y `Cache-Control: no-store`. Errores: obra que no existe, 404; un libro que no se
 puede leer, un perfil que no existe, ningún renglón que llevar o porcentajes distintos, 422; una
 obra con versiones, otra moneda que la carpeta o que la obra, o sin lista para armar, 409; el
-borrador cambió entretanto, 409; la base, 503.
+borrador cambió entretanto, 409; la base, 503; un fallo del programa al auditar, 500 con un
+mensaje fijo y la traza en el registro (`api/errores.py`).
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ from adapters.hoja_empresa.guardia import ArchivoRechazado
 from adapters.hoja_empresa.modelo import LibroNoInterpretable
 from adapters.hoja_empresa.perfil import PerfilInvalido
 from api.dependencias import SesionDeEscrituraDep, url_de_la_peticion
+from api.errores import rechazo
 from api.presentacion import monto
 from api.rutas import hoja as rutas_hoja
 from api.rutas.hoja import MENSAJE_BASE, CuentaDeLaHoja
@@ -156,10 +158,13 @@ async def llevar_libro(
                 hojas=hojas,
             )
         )
-    except (PerfilInvalido, ArchivoRechazado, LibroNoInterpretable) as error:
-        raise HTTPException(status_code=422, detail=str(error)) from None
-    except Exception:  # noqa: BLE001 - frontera: nunca un 500 con traza
-        raise HTTPException(status_code=422, detail=MENSAJE_LIBRO) from None
+    except Exception as error:  # noqa: BLE001 - frontera: nunca una traza al cliente
+        raise rechazo(
+            error,
+            del_usuario=(PerfilInvalido, ArchivoRechazado, LibroNoInterpretable),
+            mensaje_fijo=MENSAJE_LIBRO,
+            que="POST /v1/hoja/libro",
+        ) from None
     sin_presupuesto = None if hay_presupuesto else (frente or "").strip() or None
     para = para_llevar(auditado, moneda, sin_presupuesto)
     caso, hoy = url_de_la_peticion(request), rutas_hoja._hoy()
