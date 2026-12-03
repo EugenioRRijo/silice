@@ -199,7 +199,9 @@ async def llevar_libro(
         raise HTTPException(status_code=409, detail=MENSAJE_CAMBIO) from None
     except SQLAlchemyError:
         raise HTTPException(status_code=503, detail=MENSAJE_BASE) from None
-    except ValueError as error:  # SinListaParaArmar: la carpeta no tiene lista para armar
+    # ValueError del núcleo: requiere expediente (y SinListaParaArmar: la carpeta no tiene lista
+    # para armar)
+    except ValueError as error:
         raise HTTPException(status_code=409, detail=str(error)) from None
     return LibroLlevadoRespuesta(
         borrador_id=llevado.borrador_id,

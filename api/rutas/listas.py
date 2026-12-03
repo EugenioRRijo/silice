@@ -114,6 +114,7 @@ def vista_previa_de_lista(
             return VistaPreviaRespuesta(
                 desconocidos=[], motivo="No se pudo consultar el catalogo del caso."
             )
+        # ValueError del núcleo: requiere expediente
         except (LookupError, ValueError, ArithmeticError) as error:
             return VistaPreviaRespuesta(desconocidos=[], motivo=str(error))
     return VistaPreviaRespuesta(

@@ -79,7 +79,7 @@ def crear(datos: NuevaClave, activa: Annotated[SesionActiva, EN_EL_EQUIPO]) -> C
     with sesion_de_instalacion() as bd:
         try:
             secreto, fila = claves_api.crear(bd, datos.nombre, activa.login, ahora())
-        except ValueError as error:
+        except claves_api.ClaveSinNombre as error:
             raise HTTPException(status_code=400, detail=str(error)) from None
         return ClaveCreada(id=fila.id, etiqueta=claves_api.etiqueta(fila), secreto=secreto)
 

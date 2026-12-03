@@ -21,6 +21,10 @@ MODULOS = ("auditoria", "obras", "produccion")
 MENSAJE_MODULO = "Ese módulo no existe."
 
 
+class ModuloDesconocido(ValueError):  # noqa: N818 (nombre del dominio)
+    """El módulo que se pide recordar no es uno de `MODULOS`."""
+
+
 @dataclass(frozen=True)
 class Eleccion:
     caso: str | None
@@ -82,9 +86,10 @@ def recordar_preferencias(
     ahora: datetime,
 ) -> None:
     """Recuerda el último módulo y si el sidebar queda fijado; `None` deja el valor como estaba.
-    `ValueError(MENSAJE_MODULO)` si el módulo no es uno de `MODULOS` (antes de escribir nada)."""
+    `ModuloDesconocido(MENSAJE_MODULO)` si el módulo no es uno de `MODULOS` (antes de escribir
+    nada)."""
     if modulo is not None and modulo not in MODULOS:
-        raise ValueError(MENSAJE_MODULO)
+        raise ModuloDesconocido(MENSAJE_MODULO)
     fila = _fila(sesion_ins, usuario_id, ahora)
     if modulo is not None:
         fila.modulo = modulo

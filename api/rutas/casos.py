@@ -124,10 +124,9 @@ class EleccionCaso(BaseModel):
 
 def _describir(ruta: Path) -> CasoRespuesta:
     """El nombre y la ruta relativa a la carpeta de datos; fuera de ella, solo el nombre."""
-    try:
-        relativa = ruta.resolve().relative_to(config.carpeta_datos().resolve()).as_posix()
-    except ValueError:
-        relativa = ruta.name
+    resuelta, datos = ruta.resolve(), config.carpeta_datos().resolve()
+    fuera = not resuelta.is_relative_to(datos)
+    relativa = ruta.name if fuera else resuelta.relative_to(datos).as_posix()
     return CasoRespuesta(nombre=ruta.name, ruta_relativa=relativa)
 
 

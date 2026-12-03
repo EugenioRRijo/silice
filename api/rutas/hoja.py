@@ -612,6 +612,7 @@ def guardar_borrador(
         raise HTTPException(status_code=409, detail=str(error)) from None
     except HojaInvalida as error:  # antes que ValueError: es una subclase
         raise HTTPException(status_code=422, detail=str(error)) from None
+    # ValueError del núcleo: requiere expediente
     except (ValueError, CatalogoIncompleto) as error:
         raise HTTPException(status_code=409, detail=f"No se guardó nada: {error}") from None
     except SQLAlchemyError:

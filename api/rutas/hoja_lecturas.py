@@ -104,6 +104,7 @@ def antes_y_despues(
             filas = hoja_lineas_apu.antes_y_despues(sesion, nombre, Catalogo(sesion), codigo)
         except hoja_lineas_apu.MonedasDistintas as distintas:
             return antes_y_despues_a_respuesta(base, codigo, moneda, [], str(distintas))
+    # ValueError del núcleo: requiere expediente
     except (HojaInvalida, ValueError, CatalogoIncompleto) as error:
         raise HTTPException(status_code=409, detail=f"No se pudo comparar: {error}") from None
     except SQLAlchemyError:

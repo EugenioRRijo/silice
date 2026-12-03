@@ -157,11 +157,10 @@ def reclamar(
 ) -> SesionRespuesta | JSONResponse:
     """Canjea el código: crea el primer administrador (o devuelve el acceso con un código de
     restablecimiento) y abre su sesión."""
-    try:  # la forma ANTES que el código: no distingue un código bueno de uno malo
-        login = cuentas.validar_login(datos.usuario)
-        cuentas.validar_contrasena(datos.contrasena, login)
-    except ValueError as error:  # `ContrasenaInvalida` también lo es: texto de la política
-        raise HTTPException(status_code=422, detail=str(error)) from None
+    # La forma ANTES que el código: no distingue un código bueno de uno malo. Su ValueError
+    # (`ContrasenaInvalida` también lo es) es el 422 global, con el texto de la política.
+    login = cuentas.validar_login(datos.usuario)
+    cuentas.validar_contrasena(datos.contrasena, login)
     momento = ahora()
     try:
         with sesion_de_instalacion() as sesion:
@@ -197,9 +196,7 @@ def reclamar(
                 raise HTTPException(status_code=423, detail=cuentas.MENSAJE_BLOQUEO) from None
             except cuentas.ErrorDeAcceso:
                 raise HTTPException(status_code=401, detail=cuentas.MENSAJE_CODIGO) from None
-            except ValueError as error:
-                if str(error) != cuentas.MENSAJE_BASE_OCUPADA:
-                    raise
+            except cuentas.BaseOcupada:
                 raise HTTPException(status_code=503, detail=cuentas.MENSAJE_BASE_OCUPADA) from None
             anterior = request.cookies.get(COOKIE)
             if anterior:  # la ficha que traía el navegador se cierra (puede ser de otra persona)

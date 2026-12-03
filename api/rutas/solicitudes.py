@@ -163,16 +163,25 @@ def _fila(solicitud: solicitudes.SolicitudListada) -> SolicitudRespuesta:
     )
 
 
-def _estado(error: ValueError | LookupError | PermissionError) -> int:
+#: Los errores de la lógica que no son un 422. Un `ValueError` de otro tipo lo responde el manejador
+#: global (`api/errores.py`); `ErrorDeBase` y `BaseOcupada`, que también lo son, llegan al 503.
+_CON_SU_ESTADO = (
+    PermissionError,
+    LookupError,
+    solicitudes.LoginEnUso,
+    solicitudes.SolicitudResuelta,
+    solicitudes.DemasiadasSolicitudes,
+)
+
+
+def _estado(error: Exception) -> int:
     if isinstance(error, PermissionError):
         return 403
     if isinstance(error, LookupError):
         return 404
-    if isinstance(error, solicitudes.LoginEnUso | solicitudes.SolicitudResuelta):
-        return 409
     if isinstance(error, solicitudes.DemasiadasSolicitudes):
         return 429
-    return 422
+    return 409  # LoginEnUso y SolicitudResuelta
 
 
 def _en_la_instalacion[Resultado](hacer: Callable[[Session], Resultado]) -> Resultado:
@@ -182,9 +191,7 @@ def _en_la_instalacion[Resultado](hacer: Callable[[Session], Resultado]) -> Resu
         with sesion_de_instalacion() as bd:
             try:
                 return hacer(bd)
-            except (ErrorDeBase, cuentas.BaseOcupada):
-                raise  # heredan de ValueError: 503, no 422
-            except (ValueError, LookupError, PermissionError) as error:
+            except _CON_SU_ESTADO as error:  # otro ValueError: el 422 del manejador global
                 raise HTTPException(status_code=_estado(error), detail=str(error)) from None
     except (ErrorDeBase, cuentas.BaseOcupada) as error:
         raise HTTPException(status_code=503, detail=str(error)) from error

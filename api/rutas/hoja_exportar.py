@@ -61,6 +61,7 @@ def exportar_excel(
     vivo = rutas_hoja._vivo(request, activa, id)
     try:
         nombre, contenido = hoja_exportar.excel_del_borrador(vivo, sesion, rutas_hoja._hoy())
+    # ValueError del núcleo: requiere expediente
     except ValueError as error:
         raise HTTPException(
             status_code=422, detail=f"No se pudo preparar el Excel: {error}"

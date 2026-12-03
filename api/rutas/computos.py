@@ -35,7 +35,7 @@ def _mapeo_de_codigos(texto: str | None) -> dict[str, str] | None:
         return None
     try:
         mapeo = json.loads(texto)
-    except ValueError:
+    except json.JSONDecodeError:
         mapeo = None
     if not isinstance(mapeo, dict) or not all(
         isinstance(clave, str) and isinstance(valor, str) for clave, valor in mapeo.items()
