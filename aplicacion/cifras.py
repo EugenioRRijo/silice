@@ -24,6 +24,10 @@ Todo lo demás se rechaza con un mensaje llano, sin adivinar: «2.5» y «1.23»
 espacios entre las cifras (también «1 234»: el espacio de miles NO se acepta, para no confundirlo
 con dos cifras pegadas), «,5», «5,», NaN, Infinity, exponentes («1e3»), «1_000» y las cifras que no
 son 0-9 ASCII. Nunca pasa por coma flotante; el cero negativo se lee como cero.
+
+Hay una segunda regla, la del contrato de la API (`decimal_de_maquina`): el decimal con punto y sin
+separador de miles que escriben el navegador (`leerCifra`) y los clientes de la API. Las dos reglas
+viven aquí, y ningún otro módulo de producción repite ninguna de las dos.
 """
 
 from __future__ import annotations
@@ -38,7 +42,9 @@ __all__ = [
     "MENSAJE_CIFRA",
     "MENSAJE_CIFRA_VACIA",
     "CifraInvalida",
+    "MENSAJE_DECIMAL_DE_MAQUINA",
     "cifra_escrita",
+    "decimal_de_maquina",
     "leer_banda",
     "precision_para",
     "texto_de_cifra",
@@ -58,6 +64,12 @@ AYUDA_CIFRAS = "Escriba los decimales con coma: 2,5; el punto separa los miles: 
 
 # `[0-9]` y no `\d`: en Python `\d` también acepta cifras arábigas o de ancho completo.
 _CIFRA = re.compile(r"(-?)([0-9]+|[1-9][0-9]{0,2}(?:\.[0-9]{3})+)(?:,([0-9]+))?")
+#: El decimal del contrato de la API: punto decimal, sin miles, sin exponente ni signo «+».
+_DECIMAL_DE_MAQUINA = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
+#: Lo que se responde a un decimal de máquina mal escrito.
+MENSAJE_DECIMAL_DE_MAQUINA = (
+    "Escriba un número decimal con punto, sin separador de miles: por ejemplo 1234.5."
+)
 
 
 class CifraInvalida(ValueError):  # noqa: N818 (identificadores en español, NORMAS.md §3)
@@ -79,6 +91,21 @@ def cifra_escrita(texto: str) -> Decimal:
         raise CifraInvalida(MENSAJE_CIFRA)
     signo, entera, decimales = partes.groups()
     valor = Decimal(f"{signo}{entera.replace('.', '')}" + (f".{decimales}" if decimales else ""))
+    return valor.copy_abs() if valor.is_zero() else valor
+
+
+def decimal_de_maquina(texto: str) -> Decimal:
+    """El `Decimal` exacto de un decimal del contrato de la API: «1234.5», «-0.5», «12».
+
+    `CifraInvalida` con `MENSAJE_DECIMAL_DE_MAQUINA` si, sin los blancos de los extremos, no es un
+    signo menos opcional, cifras 0-9 y una parte decimal opcional tras un punto: rechaza «1e3»,
+    «1_000», «+5», «1,5», «.5», «5.», NaN e Infinity, que `Decimal(texto)` aceptaría. El cero
+    negativo se lee como cero, igual que en `cifra_escrita`.
+    """
+    limpio = texto.strip(BLANCOS)
+    if _DECIMAL_DE_MAQUINA.fullmatch(limpio) is None:
+        raise CifraInvalida(MENSAJE_DECIMAL_DE_MAQUINA)
+    valor = Decimal(limpio)
     return valor.copy_abs() if valor.is_zero() else valor
 
 
