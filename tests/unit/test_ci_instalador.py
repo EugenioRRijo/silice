@@ -27,6 +27,21 @@ def test_las_acciones_de_ci_estan_fijadas_por_sha_con_su_version() -> None:
     assert [uso for uso, nota in usos if not re.search(r"#\s*v\d+\.\d+\.\d+\s*$", nota)] == []
 
 
+def test_la_cobertura_global_no_baja_del_90_por_ciento_en_linux() -> None:
+    """Auditoría del tutor (2026-12-03, H19 y R13): con aplicacion/, produccion/ y fusion/ medidos,
+    el total era 95 %; Eugenio fijó 90 % como piso global (por debajo, la CI falla)."""
+    pasos = [paso for trabajo in CI["jobs"].values() for paso in trabajo["steps"]]
+    globales = [
+        paso
+        for paso in pasos
+        if "coverage report" in str(paso.get("run", ""))
+        and "--include" not in str(paso.get("run", ""))
+    ]
+    assert len(globales) == 1
+    assert "--fail-under=90" in globales[0]["run"]
+    assert globales[0].get("if") == "runner.os == 'Linux'"
+
+
 def test_uv_de_ci_es_0_11_9_en_cada_trabajo() -> None:
     versiones = [
         paso["with"]["version"]
