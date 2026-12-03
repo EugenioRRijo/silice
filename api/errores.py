@@ -16,6 +16,8 @@ después de la medición.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
+from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -107,12 +109,21 @@ def manejar_error_aritmetico(_request: Request, _exc: ArithmeticError) -> JSONRe
     )
 
 
+#: Los seis manejadores globales, cada uno con la excepción que atiende, en el orden de registro.
+#: Starlette tipa el manejador como `(Request, Exception)`, aunque solo lo llama con la subclase
+#: registrada; el `Any` del segundo argumento dice eso mismo a mypy sin silenciarlo.
+_MANEJADORES: tuple[tuple[type[Exception], Callable[[Request, Any], JSONResponse]], ...] = (
+    (CatalogoIncompleto, manejar_catalogo_incompleto),
+    (HTTPException, manejar_http_exception),
+    (LookupError, manejar_lookup_error),
+    (ValueError, manejar_value_error),
+    (SQLAlchemyError, manejar_error_de_base),
+    (ArithmeticError, manejar_error_aritmetico),
+)
+
+
 def instalar_manejadores(app: FastAPI) -> None:
     """Registra en `app` los seis manejadores globales (mismo estado y mismo cuerpo que tenían en
     `api/main.py`)."""
-    app.add_exception_handler(CatalogoIncompleto, manejar_catalogo_incompleto)
-    app.add_exception_handler(HTTPException, manejar_http_exception)
-    app.add_exception_handler(LookupError, manejar_lookup_error)
-    app.add_exception_handler(ValueError, manejar_value_error)
-    app.add_exception_handler(SQLAlchemyError, manejar_error_de_base)
-    app.add_exception_handler(ArithmeticError, manejar_error_aritmetico)
+    for excepcion, manejador in _MANEJADORES:
+        app.add_exception_handler(excepcion, manejador)

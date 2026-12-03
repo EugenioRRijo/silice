@@ -50,6 +50,7 @@ dev = [
     "pytest-cov>=5.0",
     "pytest-xdist>=3.6",  # suite en paralelo (regla del 2026-11-24)
     "ruff>=0.6",
+    "mypy>=1.13",  # tipos estrictos sobre los módulos nuevos ([tool.mypy]; plan D-1, tarea 17)
     "httpx2>=2.12",  # TestClient de FastAPI (tests/integration/test_api.py)
     "formulas>=1.3.4",
 ]
@@ -58,6 +59,15 @@ dev = [
 # asistente, seguridad, operacion y otros), no una libreria publicable: uv no intenta construirlo y pytest resuelve los imports desde la raiz.
 [tool.uv]
 package = false
+
+# mypy estricto empieza por los módulos nuevos (plan D-1, tarea 17); la CI lo corre en la pierna
+# ubuntu-latest del trabajo `pruebas`. Cada módulo nuevo de la Etapa 3 de la IA se añade a `files` en
+# su propio PR. `scripts/medicion_ia` se añade cuando el PR #164 (Etapa 0) esté en la rama.
+[tool.mypy]
+python_version = "3.12"
+strict = true
+follow_imports = "silent"
+files = ["aplicacion/cifras.py", "api/errores.py"]
 
 [tool.ruff]
 line-length = 100

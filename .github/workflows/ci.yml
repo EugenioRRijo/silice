@@ -124,6 +124,12 @@ jobs:
       - name: Entorno completo (todos los extras)
         run: uv sync --locked --all-extras
 
+      # Aqui y no en `calidad`: mypy sigue los imports de FastAPI y SQLAlchemy, que el entorno
+      # minimo no instala. Los archivos los fija [tool.mypy] en pyproject.toml (plan D-1, tarea 17).
+      - name: Tipos estrictos (mypy)
+        if: matrix.etiqueta == 'ubuntu-latest'
+        run: uv run --no-sync mypy
+
       - name: Modelo de similitud (antes de pytest; con la cache no baja nada)
         env:
           HF_HUB_OFFLINE: "0"
