@@ -42,6 +42,7 @@ export default tseslint.config(
       "src/paginas/mercado/**/*.{ts,tsx}",
       "src/bienvenida/**/*.{ts,tsx}",
       "src/comun/CampoConBusqueda.tsx",
+      "src/comun/logicaBusqueda.ts",
       "src/paginas/control/AntesYDespues.tsx",
       "src/api/mercado.ts",
       "src/api/librosAuditoria.ts",
