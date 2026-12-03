@@ -38,6 +38,12 @@ PLAZO_SALUD_S = 60
 DIRECCIONES_PROHIBIDAS = frozenset({"", "0.0.0.0", "::"})
 RUTA_INTERFAZ = "/app/"
 RUTA_SALUD = "/salud"
+#: Sin código de instalación porque no se pudo emitir (deuda D-1, tarea 11, A3): sin él no se
+#: crea el primer administrador, y antes el fallo solo quedaba en el registro.
+AVISO_SIN_CODIGO = (
+    "No se pudo preparar el código de instalación. Si todavía no hay un administrador, no podrá "
+    "crearlo: revise el registro en {carpeta}."
+)
 
 
 def elegir_direccion(
@@ -297,14 +303,19 @@ def arrancar(
         logger.error("no se pudieron preparar las bases: %s", error)
         salida(f"Sílice no arrancó: {error}")
         return 1
-    emitido = False
+    emitido = fallo = False
     try:
         # sin cuentas, sin archivo o con un archivo rancio: emite el código (primer arranque)
         emitido = asegurar(entorno)
     except Exception as error:  # noqa: BLE001 - sin el código se sigue sirviendo el acceso normal
-        logger.error("no se pudo asegurar el código de instalación: %s", type(error).__name__)
+        fallo = True
+        logger.error(
+            "no se pudo asegurar el código de instalación: %s", type(error).__name__, exc_info=error
+        )
     codigo = config.ruta_codigo_instalacion(entorno)
     texto = (primer_arranque.leer_codigo_del_archivo(codigo) or "").strip()
+    if fallo and not texto:
+        avisos.append(AVISO_SIN_CODIGO.format(carpeta=config.carpeta_registros(entorno)))
     if texto:
         registro.registrar_secreto(texto)  # a la consola, nunca al registro
         salida(f"Código de instalación (un solo uso, para crear el primer administrador): {texto}")
