@@ -33,6 +33,16 @@ export const booleano: Lector<boolean> = (datos, ruta) => {
   return datos;
 };
 
+/** Un texto que es uno de los valores declarados (un `enum` de la API); el tipo queda acotado a ellos. */
+export function uno<const V extends string>(...valores: readonly V[]): Lector<V> {
+  return (datos, ruta) => {
+    if (typeof datos !== "string" || !(valores as readonly string[]).includes(datos)) {
+      throw falla(ruta, `uno de ${valores.join(", ")}`);
+    }
+    return datos as V;
+  };
+}
+
 /** Acepta que el dato falte (`undefined`); un `null` no es «falta». */
 export function opcional<T>(leer: Lector<T>): Lector<T | undefined> {
   return (datos, ruta) => (datos === undefined ? undefined : leer(datos, ruta));
@@ -61,5 +71,15 @@ export function objeto<T extends object>(campos: { [K in keyof T]-?: Lector<T[K]
       if (valor !== undefined) leidos[nombre] = valor;
     }
     return leidos as T;
+  };
+}
+
+/** Un diccionario de claves libres (por ejemplo, el conteo por severidad); cada valor se lee con `leer`. */
+export function registro<T>(leer: Lector<T>): Lector<Record<string, T>> {
+  return (datos, ruta) => {
+    if (typeof datos !== "object" || datos === null || Array.isArray(datos)) throw falla(ruta, "un objeto");
+    return Object.fromEntries(
+      Object.entries(datos).map(([clave, valor]) => [clave, leer(valor, ruta ? `${ruta}.${clave}` : clave)]),
+    );
   };
 }
