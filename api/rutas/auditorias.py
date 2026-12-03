@@ -28,9 +28,7 @@ from api.acceso import REVISAR
 from api.dependencias import SesionDep
 from aplicacion.nombres_reglas import nombre_de_regla
 from auditoria.reauditoria import Servicios, leer_documento_json, reauditar
-from core.budget.canonico import DocumentoInvalido
-from paquete.formato import PaqueteRechazado
-from seguridad.json_estricto import JsonRechazado, leer_json
+from seguridad.json_estricto import leer_json
 
 router = APIRouter(prefix="/v1", tags=["auditorias"])
 
@@ -141,18 +139,16 @@ async def auditar_documento(peticion: Request, servicios: ServiciosDep) -> Audit
         espacio = objeto.get("anexo_espacio")
         if espacio is not None and not isinstance(espacio, dict):
             raise HTTPException(422, "'anexo_espacio' debe ser un objeto")
-    except (JsonRechazado, DocumentoInvalido, PaqueteRechazado, ValueError, TypeError) as error:
+    # Un ValueError (`JsonRechazado`, `DocumentoInvalido`, una fecha no ISO) es el 422 global.
+    except TypeError as error:
         raise HTTPException(422, str(error)) from None
-    try:
-        r = await run_in_threadpool(
-            reauditar,
-            documento,
-            servicios,
-            fecha,
-            espacio_json=_bytes(espacio) if espacio is not None else None,
-        )
-    except (PaqueteRechazado, ValueError) as error:
-        raise HTTPException(422, str(error)) from None
+    r = await run_in_threadpool(  # un ValueError (`PaqueteRechazado` incluido): 422 global
+        reauditar,
+        documento,
+        servicios,
+        fecha,
+        espacio_json=_bytes(espacio) if espacio is not None else None,
+    )
     return AuditoriaRespuesta(
         fecha_evaluacion=fecha.isoformat(),
         contextos=list(r.contextos),

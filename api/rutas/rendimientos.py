@@ -46,6 +46,9 @@ from core.contracts.apu import Rendimiento, TipoRendimiento
 
 router = APIRouter(tags=["rendimientos"])
 
+#: El tipo por su texto: buscarlo no lanza, así el texto desconocido lleva su propio mensaje.
+_TIPOS = {tipo.value: tipo for tipo in TipoRendimiento}
+
 
 @router.post(
     "/ejecuciones",
@@ -112,12 +115,11 @@ def crear_rendimiento(
     deshace tambien el rendimiento y la respuesta es 422: la peticion es una sola operacion.
     """
     valor = decimal_desde_texto(peticion.valor, "valor")
-    try:
-        tipo = TipoRendimiento(peticion.tipo)
-    except ValueError:
+    tipo = _TIPOS.get(peticion.tipo)
+    if tipo is None:  # el ValueError es el 422 del manejador global
         raise ValueError(
             f"tipo de rendimiento desconocido: {peticion.tipo!r} (use 'estimado' o 'medido')"
-        ) from None
+        )
 
     historico_previo = Catalogo(sesion).rendimientos(codigo)  # KeyError -> 404
     dispersion_previa = dispersion_rendimientos(sesion, codigo)
@@ -138,7 +140,7 @@ def crear_rendimiento(
             justificacion = justificar_rendimiento(
                 sesion, codigo, peticion.justificacion, advertencia, peticion.fecha
             ).texto
-        except ValueError:
+        except ValueError:  # ValueError del núcleo: requiere expediente
             sesion.rollback()
             raise
     sesion.commit()

@@ -511,7 +511,7 @@ def _mapeo(texto: str | None) -> dict[str, int] | None:
         return None
     try:
         valor = json.loads(texto)
-    except ValueError:
+    except json.JSONDecodeError:
         valor = None
     forma_valida = isinstance(valor, dict) and all(
         isinstance(campo, str) and isinstance(i, int) and not isinstance(i, bool)

@@ -153,10 +153,7 @@ def informe_de_mejora(_modulo: ModuloRiesgo, cuerpo: MejoraEntrada) -> MejoraRes
     real = _decimal("costo_final_real", cuerpo.costo_final_real)
     original = _decimal("presupuesto_original", cuerpo.presupuesto_original)
     silice = _decimal("estimacion_silice", cuerpo.estimacion_silice)
-    try:
-        mejora = mejora_de_estimacion(real, original, silice)
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from None
+    mejora = mejora_de_estimacion(real, original, silice)  # ValueError: 422 global
     return MejoraRespuesta(
         error_original_pct=exacto(mejora.error_original_pct),
         error_silice_pct=exacto(mejora.error_silice_pct),
@@ -481,10 +478,7 @@ def _libro_de_mejora(
     real = _decimal("costo_final_real", costo_final_real)
     original = _decimal("presupuesto_original", presupuesto_original)
     silice = _decimal("estimacion_silice", estimacion_silice)
-    try:
-        mejora = mejora_de_estimacion(real, original, silice)
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from None
+    mejora = mejora_de_estimacion(real, original, silice)  # ValueError: 422 global
     return reportes_viales.informe_de_mejora(
         mejora, costo_final_real=real, presupuesto_original=original, estimacion_silice=silice
     )

@@ -18,7 +18,7 @@ RAIZ = Path(__file__).resolve().parents[2]
 RUTAS = RAIZ / "api" / "rutas"
 
 #: 51 el 2026-12-03 sobre `feature/deuda-d1` (Ola 1 unida); cada grupo migrado lo baja.
-TOPE_EXCEPT_VALUEERROR = 46
+TOPE_EXCEPT_VALUEERROR = 35
 
 
 def _nombres(tipo: ast.expr) -> list[str]:
