@@ -33,8 +33,8 @@ const RESUMEN = {
   moneda: "Bs",
   hoy: "2026-10-31",
   obras: [
-    { codigo: "3", nombre: "Galpón Norte", etapa: "en_aprobacion", etapa_texto: "En aprobación" },
-    { codigo: "4", nombre: "Puente Sur", etapa: "atrasada", etapa_texto: "Atrasada" },
+    { codigo: "3", nombre: "Galpón Norte", cliente: "Constructora Aurora", etapa: "en_aprobacion", etapa_texto: "En aprobación" },
+    { codigo: "4", nombre: "Puente Sur", cliente: "", etapa: "atrasada", etapa_texto: "Atrasada" },
     { codigo: "5", nombre: "Depósito Este", etapa: "en_elaboracion", etapa_texto: "En elaboración" },
   ],
 };
@@ -147,6 +147,24 @@ describe("CabeceraDeObra: el estado de la obra", () => {
     await waitFor(() => expect(api.resumenes()).toBe(1));
     await act(async () => undefined);
     expect(cabecera()).not.toHaveTextContent("Estado:");
+  });
+
+  // Decisión E3 de Eugenio (2026-12-03): el cliente de la obra se ve en la cabecera, junto al nombre, en todas las secciones.
+  it("dice el cliente de la obra en la cabecera, y lo mantiene al cambiar de sección", async () => {
+    const u = userEvent.setup();
+    servidor();
+    montar(rutaDeObra(null, 3, "resumen"));
+    await waitFor(() => expect(cabecera()).toHaveTextContent("Cliente: Constructora Aurora"));
+    await u.click(screen.getByRole("button", { name: "Ir a Mercado" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Sección mercado" })).toBeInTheDocument();
+    expect(cabecera()).toHaveTextContent("Cliente: Constructora Aurora");
+  });
+
+  it("con el cliente vacío no dice nada del cliente: ni etiqueta, ni guion, ni «sin cliente»", async () => {
+    servidor();
+    montar(rutaDeObra(null, 4, "resumen"));
+    await waitFor(() => expect(cabecera()).toHaveTextContent("Estado: Atrasada"));
+    expect(cabecera()).not.toHaveTextContent(/cliente/i);
   });
 
   it("la ficha se pide una vez por obra", async () => {
