@@ -94,6 +94,7 @@ corren **a mano**, en el equipo que tiene los libros; ninguno corre en la CI.
 |---|---|---|
 | `guardia_nucleo.py` | la hipótesis central sobre `<base>..HEAD`: falla si un commit toca `core/` junto a `adapters/` o `ml/`, o si una rama fusionada que incorpora un dominio cambia `core/` | CI |
 | `verificar_omitidas.py` | falla si el JUnit de pytest trae alguna prueba omitida | CI |
+| `trinquete_complejidad.py` | mide la complejidad C901 con ruff (umbral 10) y falla si aparece una función nueva por encima o una existente empeora frente a `trinquete_complejidad.json`; `--actualizar` reescribe la base solo para bajar | CI · D-1, tarea 16 |
 | `descargar_modelo.py` | descarga una vez el modelo de similitud a la caché de Hugging Face; la suite corre sin red (`HF_HUB_OFFLINE=1`) y la CI lo corre antes de pytest | CI · RV‑17 |
 
 ## Metas de sprint
