@@ -13,7 +13,6 @@ literales. FICTICIO.
 
 from __future__ import annotations
 
-import shutil
 import sqlite3
 from contextlib import closing
 from datetime import datetime
@@ -24,18 +23,18 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from api.main import app
-from operacion import config
-from operacion.base_datos import (
-    Destino,
-    aplicar_revisiones,
-    deshacer_revisiones,
-    preparar_base,
-)
+from operacion.base_datos import Destino, aplicar_revisiones, deshacer_revisiones
 from operacion.instalacion import sesion_de_instalacion
 from seguridad import claves_api
 from seguridad.modelo import EventoAcceso
 from seguridad.permisos import Rol
 from tests.fixtures.claves_api import ANFITRION, CABECERA, IP_LOCAL
+from tests.fixtures.sesion_web import (
+    con_cuenta,
+    copiar_instalacion,
+    plantilla_con_cuentas,
+    protegida,
+)
 
 REVISION = "ins_0017_clave_api_roles"
 ANTERIOR = "ins_0016_solicitud_resuelta_por"
@@ -48,16 +47,12 @@ AHORA = datetime(2026, 12, 17, 9, 0, 0)
 
 @pytest.fixture(scope="module")
 def _plantilla(tmp_path_factory) -> Path:
-    plantilla = tmp_path_factory.mktemp("alcance") / "instalacion.db"
-    preparar_base(plantilla, Destino.INSTALACION)
-    return plantilla
+    return plantilla_con_cuentas(tmp_path_factory.mktemp("alcance"))
 
 
 @pytest.fixture(autouse=True)
 def _instalacion(_plantilla: Path) -> None:
-    destino = config.ruta_instalacion()
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(_plantilla, destino)
+    copiar_instalacion(_plantilla)
 
 
 def _clave(*roles: Rol) -> tuple[str, str]:
@@ -105,6 +100,28 @@ def test_una_clave_creada_sin_alcance_puede_lo_de_siempre() -> None:
     with sesion_de_instalacion() as sesion:
         assert [f.roles for f in claves_api.claves(sesion)] == [TODOS]
     assert _cliente(clave).post(EDITAR, json={}).status_code == 409  # pasó la puerta
+
+
+@pytest.mark.parametrize(
+    "cuerpo,roles",
+    [({"nombre": "lector"}, TODOS), ({"nombre": "lector", "roles": ["revisa"]}, "revisa")],
+)
+def test_el_administrador_elige_el_alcance_al_crearla(cuerpo: dict, roles: str) -> None:
+    navegador, ficha = con_cuenta(app, "admin")
+    creada = navegador.post("/v1/admin/claves-api", json=cuerpo, headers=protegida(ficha))
+    assert creada.status_code == 200, creada.text
+    assert set(creada.json()) == {"id", "etiqueta", "secreto"}  # la respuesta de siempre
+    with sesion_de_instalacion() as sesion:
+        assert [f.roles for f in claves_api.claves(sesion)] == [roles]
+
+
+def test_una_clave_sin_ningun_rol_no_se_crea() -> None:
+    navegador, ficha = con_cuenta(app, "admin")
+    cuerpo = {"nombre": "lector", "roles": []}
+    assert (
+        navegador.post("/v1/admin/claves-api", json=cuerpo, headers=protegida(ficha)).status_code
+        == 422
+    )
 
 
 # --- (b) lo hecho con una clave queda a su nombre ---------------------------------------------
