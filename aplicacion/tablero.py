@@ -18,7 +18,7 @@ from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from aplicacion import control
 from aplicacion.cifras import texto_de_cifra
@@ -162,20 +162,25 @@ def filas_comparativo(sesion: Session, proyecto: str) -> list[dict[str, object]]
         select(models.Presupuesto)
         .join(models.Proyecto)
         .where(models.Proyecto.nombre == proyecto)
+        .options(selectinload(models.Presupuesto.partidas))
         .order_by(models.Presupuesto.id)
+    )
+    motivos = dict(
+        sesion.execute(
+            select(models.VersionOrigen.presupuesto_id, models.VersionOrigen.motivo)
+        ).all()
     )
     filas: list[dict[str, object]] = []
     for modelo in versiones:
         if modelo.id in descartadas:
             continue
-        origen = sesion.get(models.VersionOrigen, modelo.id)
         total = sum((r.total for r in modelo.partidas), CERO)
         directo = sum((r.cantidad * r.costo_directo for r in modelo.partidas), CERO)
         filas.append(
             {
                 "Version": modelo.codigo,
                 "Fecha": modelo.fecha.isoformat(),
-                "Motivo": (origen.motivo if origen is not None else "") or "elaborada",
+                "Motivo": motivos.get(modelo.id) or "elaborada",
                 "Costo directo": dinero(directo, modelo.moneda),
                 "Total": dinero(total, modelo.moneda),
                 "Vigente": "si" if modelo.codigo == codigo_vigente else "",
