@@ -4,7 +4,8 @@ Cuatro capas, ninguna sustituye a la otra: (1) la clave de acceso en cada ruta (
 (2) `TrustedHostMiddleware` contra el *DNS rebinding* (un `Host` ajeno da 400), (3) un filtro que
 responde 403 a quien no llega desde el bucle local ni desde una red privada (defensa adicional al
 cortafuegos: un túnel o proxy local anula esta capa y la regla «solo desde este equipo») y (4) un
-tope de 20 MiB al cuerpo de la petición (413, sin leerlo entero).
+tope de 20 MiB al cuerpo de la petición (413, sin leerlo entero). Además, `FirmaDeLaClave` anota a
+nombre de la clave lo que se hace con ella (R5, H09).
 
 La clave viaja en la cabecera `X-Silice-Clave: <identificador>.<secreto>` y se comprueba con
 `seguridad.claves_api` contra `instalacion.db`. `exigir_clave_api` vive aquí, y no en el
@@ -21,6 +22,7 @@ from datetime import datetime
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -36,6 +38,8 @@ ANFITRIONES_BASE = ("127.0.0.1", "localhost")
 LIMITE_CUERPO = 20 * 1024 * 1024  # 20 971 520 B; con un byte más, 413
 MENSAJE_SIN_CLAVE = "Clave de API ausente, desconocida o revocada."
 MENSAJE_SIN_ALCANCE = "Esta clave de API no tiene permiso para esta acción."
+#: Clave de `request.state` donde `exigir_clave` deja `(etiqueta, "MÉTODO /ruta")`.
+ACCION_CON_CLAVE = "accion_con_clave"
 
 
 def en_producto(entorno: Mapping[str, str] | None = None) -> bool:
@@ -79,9 +83,8 @@ def exigir_clave_api(request: Request) -> None:
 
 def exigir_clave(request: Request, accion: Accion | None) -> None:
     """`exigir_clave_api` con el alcance de la clave (R5, H09): 403 si su rol no permite `accion`
-    (con `None`, cualquier rol). Lo que escribe con ella queda en `evento_acceso` a su nombre
-    (`api:<identificador>`), con el método y la ruta, una sola vez por solicitud aunque la ruta
-    tenga la puerta en su router y en sí misma."""
+    (con `None`, cualquier rol). En un método que escribe deja en la solicitud la etiqueta de la
+    clave, el método y la ruta, para que `FirmaDeLaClave` los anote si la acción se hace."""
     ahora = datetime.now()
     try:
         with sesion_de_instalacion() as sesion:
@@ -94,21 +97,53 @@ def exigir_clave(request: Request, accion: Accion | None) -> None:
                 raise HTTPException(status_code=401, detail=MENSAJE_SIN_CLAVE)
             if accion is not None and not claves_api.permite(fila, accion):
                 raise HTTPException(status_code=403, detail=MENSAJE_SIN_ALCANCE)
-            if request.method in METODOS_QUE_ESCRIBEN and not getattr(
-                request.state, "accion_firmada", False
-            ):
-                eventos.registrar(
-                    sesion,
-                    "accion con clave de api",
-                    ahora,
-                    login=claves_api.etiqueta(fila),
-                    ip=ip_de(request),
-                    detalle=f"{request.method} {ruta_de(request)}",
+            if request.method in METODOS_QUE_ESCRIBEN:
+                setattr(
+                    request.state,
+                    ACCION_CON_CLAVE,
+                    (claves_api.etiqueta(fila), f"{request.method} {ruta_de(request)}"),
                 )
-                sesion.commit()
-                request.state.accion_firmada = True
     except ErrorDeBase as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
+
+
+def _anotar_accion_con_clave(etiqueta: str, ip: str, detalle: str) -> None:
+    with sesion_de_instalacion() as sesion:
+        eventos.registrar(
+            sesion,
+            "accion con clave de api",
+            datetime.now(),
+            login=etiqueta,
+            ip=ip,
+            detalle=detalle,
+        )
+        sesion.commit()
+
+
+class FirmaDeLaClave:
+    """Middleware ASGI: lo que una clave de API hace queda en `evento_acceso` a su nombre
+    (`api:<identificador>`), con el método y la ruta (R5, H09). Se anota al empezar una respuesta
+    de éxito (menos de 400) y antes de enviarla: lo que una puerta posterior rechaza (la de la
+    ruta tras la del router) o lo que falla (409) no se hizo y no se anota."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def enviar(mensaje: Message) -> None:
+            if mensaje["type"] == "http.response.start" and mensaje["status"] < 400:
+                hecha = scope.get("state", {}).get(ACCION_CON_CLAVE)
+                if hecha is not None:
+                    cliente = scope.get("client")
+                    ip = cliente[0] if cliente else ""
+                    await run_in_threadpool(_anotar_accion_con_clave, hecha[0], ip, hecha[1])
+            await send(mensaje)
+
+        await self.app(scope, receive, enviar)
 
 
 class SoloRedesPrivadas:
@@ -201,10 +236,12 @@ class LimiteDeCuerpo:
 
 
 def proteger(app: FastAPI, entorno: Mapping[str, str] | None = None) -> None:
-    """Instala el tope de cuerpo, el filtro de redes y el de hosts. Si S3 ya había puesto un
-    `TrustedHostMiddleware` con su lista, se reemplaza por el de la IP elegida (uno solo)."""
+    """Instala la firma de la clave, el tope de cuerpo, el filtro de redes y el de hosts. Si S3 ya
+    había puesto un `TrustedHostMiddleware` con su lista, se reemplaza por el de la IP elegida (uno
+    solo)."""
     fuente = os.environ if entorno is None else entorno
     app.user_middleware = [m for m in app.user_middleware if m.cls is not TrustedHostMiddleware]
+    app.add_middleware(FirmaDeLaClave)
     app.add_middleware(LimiteDeCuerpo)
     app.add_middleware(SoloRedesPrivadas)
     app.add_middleware(
