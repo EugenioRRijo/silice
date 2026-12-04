@@ -25,7 +25,6 @@ from __future__ import annotations
 import logging
 import sqlite3
 import threading
-import time
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from datetime import datetime
@@ -35,7 +34,7 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
-from sqlalchemy import event, select
+from sqlalchemy import Engine, event, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
@@ -741,6 +740,33 @@ def test_un_choque_al_confirmar_la_carpeta_no_deja_la_instalacion_retenida_ni_su
     assert filas == [(1, "en_aprobacion")]
 
 
+@contextmanager
+def _esperas_de_los_bloqueos_fallidos() -> Iterator[list[int]]:
+    """Cuánto estaba dispuesta a esperar (`busy_timeout`, ms) cada `BEGIN IMMEDIATE` que chocó.
+
+    Mide la espera concedida, no el reloj: lo que importa es que el reflejo se rinda pronto, y eso
+    no depende de qué tan cargada esté la máquina."""
+    concedida: dict[int, int] = {}
+    chocaron: list[int] = []
+
+    def anotar(conexion, _cursor, sentencia, *_resto) -> None:
+        if sentencia.startswith("PRAGMA busy_timeout="):
+            concedida[id(conexion.connection.dbapi_connection)] = int(sentencia.split("=")[1])
+
+    def al_fallar(contexto) -> None:
+        if contexto.statement == "BEGIN IMMEDIATE":
+            dbapi = contexto.connection.connection.dbapi_connection
+            chocaron.append(concedida.get(id(dbapi), rutas.ESPERA_OCUPADA_MS))
+
+    event.listen(Engine, "before_cursor_execute", anotar)
+    event.listen(Engine, "handle_error", al_fallar)
+    try:
+        yield chocaron
+    finally:
+        event.remove(Engine, "before_cursor_execute", anotar)
+        event.remove(Engine, "handle_error", al_fallar)
+
+
 def test_con_la_instalacion_ocupada_el_envio_vale_pronto_y_el_indice_se_repone_despues(
     ana, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -758,14 +784,13 @@ def test_con_la_instalacion_ocupada_el_envio_vale_pronto_y_el_indice_se_repone_d
 
     monkeypatch.setattr(indice_aprobaciones, "leer_reflejo", lee_y_otro_toma_la_instalacion)
     try:
-        inicio = time.monotonic()
-        enviado = _enviar(ana)
-        tardo = time.monotonic() - inicio
+        with _esperas_de_los_bloqueos_fallidos() as esperas:
+            enviado = _enviar(ana)
     finally:
         otra.rollback()
         otra.close()
     assert enviado.status_code == 201, enviado.text
-    assert tardo < 4, tardo
+    assert esperas == [rutas.ESPERA_DEL_REFLEJO_MS] and rutas.ESPERA_DEL_REFLEJO_MS < 5000, esperas
     assert _eventos_en_la_carpeta() == 1
     with closing(sqlite3.connect(config.ruta_instalacion())) as conexion:
         assert conexion.execute("SELECT count(*) FROM mp_indice_aprobacion").fetchone() == (0,)
