@@ -13,6 +13,7 @@ literales. FICTICIO.
 
 from __future__ import annotations
 
+import copy
 import sqlite3
 from contextlib import closing
 from datetime import datetime
@@ -23,11 +24,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from api.main import app
+from api.rutas.auditorias import servicios_de_la_api
+from auditoria.reauditoria import Servicios
 from operacion.base_datos import Destino, aplicar_revisiones, deshacer_revisiones
 from operacion.instalacion import sesion_de_instalacion
 from seguridad import claves_api
 from seguridad.modelo import EventoAcceso
 from seguridad.permisos import Rol
+from tests.fixtures.canonico.ejemplo_v1 import EJEMPLO_V1
 from tests.fixtures.claves_api import ANFITRION, CABECERA, IP_LOCAL
 from tests.fixtures.sesion_web import (
     con_cuenta,
@@ -41,6 +45,7 @@ ANTERIOR = "ins_0016_solicitud_resuelta_por"
 TODOS = "arma,revisa,administrador"
 EDITAR = "/v1/simulador"  # EDITAR_HOJA (solo arma)
 LEER = "/v1/auditorias-libro"  # LEER_PROYECTO (arma o revisa)
+AUDITAR = "/v1/auditorias"  # REVISAR_PAQUETE; responde 200 sin escribir en la base
 MENSAJE_SIN_ALCANCE = "Esta clave de API no tiene permiso para esta acción."
 AHORA = datetime(2026, 12, 17, 9, 0, 0)
 
@@ -63,6 +68,10 @@ def _clave(*roles: Rol) -> tuple[str, str]:
         else:
             clave, fila = claves_api.crear(sesion, "plugin", "admin", AHORA)
         return clave, claves_api.etiqueta(fila)
+
+
+def _auditoria() -> dict:
+    return {"documento": copy.deepcopy(EJEMPLO_V1), "fecha_evaluacion": "2026-11-10"}
 
 
 def _cliente(clave: str) -> TestClient:
@@ -127,18 +136,36 @@ def test_una_clave_sin_ningun_rol_no_se_crea() -> None:
 # --- (b) lo hecho con una clave queda a su nombre ---------------------------------------------
 
 
-def test_lo_que_escribe_una_clave_queda_en_la_bitacora_con_su_etiqueta() -> None:
-    clave, etiqueta = _clave()
-    assert _cliente(clave).post(EDITAR, json={}).status_code == 409  # la acción pasó la puerta
-    _cliente(clave).get(LEER)  # leer no deja rastro
+def _acciones_con_clave() -> list[tuple[str, str, str]]:
     with sesion_de_instalacion() as sesion:
         filas = sesion.execute(
             select(EventoAcceso.tipo, EventoAcceso.login_intentado, EventoAcceso.detalle).where(
                 EventoAcceso.tipo == "accion con clave de api"
             )
         ).all()
-    esperada = ("accion con clave de api", etiqueta, "POST /v1/simulador")
-    assert [tuple(f) for f in filas] == [esperada]
+    return [tuple(f) for f in filas]
+
+
+def test_lo_que_hace_una_clave_queda_en_la_bitacora_con_su_etiqueta() -> None:
+    clave, etiqueta = _clave()
+    app.dependency_overrides[servicios_de_la_api] = lambda: Servicios()
+    try:
+        hecha = _cliente(clave).post(AUDITAR, json=_auditoria())
+    finally:
+        app.dependency_overrides.clear()
+    assert hecha.status_code == 200, hecha.text
+    _cliente(clave).get(LEER)  # leer no deja rastro
+    assert _acciones_con_clave() == [("accion con clave de api", etiqueta, "POST /v1/auditorias")]
+
+
+def test_lo_que_una_clave_no_llega_a_hacer_no_queda_a_su_nombre() -> None:
+    clave, _ = _clave()
+    assert _cliente(clave).post(EDITAR, json={}).status_code == 409  # pasó la puerta y falló
+    lectora, _ = _clave(Rol.REVISA)
+    assert _cliente(lectora).post(EDITAR, json={}).status_code == 403  # su alcance no basta
+    solo_sesion = "/v1/cuentas/1/desbloquear"  # la puerta del router deja pasar la clave
+    assert _cliente(clave).post(solo_sesion, json={}).status_code == 403  # la de la ruta, no
+    assert _acciones_con_clave() == []
 
 
 # --- (c) la migración: las claves de antes pueden lo mismo que hoy ----------------------------
