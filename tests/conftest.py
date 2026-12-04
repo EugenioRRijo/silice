@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from aplicacion.entorno import ALIAS_ANTERIORES, VARIABLE_CASO, VARIABLE_MODO_ENTREGA
+from seguridad import limites
 from tests.fixtures import apu_linea_base as linea_base
 from tests.fixtures.trozos import VARIABLE_TROZO, leer_trozo
 
@@ -175,6 +176,15 @@ def _acceso_apagado_y_usuario_por_prueba(request, monkeypatch) -> Iterator[None]
     )
     yield
     _USUARIO_POR_OMISION["activo"] = True
+
+
+@pytest.fixture(autouse=True)
+def _limites_vacios() -> Iterator[None]:
+    """Los límites por equipo y por ruta (`seguridad.limites`) son del proceso: ninguna prueba
+    hereda los fallos ni las escrituras de otra."""
+    limites.reiniciar()
+    yield
+    limites.reiniciar()
 
 
 @pytest.fixture(scope="session")

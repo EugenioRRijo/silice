@@ -10,7 +10,8 @@ Oráculos a mano, ninguno sale del código bajo prueba:
 - las `acciones` de un administrador (y de uno que también arma) se listan literal desde la
   matriz de `seguridad/permisos.py`, en el orden de `Accion`;
 - el CSRF se recalcula con `hashlib` (`sha256("csrf:" + ficha)`);
-- 5 fallos bloquean 15 minutos y el freno global arranca en el fallo 20 con espera de 2**0 s.
+- 5 fallos bloquean 15 minutos y el límite del equipo en la ruta del reclamo (R6) pide 1 s al
+  llegar a su tope.
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ from api.rutas import primer_arranque as ruta_pa
 from operacion import config
 from operacion.base_datos import Destino, preparar_base
 from operacion.instalacion import cerrar_motores, sesion_de_instalacion
-from seguridad import cuentas
+from seguridad import cuentas, limites
 from seguridad.modelo import CodigoInstalacion, EventoAcceso, IntentoAcceso, Sesion, Usuario
 from tests.fixtures.claves_api import ANFITRION
 from tests.fixtures.instalacion import CONTRASENA
@@ -635,30 +636,28 @@ def test_cinco_codigos_errados_bloquean_quince_minutos_incluso_al_correcto(reloj
     assert reclamar(nav, cuerpo(codigo)).status_code == 201
 
 
-def test_el_freno_global_espera_dos_a_la_exceso_hasta_60_segundos() -> None:
-    """Directo sobre `FrenoGlobal` (por la API el contador no pasa de 20, ver abajo)."""
-    freno = cuentas.FrenoGlobal()
-    esperas = {}
-    for fallo in range(1, 27):
-        freno.registrar_fallo(T0)
-        esperas[fallo] = freno.espera(T0)
-    assert esperas[19] == 0.0 and esperas[20] == 1.0
-    assert (esperas[21], esperas[22], esperas[23]) == (2.0, 4.0, 8.0)
-    assert esperas[25] == 32.0 and esperas[26] == 60.0  # tope
-    assert freno.espera(T0 + timedelta(minutes=10)) == 0.0  # la ventana de 10 minutos se vació
-
-
 @pytest.mark.usefixtures("vacia")
-def test_con_veinte_fallos_de_todo_el_equipo_el_reclamo_da_429_sin_calcular_hashes(
-    monkeypatch,
-) -> None:
-    cuentas.FRENO.reiniciar()
+def test_los_fallos_del_acceso_no_frenan_el_reclamo() -> None:
+    """R6 (H10): el límite es por equipo y por ruta; 20 fallos en `/v1/sesion` no tocan el
+    reclamo."""
     nav = navegador()
     for i in range(20):  # 20 usuarios inexistentes en el acceso normal
         assert (
             nav.post("/v1/sesion", json={"login": f"nadie{i}", "contrasena": "x"}).status_code
             == 401
         )
+    assert reclamar(nav, cuerpo(emitir())).status_code == 201
+
+
+@pytest.mark.usefixtures("vacia")
+def test_con_el_tope_de_fallos_del_equipo_el_reclamo_da_429_sin_calcular_hashes(
+    monkeypatch,
+) -> None:
+    """Con el tope en 2 (por la API el bloqueo de 5 códigos llega antes que el de 20 fallos)."""
+    monkeypatch.setattr(limites, "FALLOS", limites.Limite(2, limites.VENTANA_FALLOS))
+    nav = navegador()
+    for _ in range(2):
+        assert reclamar(nav, cuerpo("A" * 20)).status_code == 401
     calculos: list[str] = []
     monkeypatch.setattr(cuentas, "_huella", lambda contrasena: calculos.append("hash") or "x")
     codigo = emitir()
@@ -668,7 +667,6 @@ def test_con_veinte_fallos_de_todo_el_equipo_el_reclamo_da_429_sin_calcular_hash
     assert respuesta.json() == {"detalle": MENSAJE_FRENO}
     assert respuesta.headers["cache-control"] == "no-store"
     assert calculos == [] and contar(Usuario) == 0
-    cuentas.FRENO.reiniciar()
 
 
 @pytest.mark.usefixtures("vacia")
@@ -736,7 +734,6 @@ def test_el_codigo_y_la_contrasena_no_aparecen_en_ninguna_parte(caplog, capsys) 
         respuestas.append(reclamar(nav, cuerpo("B" * 20, "uno", contrasena=clave)))
     respuestas.append(reclamar(nav, cuerpo(codigo, "uno", contrasena=clave)))
     assert {r.status_code for r in respuestas} >= {401, 403, 422, 423}
-    cuentas.FRENO.reiniciar()
     with sesion_de_instalacion() as sesion:  # y un éxito, tras el desbloqueo
         sesion.execute(IntentoAcceso.__table__.delete())
         sesion.commit()

@@ -39,8 +39,13 @@ def administrador(sesion: Session, carpeta: Path, login: str = "admin") -> Usuar
     """El primer administrador, por el camino real: código de instalación y reclamo."""
     codigo = cuentas.emitir_codigo(sesion, carpeta, AHORA)
     return cuentas.reclamar_instalacion(
-        sesion, codigo, login, "Admin de Prueba", CONTRASENA, AHORA, carpeta,
-        freno=cuentas.FrenoGlobal(),
+        sesion,
+        codigo,
+        login,
+        "Admin de Prueba",
+        CONTRASENA,
+        AHORA,
+        carpeta,
     )
 
 

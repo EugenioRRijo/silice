@@ -17,15 +17,8 @@ from tests.fixtures.instalacion import AHORA, CONTRASENA, administrador, instala
 MALA = "mala contrasena larga"
 
 
-@pytest.fixture
-def freno() -> cuentas.FrenoGlobal:
-    return cuentas.FrenoGlobal()
-
-
-def _entrar(sesion, login, contrasena, freno, cuando=AHORA):
-    return cuentas.autenticar(
-        sesion, login, contrasena, cuando, freno=freno, dormir=lambda segundos: None
-    )
+def _entrar(sesion, login, contrasena, cuando=AHORA):
+    return cuentas.autenticar(sesion, login, contrasena, cuando)
 
 
 # --- primer administrador -------------------------------------------------------------------
@@ -60,50 +53,44 @@ def test_el_primer_administrador_se_crea_con_el_codigo_y_el_archivo_se_borra(tmp
         assert sesion.query(CodigoInstalacion).one().usado == AHORA
 
 
-def test_un_codigo_usado_o_ajeno_se_rechaza(tmp_path: Path, freno) -> None:
+def test_un_codigo_usado_o_ajeno_se_rechaza(tmp_path: Path) -> None:
     with instalacion(tmp_path) as sesion:
         codigo = cuentas.emitir_codigo(sesion, tmp_path, AHORA)
         cuentas.reclamar_instalacion(sesion, codigo, "admin", "A", CONTRASENA, AHORA, tmp_path)
         for malo in (codigo, "A" * 20, ""):
             with pytest.raises(cuentas.ErrorDeAcceso, match="código de instalación"):
-                cuentas.reclamar_instalacion(
-                    sesion, malo, "otro", "B", CONTRASENA, AHORA, tmp_path, freno=freno
-                )
+                cuentas.reclamar_instalacion(sesion, malo, "otro", "B", CONTRASENA, AHORA, tmp_path)
         assert sesion.query(Usuario).count() == 1
 
 
 def test_con_cuentas_el_codigo_de_primera_vez_no_sirve_pero_el_de_restablecimiento_si(
-    tmp_path: Path, freno
+    tmp_path: Path,
 ) -> None:
     with instalacion(tmp_path) as sesion:
         admin = administrador(sesion, tmp_path)
         tardio = cuentas.emitir_codigo(sesion, tmp_path, AHORA)  # primera vez, con cuentas
         with pytest.raises(cuentas.ErrorDeAcceso):
-            cuentas.reclamar_instalacion(
-                sesion, tardio, "nuevo", "N", CONTRASENA, AHORA, tmp_path, freno=freno
-            )
+            cuentas.reclamar_instalacion(sesion, tardio, "nuevo", "N", CONTRASENA, AHORA, tmp_path)
         rescate = cuentas.emitir_codigo_de_restablecimiento(sesion, tmp_path, AHORA)
         otra = "otra contrasena larga distinta"
         recuperado = cuentas.reclamar_instalacion(
-            sesion, rescate, admin.login, "Admin", otra, AHORA, tmp_path, freno=freno
+            sesion, rescate, admin.login, "Admin", otra, AHORA, tmp_path
         )
         assert recuperado.id == admin.id
-        assert _entrar(sesion, "admin", otra, freno).id == admin.id
+        assert _entrar(sesion, "admin", otra).id == admin.id
 
 
-def test_5_codigos_malos_seguidos_bloquean_el_reclamo(tmp_path: Path, freno) -> None:
+def test_5_codigos_malos_seguidos_bloquean_el_reclamo(tmp_path: Path) -> None:
     with instalacion(tmp_path) as sesion:
         cuentas.emitir_codigo(sesion, tmp_path, AHORA)
         for _ in range(4):
             with pytest.raises(cuentas.ErrorDeAcceso) as error:
                 cuentas.reclamar_instalacion(
-                    sesion, "A" * 20, "x", "x", CONTRASENA, AHORA, tmp_path, freno=freno
+                    sesion, "A" * 20, "x", "x", CONTRASENA, AHORA, tmp_path
                 )
             assert not isinstance(error.value, cuentas.CuentaBloqueada)
         with pytest.raises(cuentas.CuentaBloqueada):
-            cuentas.reclamar_instalacion(
-                sesion, "A" * 20, "x", "x", CONTRASENA, AHORA, tmp_path, freno=freno
-            )
+            cuentas.reclamar_instalacion(sesion, "A" * 20, "x", "x", CONTRASENA, AHORA, tmp_path)
 
 
 # --- contraseñas ----------------------------------------------------------------------------
@@ -122,13 +109,13 @@ def test_politica_de_contrasenas() -> None:
         cuentas.validar_contrasena("1234567890", "ana")
 
 
-def test_ninguna_contrasena_queda_en_la_base_ni_en_los_eventos(tmp_path: Path, freno) -> None:
+def test_ninguna_contrasena_queda_en_la_base_ni_en_los_eventos(tmp_path: Path) -> None:
     secreta = "esta-contrasena-no-debe-aparecer-1"
     with instalacion(tmp_path) as sesion:
         admin = administrador(sesion, tmp_path)
         cuentas.crear_usuario(sesion, admin, "luis", "Luis", ["arma"], secreta, AHORA)
         with pytest.raises(cuentas.ErrorDeAcceso):
-            _entrar(sesion, "luis", secreta + "x", freno)
+            _entrar(sesion, "luis", secreta + "x")
         cuentas.restablecer(sesion, admin, 2, secreta + "2", AHORA)
         texto = " ".join(
             f"{e.login_intentado} {e.detalle} {e.tipo}" for e in eventos.ultimos(sesion)
@@ -146,53 +133,53 @@ def test_ninguna_contrasena_queda_en_la_base_ni_en_los_eventos(tmp_path: Path, f
 
 
 @pytest.mark.parametrize("existe", [True, False])
-def test_4_fallos_no_bloquean_y_el_quinto_si(tmp_path: Path, freno, existe: bool) -> None:
+def test_4_fallos_no_bloquean_y_el_quinto_si(tmp_path: Path, existe: bool) -> None:
     with instalacion(tmp_path) as sesion:
         admin = administrador(sesion, tmp_path)
         login = "admin" if existe else "fantasma"
         for _ in range(4):
             with pytest.raises(cuentas.ErrorDeAcceso) as error:
-                _entrar(sesion, login, MALA, freno)
+                _entrar(sesion, login, MALA)
             assert str(error.value) == cuentas.MENSAJE_FALLO
         if existe:  # el cuarto fallo no bloqueó: la contraseña buena aún entra y reinicia
-            assert _entrar(sesion, login, CONTRASENA, freno).id == admin.id
+            assert _entrar(sesion, login, CONTRASENA).id == admin.id
             for _ in range(4):
                 with pytest.raises(cuentas.ErrorDeAcceso):
-                    _entrar(sesion, login, MALA, freno)
+                    _entrar(sesion, login, MALA)
         with pytest.raises(cuentas.CuentaBloqueada) as quinto:
-            _entrar(sesion, login, MALA, freno)
+            _entrar(sesion, login, MALA)
         assert str(quinto.value) == cuentas.MENSAJE_BLOQUEO
         with pytest.raises(cuentas.CuentaBloqueada):  # ni con la buena mientras dure
-            _entrar(sesion, login, CONTRASENA, freno)
+            _entrar(sesion, login, CONTRASENA)
 
 
-def test_el_bloqueo_dura_15_minutos_exactos(tmp_path: Path, freno) -> None:
+def test_el_bloqueo_dura_15_minutos_exactos(tmp_path: Path) -> None:
     with instalacion(tmp_path) as sesion:
         administrador(sesion, tmp_path)
         for _ in range(5):
             with pytest.raises(cuentas.ErrorDeAcceso):
-                _entrar(sesion, "admin", MALA, freno)
+                _entrar(sesion, "admin", MALA)
         casi = AHORA + timedelta(minutes=15) - timedelta(seconds=1)
         with pytest.raises(cuentas.CuentaBloqueada):
-            _entrar(sesion, "admin", CONTRASENA, freno, casi)
-        assert _entrar(sesion, "admin", CONTRASENA, freno, AHORA + timedelta(minutes=15))
+            _entrar(sesion, "admin", CONTRASENA, casi)
+        assert _entrar(sesion, "admin", CONTRASENA, AHORA + timedelta(minutes=15))
 
 
-def test_el_administrador_desbloquea(tmp_path: Path, freno) -> None:
+def test_el_administrador_desbloquea(tmp_path: Path) -> None:
     with instalacion(tmp_path) as sesion:
         admin = administrador(sesion, tmp_path)
         luis = persona(sesion, admin, "luis", ("arma",))
         for _ in range(5):
             with pytest.raises(cuentas.ErrorDeAcceso):
-                _entrar(sesion, "luis", MALA, freno)
+                _entrar(sesion, "luis", MALA)
         cuentas.desbloquear(sesion, admin, "luis", AHORA)
-        assert _entrar(sesion, "luis", CONTRASENA, freno).id == luis.id
+        assert _entrar(sesion, "luis", CONTRASENA).id == luis.id
         with pytest.raises(PermisoDenegado):  # luis no es administrador
             cuentas.desbloquear(sesion, luis, "luis", AHORA)
 
 
 def test_un_login_inexistente_se_verifica_contra_la_huella_de_relleno(
-    tmp_path: Path, freno, monkeypatch
+    tmp_path: Path, monkeypatch
 ) -> None:
     vistas: list[str] = []
     verdadera = cuentas._coincide
@@ -205,43 +192,21 @@ def test_un_login_inexistente_se_verifica_contra_la_huella_de_relleno(
     with instalacion(tmp_path) as sesion:
         admin = administrador(sesion, tmp_path)
         with pytest.raises(cuentas.ErrorDeAcceso):
-            _entrar(sesion, "no-existe", CONTRASENA, freno)
+            _entrar(sesion, "no-existe", CONTRASENA)
         with pytest.raises(cuentas.ErrorDeAcceso):
-            _entrar(sesion, "admin", MALA, freno)
+            _entrar(sesion, "admin", MALA)
         assert vistas[0] == cuentas._huella_de_relleno()
         assert vistas[1] == admin.huella_clave != vistas[0]
 
 
-def test_una_cuenta_desactivada_no_entra_con_el_mismo_mensaje(tmp_path: Path, freno) -> None:
+def test_una_cuenta_desactivada_no_entra_con_el_mismo_mensaje(tmp_path: Path) -> None:
     with instalacion(tmp_path) as sesion:
         admin = administrador(sesion, tmp_path)
         luis = persona(sesion, admin, "luis", ("arma",))
         cuentas.desactivar(sesion, admin, luis.id, AHORA)
         with pytest.raises(cuentas.ErrorDeAcceso) as error:
-            _entrar(sesion, "luis", CONTRASENA, freno)
+            _entrar(sesion, "luis", CONTRASENA)
         assert str(error.value) == cuentas.MENSAJE_FALLO
-
-
-@pytest.mark.parametrize(
-    "fallos,espera",
-    [(19, 0.0), (20, 1.0), (21, 2.0), (22, 4.0), (25, 32.0), (26, 60.0), (40, 60.0)],
-)
-def test_freno_global_espera_progresiva(fallos: int, espera: float) -> None:
-    freno = cuentas.FrenoGlobal()
-    for _ in range(fallos):
-        freno.registrar_fallo(AHORA)
-    assert freno.espera(AHORA) == espera
-    assert freno.espera(AHORA + timedelta(minutes=10)) == 0.0  # la ventana de 10 min se vació
-
-
-def test_el_freno_global_hace_dormir_al_intento(tmp_path: Path) -> None:
-    freno, dormidas = cuentas.FrenoGlobal(), []
-    for _ in range(20):
-        freno.registrar_fallo(AHORA)
-    with instalacion(tmp_path) as sesion:
-        administrador(sesion, tmp_path)
-        cuentas.autenticar(sesion, "admin", CONTRASENA, AHORA, freno=freno, dormir=dormidas.append)
-    assert dormidas == [1.0]
 
 
 def test_el_semaforo_limita_las_verificaciones_simultaneas(monkeypatch) -> None:
@@ -264,11 +229,11 @@ def test_el_semaforo_limita_las_verificaciones_simultaneas(monkeypatch) -> None:
     assert 1 <= maxima[0] <= cuentas.VERIFICACIONES_SIMULTANEAS
 
 
-def test_los_contadores_de_logins_inexistentes_se_purgan_a_las_24_horas(tmp_path, freno):
+def test_los_contadores_de_logins_inexistentes_se_purgan_a_las_24_horas(tmp_path):
     with instalacion(tmp_path) as sesion:
         administrador(sesion, tmp_path)
         with pytest.raises(cuentas.ErrorDeAcceso):
-            _entrar(sesion, "fantasma", MALA, freno)
+            _entrar(sesion, "fantasma", MALA)
         assert cuentas.purgar_intentos_de_inexistentes(sesion, AHORA + timedelta(hours=23)) == 0
         assert cuentas.purgar_intentos_de_inexistentes(sesion, AHORA + timedelta(hours=24)) == 1
 
@@ -276,16 +241,16 @@ def test_los_contadores_de_logins_inexistentes_se_purgan_a_las_24_horas(tmp_path
 # --- administrar ----------------------------------------------------------------------------
 
 
-def test_alta_con_temporal_obliga_a_cambiarla_y_cambiarla_da_ficha_nueva(tmp_path, freno):
+def test_alta_con_temporal_obliga_a_cambiarla_y_cambiarla_da_ficha_nueva(tmp_path):
     with instalacion(tmp_path) as sesion:
         admin = administrador(sesion, tmp_path)
         luis = persona(sesion, admin, "luis", ("arma",))
         assert luis.debe_cambiar_clave
-        entrada = _entrar(sesion, "luis", CONTRASENA, freno)
+        entrada = _entrar(sesion, "luis", CONTRASENA)
         nueva = "otra contrasena larga y nueva"
         ficha = cuentas.cambiar_contrasena(sesion, entrada.id, CONTRASENA, nueva, AHORA)
         assert ficha and not sesion.get(Usuario, luis.id).debe_cambiar_clave
-        assert _entrar(sesion, "luis", nueva, freno).id == luis.id
+        assert _entrar(sesion, "luis", nueva).id == luis.id
         with pytest.raises(cuentas.ErrorDeAcceso):
             cuentas.cambiar_contrasena(sesion, luis.id, "no es la actual", nueva + "2", AHORA)
 
@@ -404,10 +369,10 @@ def _filas_de_eventos(sesion) -> list[str]:
     ]
 
 
-def test_un_usuario_con_forma_valida_se_guarda_tal_cual(tmp_path: Path, freno) -> None:
+def test_un_usuario_con_forma_valida_se_guarda_tal_cual(tmp_path: Path) -> None:
     with instalacion(tmp_path) as sesion:
         with pytest.raises(cuentas.ErrorDeAcceso):
-            _entrar(sesion, "  Nadie.Real  ", MALA, freno)
+            _entrar(sesion, "  Nadie.Real  ", MALA)
         assert [e.login_intentado for e in sesion.query(EventoAcceso)] == ["nadie.real"]
 
 
@@ -422,11 +387,11 @@ def test_un_usuario_con_forma_valida_se_guarda_tal_cual(tmp_path: Path, freno) -
     ],
 )
 def test_lo_tecleado_que_no_es_un_usuario_posible_no_se_guarda(
-    tmp_path: Path, freno, tecleado: str
+    tmp_path: Path, tecleado: str
 ) -> None:
     with instalacion(tmp_path) as sesion:
         with pytest.raises(cuentas.ErrorDeAcceso):
-            _entrar(sesion, tecleado, MALA, freno)
+            _entrar(sesion, tecleado, MALA)
         filas = _filas_de_eventos(sesion)
         assert [e.login_intentado for e in sesion.query(EventoAcceso)] == ["(usuario no válido)"]
         sesion.commit()
@@ -441,27 +406,25 @@ def test_lo_tecleado_que_no_es_un_usuario_posible_no_se_guarda(
 
 
 def test_un_login_real_cuenta_y_bloquea_igual_y_lo_no_valido_no_bloquea_a_nadie(
-    tmp_path: Path, freno
+    tmp_path: Path,
 ) -> None:
     with instalacion(tmp_path) as sesion:
         admin = administrador(sesion, tmp_path)
         persona(sesion, admin, "ana", ("arma",))
         for _ in range(cuentas.FALLOS_PARA_BLOQUEAR - 1):
             with pytest.raises(cuentas.ErrorDeAcceso) as error:
-                _entrar(sesion, "ana", MALA, freno)
+                _entrar(sesion, "ana", MALA)
             assert not isinstance(error.value, cuentas.CuentaBloqueada)
         with pytest.raises(cuentas.CuentaBloqueada):
-            _entrar(sesion, "ana", MALA, freno)
+            _entrar(sesion, "ana", MALA)
         bloqueos = sesion.query(EventoAcceso).filter_by(tipo="bloqueo")
         assert [e.login_intentado for e in bloqueos] == ["ana"]
         # el bloqueo del marcador (texto imposible como usuario) no alcanza a una cuenta real
         otra = persona(sesion, admin, "luis", ("arma",))
         for i in range(cuentas.FALLOS_PARA_BLOQUEAR):
             with pytest.raises(cuentas.ErrorDeAcceso):
-                _entrar(sesion, f"con espacio {i}", MALA, freno)
-        assert _entrar(sesion, otra.login, CONTRASENA, freno).login == "luis"
-        # y cada fallo, también el del marcador, alimenta el freno global
-        assert len(freno._fallos) >= 2 * cuentas.FALLOS_PARA_BLOQUEAR - 1
+                _entrar(sesion, f"con espacio {i}", MALA)
+        assert _entrar(sesion, otra.login, CONTRASENA).login == "luis"
 
 
 def _dos_administradores(tmp_path: Path):
@@ -561,8 +524,6 @@ def test_dos_autenticaciones_simultaneas_del_mismo_login_sin_fila_previa_no_choc
                     "admina",
                     MALA,
                     AHORA,
-                    freno=cuentas.FrenoGlobal(),
-                    dormir=lambda _s: None,
                 )
                 res = ("ok", "")
             except Exception as error:  # noqa: BLE001

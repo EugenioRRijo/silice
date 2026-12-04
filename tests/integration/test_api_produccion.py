@@ -41,7 +41,6 @@ from api.main import app
 from api.proteccion import LIMITE_CUERPO
 from operacion.instalacion import sesion_de_instalacion
 from produccion.modelo import Movimiento, PesajeSospechoso
-from seguridad import cuentas
 from tests.fixtures.bascula import construir
 from tests.fixtures.claves_api import ANFITRION, CABECERA, IP_LOCAL, crear_clave_de_prueba
 from tests.fixtures.produccion_api import Web, cliente_con_clave, contar
@@ -89,7 +88,6 @@ def _instalacion_migrada(tmp_path_factory) -> Path:
 def _instalacion_de_la_prueba(_instalacion_migrada: Path):
     copiar_instalacion(_instalacion_migrada)
     yield
-    cuentas.FRENO.reiniciar()
 
 
 @pytest.fixture

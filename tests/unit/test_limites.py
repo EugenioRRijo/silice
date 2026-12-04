@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from api.main import app
+from seguridad import limites
 from tests.fixtures.sesion_web import cliente, copiar_instalacion, entrar, plantilla_con_cuentas
 
 EQUIPO_A = "192.168.1.10"
@@ -44,8 +45,6 @@ def _instalacion(_plantilla: Path) -> None:
 
 
 def _tope_de_escrituras(monkeypatch: pytest.MonkeyPatch, tope: int) -> None:
-    from seguridad import limites
-
     monkeypatch.setattr(limites, "ESCRITURAS", limites.Limite(tope, timedelta(minutes=1)))
 
 
@@ -120,8 +119,6 @@ def test_cambiar_el_identificador_de_la_ruta_no_abre_otro_tope(
 def test_con_el_tope_alcanzado_la_espera_dobla_hasta_sesenta_segundos(
     sucesos: int, espera: float
 ) -> None:
-    from seguridad import limites
-
     limite = limites.Limite(20, timedelta(minutes=10))
     for _ in range(sucesos):
         limite.registrar(EQUIPO_A, "/v1/sesion", AHORA)
@@ -132,8 +129,6 @@ def test_con_el_tope_alcanzado_la_espera_dobla_hasta_sesenta_segundos(
 
 
 def test_tomar_suma_solo_mientras_cabe() -> None:
-    from seguridad import limites
-
     limite = limites.Limite(2, timedelta(hours=1))
     assert [limite.tomar(EQUIPO_A, "r", AHORA) for _ in range(4)] == [0.0, 0.0, 1.0, 1.0]
     # lo rechazado no suma: a la hora exacta de los dos primeros vuelve a caber
@@ -152,6 +147,4 @@ def test_tomar_suma_solo_mientras_cabe() -> None:
     ],
 )
 def test_el_equipo_es_la_ip_y_en_ipv6_su_prefijo_64(ip: str, equipo: str) -> None:
-    from seguridad import limites
-
     assert limites.clave_de_equipo(ip) == equipo

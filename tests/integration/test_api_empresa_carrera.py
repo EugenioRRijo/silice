@@ -20,10 +20,9 @@ from fastapi.testclient import TestClient
 
 from api import caso_web, dependencias
 from api.main import app
-from api.rutas import entregas as ruta_entregas
 from operacion import config
 from operacion.instalacion import sesion_de_instalacion
-from seguridad import cuentas, empresas
+from seguridad import empresas
 from tests.fixtures.carrera import dos_a_la_vez
 from tests.fixtures.instalacion import AHORA
 from tests.fixtures.sesion_web import (
@@ -46,11 +45,8 @@ def _entorno(_plantilla: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None
     monkeypatch.delenv(dependencias.VARIABLE_BASE, raising=False)
     copiar_instalacion(_plantilla)
     caso_web.olvidar_todo()
-    ruta_entregas.FRENO_FIRMA.reiniciar()
-    cuentas.FRENO.reiniciar()
     yield
     caso_web.olvidar_todo()
-    ruta_entregas.FRENO_FIRMA.reiniciar()
     dependencias.cerrar_motores()
 
 

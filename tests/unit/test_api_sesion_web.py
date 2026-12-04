@@ -29,6 +29,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import shutil
+import time
 from collections.abc import Iterator
 from datetime import timedelta
 from pathlib import Path
@@ -46,7 +47,7 @@ from api.rutas import sesion as rutas_sesion
 from operacion import config, registro
 from operacion.base_datos import Destino, preparar_base
 from operacion.instalacion import sesion_de_instalacion
-from seguridad import cuentas, sesiones
+from seguridad import cuentas, limites, sesiones
 from seguridad.base import abrir_sesion, crear_motor
 from seguridad.modelo import EventoAcceso, Sesion, Usuario
 from seguridad.permisos import Accion
@@ -121,9 +122,7 @@ def _instalacion_de_la_prueba(_instalacion_con_cuentas: Path) -> Iterator[None]:
     destino = config.ruta_instalacion()
     destino.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(_instalacion_con_cuentas, destino)
-    cuentas.FRENO.reiniciar()  # el freno global es del proceso: ninguna prueba hereda fallos
     yield
-    cuentas.FRENO.reiniciar()
 
 
 def _cliente(aplicacion: FastAPI = app, ip: str = IP_LOCAL[0]) -> TestClient:
@@ -330,30 +329,34 @@ def test_el_422_de_las_demas_rutas_no_cambia() -> None:
     assert "detail" in respuesta.json()  # el de FastAPI, con su lista de errores
 
 
-class _FrenoFijo:
-    """Un freno global que siempre pide esperar `segundos` (sin fallos reales)."""
+class _FrenoFijo(limites.Limite):
+    """Un límite que siempre pide esperar `segundos` (sin fallos reales)."""
 
     def __init__(self, segundos: float) -> None:
+        super().__init__(limites.TOPE_FALLOS, limites.VENTANA_FALLOS)
         self.segundos = segundos
 
-    def espera(self, _ahora) -> float:
+    def espera(self, _ip, _ruta, _ahora) -> float:
         return self.segundos
 
-    def registrar_fallo(self, _ahora) -> None:  # pragma: no cover - no llega a contar
+    def registrar(self, _ip, _ruta, _ahora) -> None:  # pragma: no cover - no llega a contar
         raise AssertionError("el intento frenado no se verifica")
-
-    def reiniciar(self) -> None:
-        pass
 
 
 @pytest.fixture
 def _sin_dormir(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Ningún `time.sleep` real: si `autenticar` llegara a dormir, la prueba falla."""
+    """Ningún `time.sleep` real: si la API llegara a dormir en su hilo, la prueba falla."""
 
     def prohibido(segundos: float) -> None:
         raise AssertionError(f"la API durmió {segundos} s dentro de su hilo")
 
-    monkeypatch.setattr(cuentas.time, "sleep", prohibido)
+    monkeypatch.setattr(time, "sleep", prohibido)
+
+
+def _fallos_del_equipo(cuantos: int) -> None:
+    """`cuantos` fallos de acceso del equipo de `_cliente()` en `/v1/sesion`, ahora."""
+    for _ in range(cuantos):
+        limites.FALLOS.registrar(IP_LOCAL[0], "/v1/sesion", sesion_web.ahora())
 
 
 def _intentos(login: str) -> int:
@@ -363,11 +366,9 @@ def _intentos(login: str) -> int:
 
 
 @pytest.mark.usefixtures("_sin_dormir")
-def test_el_freno_global_responde_429_con_retry_after_sin_dormir() -> None:
-    """RS2-11: 21 fallos del proceso en la ventana piden 2 s (2**1); la API no duerme."""
-    ahora = sesion_web.ahora()
-    for _ in range(cuentas.FRENO_FALLOS + 1):
-        cuentas.FRENO.registrar_fallo(ahora)
+def test_el_freno_del_equipo_responde_429_con_retry_after_sin_dormir() -> None:
+    """RS2-11 y R6: 21 fallos del equipo en la ventana piden 2 s (2**1); la API no duerme."""
+    _fallos_del_equipo(limites.TOPE_FALLOS + 1)
     respuesta = _entrar(_cliente(), "ana")
     assert respuesta.status_code == 429
     assert respuesta.headers["retry-after"] == "2"
@@ -378,15 +379,14 @@ def test_el_freno_global_responde_429_con_retry_after_sin_dormir() -> None:
 
 @pytest.mark.usefixtures("_sin_dormir")
 def test_el_retry_after_redondea_hacia_arriba(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(cuentas, "FRENO", _FrenoFijo(1.2))
+    monkeypatch.setattr(limites, "FALLOS", _FrenoFijo(1.2))
     respuesta = _entrar(_cliente(), "ana")
     assert (respuesta.status_code, respuesta.headers["retry-after"]) == (429, "2")
 
 
 @pytest.mark.usefixtures("_sin_dormir")
 def test_sin_freno_el_acceso_cuenta_el_fallo_como_siempre() -> None:
-    for _ in range(cuentas.FRENO_FALLOS - 1):  # 19: todavía sin espera
-        cuentas.FRENO.registrar_fallo(sesion_web.ahora())
+    _fallos_del_equipo(limites.TOPE_FALLOS - 1)  # 19: todavía sin espera
     assert _entrar(_cliente(), "ana", "no es la contrasena de ana").status_code == 401
     assert _intentos("ana") == 1
     assert _entrar(_cliente(), "ana").status_code == 429  # el fallo 20 activa el freno
@@ -659,12 +659,10 @@ def test_entrar_con_base_ocupada_responde_503(monkeypatch: pytest.MonkeyPatch) -
 
 
 @pytest.mark.usefixtures("_sin_dormir")
-def test_el_freno_global_no_guarda_lo_tecleado_que_no_es_un_usuario() -> None:
+def test_el_freno_del_equipo_no_guarda_lo_tecleado_que_no_es_un_usuario() -> None:
     """El evento `bloqueo` del 429 usa la misma clave que `autenticar`: marcador, no el texto."""
     pegada = "Mi Clave Pegada Por Error 2026!"
-    ahora = sesion_web.ahora()
-    for _ in range(cuentas.FRENO_FALLOS + 1):
-        cuentas.FRENO.registrar_fallo(ahora)
+    _fallos_del_equipo(limites.TOPE_FALLOS + 1)
     assert _entrar(_cliente(), pegada, "cualquiera").status_code == 429
     with sesion_de_instalacion() as sesion:
         filas = [

@@ -1977,7 +1977,7 @@
             }
           },
           "429": {
-            "description": "Freno global: reintentar tras `Retry-After`.",
+            "description": "Fallos del equipo: reintentar tras `Retry-After`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2326,7 +2326,7 @@
             }
           },
           "429": {
-            "description": "Freno global: reintentar tras `Retry-After`.",
+            "description": "Fallos del equipo: reintentar tras `Retry-After`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3848,7 +3848,7 @@
             }
           },
           "429": {
-            "description": "Freno global: reintentar tras `Retry-After`.",
+            "description": "Fallos del equipo: reintentar tras `Retry-After`.",
             "content": {
               "application/json": {
                 "schema": {

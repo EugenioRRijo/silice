@@ -11,9 +11,10 @@ La puerta (`Origin` propio y presente, solo en el `POST`; propio equipo en las d
 **antes de leer el cuerpo**: un cuerpo inválido, vacío o con JSON roto nunca da 422 a quien no pasa
 (403). Después, en este orden: forma del cuerpo (422 fijo), forma del usuario y de la contraseña
 (422 con el texto de la política, **antes de mirar el código**: un código bueno y uno malo con datos
-mal formados responden igual, y ninguno gasta un intento) y el reclamo, con el mismo freno global y
-bloqueo de 5 fallos que el acceso (429 con `Retry-After`, 423, 401 con un solo texto para código
-errado, usado, caducado o inexistente, 503 si la base está ocupada). El código ni la contraseña se
+mal formados responden igual, y ninguno gasta un intento) y el reclamo, con el mismo límite de
+fallos por equipo (en su propia ruta) y bloqueo de 5 fallos que el acceso (429 con `Retry-After`,
+423, 401 con un solo texto para código errado, usado, caducado o inexistente, 503 si la base está
+ocupada). El código ni la contraseña se
 registran, se devuelven ni se imprimen; el 422 no repite lo enviado. Todas las respuestas, también
 las de error, llevan `Cache-Control: no-store`.
 """
@@ -21,7 +22,6 @@ las de error, llevan `Cache-Control: no-store`.
 from __future__ import annotations
 
 import logging
-import math
 from collections.abc import Callable, Coroutine
 from typing import Any
 
@@ -36,14 +36,8 @@ from api.esquemas_bienvenida import (
     PrimerArranqueRespuesta,
     ReclamoDeInstalacion,
 )
-from api.rutas.sesion import (
-    MENSAJE_FRENO,
-    Detalle,
-    SesionRespuesta,
-    _cuerpo,
-    _Frenado,
-    _no_dormir,
-)
+from api.limites import ip_de, registrar_fallo
+from api.rutas.sesion import Detalle, SesionRespuesta, _cuerpo, frenar_fallos
 from api.sesion_web import (
     COOKIE,
     MENSAJE_ORIGEN,
@@ -58,7 +52,7 @@ from aplicacion import equipo
 from operacion import config, primer_arranque
 from operacion.base_datos import ErrorDeBase
 from operacion.instalacion import sesion_de_instalacion
-from seguridad import cuentas, eventos, sesiones
+from seguridad import cuentas, sesiones
 
 MENSAJE_CUERPO = (
     "Escriba el código, el usuario, el nombre y la contraseña como texto (la contraseña admite "
@@ -106,10 +100,6 @@ router = APIRouter(
 )
 
 
-def _ip(request: Request) -> str:
-    return request.client.host if request.client else ""
-
-
 @router.get(
     "",
     response_model=PrimerArranqueRespuesta,
@@ -148,7 +138,7 @@ def estado_del_primer_arranque() -> PrimerArranqueRespuesta:
             "description": "Cuerpo inválido o contraseña fuera de la política.",
         },
         423: {"model": Detalle, "description": "Cinco códigos errados: bloqueado 15 minutos."},
-        429: {"model": Detalle, "description": "Freno global: reintentar tras `Retry-After`."},
+        429: {"model": Detalle, "description": "Fallos del equipo: reintentar tras `Retry-After`."},
         503: {"model": Detalle, "description": "La base de la instalación está ocupada."},
     },
 )
@@ -164,6 +154,7 @@ def reclamar(
     momento = ahora()
     try:
         with sesion_de_instalacion() as sesion:
+            frenar_fallos(sesion, request, momento, "(codigo)")
             try:
                 usuario = cuentas.reclamar_instalacion(
                     sesion,
@@ -173,28 +164,14 @@ def reclamar(
                     datos.contrasena,
                     momento,
                     config.carpeta_datos(),
-                    ip=_ip(request),
-                    dormir=_no_dormir,
+                    ip=ip_de(request),
                     ademas_arma=datos.tambien_arma,
                 )
-            except _Frenado as frenado:
-                eventos.registrar(
-                    sesion,
-                    "bloqueo",
-                    momento,
-                    login="(codigo)",
-                    ip=_ip(request),
-                    detalle="freno global",
-                )
-                sesion.commit()
-                return JSONResponse(
-                    status_code=429,
-                    content={"detalle": MENSAJE_FRENO},
-                    headers={"Retry-After": str(max(1, math.ceil(frenado.segundos)))},
-                )
             except cuentas.CuentaBloqueada:
+                registrar_fallo(request, momento)
                 raise HTTPException(status_code=423, detail=cuentas.MENSAJE_BLOQUEO) from None
             except cuentas.ErrorDeAcceso:
+                registrar_fallo(request, momento)
                 raise HTTPException(status_code=401, detail=cuentas.MENSAJE_CODIGO) from None
             except cuentas.BaseOcupada:
                 raise HTTPException(status_code=503, detail=cuentas.MENSAJE_BASE_OCUPADA) from None

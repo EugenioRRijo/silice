@@ -74,7 +74,6 @@ def copiar_instalacion(plantilla: Path) -> None:
     destino = config.ruta_instalacion()
     destino.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(plantilla, destino)
-    cuentas.FRENO.reiniciar()  # el freno global es del proceso: ninguna prueba hereda fallos
 
 
 def cliente(aplicacion: FastAPI, ip: str = "127.0.0.1") -> TestClient:

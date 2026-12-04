@@ -21,6 +21,7 @@ from api.errores import manejar_error_de_base as manejar_error_de_base
 from api.errores import manejar_http_exception as manejar_http_exception
 from api.errores import manejar_lookup_error as manejar_lookup_error
 from api.errores import manejar_value_error as manejar_value_error
+from api.limites import limitar_escrituras
 from api.proteccion import opciones_documentacion, proteger
 from api.rutas import (
     acerca,
@@ -134,6 +135,8 @@ app = FastAPI(
     version=version(),
     description=DESCRIPCION,
     lifespan=_arranque,
+    # R6 (H10): toda ruta que escribe toma un lugar del tope de su equipo, antes que su acceso
+    dependencies=[Depends(limitar_escrituras)],
     **opciones_documentacion(),
 )
 # RF-98: clave (o, desde la ola 0a, sesion) en todas las rutas salvo /salud. El `CON_CLAVE` por

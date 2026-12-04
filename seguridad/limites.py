@@ -1,0 +1,123 @@
+"""Límites de solicitudes por equipo y por ruta (R6, H10): la única regla de límites de Sílice.
+
+Un `Limite` cuenta, por cada par (equipo, ruta), los sucesos de su ventana. Mientras van menos que
+el tope no pide nada; con el tope alcanzado pide esperar 1 s, y 2, 4, 8... s por cada suceso de
+más, hasta `ESPERA_MAXIMA_S`. Lo usan tres cosas, cada una con su tope:
+
+- `FALLOS`: los fallos de contraseña o de código (acceso, primer administrador, canje del código,
+  contraseña de la clave de firma). Protege al servidor de una ráfaga; el bloqueo de 15 minutos por
+  cuenta (`cuentas.FALLOS_PARA_BLOQUEAR`) protege la contraseña y se queda donde está.
+- `ESCRITURAS`: toda solicitud a una ruta que escribe (POST, PUT, PATCH, DELETE).
+- `SOLICITUDES_DE_CUENTA`: pedir una cuenta (`seguridad.solicitudes.solicitar`).
+
+El equipo sale de `clave_de_equipo` con la IP del par TCP (`request.client.host`); no se mira
+`X-Forwarded-For`, porque Sílice no tiene proxy delante y esa cabecera la escribe quien llama. La
+ruta es la plantilla de la ruta (`/presupuestos/{codigo}/descartar`), no la dirección pedida. El
+estado vive en el proceso (ADR 9; excepción declarada de S3 §4.4): un reinicio lo vacía.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import threading
+from collections import deque
+from datetime import datetime, timedelta
+
+#: Fallos de acceso de un equipo en una ruta antes de empezar a esperar, y su ventana.
+TOPE_FALLOS = 20
+VENTANA_FALLOS = timedelta(minutes=10)
+#: Solicitudes de un equipo a una ruta que escribe, por minuto (unas 5 por segundo sostenidas).
+TOPE_ESCRITURAS = 300
+VENTANA_ESCRITURAS = timedelta(minutes=1)
+#: Solicitudes de cuenta de un equipo por hora (C9a, spec del registro con código).
+TOPE_SOLICITUDES_DE_CUENTA = 5
+VENTANA_SOLICITUDES_DE_CUENTA = timedelta(hours=1)
+#: La espera más larga que se pide, en segundos.
+ESPERA_MAXIMA_S = 60.0
+#: Pasadas estas claves en memoria se barren las que quedaron vacías (una ráfaga de equipos).
+MAXIMO_CLAVES_EN_MEMORIA = 256
+
+
+def clave_de_equipo(ip: str) -> str:
+    """La IPv4 tal cual (también si viene mapeada en IPv6 como `::ffff:...`), el prefijo `/64` en
+    IPv6 (un mismo equipo puede rotar su sufijo dentro del `/64`), o el texto recortado si no es
+    una dirección IP válida."""
+    texto = ip.strip()
+    if not texto:
+        return ""
+    sin_zona = texto.split("%", 1)[0]
+    try:
+        direccion = ipaddress.ip_address(sin_zona)
+    except ValueError:
+        return texto
+    if isinstance(direccion, ipaddress.IPv6Address):
+        if direccion.ipv4_mapped is not None:
+            return str(direccion.ipv4_mapped)
+        return str(ipaddress.IPv6Network((direccion, 64), strict=False))
+    return str(direccion)
+
+
+class Limite:
+    """Sucesos por (equipo, ruta) en una ventana deslizante; los de hace `ventana` exacta ya no
+    cuentan."""
+
+    def __init__(self, tope: int, ventana: timedelta) -> None:
+        self._tope = tope
+        self._ventana = ventana
+        self._sucesos: dict[tuple[str, str], deque[datetime]] = {}
+        self._candado = threading.Lock()
+
+    def espera(self, ip: str, ruta: str, ahora: datetime) -> float:
+        """Segundos que debe esperar el equipo en esa ruta (0.0 si todavía cabe)."""
+        with self._candado:
+            return self._espera(self._cola(ip, ruta, ahora))
+
+    def registrar(self, ip: str, ruta: str, ahora: datetime) -> None:
+        with self._candado:
+            self._cola(ip, ruta, ahora).append(ahora)
+
+    def tomar(self, ip: str, ruta: str, ahora: datetime) -> float:
+        """Si cabe, suma el suceso y devuelve 0.0; si no, devuelve la espera sin sumar nada."""
+        with self._candado:
+            cola = self._cola(ip, ruta, ahora)
+            espera = self._espera(cola)
+            if espera == 0.0:
+                cola.append(ahora)
+            return espera
+
+    def reiniciar(self) -> None:
+        with self._candado:
+            self._sucesos.clear()
+
+    def _espera(self, cola: deque[datetime]) -> float:
+        exceso = len(cola) - self._tope
+        return 0.0 if exceso < 0 else float(min(ESPERA_MAXIMA_S, 2**exceso))
+
+    def _cola(self, ip: str, ruta: str, ahora: datetime) -> deque[datetime]:
+        clave = (clave_de_equipo(ip), ruta)
+        if clave not in self._sucesos and len(self._sucesos) >= MAXIMO_CLAVES_EN_MEMORIA:
+            self._barrer(ahora)
+        cola = self._sucesos.setdefault(clave, deque())
+        self._podar(cola, ahora)
+        return cola
+
+    def _podar(self, cola: deque[datetime], ahora: datetime) -> None:
+        while cola and ahora - cola[0] >= self._ventana:
+            cola.popleft()
+
+    def _barrer(self, ahora: datetime) -> None:
+        for clave, cola in list(self._sucesos.items()):
+            self._podar(cola, ahora)
+            if not cola:
+                del self._sucesos[clave]
+
+
+FALLOS = Limite(TOPE_FALLOS, VENTANA_FALLOS)
+ESCRITURAS = Limite(TOPE_ESCRITURAS, VENTANA_ESCRITURAS)
+SOLICITUDES_DE_CUENTA = Limite(TOPE_SOLICITUDES_DE_CUENTA, VENTANA_SOLICITUDES_DE_CUENTA)
+
+
+def reiniciar() -> None:
+    """Vacía los límites del proceso (las pruebas, entre una y otra)."""
+    for limite in (FALLOS, ESCRITURAS, SOLICITUDES_DE_CUENTA):
+        limite.reiniciar()

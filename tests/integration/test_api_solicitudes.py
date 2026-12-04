@@ -74,9 +74,7 @@ def _plantilla(tmp_path_factory) -> Path:
 def _instalacion(_plantilla: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv(dependencias.VARIABLE_BASE, raising=False)
     copiar_instalacion(_plantilla)
-    solicitudes.CUPO.reiniciar()
     yield
-    solicitudes.CUPO.reiniciar()
     dependencias.cerrar_motores()
 
 

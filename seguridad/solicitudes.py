@@ -8,15 +8,17 @@ canjearlo con el usuario y la contraseña, nace la cuenta con ese papel y la sol
 
 Todo lo que se puede reutilizar viene de `seguridad.cuentas` (el mismo paquete): la política de
 usuario y contraseña, Argon2 con su semáforo, el contador por login (`IntentoAcceso`) con su bloqueo
-de 15 minutos, el freno global, el bloqueo de escritura (`_tomar_escritura`) y el código (alfabeto,
-generación, normalización y huella). Como en `cuentas`, cada función que cambia estado confirma su
-propia transacción y el reloj (`ahora`) y la espera (`dormir`) se inyectan.
+de 15 minutos, el bloqueo de escritura (`_tomar_escritura`) y el código (alfabeto, generación,
+normalización y huella). El límite por equipo es `seguridad.limites` (el de los fallos lo aplica la
+API). Como en `cuentas`, cada función que cambia estado confirma su propia transacción y el reloj
+(`ahora`) se inyecta.
 
 Decisiones y endurecimiento de la revisión de seguridad de C9a:
 
-- El tope «5 por equipo cada hora» se aplica primero en memoria (`CUPO`, al estilo de `FRENO` pero
-  por equipo) ANTES de Argon2, para que una ráfaga concurrente no pague 64 MiB por intento, y se
-  verifica también contra los eventos `solicitud` y `solicitud fallida` en la base (`_exigir_cupo`).
+- El tope «5 por equipo cada hora» se aplica primero en memoria
+  (`limites.SOLICITUDES_DE_CUENTA`) ANTES de Argon2, para que una ráfaga concurrente no pague
+  64 MiB por intento, y se verifica también contra los eventos `solicitud` y `solicitud fallida`
+  en la base (`_exigir_cupo`).
   En ambos se agrupa IPv6 por su prefijo `/64` (y las IPv4 mapeadas en IPv6 con su IPv4). Las 50
   pendientes se cuentan en `solicitud_cuenta`.
 - El login es único en `solicitud_cuenta`: una solicitud rechazada o vencida no retiene su login;
@@ -36,12 +38,8 @@ Decisiones y endurecimiento de la revisión de seguridad de C9a:
 from __future__ import annotations
 
 import hmac
-import ipaddress
 import re
-import threading
-import time
 import unicodedata
-from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from urllib.parse import quote
@@ -49,14 +47,11 @@ from urllib.parse import quote
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from seguridad import eventos
+from seguridad import eventos, limites
 from seguridad.cuentas import (
-    FRENO,
     MENSAJE_BLOQUEO,
     CuentaBloqueada,
-    Dormir,
     ErrorDeAcceso,
-    FrenoGlobal,
     _bloqueado,
     _coincide,
     _exigir_administrador,
@@ -77,8 +72,6 @@ from seguridad.permisos import Accion, Rol, permitido, roles_de, texto_de_roles
 from seguridad.retencion import estado_efectivo, por_login, vigente, viva
 
 VIGENCIA = timedelta(days=7)
-VENTANA_POR_EQUIPO = timedelta(hours=1)
-MAXIMO_POR_EQUIPO = 5
 MAXIMO_PENDIENTES = 50
 MAXIMO_NOMBRE = 120
 MAXIMO_CORREO = 254
@@ -111,7 +104,8 @@ TIPO_FALLIDA = "solicitud fallida"
 TIPOS_DEL_CUPO = ("solicitud", TIPO_FALLIDA)
 #: Prefijo del detalle en `evento_acceso` cuando una solicitud reutiliza una rechazada o vencida.
 PREFIJO_REUTILIZADA = "reutiliza una solicitud"
-_MAXIMO_CLAVES_EN_MEMORIA = 256
+#: La «ruta» del cupo en memoria (`limites.SOLICITUDES_DE_CUENTA` solo cuenta esta).
+RUTA_DEL_CUPO = "solicitar"
 
 #: La parte local como `dot-atom` de RFC 5322, solo ASCII y sin `%` (no se admite un
 #: enrutamiento `a%b@c` que un servidor de correo podría reinterpretar).
@@ -164,82 +158,6 @@ class SolicitudListada:
     papel: str | None
     vence: datetime | None
     reutilizada: bool
-
-
-def clave_de_equipo(ip: str) -> str:
-    """Clave de cupo para una dirección de cliente: la IPv4 tal cual (también si viene mapeada en
-    IPv6 como `::ffff:...`), el prefijo `/64` en IPv6 (un mismo equipo puede rotar su sufijo
-    dentro del `/64`), o el texto recortado si no es una dirección IP válida."""
-    texto = ip.strip()
-    if not texto:
-        return ""
-    sin_zona = texto.split("%", 1)[0]
-    try:
-        direccion = ipaddress.ip_address(sin_zona)
-    except ValueError:
-        return texto
-    if isinstance(direccion, ipaddress.IPv6Address):
-        if direccion.ipv4_mapped is not None:
-            return str(direccion.ipv4_mapped)
-        return str(ipaddress.IPv6Network((direccion, 64), strict=False))
-    return str(direccion)
-
-
-class CupoPorEquipo:
-    """Contador en memoria de intentos de solicitud por equipo (por `/64` en IPv6), al estilo de
-    `FrenoGlobal`: se toma y suma ANTES de Argon2 para que una ráfaga no pague 64 MiB por intento.
-    Estado del proceso (excepción declarada de S3 §4.4, igual que `FRENO`)."""
-
-    def __init__(
-        self,
-        maximo: int = MAXIMO_POR_EQUIPO,
-        ventana: timedelta = VENTANA_POR_EQUIPO,
-    ) -> None:
-        self._maximo = maximo
-        self._ventana = ventana
-        self._intentos: dict[str, deque[datetime]] = {}
-        self._candado = threading.Lock()
-
-    def tomar(self, ip: str, ahora: datetime) -> bool:
-        """Consume un intento del equipo si está bajo el tope (`True`); si ya llegó al límite en
-        la última hora, no suma nada y devuelve `False`."""
-        clave = clave_de_equipo(ip)
-        with self._candado:
-            cola = self._intentos.get(clave)
-            if cola is not None:
-                self._podar(cola, ahora)
-                if not cola:
-                    del self._intentos[clave]
-                    cola = None
-            if cola is not None and len(cola) >= self._maximo:
-                return False
-            if cola is None:
-                cola = deque()
-                self._intentos[clave] = cola
-            cola.append(ahora)
-            if len(self._intentos) > _MAXIMO_CLAVES_EN_MEMORIA:
-                self._limpiar_vacias(ahora)
-            return True
-
-    def reiniciar(self) -> None:
-        with self._candado:
-            self._intentos.clear()
-
-    def _podar(self, cola: deque[datetime], ahora: datetime) -> None:
-        while cola and ahora - cola[0] >= self._ventana:
-            cola.popleft()
-
-    def _limpiar_vacias(self, ahora: datetime) -> None:
-        vacias = []
-        for clave, cola in self._intentos.items():
-            self._podar(cola, ahora)
-            if not cola:
-                vacias.append(clave)
-        for clave in vacias:
-            del self._intentos[clave]
-
-
-CUPO = CupoPorEquipo()
 
 
 # --- validación -----------------------------------------------------------------------------
@@ -298,20 +216,22 @@ def _exigir_cupo(session: Session, ip: str, ahora: datetime) -> None:
     """`DemasiadasSolicitudes` con 5 intentos de este equipo en la última hora (las solicitudes
     guardadas y las que dieron 409; los de hace una hora exacta ya no cuentan; IPv6 agrupado por
     `/64`) o con 50 pendientes en total."""
-    objetivo = clave_de_equipo(ip)
+    objetivo = limites.clave_de_equipo(ip)
     recientes = session.scalars(
         select(EventoAcceso.ip_cliente).where(
             EventoAcceso.tipo.in_(TIPOS_DEL_CUPO),
-            EventoAcceso.fecha_hora > ahora - VENTANA_POR_EQUIPO,
+            EventoAcceso.fecha_hora > ahora - limites.VENTANA_SOLICITUDES_DE_CUENTA,
         )
     )
-    del_equipo = sum(1 for registrada in recientes if clave_de_equipo(registrada) == objetivo)
+    del_equipo = sum(
+        1 for registrada in recientes if limites.clave_de_equipo(registrada) == objetivo
+    )
     pendientes = session.scalar(
         select(func.count())
         .select_from(SolicitudCuenta)
         .where(SolicitudCuenta.estado == "pendiente")
     )
-    if del_equipo >= MAXIMO_POR_EQUIPO or pendientes >= MAXIMO_PENDIENTES:
+    if del_equipo >= limites.TOPE_SOLICITUDES_DE_CUENTA or pendientes >= MAXIMO_PENDIENTES:
         raise DemasiadasSolicitudes(MENSAJE_LIMITE)
 
 
@@ -350,7 +270,7 @@ def solicitar(
     ahora: datetime,
     *,
     ip: str = "",
-    cupo: CupoPorEquipo | None = None,
+    cupo: limites.Limite | None = None,
 ) -> SolicitudCuenta:
     """Guarda una solicitud pendiente (no una cuenta). Valida con las reglas de siempre
     (`validar_login`, `validar_contrasena`), el nombre y la forma del correo (`ValueError`);
@@ -358,12 +278,12 @@ def solicitar(
     memoria se toma y suma ANTES de Argon2 (y se verifica en la base antes y con el bloqueo de
     escritura tomado). Reutilizar una rechazada o vencida anota en el evento `solicitud` qué fila
     reutiliza y quién la resolvió."""
-    cupo = CUPO if cupo is None else cupo
+    cupo = limites.SOLICITUDES_DE_CUENTA if cupo is None else cupo
     login_normal = validar_login(login)
     validar_contrasena(contrasena, login_normal)
     nombre_limpio = validar_nombre(nombre)
     correo_limpio = validar_correo(correo)
-    if not cupo.tomar(ip, ahora):
+    if cupo.tomar(ip, RUTA_DEL_CUPO, ahora):
         raise DemasiadasSolicitudes(MENSAJE_LIMITE)
     _exigir_cupo(session, ip, ahora)
     try:
@@ -581,20 +501,14 @@ def canjear(
     ahora: datetime,
     *,
     ip: str = "",
-    freno: FrenoGlobal | None = None,
-    dormir: Dormir = time.sleep,
 ) -> Usuario:
     """Crea la cuenta de una solicitud aprobada si el usuario, la contraseña y el código valen, y
     pasa la solicitud a `usada`, todo en una transacción con el bloqueo de escritura. Se exige, en
     este orden, estado `aprobada`, `vence` > ahora, aprobador aún activo y administrador, la huella
     del código y la contraseña (Argon2, que solo corre si lo anterior vale). Cualquier fallo da
-    `ErrorDeAcceso(MENSAJE_CANJE)` y cuenta en el contador del login y en el freno, como
-    `cuentas.autenticar`; el quinto seguido bloquea (`CuentaBloqueada`). Confirma en todos los
-    casos y persiste las solicitudes aprobadas que ya vencieron."""
-    freno = FRENO if freno is None else freno
-    espera = freno.espera(ahora)
-    if espera:
-        dormir(espera)
+    `ErrorDeAcceso(MENSAJE_CANJE)` y cuenta en el contador del login, como `cuentas.autenticar`;
+    el quinto seguido bloquea (`CuentaBloqueada`). Confirma en todos los casos y persiste las
+    solicitudes aprobadas que ya vencieron."""
     clave = clave_de_intento(login)
     previa = por_login(session, clave)
     fila_previa = session.get(IntentoAcceso, clave)
@@ -621,7 +535,7 @@ def canjear(
     if motivo is None and existe:
         motivo = "la cuenta ya existe"
     if motivo is not None:
-        bloquea = _fallar(session, fila, ahora, freno)
+        bloquea = _fallar(fila, ahora)
         _persistir_vencidas(session, ahora)
         eventos.registrar(session, "codigo rechazado", ahora, login=clave, ip=ip, detalle=motivo)
         if bloquea:

@@ -35,11 +35,6 @@ LINEA_DE_LA_CONSOLA = (
 )
 
 
-@pytest.fixture
-def freno() -> cuentas.FrenoGlobal:
-    return cuentas.FrenoGlobal()
-
-
 def _sembrar(sesion, codigo: str = CODIGO, motivo: str = "primera vez") -> None:
     sesion.add(
         CodigoInstalacion(
@@ -49,9 +44,9 @@ def _sembrar(sesion, codigo: str = CODIGO, motivo: str = "primera vez") -> None:
     sesion.commit()
 
 
-def _reclamar(sesion, texto: str, carpeta: Path, freno, login: str = "dueno"):
+def _reclamar(sesion, texto: str, carpeta: Path, login: str = "dueno"):
     return cuentas.reclamar_instalacion(
-        sesion, texto, login, "Dueña Demo", CONTRASENA, AHORA, carpeta, freno=freno
+        sesion, texto, login, "Dueña Demo", CONTRASENA, AHORA, carpeta
     )
 
 
@@ -70,11 +65,11 @@ def _fallos(sesion) -> int:
     ],
 )
 def test_las_cifras_que_no_estan_en_el_alfabeto_se_leen_como_su_letra(
-    tmp_path: Path, freno, escrito: str
+    tmp_path: Path, escrito: str
 ) -> None:
     with instalacion(tmp_path) as sesion:
         _sembrar(sesion)
-        assert _reclamar(sesion, escrito, tmp_path, freno).login == "dueno"
+        assert _reclamar(sesion, escrito, tmp_path).login == "dueno"
 
 
 @pytest.mark.parametrize(
@@ -86,10 +81,10 @@ def test_las_cifras_que_no_estan_en_el_alfabeto_se_leen_como_su_letra(
         "BOIA–QRST–IOBU–VWXY–ZL34",  # guion largo (lo pone un procesador de texto)
     ],
 )
-def test_minusculas_espacios_y_guiones_se_aceptan(tmp_path: Path, freno, escrito: str) -> None:
+def test_minusculas_espacios_y_guiones_se_aceptan(tmp_path: Path, escrito: str) -> None:
     with instalacion(tmp_path) as sesion:
         _sembrar(sesion)
-        assert _reclamar(sesion, escrito, tmp_path, freno).login == "dueno"
+        assert _reclamar(sesion, escrito, tmp_path).login == "dueno"
 
 
 @pytest.mark.parametrize(
@@ -103,12 +98,10 @@ def test_minusculas_espacios_y_guiones_se_aceptan(tmp_path: Path, freno, escrito
         LINEA_DE_LA_CONSOLA.replace("BOIA", "8O1A"),  # la línea entera, y además con cifras
     ],
 )
-def test_la_linea_entera_de_la_consola_pegada_se_acepta(
-    tmp_path: Path, freno, escrito: str
-) -> None:
+def test_la_linea_entera_de_la_consola_pegada_se_acepta(tmp_path: Path, escrito: str) -> None:
     with instalacion(tmp_path) as sesion:
         _sembrar(sesion)
-        assert _reclamar(sesion, escrito, tmp_path, freno).login == "dueno"
+        assert _reclamar(sesion, escrito, tmp_path).login == "dueno"
 
 
 @pytest.mark.parametrize(
@@ -124,40 +117,40 @@ def test_la_linea_entera_de_la_consola_pegada_se_acepta(
     ],
 )
 def test_un_codigo_realmente_errado_sigue_siendo_el_mismo_error_y_cuenta(
-    tmp_path: Path, freno, escrito: str
+    tmp_path: Path, escrito: str
 ) -> None:
     with instalacion(tmp_path) as sesion:
         _sembrar(sesion)
         with pytest.raises(cuentas.ErrorDeAcceso) as error:
-            _reclamar(sesion, escrito, tmp_path, freno)
+            _reclamar(sesion, escrito, tmp_path)
         assert type(error.value) is cuentas.ErrorDeAcceso
         assert str(error.value) == "El código de instalación no es válido o ya se usó."
         assert _fallos(sesion) == 1  # cuenta para el bloqueo de 5, como cualquier código errado
 
 
-def test_cinco_variantes_erradas_bloquean_igual_que_antes(tmp_path: Path, freno) -> None:
+def test_cinco_variantes_erradas_bloquean_igual_que_antes(tmp_path: Path) -> None:
     with instalacion(tmp_path) as sesion:
         _sembrar(sesion)
         for _ in range(4):
             with pytest.raises(cuentas.ErrorDeAcceso):
-                _reclamar(sesion, "8O1A-QRST-1O8U-VWXY-ZL35", tmp_path, freno)
+                _reclamar(sesion, "8O1A-QRST-1O8U-VWXY-ZL35", tmp_path)
         with pytest.raises(cuentas.CuentaBloqueada):
-            _reclamar(sesion, LINEA_DE_LA_CONSOLA.replace("ZL34", "ZL35"), tmp_path, freno)
+            _reclamar(sesion, LINEA_DE_LA_CONSOLA.replace("ZL34", "ZL35"), tmp_path)
         with pytest.raises(cuentas.CuentaBloqueada):  # el bueno, ya bloqueado
-            _reclamar(sesion, LINEA_DE_LA_CONSOLA, tmp_path, freno)
+            _reclamar(sesion, LINEA_DE_LA_CONSOLA, tmp_path)
 
 
-def test_el_codigo_de_restablecimiento_se_lee_igual(tmp_path: Path, freno) -> None:
+def test_el_codigo_de_restablecimiento_se_lee_igual(tmp_path: Path) -> None:
     with instalacion(tmp_path) as sesion:
         administrador(sesion, tmp_path)
         _sembrar(sesion, motivo="restablecimiento")
-        usuario = _reclamar(sesion, "801a-qrst-108u-vwxy-zl34", tmp_path, freno, login="admin")
+        usuario = _reclamar(sesion, "801a-qrst-108u-vwxy-zl34", tmp_path, login="admin")
         assert usuario.login == "admin"
         with pytest.raises(cuentas.ErrorDeAcceso):  # de un solo uso, igual que antes
-            _reclamar(sesion, CON_GUIONES, tmp_path, freno, login="admin")
+            _reclamar(sesion, CON_GUIONES, tmp_path, login="admin")
 
 
-def test_el_restablecimiento_caduca_igual_aunque_se_pegue_la_linea(tmp_path: Path, freno) -> None:
+def test_el_restablecimiento_caduca_igual_aunque_se_pegue_la_linea(tmp_path: Path) -> None:
     with instalacion(tmp_path) as sesion:
         administrador(sesion, tmp_path)
         _sembrar(sesion, motivo="restablecimiento")
@@ -170,7 +163,6 @@ def test_el_restablecimiento_caduca_igual_aunque_se_pegue_la_linea(tmp_path: Pat
                 CONTRASENA,
                 AHORA + timedelta(hours=24),
                 tmp_path,
-                freno=freno,
             )
 
 
@@ -183,12 +175,12 @@ def test_la_huella_de_un_codigo_emitido_no_cambia(tmp_path: Path) -> None:
         assert fila.huella == hashlib.sha256(codigo.encode("ascii")).hexdigest()
 
 
-def test_lo_escrito_no_queda_en_los_eventos(tmp_path: Path, freno) -> None:
+def test_lo_escrito_no_queda_en_los_eventos(tmp_path: Path) -> None:
     with instalacion(tmp_path) as sesion:
         _sembrar(sesion)
         with pytest.raises(cuentas.ErrorDeAcceso):
-            _reclamar(sesion, LINEA_DE_LA_CONSOLA.replace("ZL34", "ZL35"), tmp_path, freno)
-        _reclamar(sesion, LINEA_DE_LA_CONSOLA, tmp_path, freno)
+            _reclamar(sesion, LINEA_DE_LA_CONSOLA.replace("ZL34", "ZL35"), tmp_path)
+        _reclamar(sesion, LINEA_DE_LA_CONSOLA, tmp_path)
         for evento in sesion.scalars(select(EventoAcceso)):
             texto = f"{evento.login_intentado}{evento.detalle}"
             assert "QRST" not in texto and "ZL3" not in texto

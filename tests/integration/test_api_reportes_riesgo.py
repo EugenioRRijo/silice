@@ -20,7 +20,6 @@ from openpyxl import load_workbook
 from api import caso_web, dependencias
 from api.rutas import riesgo as rutas
 from operacion import config
-from seguridad import cuentas
 from tests.fixtures.produccion_api import Web, cliente_con_clave
 from tests.fixtures.riesgo_obra import ARCHIVO, CON_LINEA_BASE, MAPA, OBRA, crear_via
 from tests.fixtures.sesion_web import copiar_instalacion, plantilla_con_cuentas
@@ -50,7 +49,6 @@ def _entorno(_plantillas, monkeypatch: pytest.MonkeyPatch):
     yield
     caso_web.olvidar_todo()
     dependencias.cerrar_motores()
-    cuentas.FRENO.reiniciar()
 
 
 def _en_la_via(quien: str = "ana") -> Web:

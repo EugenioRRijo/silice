@@ -2,15 +2,16 @@
 
 Estas rutas **no** llevan la clave de API (`CON_CLAVE`): son la puerta de la interfaz nueva, que
 no tiene secretos. Las protege lo mismo que a la interfaz clásica: `seguridad.cuentas.autenticar`
-con su freno global, el bloqueo de 15 minutos tras cinco fallos y el mismo mensaje exista o no
-el usuario; la IP del cliente queda en el registro de accesos.
+con el límite de fallos por equipo (`seguridad.limites`), el bloqueo de 15 minutos tras cinco
+fallos y el mismo mensaje exista o no el usuario; la IP del cliente queda en el registro de accesos.
 
 - `POST` `{login, contrasena}` → 200 `{login, nombre, roles, csrf, debe_cambiar_clave, acciones,
   modo_entrega}` y la cookie de sesión; 401 credenciales malas, 423 bloqueada, 403
   si un `Origin` presente no es el de la instalación (CSRF de acceso), 429 con `Retry-After` si el
-  freno global pide esperar (RS2-11: la API no duerme en su hilo; el intento frenado no llega a
-  verificar la contraseña) y 422 con un mensaje fijo, sin repetir lo enviado, si el cuerpo no es
-  válido. Si el navegador trae la cookie de una ficha anterior, se cierra (y se olvida su caso).
+  equipo debe esperar por sus fallos en esta ruta (R6; la API no duerme en su hilo y el intento
+  frenado no llega a verificar la contraseña) y 422 con un mensaje fijo, sin repetir lo enviado,
+  si el cuerpo no es válido. Si el navegador trae la cookie de una ficha anterior, se cierra (y se
+  olvida su caso).
 - `GET` → 200 con el mismo cuerpo, o 401 (y borra la cookie que ya no sirve).
 - `DELETE` (exige CSRF y `Origin`) → 204, cierra la ficha, olvida su caso y borra la cookie.
 - `POST /contrasena` `{actual, nueva}` (exige la ficha, CSRF y `Origin`) → 200 con el cuerpo de
@@ -56,7 +57,6 @@ recuerda entre sesiones y reinicios vive en `mp_eleccion` de la instalación (`a
 
 from __future__ import annotations
 
-import math
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -75,6 +75,7 @@ from api.dependencias import (
     url_de_ruta,
     url_del_proceso,
 )
+from api.limites import demasiadas, ip_de, registrar_fallo, ruta_de
 from api.sesion_web import (
     COOKIE,
     MENSAJE_ORIGEN,
@@ -103,8 +104,7 @@ from aplicacion.proyectos import resolver_proyecto
 from core.catalog import abrir_sesion
 from operacion.base_datos import ErrorDeBase, RutaDeCasoRechazada, listar_casos, resolver_caso
 from operacion.instalacion import sesion_de_instalacion
-from seguridad import cuentas, eventos, sesiones
-from seguridad.cuentas import Dormir
+from seguridad import cuentas, eventos, limites, sesiones
 from seguridad.modelo import Usuario
 from seguridad.permisos import Accion, PermisoDenegado, Rol, exigir, permitido
 from seguridad.sesiones import SesionActiva
@@ -136,19 +136,6 @@ class _RutaSesion(RutaSinEco):
 
 
 router = APIRouter(prefix="/v1/sesion", tags=["sesion"], route_class=_RutaSesion)
-
-
-class _Frenado(Exception):  # noqa: N818
-    """El freno global pidió esperar: la ruta responde 429 en vez de dormir en su hilo."""
-
-    def __init__(self, segundos: float) -> None:
-        super().__init__(segundos)
-        self.segundos = segundos
-
-
-def _no_dormir(segundos: float) -> None:
-    """El `dormir` que la API pasa a `cuentas.autenticar` (RS2-11): no duerme, avisa."""
-    raise _Frenado(segundos)
 
 
 class Credenciales(BaseModel):
@@ -317,10 +304,6 @@ def _cuerpo(ficha: str, activa: SesionActiva) -> SesionRespuesta:
     )
 
 
-def _ip(request: Request) -> str:
-    return request.client.host if request.client else ""
-
-
 @router.post(
     "",
     response_model=SesionRespuesta,
@@ -329,7 +312,7 @@ def _ip(request: Request) -> str:
         403: {"model": Detalle, "description": "Un `Origin` presente y ajeno."},
         422: {"model": Detalle, "description": "Cuerpo inválido (no repite lo enviado)."},
         423: {"model": Detalle, "description": "Cuenta bloqueada por intentos fallidos."},
-        429: {"model": Detalle, "description": "Freno global: reintentar tras `Retry-After`."},
+        429: {"model": Detalle, "description": "Fallos del equipo: reintentar tras `Retry-After`."},
     },
 )
 def entrar(
@@ -338,18 +321,28 @@ def entrar(
     """Entra con la cuenta de la instalación y deja la cookie de sesión. Con la contraseña
     temporal la ficha queda restringida hasta `POST /v1/sesion/contrasena`."""
 
-    def verificar(sesion: Session, momento: datetime, ip: str, dormir: Dormir) -> Usuario:
-        return cuentas.autenticar(
-            sesion, datos.login, datos.contrasena, momento, ip=ip, dormir=dormir
-        )
+    def verificar(sesion: Session, momento: datetime, ip: str) -> Usuario:
+        return cuentas.autenticar(sesion, datos.login, datos.contrasena, momento, ip=ip)
 
     return abrir_sesion_web(request, response, datos.login, verificar)
 
 
-#: Comprueba quién entra con la sesión de la instalación, el momento, la IP y el `dormir` del
-#: freno; devuelve la cuenta o lanza `cuentas.ErrorDeAcceso` (401) o `cuentas.CuentaBloqueada`
-#: (423), con su propio mensaje.
-Verificar = Callable[[Session, datetime, str, Dormir], Usuario]
+def frenar_fallos(sesion: Session, request: Request, momento: datetime, login: str) -> None:
+    """429 con `Retry-After` (y el evento `bloqueo` con lo tecleado como `login`) si el equipo debe
+    esperar por sus fallos en esta ruta. Corre antes de verificar: el intento frenado no paga
+    Argon2 ni cuenta como fallo."""
+    espera = limites.FALLOS.espera(ip_de(request), ruta_de(request), momento)
+    if not espera:
+        return
+    ip = ip_de(request)
+    eventos.registrar(sesion, "bloqueo", momento, ip=ip, detalle="freno del equipo", login=login)
+    sesion.commit()
+    raise demasiadas(espera, MENSAJE_FRENO)
+
+
+#: Comprueba quién entra con la sesión de la instalación, el momento y la IP; devuelve la cuenta o
+#: lanza `cuentas.ErrorDeAcceso` (401) o `cuentas.CuentaBloqueada` (423), con su propio mensaje.
+Verificar = Callable[[Session, datetime, str], Usuario]
 
 
 def abrir_sesion_web(
@@ -357,35 +350,22 @@ def abrir_sesion_web(
 ) -> SesionRespuesta | JSONResponse:
     """La puerta de entrada de la interfaz: la de `POST /v1/sesion` y la del canje del código
     (`POST /v1/solicitudes/canjear`), que abre la sesión igual. 403 con un `Origin` presente y
-    ajeno; 429 con `Retry-After` si el freno global pide esperar (`login` es lo tecleado, para el
-    registro); 401 y 423 con el mensaje de `verificar`; si el navegador trae la cookie de una
-    ficha anterior, se cierra (y se olvida su caso); y deja la cookie de la ficha nueva."""
+    ajeno; 429 con `Retry-After` si el equipo debe esperar por sus fallos en esta ruta (`login` es
+    lo tecleado, para el registro); 401 y 423 con el mensaje de `verificar`, y el fallo cuenta para
+    el equipo; si el navegador trae la cookie de una ficha anterior, se cierra (y se olvida su
+    caso); y deja la cookie de la ficha nueva."""
     if "origin" in request.headers and not origen_propio(request):
         raise HTTPException(status_code=403, detail=MENSAJE_ORIGEN)
     momento = ahora()
     try:
         with sesion_de_instalacion() as sesion:
+            frenar_fallos(sesion, request, momento, cuentas.clave_de_intento(login))
             try:
-                usuario = verificar(sesion, momento, _ip(request), _no_dormir)
-            except _Frenado as frenado:
-                eventos.registrar(
-                    sesion,
-                    "bloqueo",
-                    momento,
-                    ip=_ip(request),
-                    detalle="freno global",
-                    login=cuentas.clave_de_intento(login),
-                )
-                sesion.commit()
-                return JSONResponse(
-                    status_code=429,
-                    content={"detalle": MENSAJE_FRENO},
-                    headers={"Retry-After": str(max(1, math.ceil(frenado.segundos)))},
-                )
-            except cuentas.CuentaBloqueada:
-                raise HTTPException(status_code=423, detail=cuentas.MENSAJE_BLOQUEO) from None
+                usuario = verificar(sesion, momento, ip_de(request))
             except cuentas.ErrorDeAcceso as error:  # el mensaje fijo de quien verifica
-                raise HTTPException(status_code=401, detail=str(error)) from None
+                registrar_fallo(request, momento)
+                codigo = 423 if isinstance(error, cuentas.CuentaBloqueada) else 401
+                raise HTTPException(status_code=codigo, detail=str(error)) from None
             anterior = request.cookies.get(COOKIE)
             if anterior:  # volver a entrar desde el mismo navegador cierra la ficha anterior
                 sesiones.cerrar(sesion, anterior, "salida", momento)
