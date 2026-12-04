@@ -197,7 +197,12 @@ subir nada.
   - «Respetar el sello»: `api/rutas/libros.py` vuelve a su huella y su `_rechazo` queda como excepción declarada en
     `api/errores.py`. Por eso la tarea 5 espera a después de la medición.
   - «Re-congelar con acta»: [cuarto re-congelado](bitacora/2026-12-03-recongelado-experimento-4.md) por las tareas 2 y 20.
-- **La Ola 2 está en curso:** el carril de frontera (tareas 8, 9, 10 y 27) y el de calidad (16, 24 y 17 parcial).
+- **Ola 2 CERRADA el mismo día** ([bitácora](bitacora/2026-12-03-d1-ola2-cierre.md)).
+  - La frontera de errores (tareas 8, 9, 10 y 27) y la calidad (16, 24 y 17 parcial) quedaron unidas en `feature/deuda-d1`.
+  - Las tres CI están en verde, y la supervisión de ECC no encontró nada bloqueante.
+- **En curso:**
+  - la línea de seguridad, tareas 21, 22 y 25 de la auditoría del tutor, en `feature/deuda-d1-seguridad`;
+  - la línea de datos, la tarea 23 sin `instalacion.db` y las pruebas intermitentes, en `feature/deuda-d1-datos`.
 - **Decisiones de Eugenio (2026-12-03), con la recomendación:**
   - `a_decimal` (`asistente/herramientas.py`, congelado) espera al próximo re-congelado, el de después de `medicion-v1`.
   - Las copias del punto de miles en `adapters/` y las cuatro de `_parsear_especificaciones` llevan una «prueba de
