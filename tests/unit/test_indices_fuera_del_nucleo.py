@@ -1,8 +1,8 @@
-"""R12 (H07): toda clave foránea de las tablas de caso fuera de `core/` tiene un índice que empieza por ella.
+"""R12 (H07): toda clave foránea de las tablas de caso fuera de `core/` tiene índice.
 
-SQLite no indexa solo las claves foráneas: sin índice, borrar o consultar por el padre recorre toda la
-tabla hija. La prueba mira el esquema que entrega `create_all` de cada metadata de caso distinta del
-núcleo (`core.models`, que espera el aval AUD-E2) y las instalaciones quedan fuera (otra línea).
+El índice empieza por la columna de la clave. SQLite no indexa solo las claves foráneas: sin índice,
+borrar o consultar por el padre recorre toda la tabla hija. Se mira cada metadata de caso distinta
+del núcleo (`core.models` espera el aval AUD-E2); `instalacion.db` queda fuera (otra línea).
 """
 
 from __future__ import annotations

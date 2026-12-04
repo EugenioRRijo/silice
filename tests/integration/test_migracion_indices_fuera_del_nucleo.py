@@ -50,14 +50,15 @@ def test_subir_bajar_subir_conserva_los_datos(tmp_path: Path) -> None:
     aplicar_revisiones(ruta, Destino.CASO, ANTERIOR)
     with closing(sqlite3.connect(ruta)) as c:
         c.execute(
-            "INSERT INTO paq_recibido (id, archivo, huella_archivo, paquete_id, destinatario, ruta, "
-            "empresa_declarada, empresa_verificada, huella_clave, estado, proyecto, codigo, emitido, "
-            "cadena, huellas_anexos, recibido_por, fecha) VALUES (1, 'a.zip', 'h', 'p', 'd', 'r', "
-            "'e', 'e', 'k', 'ok', 'P', 'C', '2026-12-01 00:00:00', 'c', '', 'Ana', '2026-12-01 00:00:00')"
+            "INSERT INTO paq_recibido (id, archivo, huella_archivo, paquete_id, destinatario, "
+            "ruta, empresa_declarada, empresa_verificada, huella_clave, estado, proyecto, codigo, "
+            "emitido, cadena, huellas_anexos, recibido_por, fecha) VALUES (1, 'a.zip', 'h', 'p', "
+            "'d', 'r', 'e', 'e', 'k', 'ok', 'P', 'C', '2026-12-01 00:00:00', 'c', '', 'Ana', "
+            "'2026-12-01 00:00:00')"
         )
         c.execute(
-            "INSERT INTO paq_dictamen (paquete_id, huella_archivo, resultado, notas, usuario, fecha, "
-            "estado_verificacion, revisor_armo) "
+            "INSERT INTO paq_dictamen (paquete_id, huella_archivo, resultado, notas, usuario, "
+            "fecha, estado_verificacion, revisor_armo) "
             "VALUES (1, 'h', 'conforme', '', 'Ana', '2026-12-01 00:00:00', 'ok', 0)"
         )
         c.commit()
