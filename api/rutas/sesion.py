@@ -92,6 +92,7 @@ from api.sin_eco import RutaSinEco, sin_eco
 from aplicacion.eleccion import (
     MENSAJE_MODULO,
     MODULOS,
+    ModuloDesconocido,
     eleccion_de,
     recordar_caso,
     recordar_preferencias,
@@ -573,6 +574,6 @@ def guardar_preferencias(
             sidebar_fijado=datos.sidebar_fijado,
             ahora=ahora(),
         )
-    except ValueError:
+    except ModuloDesconocido:
         raise HTTPException(status_code=422, detail=MENSAJE_MODULO) from None
     return Response(status_code=204)

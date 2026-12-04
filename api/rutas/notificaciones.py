@@ -229,10 +229,7 @@ def crear_notificacion(
         enlace_texto=datos.enlace.texto if datos.enlace is not None else "",
         enlace_ruta=datos.enlace.ruta if datos.enlace is not None else "",
     )
-    try:
-        creada = notificaciones.agregar(instalacion, activa.usuario_id, entrada, ahora())
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from None
+    creada = notificaciones.agregar(instalacion, activa.usuario_id, entrada, ahora())
     return _serializar(creada)
 
 
@@ -244,15 +241,12 @@ def marcar_notificaciones_leidas(
     instalacion: SesionInstalacionEscrituraDep,
 ) -> MarcarLeidasRespuesta:
     """Marca como leídas las notificaciones indicadas por `ids` o todas las de la cuenta actual."""
-    try:
-        marcadas = notificaciones.marcar_leidas(
-            instalacion,
-            activa.usuario_id,
-            ids=datos.ids,
-            todas=datos.todas,
-        )
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from None
+    marcadas = notificaciones.marcar_leidas(
+        instalacion,
+        activa.usuario_id,
+        ids=datos.ids,
+        todas=datos.todas,
+    )
     sin_leer = notificaciones.contar_sin_leer(instalacion, activa.usuario_id, ahora())
     return MarcarLeidasRespuesta(marcadas=marcadas, sin_leer=sin_leer)
 

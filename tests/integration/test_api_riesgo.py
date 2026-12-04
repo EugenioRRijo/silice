@@ -373,3 +373,14 @@ def test_una_serie_que_no_es_de_la_proyeccion_422() -> None:
     r = en_la_via().post(PROYECCION, json=_proyeccion(mapa={ASFALTO: "SERIE_INVENTADA"}))
     assert r.status_code == 422, r.text
     assert "SERIE_INVENTADA" in r.json()["detalle"]
+
+
+# --- Tarea 9 de D-1: fija estado y detalle de los except ValueError de la ruta ---------------
+
+
+def test_real_cero_es_422_con_el_texto_exacto() -> None:
+    r = Web("ana").post(RUTA, json=_cuerpo(costo_final_real="0"))
+    assert (r.status_code, r.json()) == (
+        422,
+        {"detalle": "el costo final real debe ser mayor que cero"},
+    )

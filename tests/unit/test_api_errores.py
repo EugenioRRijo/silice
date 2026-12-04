@@ -130,3 +130,17 @@ def test_catalogo_incompleto_sigue_siendo_409_y_http_conserva_sus_cabeceras() ->
     assert (falta.status_code, falta.json()) == (409, {"detalle": "falta el precio de CEM-01"})
     assert (espera.status_code, espera.json()) == (429, {"detalle": "Demasiadas solicitudes"})
     assert espera.headers["retry-after"] == "7"
+
+
+@pytest.mark.parametrize(
+    ("error", "estado"),
+    [(ValueError("dato malo"), 422), (KeyError("falta"), 404), (InvalidOperation(), 422)],
+)
+def test_lo_que_traduce_el_manejador_global_no_se_guarda_en_cache(
+    error: Exception, estado: int
+) -> None:
+    """Plan D-1, tareas 8 a 10: al borrar el `except ValueError` de una ruta con `RutaSinCache`,
+    su 422 lo arma el manejador global y debe seguir llevando `no-store` (la ruta ya no lo pone)."""
+    r = _app_que_lanza(error).get("/v1/prueba")
+    assert r.status_code == estado
+    assert r.headers.get("cache-control") == "no-store"

@@ -32,6 +32,7 @@ from api.sesion_web import ahora
 from api.sin_eco import sin_eco as _sin_eco
 from operacion.instalacion import sesion_de_instalacion
 from seguridad import empresas, firma
+from seguridad.json_estricto import JsonRechazado
 from seguridad.permisos import Accion
 from seguridad.sesiones import SesionActiva
 
@@ -127,7 +128,7 @@ def leer(archivo: Annotated[UploadFile, File()]) -> ClaveLeida:
     """Lo que trae el archivo, con la huella que calcula el sistema; no se guarda nada."""
     try:
         leida = firma.leer_clave_publica(_contenido(archivo))
-    except ValueError as error:
+    except JsonRechazado as error:  # lo único que lanza `leer_clave_publica`
         raise _rechazo(error) from None
     return ClaveLeida(empresa=leida.nombre, huella=leida.huella_corta)
 

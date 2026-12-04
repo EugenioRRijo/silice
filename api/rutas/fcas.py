@@ -160,14 +160,13 @@ def calcular(cuerpo: CalculoFcasEntrada) -> CalculoFcasRespuesta:
     calendario = _decimal("dias_calendario", cuerpo.dias_calendario)
     trabajados = _decimal("dias_trabajados", cuerpo.dias_trabajados)
     version = None if cuerpo.fcas_version is None else _de_la_version(cuerpo.fcas_version)
-    try:
-        componentes = [
-            ComponenteFCAS(c.id, c.nombre, c.base, _decimal(f"valor de {c.id}", c.valor), c.fuente)
-            for c in cuerpo.componentes
-        ]
-        resultado = calcular_fcas(componentes, calendario, trabajados)
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from None
+    componentes = [
+        ComponenteFCAS(c.id, c.nombre, c.base, _decimal(f"valor de {c.id}", c.valor), c.fuente)
+        for c in cuerpo.componentes
+    ]
+    # Un `ValueError` del núcleo (días imposibles, bono de alimentación) es el 422 con su texto
+    # del manejador global (`api/errores.py`), que además deja la traza.
+    resultado = calcular_fcas(componentes, calendario, trabajados)
     nombres = {c.id: c.nombre for c in componentes} | {
         DESGLOSE_DIAS_NO_TRABAJADOS: _NOMBRE_DEL_PRIMER_RENGLON
     }

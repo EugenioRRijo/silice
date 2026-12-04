@@ -933,3 +933,11 @@ def test_una_lista_en_la_moneda_de_la_carpeta_no_trae_aviso(
     monkeypatch.setattr(ruta, "moneda_de_la_carpeta", lambda _sesion: "Bs")
     _, _, cuerpo = _con_empresa_creada()
     assert (cuerpo["moneda"], cuerpo["aviso_para_armar"]) == ("Bs", None)
+
+
+def test_un_nombre_sin_parte_utilizable_es_el_422_del_formato(_entorno) -> None:
+    """Fija el `except` de `_archivo_subido` (tarea 8 de D-1): un nombre que no deja nada es como
+    una extensión ajena, con el mensaje del formato."""
+    navegador, cabeceras, base = _con_referencia()
+    r = _crear(navegador, cabeceras, base, archivo=_archivo(nombre=".."))
+    assert (r.status_code, r.json()) == (422, {"detalle": ruta.MENSAJE_FORMATO})

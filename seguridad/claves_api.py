@@ -29,10 +29,17 @@ def _huella(secreto: str) -> str:
     return hashlib.sha256(secreto.encode("utf-8")).hexdigest()
 
 
+class ClaveSinNombre(ValueError):  # noqa: N818 (nombre del dominio)
+    """Una clave de API sin nombre: no se sabría para qué es ni a quién revocarla."""
+
+
 def crear(session: Session, nombre: str, actor: str, ahora: datetime) -> tuple[str, ClaveApi]:
-    """`(clave en claro, fila)`. La clave en claro no se guarda y no se puede recuperar."""
+    """`(clave en claro, fila)`. La clave en claro no se guarda y no se puede recuperar.
+    `ClaveSinNombre` si el nombre está en blanco."""
     if not nombre.strip():
-        raise ValueError("La clave de API necesita un nombre (por ejemplo, el plugin que la usa).")
+        raise ClaveSinNombre(
+            "La clave de API necesita un nombre (por ejemplo, el plugin que la usa)."
+        )
     while True:
         identificador = "".join(
             secrets.choice(ALFABETO_IDENTIFICADOR) for _ in range(LONGITUD_IDENTIFICADOR)

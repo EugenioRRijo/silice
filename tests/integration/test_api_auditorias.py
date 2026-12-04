@@ -344,3 +344,24 @@ def test_r12_frontera_de_los_30_dias(api) -> None:
 
     assert r12_al("2026-10-11") == 0  # 30 días al 10/11/2026
     assert r12_al("2026-10-10") == 3  # 31 días
+
+
+# --- Tarea 9 de D-1: fija estado y detalle de los except ValueError de la ruta ---------------
+
+
+def test_una_fecha_de_evaluacion_que_no_es_iso_es_422_con_su_texto(api) -> None:
+    cliente, clave = api
+    r = post(cliente, clave, cuerpo(fecha_evaluacion="ayer"))
+    assert (r.status_code, r.json()) == (422, {"detalle": "Invalid isoformat string: 'ayer'"})
+
+
+def test_un_valueerror_de_la_reauditoria_es_422_con_su_texto(api, monkeypatch) -> None:
+    from api.rutas import auditorias as ruta
+
+    def falla(*_args, **_kwargs):
+        raise ValueError("parametro de prueba fuera de rango")
+
+    monkeypatch.setattr(ruta, "reauditar", falla)
+    cliente, clave = api
+    r = post(cliente, clave, cuerpo())
+    assert (r.status_code, r.json()) == (422, {"detalle": "parametro de prueba fuera de rango"})

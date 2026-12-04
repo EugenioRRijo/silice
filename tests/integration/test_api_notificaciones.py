@@ -480,3 +480,28 @@ def test_las_del_front_no_empujan_fuera_un_aviso_del_servidor(
     assert len(titulos) == MAXIMO_DEL_TOPE
     assert "VIV-001 espera su dictamen" in titulos
     assert "Del front 0" not in titulos and "Del front 199" in titulos
+
+
+# --- Tarea 10 de D-1: fija estado y detalle de los except ValueError de la ruta --------------
+
+
+@pytest.mark.parametrize(
+    ("ruta", "funcion", "cuerpo"),
+    [
+        (RUTA, "agregar", {"gravedad": "info", "titulo": "Hola"}),
+        (RUTA_LEIDAS, "marcar_leidas", {"todas": True}),
+    ],
+)
+def test_un_valueerror_de_la_logica_es_422_con_su_texto_y_sin_cache(
+    monkeypatch, ruta: str, funcion: str, cuerpo: dict
+) -> None:
+    from api.rutas import notificaciones as modulo_de_la_ruta
+
+    def falla(*_args, **_kwargs):
+        raise ValueError("dato de prueba fuera de la regla")
+
+    monkeypatch.setattr(modulo_de_la_ruta.notificaciones, funcion, falla)
+    ana, ficha = con_cuenta(app, "ana")
+    r = ana.post(ruta, json=cuerpo, headers=protegida(ficha))
+    assert (r.status_code, r.json()) == (422, {"detalle": "dato de prueba fuera de la regla"})
+    assert r.headers["cache-control"] == "no-store"

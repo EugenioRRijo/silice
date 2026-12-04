@@ -1139,3 +1139,17 @@ def test_un_conteo_con_fecha_futura_es_422_y_no_escribe(http) -> None:
     r = _movimiento(http, "ARENA", "ajuste", "2999-01-01", "40")
     assert r.status_code == 422 and "fecha futura" in r.json()["detalle"]
     assert contar(Movimiento) == 0
+
+
+# --- Tarea 9 de D-1: fija estado y detalle de los except ValueError de la ruta ---------------
+
+
+def test_un_mapeo_que_no_es_json_es_422_con_su_mensaje_exacto(http) -> None:
+    r = _importar(http, construir.csv_basico(), "reporte.csv", TIPO_CSV, mapeo="{no es json")
+    assert (r.status_code, r.json()) == (
+        422,
+        {
+            "detalle": "El 'mapeo' debe ser un JSON {\"campo\": número de columna}, con la primera "
+            'columna en 0 (por ejemplo {"material": 4}).'
+        },
+    )

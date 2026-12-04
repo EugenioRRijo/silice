@@ -43,7 +43,6 @@ from api.rutas import hoja as rutas_hoja
 from api.rutas.hoja import MENSAJE_BASE, CuentaDeLaHoja
 from api.rutas.hoja_llevar import MENSAJE_CAMBIO
 from api.rutas.libros import (
-    MENSAJE_LIBRO,
     _exigir_extension,
     _exigir_hojas,
     _leer,
@@ -69,6 +68,13 @@ class _RutaLibro(RutaSinCache, RutaSinEco):
         "moneda de sus precios."
     )
 
+
+#: El 500 de un defecto del programa al auditar: fijo, sin traza, y sin culpar al archivo (el
+#: `MENSAJE_LIBRO` de `libros.py` es para un libro que de verdad no se pudo leer).
+MENSAJE_FALLO_DEL_PROGRAMA = (
+    "No se pudo llevar el libro a la Hoja por un fallo del programa, no del archivo. Intente de "
+    "nuevo; si se repite, avise a quien administra Sílice."
+)
 
 router = APIRouter(prefix="/v1/hoja", tags=["hoja"], route_class=_RutaLibro)
 
@@ -162,7 +168,7 @@ async def llevar_libro(
         raise rechazo(
             error,
             del_usuario=(PerfilInvalido, ArchivoRechazado, LibroNoInterpretable),
-            mensaje_fijo=MENSAJE_LIBRO,
+            mensaje_fijo=MENSAJE_FALLO_DEL_PROGRAMA,
             que="POST /v1/hoja/libro",
         ) from None
     sin_presupuesto = None if hay_presupuesto else (frente or "").strip() or None
@@ -199,7 +205,9 @@ async def llevar_libro(
         raise HTTPException(status_code=409, detail=MENSAJE_CAMBIO) from None
     except SQLAlchemyError:
         raise HTTPException(status_code=503, detail=MENSAJE_BASE) from None
-    except ValueError as error:  # SinListaParaArmar: la carpeta no tiene lista para armar
+    # ValueError del núcleo: requiere expediente (y SinListaParaArmar: la carpeta no tiene lista
+    # para armar)
+    except ValueError as error:
         raise HTTPException(status_code=409, detail=str(error)) from None
     return LibroLlevadoRespuesta(
         borrador_id=llevado.borrador_id,

@@ -186,3 +186,12 @@ def test_la_lista_de_componentes_por_defecto() -> None:
     assert por_id["utilidades"]["base"] == "dias"
     assert por_id["utilidades"]["valor"] == "100"
     assert all(c["fuente"] for c in cuerpo["componentes"])
+
+
+def test_un_valueerror_del_nucleo_es_422_con_su_mensaje_exacto() -> None:
+    """Fija lo que responde la ruta cuando `calcular_fcas` (núcleo) rechaza los días (tarea 8 de
+    D-1): 422 con el texto del núcleo, sea el `except` de la ruta o el manejador global."""
+    r = Web("ana").post(CALCULAR, json=_cuerpo(dias_trabajados="0"))
+    detalle = "los días trabajados deben ser mayores que cero."
+    assert (r.status_code, r.json()) == (422, {"detalle": detalle})
+    assert r.headers["cache-control"] == "no-store"  # el router es `RutaSinCache`
