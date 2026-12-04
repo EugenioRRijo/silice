@@ -48,6 +48,11 @@ jobs:
       - name: Ruff
         run: uv run --no-sync ruff check .
 
+      # C901 con umbral 10 contra la linea base scripts/trinquete_complejidad.json: lo que ya
+      # existe no empeora (plan D-1, tarea 16). Para bajar la base: el mismo guion con --actualizar.
+      - name: Trinquete de complejidad (C901)
+        run: uv run --no-sync python scripts/trinquete_complejidad.py
+
       - name: Guardia del nucleo
         env:
           EVENTO: ${{ github.event_name }}
@@ -118,6 +123,12 @@ jobs:
 
       - name: Entorno completo (todos los extras)
         run: uv sync --locked --all-extras
+
+      # Aqui y no en `calidad`: mypy sigue los imports de FastAPI y SQLAlchemy, que el entorno
+      # minimo no instala. Los archivos los fija [tool.mypy] en pyproject.toml (plan D-1, tarea 17).
+      - name: Tipos estrictos (mypy)
+        if: matrix.etiqueta == 'ubuntu-latest'
+        run: uv run --no-sync mypy
 
       - name: Modelo de similitud (antes de pytest; con la cache no baja nada)
         env:

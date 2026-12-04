@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import inspect
 import json
+import re
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
-from aplicacion import cifras
+from aplicacion import cifras, consulta, plan_rendimientos
 from aplicacion.cifras import (
     AYUDA_CIFRAS,
     BLANCOS,
@@ -28,6 +29,7 @@ from aplicacion.cifras import (
     decimal_de_maquina,
     texto_de_cifra,
 )
+from aplicacion.plan_rendimientos import Duracion, PlanDemasiadoLargo, plan_por_rendimientos
 
 ORACULO = json.loads(
     (Path(__file__).parents[1] / "fixtures" / "cifras_escritas.json").read_text(encoding="utf-8")
@@ -175,3 +177,45 @@ def test_la_capacidad_a_no_acepta_el_punto_de_maquina():
 def test_cifra_citada_exige_declarar_la_via_del_punto():
     with pytest.raises(TypeError):
         cifra_citada("7.5")  # type: ignore[call-arg]
+
+
+# --- escribir los miles: una sola regla (tarea 24 del plan D-1, R11, H17) -------------------------
+# Lo que escriben hoy las tres copias, fijado antes de unirlas: `_con_coma` completa a dos
+# decimales y `texto_de_cifra` no, y así se quedan; solo se une el punto de miles.
+
+
+@pytest.mark.parametrize(
+    ("valor", "texto"),
+    [
+        ("1234.5", "1.234,50"),
+        ("0", "0,00"),
+        ("1000", "1.000,00"),
+        ("1000.00", "1.000,00"),
+        ("41.25", "41,25"),
+        ("1234567.125", "1.234.567,125"),
+        ("-1234.5", "-1.234,50"),
+    ],
+)
+def test_la_tasa_del_bcv_se_escribe_con_miles_y_al_menos_dos_decimales(valor, texto):
+    assert consulta._con_coma(Decimal(valor)) == texto
+
+
+@pytest.mark.parametrize(("dias", "texto"), [(1234, "1.234"), (12345678, "12.345.678")])
+def test_el_plan_demasiado_largo_dice_los_periodos_con_punto_de_miles(dias, texto):
+    with pytest.raises(PlanDemasiadoLargo, match=rf"tendría {re.escape(texto)} períodos"):
+        plan_por_rendimientos([Duracion("OBRA-01", Decimal(dias), "")])
+
+
+def test_escribir_miles_es_una_sola_regla():
+    """El punto de miles vive en `aplicacion/cifras.py`; las otras dos copias lo toman de allí."""
+    from aplicacion.cifras import entero_con_miles
+
+    assert [entero_con_miles(n) for n in (0, 999, 1000, 1234567, -1234567)] == [
+        "0",
+        "999",
+        "1.000",
+        "1.234.567",
+        "-1.234.567",
+    ]
+    for modulo in (consulta, plan_rendimientos):
+        assert ":,}" not in inspect.getsource(modulo), modulo.__name__

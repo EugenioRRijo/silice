@@ -58,6 +58,7 @@ from sqlalchemy.orm import Session
 
 from adapters.vial.constantes import PARTIDAS_VIALES
 from aplicacion.busqueda import LARGO_MINIMO, rango
+from aplicacion.cifras import entero_con_miles
 from aplicacion.listas_para_armar import (
     SinListaParaArmar,
     lista_para_armar,
@@ -124,8 +125,7 @@ def _con_coma(valor: Decimal) -> str:
     """`41.25` -> «41,25»: coma decimal y punto de miles (decisión de Eugenio del 25-10)."""
     entera, _, fraccion = format(valor, "f").partition(".")
     fraccion = fraccion.rstrip("0").ljust(2, "0")
-    miles = f"{int(entera):,}".replace(",", ".")
-    return f"{miles},{fraccion}"
+    return f"{entero_con_miles(int(entera))},{fraccion}"
 
 
 def _ordenar(filas: list[tuple[int, str, str, Sugerencia]], limite: int) -> list[Sugerencia]:
