@@ -39,6 +39,7 @@ from adapters.hoja_empresa.modelo import LibroNoInterpretable
 from api import caso_web, dependencias
 from api.main import app
 from api.rutas import hoja as rutas_hoja
+from api.rutas.hoja_libro import MENSAJE_FALLO_DEL_PROGRAMA
 from api.rutas.libros import MENSAJE_LIBRO
 from aplicacion import hoja_borradores, libro_a_la_hoja
 from core import models
@@ -398,7 +399,8 @@ def test_un_defecto_al_auditar_es_500_con_traza_y_no_culpa_al_archivo(
         r = _llevar(ana)
 
     assert r.status_code == 500
-    assert r.json()["detalle"] == MENSAJE_LIBRO
+    # Supervisión de ECC (2026-12-03): «El libro no se pudo interpretar.» culpaba al archivo.
+    assert r.json()["detalle"] == MENSAJE_FALLO_DEL_PROGRAMA != MENSAJE_LIBRO
     (registro,) = [x for x in caplog.records if x.name == "silice.api"]
     assert "POST /v1/hoja/libro" in registro.getMessage()
     assert registro.exc_info is not None and isinstance(registro.exc_info[1], RuntimeError)
