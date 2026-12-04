@@ -1,0 +1,164 @@
+"""La clave de API con alcance y con nombre en la bitácora (R5, H09; tarea 22 del plan D-1).
+
+Hasta aquí `exigir_clave_o_sesion` aceptaba la clave sin mirar el rol: una clave podía todo. El
+alcance de una clave es ahora un rol (o varios), resuelto con la misma matriz de
+`seguridad/permisos.py` que las cuentas. Las claves que ya existían conservan lo que podían: tras
+`ins_0017` tienen los tres roles, y con los tres toda acción está permitida.
+
+Oráculos a mano: las rutas y su acción (`POST /v1/simulador` pide editar la hoja; `GET
+/v1/auditorias-libro`, leer el proyecto; el 409 del simulador sin lista vigente dice que la clave
+pasó la puerta), la etiqueta `api:<identificador>` y los roles por omisión escritos aquí como
+literales. FICTICIO.
+"""
+
+from __future__ import annotations
+
+import shutil
+import sqlite3
+from contextlib import closing
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from api.main import app
+from operacion import config
+from operacion.base_datos import (
+    Destino,
+    aplicar_revisiones,
+    deshacer_revisiones,
+    preparar_base,
+)
+from operacion.instalacion import sesion_de_instalacion
+from seguridad import claves_api
+from seguridad.modelo import EventoAcceso
+from seguridad.permisos import Rol
+from tests.fixtures.claves_api import ANFITRION, CABECERA, IP_LOCAL
+
+REVISION = "ins_0017_clave_api_roles"
+ANTERIOR = "ins_0016_solicitud_resuelta_por"
+TODOS = "arma,revisa,administrador"
+EDITAR = "/v1/simulador"  # EDITAR_HOJA (solo arma)
+LEER = "/v1/auditorias-libro"  # LEER_PROYECTO (arma o revisa)
+MENSAJE_SIN_ALCANCE = "Esta clave de API no tiene permiso para esta acción."
+AHORA = datetime(2026, 12, 17, 9, 0, 0)
+
+
+@pytest.fixture(scope="module")
+def _plantilla(tmp_path_factory) -> Path:
+    plantilla = tmp_path_factory.mktemp("alcance") / "instalacion.db"
+    preparar_base(plantilla, Destino.INSTALACION)
+    return plantilla
+
+
+@pytest.fixture(autouse=True)
+def _instalacion(_plantilla: Path) -> None:
+    destino = config.ruta_instalacion()
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(_plantilla, destino)
+
+
+def _clave(*roles: Rol) -> tuple[str, str]:
+    """`(clave en claro, etiqueta)` de una clave nueva con esos roles (sin roles: la de siempre)."""
+    with sesion_de_instalacion() as sesion:
+        if roles:
+            clave, fila = claves_api.crear(sesion, "plugin", "admin", AHORA, roles=roles)
+        else:
+            clave, fila = claves_api.crear(sesion, "plugin", "admin", AHORA)
+        return clave, claves_api.etiqueta(fila)
+
+
+def _cliente(clave: str) -> TestClient:
+    return TestClient(
+        app,
+        base_url=ANFITRION,
+        client=IP_LOCAL,
+        headers={CABECERA: clave},
+        raise_server_exceptions=False,
+    )
+
+
+# --- (a) la clave respeta su alcance ----------------------------------------------------------
+
+
+def test_una_clave_de_lectura_no_edita() -> None:
+    clave, _ = _clave(Rol.REVISA)
+    respuesta = _cliente(clave).post(EDITAR, json={})
+    assert respuesta.status_code == 403
+    assert respuesta.json() == {"detalle": MENSAJE_SIN_ALCANCE}
+
+
+def test_una_clave_de_lectura_lee() -> None:
+    clave, _ = _clave(Rol.REVISA)
+    assert _cliente(clave).get(LEER).status_code == 200
+
+
+def test_una_clave_de_arma_edita() -> None:
+    clave, _ = _clave(Rol.ARMA)
+    assert _cliente(clave).post(EDITAR, json={}).status_code == 409  # pasó: falta la lista vigente
+
+
+def test_una_clave_creada_sin_alcance_puede_lo_de_siempre() -> None:
+    clave, _ = _clave()
+    with sesion_de_instalacion() as sesion:
+        assert [f.roles for f in claves_api.claves(sesion)] == [TODOS]
+    assert _cliente(clave).post(EDITAR, json={}).status_code == 409  # pasó la puerta
+
+
+# --- (b) lo hecho con una clave queda a su nombre ---------------------------------------------
+
+
+def test_lo_que_escribe_una_clave_queda_en_la_bitacora_con_su_etiqueta() -> None:
+    clave, etiqueta = _clave()
+    assert _cliente(clave).post(EDITAR, json={}).status_code == 409  # la acción pasó la puerta
+    _cliente(clave).get(LEER)  # leer no deja rastro
+    with sesion_de_instalacion() as sesion:
+        filas = sesion.execute(
+            select(EventoAcceso.tipo, EventoAcceso.login_intentado, EventoAcceso.detalle).where(
+                EventoAcceso.tipo == "accion con clave de api"
+            )
+        ).all()
+    esperada = ("accion con clave de api", etiqueta, "POST /v1/simulador")
+    assert [tuple(f) for f in filas] == [esperada]
+
+
+# --- (c) la migración: las claves de antes pueden lo mismo que hoy ----------------------------
+
+
+def _base_en_0016_con_una_clave(tmp_path: Path) -> Path:
+    base = tmp_path / "instalacion.db"
+    aplicar_revisiones(base, Destino.INSTALACION, ANTERIOR)
+    with closing(sqlite3.connect(base)) as c:
+        c.execute(
+            "INSERT INTO clave_api (nombre, identificador, huella_secreto, creada, creada_por, "
+            "revocada) VALUES ('plugin', 'ABCDEFGH', 'h', '2026-12-01 08:00:00', 'admin', 0)"
+        )
+        c.commit()
+    return base
+
+
+def _roles_de_las_claves(base: Path) -> list[str]:
+    with closing(sqlite3.connect(base)) as c:
+        return [r for (r,) in c.execute("SELECT roles FROM clave_api ORDER BY id")]
+
+
+def _columnas(base: Path) -> list[str]:
+    with closing(sqlite3.connect(base)) as c:
+        return [f[1] for f in c.execute("PRAGMA table_info(clave_api)")]
+
+
+def test_tras_la_migracion_la_clave_que_existia_tiene_los_tres_roles(tmp_path: Path) -> None:
+    base = _base_en_0016_con_una_clave(tmp_path)
+    aplicar_revisiones(base, Destino.INSTALACION, REVISION)
+    assert _roles_de_las_claves(base) == [TODOS]
+
+
+def test_subir_bajar_y_subir(tmp_path: Path) -> None:
+    base = _base_en_0016_con_una_clave(tmp_path)
+    aplicar_revisiones(base, Destino.INSTALACION, REVISION)
+    deshacer_revisiones(base, Destino.INSTALACION, ANTERIOR)
+    assert "roles" not in _columnas(base)
+    aplicar_revisiones(base, Destino.INSTALACION, REVISION)
+    assert _roles_de_las_claves(base) == [TODOS]
