@@ -24,6 +24,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from seguridad.permisos import TODOS_LOS_ROLES
+
 
 class Base(DeclarativeBase):
     """Metadatos de la base de la instalación."""
@@ -43,9 +45,7 @@ class Usuario(Base):
     creado: Mapped[datetime] = mapped_column(DateTime)
     creado_por: Mapped[str] = mapped_column(String(120), default="")
     #: C9a (`ins_0013`): el correo de quien pidió la cuenta; vacío en las cuentas anteriores.
-    correo: Mapped[str | None] = mapped_column(
-        String(254), default="", server_default=text("''")
-    )
+    correo: Mapped[str | None] = mapped_column(String(254), default="", server_default=text("''"))
 
 
 #: Con nombre: `ins_0016` la agrega recreando la tabla en lote, que lo exige.
@@ -185,6 +185,10 @@ class ClaveApi(Base):
     creada_por: Mapped[str] = mapped_column(String(120), default="")
     ultimo_uso: Mapped[datetime | None] = mapped_column(DateTime, default=None)
     revocada: Mapped[bool] = mapped_column(Boolean, default=False)
+    #: El alcance (R5, `ins_0017`): roles como los de una cuenta; por omisión los tres (todo).
+    roles: Mapped[str] = mapped_column(
+        String(60), default=TODOS_LOS_ROLES, server_default=TODOS_LOS_ROLES
+    )
 
 
 class Notificacion(Base):

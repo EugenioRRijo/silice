@@ -113,6 +113,11 @@ def texto_de_roles(roles: Iterable[Rol | str]) -> str:
     return ",".join(r.value for r in Rol if r in pedidos)
 
 
+#: Los tres roles: con ellos toda acción está permitida (el alcance de una clave de API sin
+#: restringir, R5).
+TODOS_LOS_ROLES = texto_de_roles(Rol)
+
+
 def permitido(roles: Iterable[Rol], accion: Accion) -> bool:
     return bool(set(roles) & PERMISOS[accion])
 
