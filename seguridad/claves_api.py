@@ -4,6 +4,10 @@ La clave se muestra UNA vez como `<identificador>.<secreto>`: el identificador p
 caracteres va aparte del secreto, que conserva sus 256 bits. La base guarda solo el SHA-256 del
 secreto (Argon2 en cada petición de la API sería lento y no aporta: el secreto es aleatorio).
 La comparación es de tiempo constante.
+
+El alcance de una clave (R5, H09) es un rol, o varios, guardado y resuelto como los de una cuenta:
+`permite` usa la misma matriz de `seguridad.permisos`, sin una lista propia. Sin alcance pedido, la
+clave lleva los tres roles (lo que una clave podía antes de tener alcance).
 """
 
 from __future__ import annotations
@@ -11,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import secrets
+from collections.abc import Iterable
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
@@ -18,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from seguridad import eventos
 from seguridad.modelo import ClaveApi
+from seguridad.permisos import Accion, Rol, permitido, roles_de, texto_de_roles
 
 ALFABETO_IDENTIFICADOR = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
 LONGITUD_IDENTIFICADOR = 8
@@ -33,9 +39,16 @@ class ClaveSinNombre(ValueError):  # noqa: N818 (nombre del dominio)
     """Una clave de API sin nombre: no se sabría para qué es ni a quién revocarla."""
 
 
-def crear(session: Session, nombre: str, actor: str, ahora: datetime) -> tuple[str, ClaveApi]:
+def crear(
+    session: Session,
+    nombre: str,
+    actor: str,
+    ahora: datetime,
+    *,
+    roles: Iterable[Rol] = tuple(Rol),
+) -> tuple[str, ClaveApi]:
     """`(clave en claro, fila)`. La clave en claro no se guarda y no se puede recuperar.
-    `ClaveSinNombre` si el nombre está en blanco."""
+    `ClaveSinNombre` si el nombre está en blanco; `ValueError` sin ningún rol."""
     if not nombre.strip():
         raise ClaveSinNombre(
             "La clave de API necesita un nombre (por ejemplo, el plugin que la usa)."
@@ -55,6 +68,7 @@ def crear(session: Session, nombre: str, actor: str, ahora: datetime) -> tuple[s
         creada=ahora,
         creada_por=actor,
         revocada=False,
+        roles=texto_de_roles(roles),
     )
     session.add(fila)
     session.flush()
@@ -89,6 +103,11 @@ def revocar(session: Session, clave_id: int, actor: str, ahora: datetime) -> Cla
     eventos.registrar(session, "clave de api", ahora, detalle=f"revocada {fila.identificador}")
     session.commit()
     return fila
+
+
+def permite(fila: ClaveApi, accion: Accion) -> bool:
+    """Si el alcance de la clave permite `accion` (la matriz de `seguridad.permisos`)."""
+    return permitido(roles_de(fila.roles), accion)
 
 
 def etiqueta(fila: ClaveApi) -> str:

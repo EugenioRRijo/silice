@@ -32,7 +32,7 @@ from datetime import datetime
 from fastapi import HTTPException, Request, Response
 
 from api import caso_web
-from api.proteccion import exigir_clave_api
+from api.proteccion import exigir_clave
 from aplicacion import equipo
 from operacion.base_datos import ErrorDeBase
 from operacion.instalacion import sesion_de_instalacion
@@ -118,14 +118,15 @@ def exigir_clave_o_sesion(accion: Accion | None) -> Callable[[Request], SesionAc
     """Dependencia de las rutas que usan la interfaz nueva y las integraciones (RS2-5, RM-3).
 
     Con la cabecera `X-Silice-Clave` (aunque venga vacía) se comporta como `exigir_clave_api`
-    y no mira la cookie. Sin ella: cookie vigente (401), contraseña ya cambiada (403), CSRF y
-    `Origin` en métodos que escriben (403) y un rol con `accion` (403; con `None`, cualquier
-    rol). Devuelve la sesión del navegador, o `None` por clave.
+    con el alcance de la clave (403 si su rol no permite `accion`; R5) y no mira la cookie. Sin
+    ella: cookie vigente (401), contraseña ya cambiada (403), CSRF y `Origin` en métodos que
+    escriben (403) y un rol con `accion` (403; con `None`, cualquier rol). Devuelve la sesión del
+    navegador, o `None` por clave.
     """
 
     def dependencia(request: Request) -> SesionActiva | None:
         if claves_api.CABECERA in request.headers:
-            exigir_clave_api(request)
+            exigir_clave(request, accion)
             return None
         ficha, activa = exigir_sesion(request)
         exigir_csrf_y_origen(request, ficha)

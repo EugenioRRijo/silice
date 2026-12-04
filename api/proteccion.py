@@ -24,15 +24,18 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from api.limites import METODOS_QUE_ESCRIBEN, ip_de, ruta_de
 from operacion.base_datos import ErrorDeBase
 from operacion.instalacion import sesion_de_instalacion
 from seguridad import claves_api, eventos
+from seguridad.permisos import Accion
 
 VARIABLE_DIRECCION = "SILICE_DIRECCION"
 VARIABLE_PRODUCTO = "SILICE_PRODUCTO"
 ANFITRIONES_BASE = ("127.0.0.1", "localhost")
 LIMITE_CUERPO = 20 * 1024 * 1024  # 20 971 520 B; con un byte más, 413
 MENSAJE_SIN_CLAVE = "Clave de API ausente, desconocida o revocada."
+MENSAJE_SIN_ALCANCE = "Esta clave de API no tiene permiso para esta acción."
 
 
 def en_producto(entorno: Mapping[str, str] | None = None) -> bool:
@@ -71,24 +74,41 @@ def ip_permitida(host: str | None) -> bool:
 def exigir_clave_api(request: Request) -> None:
     """Dependencia de toda ruta menos `/salud`: sin clave vigente, 401 con `{"detalle": ...}`.
     El mismo mensaje para clave ausente, mal formada, desconocida o revocada."""
-    presentada = request.headers.get(claves_api.CABECERA)
+    exigir_clave(request, None)
+
+
+def exigir_clave(request: Request, accion: Accion | None) -> None:
+    """`exigir_clave_api` con el alcance de la clave (R5, H09): 403 si su rol no permite `accion`
+    (con `None`, cualquier rol). Lo que escribe con ella queda en `evento_acceso` a su nombre
+    (`api:<identificador>`), con el método y la ruta, una sola vez por solicitud aunque la ruta
+    tenga la puerta en su router y en sí misma."""
     ahora = datetime.now()
     try:
         with sesion_de_instalacion() as sesion:
-            if claves_api.verificar(sesion, presentada, ahora) is not None:
-                return
-            eventos.registrar(
-                sesion,
-                "fallo",
-                ahora,
-                login="(api)",
-                ip=request.client.host if request.client else "",
-                detalle="clave de api",
-            )
-            sesion.commit()
+            fila = claves_api.verificar(sesion, request.headers.get(claves_api.CABECERA), ahora)
+            if fila is None:
+                eventos.registrar(
+                    sesion, "fallo", ahora, login="(api)", ip=ip_de(request), detalle="clave de api"
+                )
+                sesion.commit()
+                raise HTTPException(status_code=401, detail=MENSAJE_SIN_CLAVE)
+            if accion is not None and not claves_api.permite(fila, accion):
+                raise HTTPException(status_code=403, detail=MENSAJE_SIN_ALCANCE)
+            if request.method in METODOS_QUE_ESCRIBEN and not getattr(
+                request.state, "accion_firmada", False
+            ):
+                eventos.registrar(
+                    sesion,
+                    "accion con clave de api",
+                    ahora,
+                    login=claves_api.etiqueta(fila),
+                    ip=ip_de(request),
+                    detalle=f"{request.method} {ruta_de(request)}",
+                )
+                sesion.commit()
+                request.state.accion_firmada = True
     except ErrorDeBase as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
-    raise HTTPException(status_code=401, detail=MENSAJE_SIN_CLAVE)
 
 
 class SoloRedesPrivadas:

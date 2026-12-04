@@ -3,8 +3,9 @@
 Paridad con `_pestana_api` de `ui/paginas/administracion.py`, sobre `seguridad.claves_api`:
 
 - `GET /v1/admin/claves-api` → `[{id, etiqueta, nombre, estado, ultimo_uso}]`; nunca el secreto.
-- `POST /v1/admin/claves-api` `{nombre}` → `{id, etiqueta, secreto}`: el secreto se muestra **una
-  vez** (`Cache-Control: no-store`), no se guarda en claro ni se registra.
+- `POST /v1/admin/claves-api` `{nombre, roles?}` → `{id, etiqueta, secreto}`: el secreto se muestra
+  **una vez** (`Cache-Control: no-store`), no se guarda en claro ni se registra. `roles` es el
+  alcance de la clave (R5): sin él, los tres roles (lo que una clave podía antes).
 - `POST /v1/admin/claves-api/{id}/revocar`.
 
 Rol: `ADMINISTRAR_RED_Y_API`, solo con sesión; crear y revocar exigen además el propio equipo
@@ -16,7 +17,7 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from api.admin_acceso import RutaDeAdministracion, administrar, administrar_en_el_equipo
 from api.sesion_web import ahora
@@ -24,7 +25,7 @@ from api.sin_eco import sin_eco as _sin_eco
 from operacion.instalacion import sesion_de_instalacion
 from seguridad import claves_api
 from seguridad.modelo import ClaveApi
-from seguridad.permisos import Accion, Sensible
+from seguridad.permisos import Accion, Rol, Sensible
 from seguridad.sesiones import SesionActiva
 
 MENSAJE_CUERPO_INVALIDO = "Indique para qué es la clave como texto."
@@ -54,6 +55,7 @@ class ClaveCreada(BaseModel):
 
 class NuevaClave(BaseModel):
     nombre: str
+    roles: list[Rol] | None = Field(default=None, min_length=1)
 
 
 def _fila(clave: ClaveApi) -> ClaveRespuesta:
@@ -78,7 +80,9 @@ def crear(datos: NuevaClave, activa: Annotated[SesionActiva, EN_EL_EQUIPO]) -> C
     """Crea la clave; el secreto sale aquí y no se vuelve a poder leer."""
     with sesion_de_instalacion() as bd:
         try:
-            secreto, fila = claves_api.crear(bd, datos.nombre, activa.login, ahora())
+            secreto, fila = claves_api.crear(
+                bd, datos.nombre, activa.login, ahora(), roles=datos.roles or tuple(Rol)
+            )
         except claves_api.ClaveSinNombre as error:
             raise HTTPException(status_code=400, detail=str(error)) from None
         return ClaveCreada(id=fila.id, etiqueta=claves_api.etiqueta(fila), secreto=secreto)
