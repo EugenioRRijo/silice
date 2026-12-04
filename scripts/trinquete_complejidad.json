@@ -50,7 +50,6 @@
   "adapters/vial/modelo.py::__post_init__": [11, 11],
   "api/proteccion.py::__call__": [11],
   "api/rutas/hoja.py::_editar": [13],
-  "api/rutas/hoja_plano.py::_traducir": [11],
   "api/rutas/sesion.py::_restaurar": [13],
   "aplicacion/control.py::precios_del_corte": [11],
   "aplicacion/costo_propio.py::_de_otro_calculo": [11],
