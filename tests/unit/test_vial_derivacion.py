@@ -13,11 +13,11 @@ Oraculos calculados a mano y escritos como literales (nunca con la formula del c
 from __future__ import annotations
 
 import re
-import time
 from decimal import Decimal
 
 import pytest
 
+from adapters.vial import derivacion
 from adapters.vial.constantes import (
     FRACCION_PINTADA_DISCONTINUA,
     FUENTE_CODIGOS_VIALES,
@@ -297,9 +297,8 @@ def test_codigos_con_la_forma_de_la_norma_y_fuente_a_cotejar():
     )
 
 
-def test_rendimiento_quinientos_tramos():
-    """RNF-11 (adaptado): 500 tramos con tres capas y demarcacion se derivan en menos de 2 s."""
-    tramos = [
+def _tramos(cuantos: int) -> list[Tramo]:
+    return [
         Tramo(
             f"R{n}",
             Decimal(n),
@@ -309,9 +308,34 @@ def test_rendimiento_quinientos_tramos():
             TRAMO.demarcacion,
             Decimal("12"),
         )
-        for n in range(500)
+        for n in range(cuantos)
     ]
-    inicio = time.perf_counter()
-    items = derivar_tramos(tramos)
-    assert time.perf_counter() - inicio < 2
-    assert len(items) == 500 * 8
+
+
+def _llamadas(monkeypatch, nombre: str) -> list[int]:
+    """Cuenta cuántas veces se llama `derivacion.<nombre>` sin cambiar lo que hace."""
+    real = getattr(derivacion, nombre)
+    cuenta = [0]
+
+    def contada(*args, **kwargs):
+        cuenta[0] += 1
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(derivacion, nombre, contada)
+    return cuenta
+
+
+def test_rendimiento_quinientos_tramos(monkeypatch):
+    """RNF-11 (adaptado): 500 tramos con tres capas y demarcacion se derivan con trabajo lineal.
+
+    Se cuentan las operaciones, no los segundos (el reloj de pared dependia de la carga de la
+    maquina y daba 2,84 s en la CI): cada tramo cuesta lo mismo (8 items, uno por llamada a
+    `_item`) y lo que no depende del tramo (`_pintura_l_m`) se calcula una vez, sean 50 o 500.
+    """
+    items_en = _llamadas(monkeypatch, "_item")
+    pintura = _llamadas(monkeypatch, "_pintura_l_m")
+    assert len(derivar_tramos(_tramos(50))) == 50 * 8
+    por_cincuenta = items_en[0]
+    assert len(derivar_tramos(_tramos(500))) == 500 * 8
+    assert items_en[0] - por_cincuenta == 500 * 8  # lineal: ni un item mas por tramo
+    assert pintura[0] == 2  # una por derivacion, no una por tramo
