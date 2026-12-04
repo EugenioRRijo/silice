@@ -8,12 +8,28 @@ from __future__ import annotations
 
 import pytest
 
+from core.catalog import Catalogo
+
 
 @pytest.mark.parametrize("ruta", ["/partidas", "/insumos"])
 def test_sin_parametros_devuelve_todo_como_hoy(cliente, ruta):
     completa = cliente.get(ruta).json()
     assert len(completa) >= 5
     assert [f["codigo"] for f in completa] == sorted(f["codigo"] for f in completa)
+
+
+def test_sin_parametros_es_exactamente_el_catalogo_del_nucleo(cliente, sesion):
+    """`aplicacion/catalogo_paginado.py` repite la consulta de `Catalogo` (no se toca `core/`):
+    esta prueba es la que avisa si un día se separan (supervisión de ECC, 2026-12-03)."""
+    catalogo = Catalogo(sesion)
+    partidas = [p.codigo for p in catalogo.partidas()]
+    assert [f["codigo"] for f in cliente.get("/partidas").json()] == partidas
+    insumos = [i.codigo for i in catalogo.insumos()]
+    assert [f["codigo"] for f in cliente.get("/insumos").json()] == insumos
+    dominio = cliente.get("/partidas").json()[0]["dominio"]
+    del_dominio = [p.codigo for p in catalogo.partidas(dominio)]
+    filtradas = cliente.get("/partidas", params={"dominio": dominio}).json()
+    assert [f["codigo"] for f in filtradas] == del_dominio
 
 
 @pytest.mark.parametrize("ruta", ["/partidas", "/insumos"])
