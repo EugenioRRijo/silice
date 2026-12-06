@@ -24,7 +24,7 @@ from operacion.base_datos import (
 
 REVISION = "ins_0012_conteo_anulado"
 ANTERIOR = "ins_0011_receta_ligante"
-CABEZA = "ins_0018_miembro_caso"  # la cabeza (R7)
+CABEZA = "ins_0019_indices_fk"  # la cabeza (R7)
 TABLA = "prod_movimiento"
 ANTES = [
     "id",

@@ -23,7 +23,7 @@ from operacion.base_datos import (
 )
 
 REVISION = "ins_0016_solicitud_resuelta_por"
-CABEZA = "ins_0018_miembro_caso"  # la cabeza (R7)
+CABEZA = "ins_0019_indices_fk"  # la cabeza (R7)
 ANTERIOR = "ins_0015_notificacion_por_evento"
 TABLA = "solicitud_cuenta"
 COLUMNAS_0015 = [

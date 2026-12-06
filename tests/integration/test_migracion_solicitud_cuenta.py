@@ -23,7 +23,7 @@ from operacion.base_datos import (
 
 REVISION = "ins_0013_solicitud_cuenta"
 ANTERIOR = "ins_0012_conteo_anulado"
-CABEZA = "ins_0018_miembro_caso"  # la cabeza (R7)
+CABEZA = "ins_0019_indices_fk"  # la cabeza (R7)
 TABLA = "solicitud_cuenta"
 COLUMNAS = [
     "id", "login", "nombre", "correo", "huella_clave", "creada", "estado", "papel",
