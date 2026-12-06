@@ -101,8 +101,8 @@ def _errores(conflicto: str | None) -> dict[int | str, dict]:
     return errores
 
 
-GEMELAS = "La carpeta comparte su identidad con otra: no se cambian sus miembros."
-ULTIMO = "Es el último miembro: para abrir la carpeta a todos, ábrala aparte."
+DESCRIPCION_409_GEMELAS = "La carpeta comparte su identidad con otra: no se cambian sus miembros."
+DESCRIPCION_409_ULTIMO = "Es el último miembro: para abrir la carpeta a todos, ábrala aparte."
 
 
 @contextmanager
@@ -171,7 +171,9 @@ def consultar_miembros(
 
 
 @router.put(
-    "/{caso}/miembros/{usuario_id}", response_model=MiembrosRespuesta, responses=_errores(GEMELAS)
+    "/{caso}/miembros/{usuario_id}",
+    response_model=MiembrosRespuesta,
+    responses=_errores(DESCRIPCION_409_GEMELAS),
 )
 def agregar_miembro(
     caso: Caso,
@@ -195,7 +197,9 @@ def agregar_miembro(
 
 
 @router.delete(
-    "/{caso}/miembros/{usuario_id}", response_model=MiembrosRespuesta, responses=_errores(ULTIMO)
+    "/{caso}/miembros/{usuario_id}",
+    response_model=MiembrosRespuesta,
+    responses=_errores(DESCRIPCION_409_ULTIMO),
 )
 def quitar_miembro(
     caso: Caso,
@@ -215,7 +219,11 @@ def quitar_miembro(
     return _estado(instalacion, ruta, identificador, [])
 
 
-@router.delete("/{caso}/miembros", response_model=MiembrosRespuesta, responses=_errores(GEMELAS))
+@router.delete(
+    "/{caso}/miembros",
+    response_model=MiembrosRespuesta,
+    responses=_errores(DESCRIPCION_409_GEMELAS),
+)
 def abrir_carpeta(
     caso: Caso, activa: Administrador, instalacion: SesionInstalacionEscrituraDep
 ) -> MiembrosRespuesta:
