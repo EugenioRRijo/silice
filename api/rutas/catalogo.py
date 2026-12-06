@@ -13,7 +13,7 @@ from api.acceso import LEER
 from api.dependencias import SesionDep
 from api.esquemas import InsumoRespuesta, PartidaRespuesta
 from api.presentacion import exacto
-from aplicacion.catalogo_paginado import insumos_paginados, partidas_paginadas
+from aplicacion.catalogo_paginado import pagina
 from core.catalog import Catalogo, CatalogoIncompleto
 from core.contracts.dominio import Dominio
 
@@ -30,7 +30,7 @@ def listar_partidas(
     """Partidas del catalogo por codigo; filtradas por dominio y paginadas si se indica."""
     return [
         PartidaRespuesta.model_validate(partida)
-        for partida in partidas_paginadas(sesion, dominio, limite, desde)
+        for partida in pagina(Catalogo(sesion).partidas(dominio), limite, desde)
     ]
 
 
@@ -58,5 +58,5 @@ def listar_insumos(
             unidad=insumo.unidad,
             precio_vigente=precios.get(insumo.id),
         )
-        for insumo in insumos_paginados(sesion, limite, desde)
+        for insumo in pagina(catalogo.insumos(), limite, desde)
     ]

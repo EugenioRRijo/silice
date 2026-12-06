@@ -19,8 +19,9 @@ def test_sin_parametros_devuelve_todo_como_hoy(cliente, ruta):
 
 
 def test_sin_parametros_es_exactamente_el_catalogo_del_nucleo(cliente, sesion):
-    """`aplicacion/catalogo_paginado.py` repite la consulta de `Catalogo` (no se toca `core/`):
-    esta prueba es la que avisa si un día se separan (supervisión de ECC, 2026-12-03)."""
+    """Las rutas piden las filas a `Catalogo` y solo las cortan con `catalogo_paginado.pagina`:
+    esta prueba avisa si una ruta vuelve a escribir su propia consulta (supervisión de ECC,
+    2026-12-03)."""
     catalogo = Catalogo(sesion)
     partidas = [p.codigo for p in catalogo.partidas()]
     assert [f["codigo"] for f in cliente.get("/partidas").json()] == partidas

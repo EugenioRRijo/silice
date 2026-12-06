@@ -1,39 +1,20 @@
-"""R12 (H18): partidas e insumos del catálogo por páginas, sin tocar `core/catalog/`.
+"""R12 (H18): una página de partidas o insumos del catálogo, sin tocar `core/catalog/`.
 
-El orden es el de `Catalogo.partidas` y `Catalogo.insumos` (por código). Sin `limite` ni `desde`
-devuelven toda la lista, como hoy.
+El orden y el filtro de dominio los decide `Catalogo` (una sola vez, en el núcleo); aquí solo se
+corta la lista que ya devolvió. Sin `limite` ni `desde` la página es la lista entera, como antes.
+
+Costo aceptado: se leen todas las filas del catálogo y se corta en memoria. El catálogo tiene
+cientos o pocos miles de filas en un SQLite local; lo que pidió el tutor (H18) es no mandar todo
+por la red cuando se pide una página, no ahorrar la lectura.
 """
 
 from __future__ import annotations
 
-from sqlalchemy import Select, select
-from sqlalchemy.orm import Session
-
-from core import models
-from core.contracts.dominio import Dominio
+from collections.abc import Sequence
 
 
-def _pagina[T](
-    consulta: Select[tuple[T]], limite: int | None, desde: int | None
-) -> Select[tuple[T]]:
-    if limite is not None:
-        consulta = consulta.limit(limite)
-    if desde:
-        consulta = consulta.offset(desde)
-    return consulta
-
-
-def partidas_paginadas(
-    sesion: Session, dominio: Dominio | None, limite: int | None, desde: int | None
-) -> list[models.Partida]:
-    consulta = select(models.Partida).order_by(models.Partida.codigo)
-    if dominio is not None:
-        consulta = consulta.where(models.Partida.dominio == str(dominio))
-    return list(sesion.scalars(_pagina(consulta, limite, desde)))
-
-
-def insumos_paginados(
-    sesion: Session, limite: int | None, desde: int | None
-) -> list[models.Insumo]:
-    consulta = select(models.Insumo).order_by(models.Insumo.codigo)
-    return list(sesion.scalars(_pagina(consulta, limite, desde)))
+def pagina[T](filas: Sequence[T], limite: int | None, desde: int | None) -> list[T]:
+    """Las `limite` filas que siguen a las primeras `desde`; sin dato, no se salta ni se corta."""
+    inicio = desde or 0
+    fin = None if limite is None else inicio + limite
+    return list(filas[inicio:fin])
