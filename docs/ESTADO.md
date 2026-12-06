@@ -10,6 +10,8 @@ está también, en su última sección, lo que la página de `main` contaba de `
 
 ## Tablero (2026-12-06)
 
+**2026-12-06, con la marca ya puesta: Eugenio decidió «Adelantar ya».** Lo que este tablero, el calendario y §5 fechan «del 17 al 31-12» o «después de `medicion-v1`» empieza desde ahora: lo sellado (tarea 5, `a_decimal` y AUD-E5, con un solo re-congelado con acta) y las fusiones de la rama de documentos, la CI del tutor, D-1 y el carril del núcleo, cada una con su CI en verde y con aviso a Eugenio antes de fusionar. La marca la puso Claude por su encargo: «pon la marca tu con recomendaciones de ECC y ub mode». Las sesiones con personas siguen usando `medicion-v1`, que no cambia.
+
 | Bloque | Dónde | Estado | Qué falta | Quién |
 |---|---|---|---|---|
 | Rediseño del front: cara «Papel y resaltador», Presupuesto nuevo y Auditar un libro | `main`: PR #163, unión `fc3fd7c6` | Fusionado el 2026-12-06; CI de `main` 47661092333 en verde | Nada. El front quedó reabierto (fila «Front») | Claude lo fusionó con la aprobación de Eugenio |
@@ -18,8 +20,8 @@ está también, en su última sección, lo que la página de `main` contaba de `
 | Prueba intermitente de la interfaz | `frontend-desktop/src/marco/EspacioDeCuenta.test.tsx:161` | Hizo fallar el intento 1 de la CI 47663551698 (1 de 6.125 pruebas): carrera con el `h1` del esqueleto de carga | Arreglarla, aparte | Claude |
 | Etapa 2: especificaciones A y B, y el ERS con RF-243 y RF-244 | `feature/etapa2-especificaciones`, sin PR | Especificaciones aprobadas. `main` unido el 2026-12-06 (`8e407d28`); su CI se lanzó al subirla. La anterior, 47620394396, en verde sobre `f233fe5b` | Abrir el PR y fusionarlo del 17 al 31-12, después de `medicion-v1` | Claude abre y fusiona, con el visto bueno de Eugenio |
 | Auditoría del tutor, parte de CI (R8 y R13) | `feature/auditoria-tutor-ci`, sin PR | Hecha; CI verde | Fusionarla del 17 al 31-12 | Claude, con el visto bueno de Eugenio |
-| Deuda D-1 | `feature/deuda-d1` (d2f7acfd), sin PR; salió de `feature/front-b1`, que ya está en `main` | Unidas las tareas 1 a 4, 6 a 25 y 27 (la 17 y la 23, en parte); CI 47657003293 verde | Cerrarla en ramas hasta el 16-12: el resto de la 23, la 17 y la 26 (la 5 va con lo sellado, §5); fusionarla del 17 al 31-12 | Claude construye y fusiona, con el visto bueno de Eugenio |
-| Índices de `instalacion.db` (`ins_0019`, resto de la tarea 23) | `feature/deuda-d1-indices-instalacion`, solo en el equipo | En construcción | Terminarla y unirla a `feature/deuda-d1`; no entra antes de `medicion-v1` | Claude |
+| Deuda D-1 | `feature/deuda-d1` (788a07ad), sin PR; salió de `feature/front-b1`, que ya está en `main` | Unidas las tareas 1 a 4, 6 a 25 y 27 (la 17 en parte; la 23 completa fuera del núcleo, con `ins_0019` unida el 2026-12-06); CI 47657003293 verde y 47672079779 en verde sobre los índices | Lo que queda: la 17 y la 26 (la 5 va con lo sellado, §5); fusionarla del 17 al 31-12 | Claude construye y fusiona, con el visto bueno de Eugenio |
+| Índices de `instalacion.db` (`ins_0019`, resto de la tarea 23) | Unida a `feature/deuda-d1` (788a07ad) | Hecha: ECC aprobó sin bloqueantes; CI 47672079779 verde | Nada | — |
 | Carril del núcleo: AUD-E1 (cascadas) y AUD-E2 (índices y fechas con zona) | `feature/auditoria-nucleo`, solo en el equipo | En construcción; aval comunicado | Seguir con AUD-E4, AUD-E3 y AUD-E6 y cerrarlo en ramas hasta el 16-12; fusionarlo del 17 al 31-12 | Claude construye y fusiona, con el visto bueno de Eugenio |
 | NUC-E1: alias «ton» y «litro» en el núcleo | PR #100, `feature/nucleo-alias-ton-litro` | Aval comunicado; en conflicto con `main`; su CI del 2026-11-04 falló. No se fusionó el 2026-12-06: cambia `core/` y la huella del experimento | Ponerlo al día y fusionarlo después de `medicion-v1`, en la tanda del 17 al 31-12 | Claude lo pone al día y lo fusiona, con el visto bueno de Eugenio |
 | Detenido por el sello hasta `medicion-v1` | — | La tarea 5 de D-1, `a_decimal`, AUD-E5 y los expedientes que tocan reglas selladas | La 5, `a_decimal` y AUD-E5: del 17 al 31-12, con un solo re-congelado con acta. Los expedientes de reglas selladas: después de `medicion-v1` (§5) | Claude |
@@ -135,10 +137,10 @@ Comprobado el 2026-12-06 con `gh pr list --state open`, `gh pr view`, `git ls-re
 | #100 `feature/nucleo-alias-ton-litro` (dd70dfa1) | Alias «ton»→t y «lt»/«litro»→l en `core/contracts/unidades.py` (expediente NUC-E1, [bitácora](bitacora/2026-10-sf-expedientes.md)) y su re-congelado del 2026-11-04 | Aval comunicado (2026-12-06). En conflicto con `main`; su CI del 2026-11-04 falló en Ubuntu y Windows. No se fusionó el 2026-12-06: cambia `core/` y la huella del experimento, así que va después de `medicion-v1` (tablero). Claude lo pone al día |
 | `feature/etapa2-especificaciones` | Especificaciones A y B, el plan de D-1, las enmiendas del ERS (hasta RF-243 y RF-244), las bitácoras de D-1 y los expedientes de la auditoría del tutor | Sin PR. `main` (`073b8202`) unido el 2026-12-06 en `8e407d28` y subida ese día, con su CI lanzada; la anterior, 47620394396, en verde sobre `f233fe5b`. PR después de `medicion-v1` |
 | `feature/auditoria-tutor-ci` (dc9e4ab5) | R8 (Actions fijadas por SHA y vigilancia de dependencias) y la CI de R13 (cobertura de `aplicacion`, `produccion` y `fusion`; piso global del 90 % en Linux) | Sin PR; CI 47165810739 verde. Se fusiona después de `medicion-v1` |
-| `feature/deuda-d1` (d2f7acfd) | D-1 unida (tablero) | Sin PR; salió de `feature/front-b1`, que ya está en `main`. CI 47657003293 verde en sus siete trabajos. Se fusiona después de `medicion-v1` |
+| `feature/deuda-d1` (788a07ad) | D-1 unida (tablero), con los índices de `instalacion.db` | Sin PR; salió de `feature/front-b1`, que ya está en `main`. CI 47657003293 verde en sus siete trabajos. Se fusiona después de `medicion-v1` |
 | `archivo/b1-11-intento` (f13ad7f1) | El intento de B1-11 de Gemini, que no quedó en verde (tarea T11 del plan de cierre del front) | No se fusiona. Su trabajo no está en ninguna otra rama: borrarla lo decide Eugenio |
 
-**Solo en el equipo, sin subir:** `feature/deuda-d1-indices-instalacion` (en `.worktrees/tanda`) y
+**Solo en el equipo, sin subir:**
 `feature/auditoria-nucleo` (en `.worktrees/sf`; salió de `feature/deuda-d1` en d2f7acfd, no de `main`).
 
 **Se pueden borrar** (su trabajo ya está en otra rama; las borra Eugenio):
@@ -155,8 +157,8 @@ del repositorio, en `C:\RespaldoSilice\worktrees-2026-11-24` y `C:/Users/euger/S
 
 ## 3. Trabajo en curso
 
-- **Índices de `instalacion.db`** (resto de la tarea 23 de D-1; R12, H07): la migración `ins_0019`, en
-  `feature/deuda-d1-indices-instalacion`. Al terminar se une a `feature/deuda-d1`.
+- **Índices de `instalacion.db`** (resto de la tarea 23 de D-1; R12, H07): hecho y unido a `feature/deuda-d1`
+  (788a07ad) el 2026-12-06.
 - **Carril del núcleo:** AUD-E1 y AUD-E2, en `feature/auditoria-nucleo`. Un solo carril a la vez (NORMAS); la regla de
   hookify que bloquea `core/` está apagada mientras dura.
 
