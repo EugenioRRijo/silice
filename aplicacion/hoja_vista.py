@@ -787,7 +787,7 @@ def vista_equilibrio(vivo: BorradorVivo) -> VistaEquilibrio:
 
 #: Los rotulos de los cuatro cuadros (P:2030-2035), con tildes: son texto de la interfaz nueva.
 ROTULOS_PARAMETROS = {
-    "fcas": "FCAS (fracción: 6.00 = prestaciones del 600 %)",
+    "fcas": "FCAS (fracción: 6,00 = prestaciones del 600 %)",
     "bono_alimentacion": "Bono de alimentación (por obrero y día)",
     "administracion": "Administración (fracción del costo directo)",
     "utilidad": "Utilidad (fracción, en cascada sobre la administración)",

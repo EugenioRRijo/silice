@@ -52,6 +52,25 @@
   }
 }
 
+// Histórico de precios: la fila de Familia e Insumos va sobre el gráfico, no dentro de su tarjeta (una sola fila de filtros que
+// baja de línea cuando no cabe) y, debajo, el aviso de los insumos que quedan fuera.
+.silice-mercado__vistas {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.silice-mercado__vistas-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem 1.5rem;
+
+  > .cds--form-item {
+    flex: 0 1 18rem;
+    min-inline-size: 12rem;
+  }
+}
+
 .silice-mercado__estudio {
   display: grid;
   gap: 1.5rem;

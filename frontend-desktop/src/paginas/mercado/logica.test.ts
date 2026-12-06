@@ -6,6 +6,9 @@ import {
   deObservaciones,
   diasValidos,
   enumeracion,
+  familiaDelInsumo,
+  familiasDeInsumos,
+  insumosPorOmision,
   rutaDelEstudio,
   sinTasaDelDia,
   textoDeAfectados,
@@ -146,3 +149,67 @@ describe("F7: días con punto de miles y conteos en es-VE", () => {
   });
 });
 
+
+// Histórico de precios: la familia de un insumo y qué insumos se grafican por omisión. El catálogo no trae una familia: la regla
+// es la primera palabra del nombre (se documenta en el manual y se avisó a Eugenio); aquí se fija con oráculos escritos a mano.
+describe("familia del insumo: la primera palabra de su nombre", () => {
+  test("la primera palabra con letras, con la primera mayúscula y sin importar tildes ni mayúsculas al agrupar", () => {
+    expect(familiaDelInsumo("Tubería PVC 4 pulg")).toEqual({ clave: "tuberia", nombre: "Tubería" });
+    expect(familiaDelInsumo("Tuberia PVC 6 pulg")).toEqual({ clave: "tuberia", nombre: "Tuberia" });
+    expect(familiaDelInsumo("CEMENTO PORTLAND TIPO I")).toEqual({ clave: "cemento", nombre: "Cemento" });
+    expect(familiaDelInsumo("3/4 Válvula de paso")).toEqual({ clave: "valvula", nombre: "Válvula" });
+  });
+
+  test("un nombre sin palabra de dos letras o más cae en «Otros»", () => {
+    expect(familiaDelInsumo("4 x 6")).toEqual({ clave: "otros", nombre: "Otros" });
+    expect(familiaDelInsumo("")).toEqual({ clave: "otros", nombre: "Otros" });
+  });
+
+  test("agrupa por familia, con el nombre acentuado si alguna grafía lo trae, ordenadas por nombre, y cada una con sus insumos", () => {
+    const familias = familiasDeInsumos([
+      "Tuberia PVC 6 pulg",
+      "Piedra picada",
+      "Tubería PVC 4 pulg",
+      "Cemento Portland",
+      "Curva PVC 4 pulg",
+    ]);
+    expect(familias).toEqual([
+      { clave: "cemento", nombre: "Cemento", insumos: ["Cemento Portland"] },
+      { clave: "curva", nombre: "Curva", insumos: ["Curva PVC 4 pulg"] },
+      { clave: "piedra", nombre: "Piedra", insumos: ["Piedra picada"] },
+      { clave: "tuberia", nombre: "Tubería", insumos: ["Tuberia PVC 6 pulg", "Tubería PVC 4 pulg"] },
+    ]);
+  });
+});
+
+describe("insumos que se grafican por omisión: todos si caben en ocho; si no, los ocho de mayor variación", () => {
+  const cambio = (insumo: string, variacion: string) => ({ insumo, variacion });
+  const nombres = Array.from({ length: 10 }, (_, i) => `Insumo ${i + 1}`);
+
+  test("con ocho o menos se muestran todos y no queda ninguno fuera", () => {
+    const cambios = nombres.slice(0, 8).map((n) => cambio(n, "0.01"));
+    expect(insumosPorOmision(cambios, nombres.slice(0, 8))).toEqual({ mostrados: nombres.slice(0, 8), fuera: [] });
+  });
+
+  test("con más de ocho quedan los de mayor variación en valor absoluto, en el orden de la lista, y se cuenta lo que queda fuera", () => {
+    const variaciones = ["0.01", "-0.30", "0.02", "0.03", "0.04", "0.05", "0.06", "0.07", "0.50", "0.001"];
+    const cambios = nombres.map((n, i) => cambio(n, variaciones[i]!));
+    const { mostrados, fuera } = insumosPorOmision(cambios, nombres);
+    // Quedan fuera el 1 (1 %) y el 10 (0,1 %); el 2 (-30 %) entra por su valor absoluto.
+    expect(fuera).toEqual(["Insumo 1", "Insumo 10"]);
+    expect(mostrados).toEqual(nombres.filter((n) => !fuera.includes(n)));
+    expect(mostrados).toHaveLength(8);
+  });
+
+  test("de un insumo con varios cambios cuenta el de mayor variación; el empate lo decide el orden de la lista", () => {
+    const cambios = [
+      ...nombres.slice(0, 9).map((n) => cambio(n, "0.10")),
+      cambio("Insumo 9", "-0.20"),
+      cambio("Insumo 1", "0.05"),
+    ];
+    // Los nueve tienen 10 %: Insumo 9 sube a 20 % por su segundo cambio; entre los ocho de 10 % pierde el último de la lista.
+    const { mostrados, fuera } = insumosPorOmision(cambios, nombres.slice(0, 9));
+    expect(fuera).toEqual(["Insumo 8"]);
+    expect(mostrados).toContain("Insumo 9");
+  });
+});

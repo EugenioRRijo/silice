@@ -246,7 +246,7 @@ def test_el_manual_de_usuario_no_dice_que_guardar_el_desglose_crea_version() -> 
     assert "Cada vez que guarda, nace una versión nueva." not in manual
     assert "y, si la edita y guarda, nace una versión nueva" not in manual
     guardar = _trozo(manual, "### 4.8 Guardar la versión", "### 4.9 ")
-    assert "«Guardar el desglose…»" in guardar and "no crea versión" in guardar
+    assert "«Guardar ajuste de desperdicio…»" in guardar and "no crea versión" in guardar
     versiones = _trozo(manual, "## 6. Versiones y aprobación", "### 6.1 ")
     assert "sin crear versión" in versiones
     abrir = _trozo(manual, "### 6.2 ", "### 6.3 ")
