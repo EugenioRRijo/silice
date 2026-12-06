@@ -23,6 +23,7 @@ from api.main import app
 from seguridad import limites
 from tests.fixtures.claves_api import CABECERA, crear_clave_de_prueba
 from tests.fixtures.sesion_web import (
+    ORIGEN,
     cliente,
     con_cuenta,
     copiar_instalacion,
@@ -145,6 +146,22 @@ def test_las_solicitudes_sin_credencial_no_gastan_el_cupo_de_quien_entra(
         LEIDAS, json={"todas": True}, headers={CABECERA: crear_clave_de_prueba()}
     )
     assert integracion.status_code == 403  # pasó el límite; las notificaciones son de una cuenta
+
+
+@pytest.mark.parametrize("origen", ["https://ajena.example", "null"])
+def test_una_pagina_ajena_no_deja_en_429_la_entrada_de_la_persona(origen: str) -> None:
+    """Las rutas de entrada se usan antes de tener credencial. Una página de otro sitio abierta en
+    el navegador hace POST a ciegas a `/v1/sesion` (sin CORS: cuerpo `text/plain` y su `Origin`, o
+    `null` si es opaca); el límite corre antes que el rechazo del `Origin` ajeno, así que cada uno
+    toma un lugar. Esa página se frena en su propio cupo, no en el de la persona, que entra con el
+    `Origin` propio que manda el front."""
+    pagina = cliente(app)
+    ajena = {"Origin": origen, "Content-Type": "text/plain"}
+    for _ in range(limites.TOPE_ESCRITURAS):
+        assert pagina.post("/v1/sesion", content="x", headers=ajena).status_code != 429
+    assert pagina.post("/v1/sesion", content="x", headers=ajena).status_code == 429
+    persona = entrar(cliente(app), "ana", headers={"Origin": ORIGEN})
+    assert persona.status_code == 200, persona.text
 
 
 # --- la regla, sin HTTP -----------------------------------------------------------------------
