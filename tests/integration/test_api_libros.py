@@ -623,6 +623,17 @@ def test_umbral_frontera_0_y_1_fuera_y_no_decimal_422(cliente, limpio) -> None:
         assert "'umbral' debe ser un decimal con punto mayor que 0 y menor que 1" in mensaje
 
 
+@pytest.mark.parametrize("umbral", ["5e-2", "+0.05", ".05", "0.0_5", "٠.٠٥"])
+def test_un_umbral_con_exponente_es_422(cliente, limpio, umbral) -> None:
+    """Plan D-1, tarea 5 (A1): el umbral se lee con la regla única del decimal de máquina. Cada uno
+    de estos valdría 0,05 con `Decimal(texto)` (exponente, signo «+», sin cero, guion bajo y
+    cifras arábigas), y la regla los rechaza con el mismo mensaje del rango."""
+    r = _auditar(cliente, limpio.datos, umbral=umbral)
+    assert r.status_code == 422, (umbral, r.text)
+    mensaje = r.json()["detalle"]
+    assert "'umbral' debe ser un decimal con punto mayor que 0 y menor que 1" in mensaje
+
+
 def test_umbral_dentro_del_rango_200(cliente, limpio) -> None:
     for umbral in ("0.05", "0.0001", "0.9999"):
         assert _auditar(cliente, limpio.datos, umbral=umbral).status_code == 200, umbral
