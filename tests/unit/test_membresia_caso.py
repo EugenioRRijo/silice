@@ -338,19 +338,29 @@ def _carpetas_de(cuerpo: dict, clave: str) -> set[str | None]:
     return {fila["carpeta"] for fila in cuerpo[clave]}
 
 
-def test_f_las_obras_de_todas_omiten_las_ajenas_para_quien_arma() -> None:
+#: Por ruta: la clave de la lista y las carpetas que ve cada cuenta, a mano. Las obras: la vivienda
+#: en la empresa (`None`) y en norte, y «Vialidad» en sur. Los pendientes: solo el envío en
+#: aprobación de cada vivienda; quien arma no lo ve en norte, que es ajena.
+_LO_QUE_VE_CADA_UNA = (
+    ("/v1/obras/todas", "obras", {None, SUR}, {None, NORTE, SUR}),
+    ("/v1/obras/pendientes/todas", "pendientes", {None}, {None, NORTE}),
+    ("/v1/obras/resumen/todas", "obras", {None, SUR}, {None, NORTE, SUR}),
+)
+
+
+@pytest.mark.parametrize(
+    ("ruta", "clave", "de_ana", "de_rita"),
+    _LO_QUE_VE_CADA_UNA,
+    ids=[ruta for ruta, *_ in _LO_QUE_VE_CADA_UNA],
+)
+def test_f_las_obras_de_todas_omiten_las_ajenas_para_quien_arma(
+    ruta: str, clave: str, de_ana: set[str | None], de_rita: set[str | None]
+) -> None:
     dar_miembro(_caso(NORTE), "beto")
-    ana, rita = dentro(app, "ana"), dentro(app, "rita")
-    assert _carpetas_de(ana[0].get("/v1/obras/todas").json(), "obras") == {None, SUR}
-    assert _carpetas_de(rita[0].get("/v1/obras/todas").json(), "obras") == {None, NORTE, SUR}
-    for ruta, clave in (
-        ("/v1/obras/pendientes/todas", "pendientes"),
-        ("/v1/obras/resumen/todas", "obras"),
-    ):
-        de_ana = ana[0].get(ruta)
-        assert de_ana.status_code == 200, de_ana.text
-        assert NORTE not in _carpetas_de(de_ana.json(), clave), ruta
-        assert NORTE in _carpetas_de(rita[0].get(ruta).json(), clave), ruta
+    for login, esperadas in (("ana", de_ana), ("rita", de_rita)):
+        respuesta = dentro(app, login)[0].get(ruta)
+        assert respuesta.status_code == 200, respuesta.text
+        assert _carpetas_de(respuesta.json(), clave) == esperadas, login
 
 
 @pytest.mark.usefixtures("_por_aprobar")
