@@ -37,13 +37,13 @@ from api.esquemas_bienvenida import (
     ReclamoDeInstalacion,
 )
 from api.limites import ip_de, registrar_fallo
+from api.origen import origen_propio
 from api.rutas.sesion import Detalle, SesionRespuesta, _cuerpo, frenar_fallos
 from api.sesion_web import (
     COOKIE,
     MENSAJE_ORIGEN,
     MENSAJE_SIN_SESION,
     ahora,
-    origen_propio,
     poner_cookie,
 )
 from api.sin_cache import RutaSinCache

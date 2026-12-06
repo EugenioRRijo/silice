@@ -32,6 +32,7 @@ from datetime import datetime
 from fastapi import HTTPException, Request, Response
 
 from api import caso_web
+from api.origen import origen_propio
 from api.proteccion import exigir_clave
 from aplicacion import equipo
 from operacion.base_datos import ErrorDeBase
@@ -93,13 +94,6 @@ def exigir_sesion(request: Request) -> tuple[str, SesionActiva]:
     if vigente[1].debe_cambiar_clave:
         raise HTTPException(status_code=403, detail=MENSAJE_CAMBIAR_CLAVE)
     return vigente
-
-
-def origen_propio(request: Request) -> bool:
-    """True si `Origin` es `http://<Host>` (sin distinguir mayúsculas). Falso si falta."""
-    origen = request.headers.get("origin")
-    anfitrion = request.headers.get("host")
-    return bool(origen and anfitrion) and origen.lower() == f"http://{anfitrion}".lower()
 
 
 def exigir_csrf_y_origen(request: Request, ficha: str) -> None:

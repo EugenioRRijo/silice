@@ -76,6 +76,7 @@ from api.dependencias import (
     url_del_proceso,
 )
 from api.limites import demasiadas, ip_de, registrar_fallo, ruta_de
+from api.origen import origen_ajeno
 from api.sesion_web import (
     COOKIE,
     MENSAJE_ORIGEN,
@@ -85,7 +86,6 @@ from api.sesion_web import (
     csrf_de,
     exigir_csrf_y_origen,
     exigir_sesion,
-    origen_propio,
     poner_cookie,
     sesion_vigente,
 )
@@ -354,7 +354,7 @@ def abrir_sesion_web(
     lo tecleado, para el registro); 401 y 423 con el mensaje de `verificar`, y el fallo cuenta para
     el equipo; si el navegador trae la cookie de una ficha anterior, se cierra (y se olvida su
     caso); y deja la cookie de la ficha nueva."""
-    if "origin" in request.headers and not origen_propio(request):
+    if origen_ajeno(request):
         raise HTTPException(status_code=403, detail=MENSAJE_ORIGEN)
     momento = ahora()
     try:

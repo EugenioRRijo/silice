@@ -44,9 +44,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from api.avisos import avisar
+from api.origen import origen_ajeno
 from api.rutas.cuentas import MENSAJE_SIN_CUENTA, Administrador
 from api.rutas.sesion import Detalle, SesionRespuesta, abrir_sesion_web
-from api.sesion_web import MENSAJE_ORIGEN, ahora, origen_propio
+from api.sesion_web import MENSAJE_ORIGEN, ahora
 from api.sin_cache import RutaSinCache
 from api.sin_eco import RutaSinEco, sin_eco
 from aplicacion import avisos_por_evento
@@ -80,11 +81,7 @@ class _PuertaPrevia(APIRoute):
             return original
 
         async def manejador(request: Request) -> Response:
-            if (
-                request.method == "POST"
-                and "origin" in request.headers
-                and not origen_propio(request)
-            ):
+            if request.method == "POST" and origen_ajeno(request):
                 raise HTTPException(status_code=403, detail=MENSAJE_ORIGEN)
             return await original(request)
 
