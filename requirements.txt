@@ -51,7 +51,7 @@ et-xmlfile==2.0.0
     # via openpyxl
 fastapi==0.141.1
     # via apu-system
-filelock==3.32.4
+filelock==4.3.2
     # via
     #   huggingface-hub
     #   torch
