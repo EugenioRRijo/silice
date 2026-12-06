@@ -387,6 +387,18 @@ con pytest. Los nombres exactos de cada prueba están en la columna de criterio 
 | RF‑224 | `paginas/auditoria/AuditarUnLibro.test.tsx` (una sola auditoría, alertas A1 a A3 y hallazgos A4 a A6, USD-Bs dentro del umbral oculta, réplica una vez, error con reintento), `paginas/auditoria/logicaDelLibro.test.ts`, `paginas/auditoria/PiezasDelLibro.test.tsx`, `paginas/auditoria/Auditoria.test.tsx` |
 | RF‑225 | `paginas/hoja/superficie/SuperficieConectada.test.tsx` (B1‑6 (1), (4) y (5): lo escrito en la pausa y rechazado no se quita, un rechazo anterior impide «Quitar» con su razón, al corregir o con Esc vuelve), `paginas/hoja/superficie/InspectorDePartida.test.tsx` («Quitar del presupuesto» impedido con «Ir a la cantidad rechazada»; sin rechazo, sin impedimento), `paginas/hoja/AgregarPartida.test.tsx` (la pestaña «Partidas»), `paginas/hoja/LineasApu.test.tsx` (el APU: con un campo rechazado, ninguna línea se quita) |
 
+### 8.0i Filas de la membresía por caso (deuda D-1, tarea 25): RF‑243 y RF‑244
+
+Fuente: la enmienda de la ERS del 2026-12-06 y la
+[especificación de la membresía por caso](especificaciones/2026-12-05-membresia-por-caso-design.md) (§10). Estado:
+**por construir**. Las pruebas se escriben en rojo antes del código, en el orden de commits de la §11 de la
+especificación, sobre `feature/deuda-d1`.
+
+| RF | Prueba |
+|---|---|
+| RF‑243 | la tabla de verdad de `puede_entrar_al_caso` en `tests/unit/test_permisos.py`; las pruebas (a) a (l) de `tests/unit/test_membresia_caso.py`; `tests/unit/test_identidad_caso.py`; las migraciones en `tests/integration/test_migracion_identidad_caso.py` (`caso_0027`) y `tests/integration/test_migracion_miembro_caso.py` (`ins_0018`) |
+| RF‑244 | `tests/unit/test_api_miembros.py` (las cuatro rutas, idempotencia, 409 del último miembro y de las gemelas, el evento en `evento_acceso`) y las cuatro rutas en la tabla escrita a mano de `tests/unit/test_api_acceso_por_ruta.py` |
+
 ### 8.1 Trazabilidad por paso de todos los casos de uso
 
 Regla (metodología §3.4): cada paso numerado y cada flujo alternativo de un caso de uso cita la

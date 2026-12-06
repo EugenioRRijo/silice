@@ -270,6 +270,22 @@ Después se leen **solo las líneas que el grafo cita**. El grafo refleja la ram
     - funciones pequeñas y estados ilegales imposibles.
 
     Las recomendaciones de ub-mode y de los revisores de ECC se adoptan por defecto. Solo se consulta a Eugenio lo irreversible fuera del equipo, lo que contradice NORMAS o el plan maestro, y lo que pide un gasto.
+13. **Tres líneas en paralelo, un solo repositorio** (decisión de Eugenio, 2026-12-02).
+    - **Áreas.** Base de datos (`silice-base-datos`): `migraciones/`, `aplicacion/tablas_*.py` y
+      `operacion/base_datos.py`. Front (`silice-frontend`): `frontend-desktop/`. Back (`silice-backend` y
+      `silice-asistente-ia`): el resto del Python fuera de `core/`, incluidos `scripts/`, `tests/`, `pyproject.toml`
+      y `.github/`. Si una tarea cruza dos áreas, su plan dice qué línea es dueña de cada archivo; un archivo
+      compartido lo toma una sola línea a la vez.
+    - **Carpetas.** Un árbol por carril (un agente, una carpeta y una rama), como excepción explícita a la regla 1 («un worktree por tarea»), dentro del
+      tope de NORMAS §3: el checkout principal más, como máximo, dos árboles de `.worktrees/` que ya existan y estén
+      limpios. No se crean árboles nuevos.
+    - **Contrato primero, y sale del código (ADR 18).** Si una tarea cambia una ruta, la línea back hace primero
+      `test(api): contrato de <ruta> (rojo)`, con la prueba de contrato sola (regla 3), y después `feat(api): contrato
+      de <ruta>`, con el modelo Pydantic, la firma de la ruta (el cuerpo puede responder 501) y `docs/api.json`
+      regenerado con `scripts/exportar_openapi.py`. La línea front empieza desde ese segundo commit.
+    - Las fronteras las vigilan `tests/unit/test_arquitectura.py` y `scripts/guardia_nucleo.py`.
+    - Como máximo 3 agentes a la vez. El integrador (Claude) prueba, hace los commits y une las ramas de las líneas
+      en la rama de integración; el PR a `main` lo fusiona Eugenio.
 
 ---
 

@@ -129,7 +129,7 @@ Se escribe al cerrar E0-03, con el esquema que ese banco deje. **Por adelantado:
 
 ## Tarjeta de reserva para la Etapa 2: enmiendas del ERS (propuestas por `silice-rev-requisitos`, 2026-11-29)
 
-No se aplican antes de la Etapa 2. Números libres: desde RF-215, RNF-31 y UC-31; hay que confirmarlos con `scripts/meta_silice.py`.
+No se aplican antes de la Etapa 2. Números libres: desde RF-215, RNF-31 y UC-31; hay que confirmarlos con `scripts/meta_silice.py`. (Nota del 2026-12-03: RF-215 a RF-225 los tomó `feature/front-b1`; la cadena con IA usa RF-226 a RF-242.)
 
 1. **UC-31, «Leer una cotización y contrastarla con MaPreX» (A).** Propuesta con cita, precio literal normalizado, tasa declarada guardada como dato y nunca usada para calcular, y aceptación antes de `aplicacion/mercado.py`.
 2. **«Revisar el sentido» (B).** Hallazgos «S» informativos y bajo demanda. Enmendar RF-88 y RF-02 solo para aclararlo.

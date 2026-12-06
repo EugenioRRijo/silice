@@ -1,5 +1,9 @@
 # Protocolo de evaluación de la IA de Sílice (A = cotizaciones, B = sentido de los APU)
 
+> **Numeración por DR1 (Eugenio, 2026-12-02): seis capítulos.** Los resultados son el Capítulo V (antes decía
+> «Capítulo IV») y las tablas del esqueleto de resultados pasan de 4.x a 5.x (tarea R0-01 de la
+> [brecha de capítulos](2026-12-02-brecha-capitulos.md)). Las §4.x de este protocolo son sus propias secciones y no cambian.
+
 > Para Eugenio, Nicolaz y el tutor. Aplica la §7 del [diseño de la cadena con IA](../especificaciones/2026-11-29-cadena-ia-design.md)
 > con la decisión D1 del 2026-11-29 ([plan maestro](../planes/2026-11-29-plan-maestro-tesis.md), §2): **A = C3**, leer
 > cotizaciones de proveedores y contrastarlas con MaPreX, se mide primero; **B = C2**, la revisión de sentido de los
@@ -27,8 +31,8 @@ El método es el del manual `ecc:eval-harness`: la tarea, las métricas, las lí
 | 1. Definir | Este documento: tareas, métricas, líneas base, papeles, amenazas | Eugenio, con Claude | Etapa 0 (hasta 2026-12-16) |
 | 2. Firmar | El criterio de la §7, con sus valores | El tutor y Eugenio | Antes de enero de 2027 (D7) |
 | 3. Sellar | SHA-256 del protocolo firmado, del catálogo de errores, de las claves de los bancos de evaluación, de la línea base por reglas, de las instrucciones de la IA y del validador de la cita (ADR 16); etiqueta de git | Eugenio | Antes de la primera corrida de evaluación |
-| 4. Medir | Parte I (bancos) y después Parte II (personas) | Ver §2 | Fase 4 del v8 (ago-oct 2027) |
-| 5. Informar | Lo que salga, tal cual, con la §8 si la IA pierde | Eugenio y Nicolaz | Capítulo IV |
+| 4. Medir | Parte I (bancos) y después Parte II (personas) | Ver §2 | Fase 4 del v8: abril y mayo de 2027, por la enmienda de fechas del 2026-12-02 (antes, ago-oct 2027) |
+| 5. Informar | Lo que salga, tal cual, con la §8 si la IA pierde | Eugenio y Nicolaz | Capítulo V |
 
 Desde el paso 3 no se cambia nada de lo sellado. Si algo se tiene que cambiar, se anota en la bitácora con fecha y
 motivo y se informa en la tesis como desviación del protocolo.
@@ -154,6 +158,14 @@ regla, los dos y ninguno. Es descriptiva: no se le aplica una prueba de hipótes
   (tiempo de espera, caída del servicio), se repite **solo esa cotización**, se anota y se informa.
 - **Ninguna corrida llama a la API** hasta que Eugenio decida D3 (gasto) y D2 (si la cotización puede ir a la nube).
   Si D2 es «no», A se mide con un modelo local y esa calidad es la que se informa (diseño, §12, pregunta 2).
+- **Nota del 2026-12-02, aprobada por Eugenio** («Los tres pasos finales con la API no esperan a D2. apruebo»). La
+  regla de D2 protege los datos de la empresa. Las llamadas del
+  [diseño de la corrida](../especificaciones/2026-12-02-corrida-api-design.md) (§3) usan solo casos construidos:
+  la prueba gratuita (y, en el plan B, el piloto) con el banco de desarrollo, y la corrida oficial con el banco de
+  evaluación ficticio. Por eso no esperan a D2, y Gemini se mide con casos construidos aunque D2 sea «no» (ADR 15;
+  especificación A §3.10). Con D2 = «no», el producto usaría el modo local para las cotizaciones reales, y eso se
+  informa como un límite de validez: la cifra es la de Gemini sobre casos construidos, no la del modelo que usaría
+  la empresa. La regla de arriba sigue rigiendo para todo envío de datos de la empresa.
 
 ### 3.7 Las herramientas de medición
 
@@ -560,9 +572,9 @@ en la tesis y se agregan a [referencias.md](referencias.md).
   revisiones del experto, las hojas de sesión, los NASA-TLX, los SUS y el sorteo.
 - **A la tesis:** las cifras agregadas, por formato y por condición, con sus intervalos; la tabla de discordancias; el
   resultado del criterio de la §7; las amenazas de la §9.
-- **Pendiente en el [esqueleto del capítulo IV](2026-11-23-esqueleto-capitulo-resultados.md):** la Tabla 4.6 tiene dos
-  condiciones (tradicional y Sílice) y la Tabla 4.4 es la valoración por opinión de los economistas, que la v9 quita.
-  Hay que agregar las tablas de la Parte I y pasar la 4.6 a tres condiciones. Este protocolo no lo cambia.
+- **Pendiente en el [esqueleto del capítulo V](2026-11-23-esqueleto-capitulo-resultados.md):** la Tabla 5.6 tiene dos
+  condiciones (tradicional y Sílice) y la Tabla 5.4 es la valoración por opinión de los economistas, que la v9 quita.
+  Hay que agregar las tablas de la Parte I y pasar la 5.6 a tres condiciones. Este protocolo no lo cambia.
 
 ## 12. Límites que se declaran
 
@@ -619,7 +631,7 @@ Se numeran Q1, Q2… para no confundirlas con los presupuestos P0 a P3.
 | Q7 | Sin experto externo, ¿se acepta el plan de la §12 (la clave de Nicolaz como verdad)? | El tutor y Eugenio (D5) | §3.4, §4.4 y §5.4 |
 | Q8 | ¿La siembra de B es a mano, o se construye una herramienta de siembra de sentido aparte de E0-04? | Eugenio | §4.3 |
 | Q9 | ¿Qué versión en español del NASA-TLX se usa y quién la valida? | Los 3 expertos del v8 | §5.4 y §5.5 |
-| Q10 | ¿Cuándo se enmienda el esqueleto del capítulo IV (Tabla 4.6 a tres condiciones; la 4.4 sale con la v9)? | Eugenio | §11 |
+| Q10 | ¿Cuándo se enmienda el esqueleto del capítulo V (Tabla 5.6 a tres condiciones; la 5.4 sale con la v9)? | Eugenio | §11 |
 | Q11 | **Cerrada el 2026-12-02.** Con D1, B no depende de que A gane: el plan maestro §6 y el diseño §10 lo dicen así desde el 2026-12-01 | — | §4.6 |
 | Q12 | Si B no se construye, ¿se quita T-B de la Parte II para acortar las sesiones? | El tutor y Eugenio | §5.1 |
 | Q13 | ¿La clave de A admite una lista de variantes aceptadas por insumo para el emparejamiento? (cambia la métrica de E0-03) | Eugenio | §3.5 |

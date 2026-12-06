@@ -2217,6 +2217,10 @@ RF_SIN_PRUEBA: frozenset[str] = _rangos_de_rf(
     (166, 168),
     (170, 202),
     (204, 214),
+    # Cadena con IA (enmienda del ERS del 2026-12-02, renumerada el 2026-12-03 porque
+    # feature/front-b1 tomó RF-215 a RF-225): propuestos, se construyen en la Etapa 3;
+    # RF-234 y RF-235 quedan reservados sin usar, pero el ERS los nombra.
+    (226, 242),
 )
 
 
