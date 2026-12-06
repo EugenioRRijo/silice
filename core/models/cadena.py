@@ -20,7 +20,10 @@ TIPOS_DE_ESLABON = ("normal", "retroactivo")
 
 
 class EslabonVersion(Base):
-    """SL-E7: el eslabón de una versión. Solo-agregar: ninguna función de `core` lo actualiza."""
+    """SL-E7: el eslabón de una versión. Solo-agregar: ninguna función de `core` lo actualiza.
+
+    Es evidencia (AUD-E1): sus claves restringen, así que borrar la versión o el proyecto con su
+    cadena falla en la base en vez de llevarse el eslabón."""
 
     __tablename__ = "eslabon_version"
     __table_args__ = (
@@ -28,9 +31,9 @@ class EslabonVersion(Base):
     )
 
     presupuesto_id: Mapped[int] = mapped_column(
-        ForeignKey("presupuesto.id", ondelete="CASCADE"), primary_key=True
+        ForeignKey("presupuesto.id", ondelete="RESTRICT"), primary_key=True
     )
-    proyecto_id: Mapped[int] = mapped_column(ForeignKey("proyecto.id", ondelete="CASCADE"))
+    proyecto_id: Mapped[int] = mapped_column(ForeignKey("proyecto.id", ondelete="RESTRICT"))
     anterior: Mapped[str] = mapped_column(String(64))  # huella_eslabon previa; génesis: 64 ceros
     huella_contenido: Mapped[str] = mapped_column(String(64))
     huella_cambios: Mapped[str] = mapped_column(String(64))

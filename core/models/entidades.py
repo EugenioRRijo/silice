@@ -537,18 +537,22 @@ class RegistroCambio(Base):
     contiene (la misma, para un registro que no crea versión). La **fuente del cambio** (por qué y
     con qué respaldo) y el **responsable** son obligatorios; el origen de la medida es de la fila
     de la hoja y no entra aquí.
+
+    Es evidencia (AUD-E1): las claves hacia el proyecto y la versión resultante restringen, así que
+    borrar uno de los dos con historia falla en la base en vez de llevarse el registro. La versión
+    de origen se puede olvidar (`SET NULL`): el cambio sigue en la que lo contiene.
     """
 
     __tablename__ = "registro_cambio"
     __table_args__ = (Index("ix_registro_cambio_resultante", "version_resultante_id"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    proyecto_id: Mapped[int] = mapped_column(ForeignKey("proyecto.id", ondelete="CASCADE"))
+    proyecto_id: Mapped[int] = mapped_column(ForeignKey("proyecto.id", ondelete="RESTRICT"))
     version_origen_id: Mapped[int | None] = mapped_column(
         ForeignKey("presupuesto.id", ondelete="SET NULL"), default=None
     )
     version_resultante_id: Mapped[int] = mapped_column(
-        ForeignKey("presupuesto.id", ondelete="CASCADE")
+        ForeignKey("presupuesto.id", ondelete="RESTRICT")
     )
     objeto: Mapped[str] = mapped_column(String(20))
     clave: Mapped[str] = mapped_column(String(200))

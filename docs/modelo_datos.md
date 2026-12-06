@@ -346,7 +346,7 @@ reproduce su PU.
 | Entidad (tabla) | Atributos | Notas |
 |---|---|---|
 | `VersionOrigen` (`version_origen`) | `presupuesto_id` (PK), `origen_id` (anulable), `motivo` | de qué versión salió otra; `motivo` ∈ `edicion`, `restauracion`, `cotizacion`, `revaloracion` (`models.MOTIVOS_VERSION`). La guarda **toda** versión nueva que no se elabora de cero. Cierra la limitación C3.2 de `DescarteVersion` (§2.2): la **versión vigente** es la de mayor `id` no descartada (`core.budget.version_vigente`) |
-| `RegistroCambio` (`registro_cambio`) | `id`, `proyecto_id`, `version_origen_id`, `version_resultante_id`, `objeto`, `clave`, `campo`, `valor_anterior`, `valor_nuevo`, `fuente`, `responsable`, `fecha_hora` | una fila por celda cambiada; valores como texto; `objeto` ∈ `metraje`, `apu`, `cantidad`, `precio`, `plan`, `parametro`, `version`. **Fuente del cambio y responsable obligatorios** |
+| `RegistroCambio` (`registro_cambio`) | `id`, `proyecto_id`, `version_origen_id`, `version_resultante_id`, `objeto`, `clave`, `campo`, `valor_anterior`, `valor_nuevo`, `fuente`, `responsable`, `fecha_hora` | una fila por celda cambiada; valores como texto; `objeto` ∈ `metraje`, `apu`, `cantidad`, `precio`, `plan`, `parametro`, `version`. **Fuente del cambio y responsable obligatorios**. Es evidencia (AUD‑E1, §17): `proyecto_id` y `version_resultante_id` con `ondelete="RESTRICT"`; `version_origen_id` con `SET NULL` |
 
 **Restaurar** la versión N crea una versión nueva copia de N (renglones, ítems, pendientes, curva,
 plan, instantánea, hallazgos), con `VersionOrigen` (motivo `restauracion`, origen N) y su
@@ -1057,3 +1057,27 @@ El modelo está en `seguridad/modelo.py` (`MiembroCaso`, en la `Base` de la inst
 - **Sin `ON DELETE`:** las cuentas no se borran, se desactivan; una cuenta desactivada sigue contando como miembro.
 - **El índice** cumple la regla de R12 (H07): toda clave foránea con un índice que empieza por ella. Sirve además para
   saber de qué carpetas es miembro una cuenta.
+
+## 17. Auditoría técnica del tutor en el núcleo (AUD-E1 y AUD-E2, 2026-12-06)
+
+Expedientes en `docs/expedientes/2026-12-03-expedientes-auditoria.md`, con el aval del tutor que comunicó Eugenio el 2026-12-06;
+rama `feature/auditoria-nucleo`, que no se fusiona antes de `medicion-v1`.
+
+### 17.1 La evidencia forense no se borra en cascada (AUD-E1, H06; revisión `caso_0028_evidencia_sin_cascada`)
+
+| Tabla | Clave | Antes | Ahora |
+|---|---|---|---|
+| `registro_cambio` | `proyecto_id` → `proyecto.id` | `CASCADE` | `RESTRICT` |
+| `registro_cambio` | `version_resultante_id` → `presupuesto.id` | `CASCADE` | `RESTRICT` |
+| `registro_cambio` | `version_origen_id` → `presupuesto.id` | `SET NULL` | `SET NULL` (sin cambio) |
+| `eslabon_version` | `presupuesto_id` (PK) → `presupuesto.id` | `CASCADE` | `RESTRICT` |
+| `eslabon_version` | `proyecto_id` → `proyecto.id` | `CASCADE` | `RESTRICT` |
+
+- **Qué cambia:** borrar un proyecto o una versión con historia falla en la base (`FOREIGN KEY constraint failed`) en
+  vez de llevarse la bitácora de cambios y la cadena de sellos. Ningún código de producción borra proyectos ni
+  versiones, así que ningún flujo cambia; una función futura de «borrar proyecto» tendrá que decidir qué hace con la
+  evidencia (archivarla o exportarla antes).
+- **La revisión** reconstruye las dos tablas con el modo batch de Alembic (las claves foráneas apagadas durante la
+  copia; con ellas activas no se intenta) y comprueba `PRAGMA foreign_key_check` de cada una al terminar. Las filas,
+  los índices y las huellas no cambian, y la cadena verifica igual. Es idempotente: una tabla que ya restringe no se
+  reconstruye. Bajar la reconstruye con `CASCADE`.
