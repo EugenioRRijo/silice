@@ -3,9 +3,12 @@
 SQLite no indexa solo las claves foráneas. Indexa `ia_turnos.sesion_id`, `ia_llamadas.sesion_id`,
 `ia_propuestas.sesion_id` y `paq_dictamen.paquete_id` (los demás ya tienen índice o llave única).
 Los modelos de `core/models/` esperan el aval AUD-E2 y los índices de `instalacion.db` van aparte.
-Solo estructura: ninguna fila cambia. Una base que ya trae un índice (creada con el modelo) lo adopta.
+Solo estructura: ninguna fila cambia. Un índice que ya existe se adopta sin duplicarlo; solo le
+puede pasar a `ix_paq_dictamen_paquete_id` (`caso_0009` adopta las tablas `paq_*` creadas con el
+modelo), porque `caso_0007` crea las tablas `ia_*` sin guarda y sin índices.
 
-Cuelga de `caso_0025_entrega_de_obra`. Bajar (`downgrade`) quita los índices y no toca datos.
+Cuelga de `caso_0025_entrega_de_obra`. Bajar (`downgrade`) quita los índices que haya, salta el que
+falte y no toca datos.
 """
 
 import sqlalchemy as sa
