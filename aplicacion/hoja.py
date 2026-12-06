@@ -649,12 +649,28 @@ def _tramo(c: dict[str, str], leer: LectorDeCifra) -> tuple[str, str | None, str
     return c["recorrido_id"], _opcional(c["punto_id"]), _opcional(c["circuito_id"]), tramo
 
 
+def _destino(punto: str | None, circuito: str | None) -> str:
+    if punto and circuito:
+        return f"al punto {punto!r} y al circuito {circuito!r}"
+    if punto:
+        return f"al punto {punto!r}"
+    return f"al circuito {circuito!r}" if circuito else "a ningún punto ni circuito"
+
+
 def _recorridos_declarados(
     filas: Sequence[Mapping[str, object]], leer: LectorDeCifra
 ) -> list[Recorrido]:
+    """Los recorridos de la tabla de vértices: el destino de un recorrido es el de su primer tramo;
+    un tramo que no nombra destino lo sigue y uno que nombra otro es `HojaInvalida` (L7)."""
     por_recorrido: dict[str, tuple[str | None, str | None, list[Tramo]]] = {}
     for rid, punto, circuito, tramo in _construir("tramos", filas, partial(_tramo, leer=leer)):
-        _, _, tramos = por_recorrido.setdefault(rid, (punto, circuito, []))
+        primero, primer_circuito, tramos = por_recorrido.setdefault(rid, (punto, circuito, []))
+        if (punto or circuito) and (punto, circuito) != (primero, primer_circuito):
+            raise HojaInvalida(
+                f"{ROTULOS['tramos']}: el recorrido {rid!r} va {_destino(primero, primer_circuito)} "
+                f"en un tramo y {_destino(punto, circuito)} en otro; todos sus tramos van al mismo "
+                "punto o circuito"
+            )
         tramos.append(tramo)
     try:
         return [
