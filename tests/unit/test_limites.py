@@ -19,7 +19,15 @@ import pytest
 
 from api.main import app
 from seguridad import limites
-from tests.fixtures.sesion_web import cliente, copiar_instalacion, entrar, plantilla_con_cuentas
+from tests.fixtures.claves_api import CABECERA, crear_clave_de_prueba
+from tests.fixtures.sesion_web import (
+    cliente,
+    con_cuenta,
+    copiar_instalacion,
+    entrar,
+    plantilla_con_cuentas,
+    protegida,
+)
 
 EQUIPO_A = "192.168.1.10"
 EQUIPO_B = "192.168.1.11"
@@ -107,6 +115,28 @@ def test_cambiar_el_identificador_de_la_ruta_no_abre_otro_tope(
     navegador.post("/presupuestos/P-1/descartar", json={})
     navegador.post("/presupuestos/P-2/descartar", json={})
     assert navegador.post("/presupuestos/P-3/descartar", json={}).status_code == 429
+
+
+# --- quien llama sin credencial no gasta el cupo de quien la trae ------------------------------
+
+
+def test_las_solicitudes_sin_credencial_no_gastan_el_cupo_de_quien_entra(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """En el escritorio todo llega desde 127.0.0.1: un proceso local o una página ajena que haga
+    POST a ciegas (sin la cookie `SameSite=Strict` ni la clave) no deja en 429 a la persona."""
+    navegador, ficha = con_cuenta(app, "ana")
+    _tope_de_escrituras(monkeypatch, 3)
+    ajeno = cliente(app)  # el mismo equipo, sin cookie ni clave
+    for _ in range(3):
+        assert ajeno.post(LEIDAS, json={}).status_code == 401
+    assert ajeno.post(LEIDAS, json={}).status_code == 429
+    con_sesion = navegador.post(LEIDAS, json={"todas": True}, headers=protegida(ficha))
+    assert con_sesion.status_code == 200, con_sesion.text
+    integracion = cliente(app).post(
+        LEIDAS, json={"todas": True}, headers={CABECERA: crear_clave_de_prueba()}
+    )
+    assert integracion.status_code == 403  # pasó el límite; las notificaciones son de una cuenta
 
 
 # --- la regla, sin HTTP -----------------------------------------------------------------------
