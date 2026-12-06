@@ -343,7 +343,8 @@ def test_tras_el_tope_de_fallos_del_equipo_el_canje_espera_con_429_y_retry_after
         assert _canjear(codigo, login=f"nadie{numero}").status_code == 401
     frenado = _canjear(codigo)
     assert frenado.status_code == 429
-    assert frenado.headers["retry-after"] == "1"
+    # los fallos acaban de ocurrir: falta casi toda la ventana de 10 minutos, no 1 s
+    assert 540 < int(frenado.headers["retry-after"]) <= 600
     assert frenado.json() == {"detalle": MENSAJE_FRENO}
     assert COOKIE not in frenado.cookies
     assert _canjear(codigo, cliente(app, "192.168.1.30")).status_code == 200

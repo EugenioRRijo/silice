@@ -663,7 +663,8 @@ def test_con_el_tope_de_fallos_del_equipo_el_reclamo_da_429_sin_calcular_hashes(
     codigo = emitir()
     respuesta = reclamar(nav, cuerpo(codigo))
     assert respuesta.status_code == 429
-    assert respuesta.headers["retry-after"] == "1"
+    # los dos fallos acaban de ocurrir: falta casi toda la ventana de 10 minutos
+    assert 540 < int(respuesta.headers["retry-after"]) <= 600
     assert respuesta.json() == {"detalle": MENSAJE_FRENO}
     assert respuesta.headers["cache-control"] == "no-store"
     assert calculos == [] and contar(Usuario) == 0

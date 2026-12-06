@@ -6,12 +6,14 @@ cuenta por el par (equipo, ruta): el equipo es la IP del par TCP (IPv6 agrupado 
 ruta, la plantilla de la ruta (con sus `{parametros}`, para que cambiar el identificador no abra un
 cupo nuevo).
 
-Oráculos a mano: la espera progresiva 1, 2, 4... s hasta 60 s con el tope alcanzado (la misma del
-freno de siempre), los mensajes literales y los 401 de las rutas sin sesión.
+Oráculos a mano: la espera, que es lo que falta para que salga de la ventana el suceso que sobra
+(calculada a mano con relojes inyectados: es lo que promete `Retry-After`), los mensajes literales y
+los 401 de las rutas sin sesión.
 """
 
 from __future__ import annotations
 
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -61,11 +63,14 @@ def _tope_de_escrituras(monkeypatch: pytest.MonkeyPatch, tope: int) -> None:
 
 def test_veinte_fallos_de_acceso_del_equipo_a_no_hacen_esperar_al_equipo_b() -> None:
     equipo_a = cliente(app, EQUIPO_A)
+    inicio = time.monotonic()
     for numero in range(20):
         assert entrar(equipo_a, f"nadie{numero}", "no es la clave").status_code == 401
     frenado = entrar(equipo_a, "ana")
+    transcurrido = time.monotonic() - inicio
     assert frenado.status_code == 429  # el equipo que falló sí espera
-    assert frenado.headers["retry-after"] == "1"
+    # lo que falta para que el primer fallo salga de la ventana de 10 minutos, no 1 s
+    assert 600 - transcurrido <= int(frenado.headers["retry-after"]) <= 600
     assert frenado.json() == {"detalle": MENSAJE_FRENO}
     assert entrar(cliente(app, EQUIPO_B), "ana").status_code == 200
 
@@ -78,11 +83,14 @@ def test_pasado_el_tope_una_ruta_que_escribe_responde_429_con_retry_after(
 ) -> None:
     _tope_de_escrituras(monkeypatch, 3)
     navegador = cliente(app)
+    inicio = time.monotonic()
     for _ in range(3):
         assert navegador.post(LEIDAS, json={}).status_code == 401  # sin sesión, pero cuenta
     frenada = navegador.post(LEIDAS, json={})
+    transcurrido = time.monotonic() - inicio
     assert frenada.status_code == 429
-    assert frenada.headers["retry-after"] == "1"
+    # lo que falta para que la primera salga de la ventana de 1 minuto, no 1 s
+    assert 60 - transcurrido <= int(frenada.headers["retry-after"]) <= 60
     assert frenada.json() == {"detalle": MENSAJE_ESCRITURAS}
 
 
@@ -142,27 +150,41 @@ def test_las_solicitudes_sin_credencial_no_gastan_el_cupo_de_quien_entra(
 # --- la regla, sin HTTP -----------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "sucesos,espera",
-    [(19, 0.0), (20, 1.0), (21, 2.0), (22, 4.0), (25, 32.0), (26, 60.0), (40, 60.0)],
-)
-def test_con_el_tope_alcanzado_la_espera_dobla_hasta_sesenta_segundos(
-    sucesos: int, espera: float
-) -> None:
-    limite = limites.Limite(20, timedelta(minutes=10))
-    for _ in range(sucesos):
-        limite.registrar(EQUIPO_A, "/v1/sesion", AHORA)
-    assert limite.espera(EQUIPO_A, "/v1/sesion", AHORA) == espera
-    assert limite.espera(EQUIPO_A, "/v1/sesion", AHORA + timedelta(minutes=10)) == 0.0
-    assert limite.espera(EQUIPO_B, "/v1/sesion", AHORA) == 0.0
-    assert limite.espera(EQUIPO_A, "/v1/otra", AHORA) == 0.0
+def test_tras_esperar_lo_pedido_el_siguiente_cabe_y_antes_no() -> None:
+    """Lo que promete `Retry-After`: con el tope lleno, la espera es lo que falta para que el suceso
+    más antiguo salga de la ventana; un instante antes todavía no cabe."""
+    limite = limites.Limite(3, timedelta(minutes=1))
+    for segundos in (0, 10, 20):
+        assert limite.tomar(EQUIPO_A, "r", AHORA + timedelta(seconds=segundos)) == 0.0
+    rechazado = AHORA + timedelta(seconds=30)
+    espera = limite.tomar(EQUIPO_A, "r", rechazado)
+    assert espera == 30.0  # el de las 9:00:00 sale de la ventana a las 9:01:00
+    cabe = rechazado + timedelta(seconds=espera)
+    assert limite.tomar(EQUIPO_A, "r", cabe - timedelta(microseconds=1)) > 0.0
+    assert limite.tomar(EQUIPO_A, "r", cabe) == 0.0
 
 
-def test_tomar_suma_solo_mientras_cabe() -> None:
+def test_lo_rechazado_no_suma_y_la_espera_baja_con_el_reloj() -> None:
     limite = limites.Limite(2, timedelta(hours=1))
-    assert [limite.tomar(EQUIPO_A, "r", AHORA) for _ in range(4)] == [0.0, 0.0, 1.0, 1.0]
+    assert [limite.tomar(EQUIPO_A, "r", AHORA) for _ in range(4)] == [0.0, 0.0, 3600.0, 3600.0]
+    assert limite.tomar(EQUIPO_A, "r", AHORA + timedelta(minutes=45)) == 900.0
     # lo rechazado no suma: a la hora exacta de los dos primeros vuelve a caber
     assert limite.tomar(EQUIPO_A, "r", AHORA + timedelta(hours=1)) == 0.0
+
+
+def test_con_mas_sucesos_que_el_tope_espera_a_que_salgan_los_que_sobran() -> None:
+    """`registrar` suma siempre (dos fallos a la vez pueden pasar la puerta juntos): con tope 2 y
+    cuatro fallos (9:00, 9:01, 9:02 y 9:03), cabe otro cuando sale el de las 9:02."""
+    limite = limites.Limite(2, timedelta(minutes=10))
+    for minuto in range(4):
+        limite.registrar(EQUIPO_A, "/v1/sesion", AHORA + timedelta(minutes=minuto))
+    momento = AHORA + timedelta(minutes=5)
+    assert limite.espera(EQUIPO_A, "/v1/sesion", momento) == 420.0  # de las 9:05 a las 9:12
+    cabe = AHORA + timedelta(minutes=12)
+    assert limite.espera(EQUIPO_A, "/v1/sesion", cabe - timedelta(microseconds=1)) > 0.0
+    assert limite.espera(EQUIPO_A, "/v1/sesion", cabe) == 0.0
+    assert limite.espera(EQUIPO_B, "/v1/sesion", momento) == 0.0
+    assert limite.espera(EQUIPO_A, "/v1/otra", momento) == 0.0
 
 
 def test_las_claves_vencidas_se_purgan_al_llegar_una_nueva() -> None:
@@ -177,13 +199,14 @@ def test_con_todas_las_claves_activas_la_memoria_no_pasa_del_tope() -> None:
     limite = limites.Limite(1, timedelta(hours=1))
     for numero in range(limites.MAXIMO_CLAVES_EN_MEMORIA):
         limite.registrar(EQUIPO_A, f"/r{numero}", AHORA)
-    assert limite.espera(EQUIPO_A, "/r0", AHORA) == 1.0  # /r0 vuelve a ser la más reciente
+    # con su cuenta llena, a /r0 le falta la hora entera; y vuelve a ser la más reciente
+    assert limite.espera(EQUIPO_A, "/r0", AHORA) == 3600.0
     for numero in range(3):
         limite.registrar(EQUIPO_B, f"/r{numero}", AHORA)
     assert len(limite) == limites.MAXIMO_CLAVES_EN_MEMORIA
     # salen las de actividad más antigua (/r1, /r2 y /r3 del equipo A); /r0 sigue con su cuenta
-    assert limite.espera(EQUIPO_A, "/r0", AHORA) == 1.0
-    assert limite.espera(EQUIPO_A, "/r4", AHORA) == 1.0
+    assert limite.espera(EQUIPO_A, "/r0", AHORA) == 3600.0
+    assert limite.espera(EQUIPO_A, "/r4", AHORA) == 3600.0
     assert limite.espera(EQUIPO_A, "/r1", AHORA) == 0.0  # olvidada: vuelve a empezar
 
 

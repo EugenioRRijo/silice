@@ -367,11 +367,12 @@ def _intentos(login: str) -> int:
 
 @pytest.mark.usefixtures("_sin_dormir")
 def test_el_freno_del_equipo_responde_429_con_retry_after_sin_dormir() -> None:
-    """RS2-11 y R6: 21 fallos del equipo en la ventana piden 2 s (2**1); la API no duerme."""
+    """RS2-11 y R6: 21 fallos del equipo recién hechos piden lo que falta para que salgan de la
+    ventana de 10 minutos (casi toda); la API no duerme."""
     _fallos_del_equipo(limites.TOPE_FALLOS + 1)
     respuesta = _entrar(_cliente(), "ana")
     assert respuesta.status_code == 429
-    assert respuesta.headers["retry-after"] == "2"
+    assert 590 < int(respuesta.headers["retry-after"]) <= 600
     assert respuesta.json() == {"detalle": rutas_sesion.MENSAJE_FRENO}
     assert "set-cookie" not in respuesta.headers
     assert _intentos("ana") == 0  # frenado antes de verificar: no es un intento de contraseña
