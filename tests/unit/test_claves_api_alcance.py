@@ -121,7 +121,8 @@ def test_el_administrador_elige_el_alcance_al_crearla(cuerpo: dict, roles: str) 
     navegador, ficha = con_cuenta(app, "admin")
     creada = navegador.post("/v1/admin/claves-api", json=cuerpo, headers=protegida(ficha))
     assert creada.status_code == 200, creada.text
-    assert set(creada.json()) == {"id", "etiqueta", "secreto"}  # la respuesta de siempre
+    # la respuesta de siempre y el alcance (H09: el administrador ve qué puede la clave)
+    assert set(creada.json()) == {"id", "etiqueta", "secreto", "roles"}
     with sesion_de_instalacion() as sesion:
         assert [f.roles for f in claves_api.claves(sesion)] == [roles]
 

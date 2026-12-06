@@ -17873,13 +17873,21 @@
           "secreto": {
             "type": "string",
             "title": "Secreto"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Roles"
           }
         },
         "type": "object",
         "required": [
           "id",
           "etiqueta",
-          "secreto"
+          "secreto",
+          "roles"
         ],
         "title": "ClaveCreada"
       },
@@ -17947,6 +17955,13 @@
               }
             ],
             "title": "Ultimo Uso"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Roles"
           }
         },
         "type": "object",
@@ -17955,7 +17970,8 @@
           "etiqueta",
           "nombre",
           "estado",
-          "ultimo_uso"
+          "ultimo_uso",
+          "roles"
         ],
         "title": "ClaveRespuesta"
       },

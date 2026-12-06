@@ -2,10 +2,12 @@
 
 Paridad con `_pestana_api` de `ui/paginas/administracion.py`, sobre `seguridad.claves_api`:
 
-- `GET /v1/admin/claves-api` → `[{id, etiqueta, nombre, estado, ultimo_uso}]`; nunca el secreto.
-- `POST /v1/admin/claves-api` `{nombre, roles?}` → `{id, etiqueta, secreto}`: el secreto se muestra
-  **una vez** (`Cache-Control: no-store`), no se guarda en claro ni se registra. `roles` es el
-  alcance de la clave (R5): sin él, los tres roles (lo que una clave podía antes).
+- `GET /v1/admin/claves-api` → `[{id, etiqueta, nombre, estado, ultimo_uso, roles}]`; nunca el
+  secreto.
+- `POST /v1/admin/claves-api` `{nombre, roles?}` → `{id, etiqueta, secreto, roles}`: el secreto se
+  muestra **una vez** (`Cache-Control: no-store`), no se guarda en claro ni se registra. `roles` es
+  el alcance de la clave (R5): sin él, los tres roles (lo que una clave podía antes). El alcance no
+  se edita: para acotar una clave se revoca y se crea otra con `roles`.
 - `POST /v1/admin/claves-api/{id}/revocar`.
 
 Rol: `ADMINISTRAR_RED_Y_API`, solo con sesión; crear y revocar exigen además el propio equipo
@@ -25,7 +27,7 @@ from api.sin_eco import sin_eco as _sin_eco
 from operacion.instalacion import sesion_de_instalacion
 from seguridad import claves_api
 from seguridad.modelo import ClaveApi
-from seguridad.permisos import Accion, Rol, Sensible
+from seguridad.permisos import Accion, Rol, Sensible, roles_de
 from seguridad.sesiones import SesionActiva
 
 MENSAJE_CUERPO_INVALIDO = "Indique para qué es la clave como texto."
@@ -45,17 +47,25 @@ class ClaveRespuesta(BaseModel):
     nombre: str
     estado: str
     ultimo_uso: str | None
+    roles: list[str]
 
 
 class ClaveCreada(BaseModel):
     id: int
     etiqueta: str
     secreto: str
+    roles: list[str]
 
 
 class NuevaClave(BaseModel):
     nombre: str
     roles: list[Rol] | None = Field(default=None, min_length=1)
+
+
+def _roles(clave: ClaveApi) -> list[str]:
+    """El alcance de la clave, en el orden de `Rol`."""
+    alcance = roles_de(clave.roles)
+    return [rol.value for rol in Rol if rol in alcance]
 
 
 def _fila(clave: ClaveApi) -> ClaveRespuesta:
@@ -65,6 +75,7 @@ def _fila(clave: ClaveApi) -> ClaveRespuesta:
         nombre=clave.nombre,
         estado="revocada" if clave.revocada else "vigente",
         ultimo_uso=clave.ultimo_uso.isoformat(sep=" ") if clave.ultimo_uso else None,
+        roles=_roles(clave),
     )
 
 
@@ -85,7 +96,9 @@ def crear(datos: NuevaClave, activa: Annotated[SesionActiva, EN_EL_EQUIPO]) -> C
             )
         except claves_api.ClaveSinNombre as error:
             raise HTTPException(status_code=400, detail=str(error)) from None
-        return ClaveCreada(id=fila.id, etiqueta=claves_api.etiqueta(fila), secreto=secreto)
+        return ClaveCreada(
+            id=fila.id, etiqueta=claves_api.etiqueta(fila), secreto=secreto, roles=_roles(fila)
+        )
 
 
 @router.post("/{clave_id}/revocar", response_model=ClaveRespuesta)
