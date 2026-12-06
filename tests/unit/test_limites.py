@@ -135,6 +135,28 @@ def test_tomar_suma_solo_mientras_cabe() -> None:
     assert limite.tomar(EQUIPO_A, "r", AHORA + timedelta(hours=1)) == 0.0
 
 
+def test_las_claves_vencidas_se_purgan_al_llegar_una_nueva() -> None:
+    limite = limites.Limite(1, timedelta(minutes=1))
+    for numero in range(limites.MAXIMO_CLAVES_EN_MEMORIA):
+        limite.registrar(EQUIPO_A, f"/r{numero}", AHORA)
+    limite.registrar(EQUIPO_A, "/nueva", AHORA + timedelta(minutes=1))
+    assert len(limite) == 1  # todas las vencidas salen, no solo la más vieja
+
+
+def test_con_todas_las_claves_activas_la_memoria_no_pasa_del_tope() -> None:
+    limite = limites.Limite(1, timedelta(hours=1))
+    for numero in range(limites.MAXIMO_CLAVES_EN_MEMORIA):
+        limite.registrar(EQUIPO_A, f"/r{numero}", AHORA)
+    assert limite.espera(EQUIPO_A, "/r0", AHORA) == 1.0  # /r0 vuelve a ser la más reciente
+    for numero in range(3):
+        limite.registrar(EQUIPO_B, f"/r{numero}", AHORA)
+    assert len(limite) == limites.MAXIMO_CLAVES_EN_MEMORIA
+    # salen las de actividad más antigua (/r1, /r2 y /r3 del equipo A); /r0 sigue con su cuenta
+    assert limite.espera(EQUIPO_A, "/r0", AHORA) == 1.0
+    assert limite.espera(EQUIPO_A, "/r4", AHORA) == 1.0
+    assert limite.espera(EQUIPO_A, "/r1", AHORA) == 0.0  # olvidada: vuelve a empezar
+
+
 @pytest.mark.parametrize(
     "ip,equipo",
     [

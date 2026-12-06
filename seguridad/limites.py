@@ -89,6 +89,11 @@ class Limite:
         with self._candado:
             self._sucesos.clear()
 
+    def __len__(self) -> int:
+        """Cuántos pares (equipo, ruta) guarda en memoria."""
+        with self._candado:
+            return len(self._sucesos)
+
     def _espera(self, cola: deque[datetime]) -> float:
         exceso = len(cola) - self._tope
         return 0.0 if exceso < 0 else float(min(ESPERA_MAXIMA_S, 2**exceso))
