@@ -539,9 +539,13 @@ def test_i_una_identidad_mal_formada_no_aparece_para_quien_arma() -> None:
 # --- (j) los que no comprueban --------------------------------------------------------------------
 
 
-def _quienes_importan(nombre: str) -> set[str]:
+_PAQUETES = ("api", "aplicacion", "operacion", "seguridad", "produccion", "asistente")
+
+
+def _quienes_importan(nombre: str, paquetes: tuple[str, ...] = _PAQUETES) -> set[str]:
+    """Los módulos que importan `nombre` o lo usan como atributo (`modulo.nombre`)."""
     hallados = set()
-    for paquete in ("api", "aplicacion", "operacion", "seguridad", "produccion", "asistente"):
+    for paquete in paquetes:
         for archivo in (RAIZ_DEL_REPO / paquete).rglob("*.py"):
             arbol = ast.parse(archivo.read_text(encoding="utf-8"))
             for nodo in ast.walk(arbol):
@@ -559,6 +563,34 @@ def test_j_solo_tres_modulos_usan_la_url_sin_comprobar() -> None:
         "api/rutas/obras.py",
         "api/rutas/notificaciones.py",
     }
+
+
+_COMPRUEBAN_POR_SU_CUENTA = {
+    "api/rutas/aprobaciones.py",
+    "api/rutas/casos.py",
+    "api/rutas/miembros.py",
+    "api/rutas/proyectos.py",
+    "api/rutas/sesion.py",
+}
+#: Las otras formas de llegar a una carpeta sin `url_de_la_peticion`, que es la que comprueba la
+#: membresía (M4): la carpeta que eligió la ficha, la del proceso y un motor armado con una ruta.
+#: Quién las usa en `api/`, a mano. Las rutas de `_COMPRUEBAN_POR_SU_CUENTA` pasan por
+#: `caso_web.puede_entrar` antes de abrir (spec §7.3); `obras.py` solo rotula la de la empresa;
+#: `dependencias.py` las define (allí `url_sin_comprobar_membresia` lee la elegida).
+_ATAJOS_A_UNA_CARPETA: dict[str, set[str]] = {
+    "elegido": {"api/dependencias.py", "api/rutas/sesion.py"},
+    "url_del_proceso": (_COMPRUEBAN_POR_SU_CUENTA - {"api/rutas/miembros.py"})
+    | {"api/rutas/obras.py"},
+    "url_de_ruta": _COMPRUEBAN_POR_SU_CUENTA,
+    "obtener_motor": _COMPRUEBAN_POR_SU_CUENTA,
+}
+
+
+@pytest.mark.parametrize("atajo", sorted(_ATAJOS_A_UNA_CARPETA))
+def test_j_los_atajos_a_una_carpeta_solo_en_los_modulos_que_comprueban(atajo: str) -> None:
+    """Una ruta nueva que llegue a una carpeta por un atajo, sin la membresía, rompe esta prueba:
+    que compruebe con `caso_web.puede_entrar` (o pase por `url_de_la_peticion`) y se anote aquí."""
+    assert _quienes_importan(atajo, ("api",)) == _ATAJOS_A_UNA_CARPETA[atajo]
 
 
 #: El aviso que da norte a quien trabajó en su obra: la entrega ya pasó (`_entrega_vencida`).
