@@ -16,6 +16,7 @@ fusione, sus rutas pueden usar cualquiera de las dos y la clave sigue siendo la 
 from __future__ import annotations
 
 import ipaddress
+import logging
 import os
 from collections.abc import Mapping
 from datetime import datetime
@@ -40,6 +41,8 @@ MENSAJE_SIN_CLAVE = "Clave de API ausente, desconocida o revocada."
 MENSAJE_SIN_ALCANCE = "Esta clave de API no tiene permiso para esta acción."
 #: Clave de `request.state` donde `exigir_clave` deja `(etiqueta, "MÉTODO /ruta")`.
 ACCION_CON_CLAVE = "accion_con_clave"
+
+_registro = logging.getLogger("silice.api")
 
 
 def en_producto(entorno: Mapping[str, str] | None = None) -> bool:
@@ -108,23 +111,31 @@ def exigir_clave(request: Request, accion: Accion | None) -> None:
 
 
 def _anotar_accion_con_clave(etiqueta: str, ip: str, detalle: str) -> None:
-    with sesion_de_instalacion() as sesion:
-        eventos.registrar(
-            sesion,
-            "accion con clave de api",
-            datetime.now(),
-            login=etiqueta,
-            ip=ip,
-            detalle=detalle,
+    """De mejor esfuerzo: la acción ya se hizo y un 500 haría que la persona la repitiera. Si el
+    evento no se escribe, queda un ERROR con su traza en `silice.api` y la respuesta sigue."""
+    try:
+        with sesion_de_instalacion() as sesion:
+            eventos.registrar(
+                sesion,
+                "accion con clave de api",
+                datetime.now(),
+                login=etiqueta,
+                ip=ip,
+                detalle=detalle,
+            )
+            sesion.commit()
+    except Exception:  # noqa: BLE001
+        _registro.error(
+            "no se pudo anotar en la bitácora la acción de %s: %s", etiqueta, detalle, exc_info=True
         )
-        sesion.commit()
 
 
 class FirmaDeLaClave:
     """Middleware ASGI: lo que una clave de API hace queda en `evento_acceso` a su nombre
     (`api:<identificador>`), con el método y la ruta (R5, H09). Se anota al empezar una respuesta
     de éxito (menos de 400) y antes de enviarla: lo que una puerta posterior rechaza (la de la
-    ruta tras la del router) o lo que falla (409) no se hizo y no se anota."""
+    ruta tras la del router) o lo que falla (409) no se hizo y no se anota. La anotación es de
+    mejor esfuerzo (`_anotar_accion_con_clave`): si falla, la respuesta de éxito sale igual."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
