@@ -203,6 +203,15 @@ def test_un_identificador_mal_formado_es_ilegible(tmp_path: Path, mal_formado: s
         identidad_de(ruta)
 
 
+def test_una_fila_que_no_es_la_1_es_ilegible(tmp_path: Path) -> None:
+    """Falla cerrada (M3): con filas y ninguna con `id` = 1 (solo sale a mano, sin los `CHECK`),
+    la carpeta no queda abierta como si no tuviera identidad."""
+    ruta = _en_head_fuera_de_casos(tmp_path)
+    _identidad_a_mano(ruta, (2, UNO))
+    with pytest.raises(BaseIlegible):
+        identidad_de(ruta)
+
+
 def test_mas_de_una_fila_es_ilegible(tmp_path: Path) -> None:
     ruta = _en_head_fuera_de_casos(tmp_path)
     _identidad_a_mano(ruta, (1, UNO), (2, OTRO))
