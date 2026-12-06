@@ -26,7 +26,7 @@ suma la validación.
 | 2026-12-17 → 2026-12-31 | Lo sellado y congelado (tarea 5, `a_decimal`, AUD-E5 que parte `aplicacion/hoja.py`) con **un solo** re-congelado con acta; empezar A y B en paralelo | Fusionar D-1 y el carril del núcleo |
 | Enero de 2027 | A y B completas, con sus pantallas (el front se reabre al fusionar #163: «Al fusionar #163»); el orden del código del producto | Escribir la tesis con Nicolaz y los expertos |
 | 2027-02-01 → 2027-02-15 | La API al final, como siempre: piloto y corrida oficial (tope de 20 USD) | Escribir |
-| 2027-02-16 → 2027-02-28 | La validación (tabla siguiente) y la marca `v1.0-tesis`: **el código queda terminado** | Escribir |
+| 2027-02-16 → 2027-02-28 | La validación (tabla siguiente) y la marca `v2.0-tesis`: **el código queda terminado** | Escribir |
 | Marzo de 2027 | Margen de pruebas y control: solo arreglos | Revisar el programa terminado |
 | Abril a junio de 2027 | Etapa 4 sin cambios: evaluación, capítulos IV y V, entrega | |
 
@@ -48,6 +48,10 @@ baja:
 **Orden, con `ub-mode` («haz primero lo que ayuda a todas las fases»):** lo sellado se ordena justo después de
 `medicion-v1` y antes de construir A y B, para que haya un solo re-congelado y la corrida oficial de febrero mida sobre
 el código ya ordenado. La IA nunca escribe un número final, y la API sigue siendo el último paso.
+
+**Nombre de la marca (2026-12-06):** la marca del código terminado se llama `v2.0-tesis` y no `v1.0-tesis`, porque esa
+etiqueta ya existe: es la del 2026-10-15 («release: version 1.0 para la tesis», sobre `v1.0.0`), y una etiqueta
+publicada no se mueve.
 
 **Fuentes:**
 - el diseño [docs/especificaciones/2026-11-29-cadena-ia-design.md](../especificaciones/2026-11-29-cadena-ia-design.md);
