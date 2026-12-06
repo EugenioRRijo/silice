@@ -242,3 +242,30 @@ class PreferenciaNotificacion(Base):
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id"), primary_key=True)
     categoria: Mapped[str] = mapped_column(String(40), primary_key=True)
     activa: Mapped[bool] = mapped_column(Boolean)
+
+
+#: Con nombre: el modo por lotes de Alembic lo exige (como `FK_SOLICITUD_RESUELTA_POR`).
+FK_CASO_MIEMBRO_USUARIO = "fk_caso_miembro_usuario_id"
+
+
+class MiembroCaso(Base):
+    """Una cuenta es miembro de un caso (R7, H11; `ins_0018`). El caso se nombra por su identidad
+    (`caso_identidad`, dentro de su `.db`), que sobrevive a renombrar el archivo; no hay clave
+    foránea al caso, que vive en otro archivo. Un caso con al menos una fila queda para sus miembros
+    y para quien revisa o administra; sin filas, abierto. Sin `ON DELETE`: las cuentas no se
+    borran, se desactivan."""
+
+    __tablename__ = "caso_miembro"
+    __table_args__ = (
+        CheckConstraint(
+            check_identificador_caso("caso_identificador"), name="ck_caso_miembro_identificador"
+        ),
+        Index("ix_caso_miembro_usuario_id", "usuario_id"),
+    )
+
+    caso_identificador: Mapped[str] = mapped_column(
+        String(LARGO_IDENTIFICADOR_CASO), primary_key=True
+    )
+    usuario_id: Mapped[int] = mapped_column(
+        ForeignKey("usuario.id", name=FK_CASO_MIEMBRO_USUARIO), primary_key=True
+    )

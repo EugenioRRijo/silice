@@ -1038,3 +1038,22 @@ El modelo está en `seguridad/membresia.py` (`caso_identidad`, `METADATA_IDENTID
   un caso sin miembros: está abierto.
 - **Mover o renombrar el archivo, o restaurarlo de un respaldo,** conserva la identidad. Bajar la revisión la pierde:
   al volver a subir nace otra y la carpeta queda abierta.
+
+### 16.2 Miembros de cada caso (base de la instalación, revisión `ins_0018_miembro_caso`)
+
+El modelo está en `seguridad/modelo.py` (`MiembroCaso`, en la `Base` de la instalación). La revisión no siembra filas
+(decisión 1 de Eugenio): tras migrar, toda carpeta está abierta, como antes.
+
+| Tabla | Columnas | Restricciones |
+|---|---|---|
+| `caso_miembro` | `caso_identificador` (32; la identidad del caso, §16.1), `usuario_id` (FK → `usuario.id`) | PK `(caso_identificador, usuario_id)`: una persona es miembro una sola vez; `CHECK (length(caso_identificador) = 32 AND caso_identificador NOT GLOB '*[^0-9a-f]*')` (`ck_caso_miembro_identificador`); `fk_caso_miembro_usuario_id`, sin `ON DELETE`; índice `ix_caso_miembro_usuario_id (usuario_id)` |
+
+- **Restringida o abierta se deriva:** una carpeta está restringida si y solo si tiene al menos una fila aquí. No hay
+  columna que lo guarde, así que nunca queda en desacuerdo con las filas.
+- **Sin rol por membresía:** el rol de una cuenta ya es global (`usuario.roles`); quien revisa o administra está exento
+  de la membresía.
+- **Sin clave foránea al caso,** que vive en otro archivo. Una fila cuyo caso ya no está en la carpeta queda huérfana e
+  inofensiva; si el archivo vuelve de un respaldo, vuelven sus miembros.
+- **Sin `ON DELETE`:** las cuentas no se borran, se desactivan; una cuenta desactivada sigue contando como miembro.
+- **El índice** cumple la regla de R12 (H07): toda clave foránea con un índice que empieza por ella. Sirve además para
+  saber de qué carpetas es miembro una cuenta.
