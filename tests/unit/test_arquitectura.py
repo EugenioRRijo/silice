@@ -2368,15 +2368,13 @@ def test_la_politica_de_vigencia_ve_la_falta(tmp_path):
     assert detectadas == fuentes
 
 
-#: Archivos que la repiten y no se pueden tocar (2026-11-17): `aplicacion/hoja.py` es un archivo
-#: del auditor del experimento congelado (`asistente/experimento/protocolo.json`, RS-9; Eugenio,
-#: 2026-10-18: el protocolo no se toca) y cambiarlo rompe
-#: `test_experimento_congelado_vigente.py`. Sale de aqui cuando se vuelva a congelar a proposito.
+#: Archivos que la repiten y no se pueden tocar (2026-11-17). `aplicacion/hoja.py` salio el
+#: 2026-12-06: `crear_primera_version` llama a `proyecto_por_nombre` (tras `medicion-v1`).
 #: 2026-11-18 (DS-50): `aplicacion/importaciones.py:168` (`select(Proyecto.id)`) y
 #: `aplicacion/mercado.py:475` (`exists()`) repiten la busqueda pidiendo una columna o la existencia
 #: de la obra; salen cuando llamen a `aplicacion.proyectos.proyecto_por_nombre`.
 BUSQUEDA_DE_OBRA_CONGELADA: frozenset[str] = frozenset(
-    {"aplicacion/hoja.py", "aplicacion/importaciones.py", "aplicacion/mercado.py"}
+    {"aplicacion/importaciones.py", "aplicacion/mercado.py"}
 )
 
 

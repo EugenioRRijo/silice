@@ -53,7 +53,6 @@
   "api/rutas/sesion.py::_restaurar": [11],
   "aplicacion/control.py::precios_del_corte": [11],
   "aplicacion/costo_propio.py::_de_otro_calculo": [11],
-  "aplicacion/hoja.py::crear_primera_version": [15],
   "aplicacion/hoja_edicion.py::editar_apu": [11],
   "aplicacion/hoja_exportar.py::_sanear": [12],
   "aplicacion/hoja_lineas_apu.py::agregar_linea": [13],

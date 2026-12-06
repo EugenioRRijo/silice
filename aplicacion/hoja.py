@@ -103,6 +103,7 @@ from aplicacion.estilo import porcentaje
 from aplicacion.parametros_de_costo import parametros_de_version
 from aplicacion.plan_rendimientos import PlanDemasiadoLargo, plan_que_cabe
 from aplicacion.plural import plural
+from aplicacion.proyectos import proyecto_por_nombre
 from aplicacion.subidas import Subida, guardar_subida
 from aplicacion.tablas_medicion import guardar_notas, notas_de_version
 from aplicacion.vial import reglas_viales
@@ -667,9 +668,9 @@ def _recorridos_declarados(
         primero, primer_circuito, tramos = por_recorrido.setdefault(rid, (punto, circuito, []))
         if (punto or circuito) and (punto, circuito) != (primero, primer_circuito):
             raise HojaInvalida(
-                f"{ROTULOS['tramos']}: el recorrido {rid!r} va {_destino(primero, primer_circuito)} "
-                f"en un tramo y {_destino(punto, circuito)} en otro; todos sus tramos van al mismo "
-                "punto o circuito"
+                f"{ROTULOS['tramos']}: el recorrido {rid!r} va "
+                f"{_destino(primero, primer_circuito)} en un tramo y {_destino(punto, circuito)} "
+                "en otro; todos sus tramos van al mismo punto o circuito"
             )
         tramos.append(tramo)
     try:
@@ -2248,6 +2249,51 @@ def motivo_para_no_crear_primera(borrador: Borrador, fuente: str, responsable: s
     return None
 
 
+def _obra_sin_versiones(sesion: Session, proyecto: str) -> models.Proyecto:
+    """La obra `proyecto`, todavia sin versiones, o `HojaInvalida` (`crear_primera_version`)."""
+    modelo_proyecto = proyecto_por_nombre(sesion, proyecto)
+    if modelo_proyecto is None:
+        raise HojaInvalida(
+            f"La obra {proyecto!r} no existe: créela desde la barra lateral (Nueva obra)."
+        )
+    if sesion.scalar(
+        select(func.count())
+        .select_from(models.Presupuesto)
+        .where(models.Presupuesto.proyecto_id == modelo_proyecto.id)
+    ):
+        raise HojaInvalida(
+            f"La obra {proyecto!r} ya tiene versiones: abra una y use Guardar versión."
+        )
+    return modelo_proyecto
+
+
+def _lista_de_la_primera(
+    catalogo: Catalogo,
+    lista: models.ListaPrecios | None,
+    fecha: date,
+    proyecto: str,
+    moneda: str,
+) -> models.ListaPrecios:
+    """La lista con que se valora la primera version: `lista`, o la vigente a `fecha`; siempre en la
+    moneda de la obra (RF-65). `HojaInvalida` si no hay o si es de otra moneda."""
+    if lista is None:
+        try:
+            lista = catalogo.lista_vigente(fecha)
+        except CatalogoIncompleto as error:
+            raise HojaInvalida(
+                f"No hay una lista de precios vigente al {fecha:%d/%m/%Y}: cargue una en "
+                "Actualizar precios (o cambie la fecha del presupuesto) y vuelva a guardar."
+            ) from error
+    if lista.moneda != moneda:
+        raise HojaInvalida(
+            f"La obra {proyecto!r} está en {moneda} y la lista {lista.nombre!r} en "
+            f"{lista.moneda}: una versión solo se valora con una lista de su moneda (RF-65). "
+            "Elija una lista en la moneda de la obra (Precios de la empresa) y vuelva a "
+            "guardar."
+        )
+    return lista
+
+
 def crear_primera_version(
     sesion: Session,
     catalogo: Catalogo,
@@ -2291,38 +2337,10 @@ def crear_primera_version(
         )
     if not responsable:
         raise HojaInvalida("Escriba el responsable: quién crea esta primera versión.")
-    modelo_proyecto = sesion.scalars(
-        select(models.Proyecto).where(models.Proyecto.nombre == proyecto)
-    ).one_or_none()
-    if modelo_proyecto is None:
-        raise HojaInvalida(
-            f"La obra {proyecto!r} no existe: créela desde la barra lateral (Nueva obra)."
-        )
-    if sesion.scalar(
-        select(func.count())
-        .select_from(models.Presupuesto)
-        .where(models.Presupuesto.proyecto_id == modelo_proyecto.id)
-    ):
-        raise HojaInvalida(
-            f"La obra {proyecto!r} ya tiene versiones: abra una y use Guardar versión."
-        )
+    modelo_proyecto = _obra_sin_versiones(sesion, proyecto)
     fecha = fecha or borrador.fecha
     moneda = moneda_del_proyecto(sesion, modelo_proyecto)
-    if lista is None:
-        try:
-            lista = catalogo.lista_vigente(fecha)
-        except CatalogoIncompleto as error:
-            raise HojaInvalida(
-                f"No hay una lista de precios vigente al {fecha:%d/%m/%Y}: cargue una en "
-                "Actualizar precios (o cambie la fecha del presupuesto) y vuelva a guardar."
-            ) from error
-    if lista.moneda != moneda:
-        raise HojaInvalida(
-            f"La obra {proyecto!r} está en {moneda} y la lista {lista.nombre!r} en "
-            f"{lista.moneda}: una versión solo se valora con una lista de su moneda (RF-65). "
-            "Elija una lista en la moneda de la obra (Precios de la empresa) y vuelva a "
-            "guardar."
-        )
+    lista = _lista_de_la_primera(catalogo, lista, fecha, proyecto, moneda)
     borrador = completar_composiciones(
         catalogo, replace(borrador, fecha=fecha, moneda=moneda), lista=lista
     )
