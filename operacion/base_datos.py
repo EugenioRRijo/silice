@@ -274,22 +274,23 @@ def _filas_de_identidad(conexion: sqlite3.Connection) -> list[tuple[object, obje
 def identidad_de(ruta: Path) -> str | None:
     """La identidad del caso `ruta` (la fila `id` = 1 de `caso_identidad`), en solo lectura como
     `leer_estado` y sin caché: restaurar un respaldo puede cambiar el archivo detrás de una ruta.
-    `None` si el archivo no existe, no tiene la tabla o no tiene esa fila: un caso sin identidad no
-    tiene miembros. `BaseIlegible` si hay más de una fila o el valor no tiene la forma (un archivo
-    hecho a mano, sin los `CHECK`)."""
+    `None` si el archivo no existe, no tiene la tabla o la tabla está vacía: un caso sin identidad
+    no tiene miembros y está abierto. `BaseIlegible` (falla cerrada, R7, H11) si hay más de una
+    fila, si la única no es la `id` = 1 o si su valor no tiene la forma: un archivo así solo sale
+    a mano, sin los `CHECK`, y no debe quedar abierto como si no tuviera identidad."""
     ruta = Path(ruta)
     if not ruta.exists():
         return None
     filas = _leer_solo_lectura(ruta, _filas_de_identidad)
+    if not filas:
+        return None
     if len(filas) > 1:
         raise BaseIlegible(
             f"{ruta.name} tiene más de una identidad de caso. Restaure un respaldo o elija otro "
             "caso."
         )
-    valor = next((identificador for uno, identificador in filas if uno == 1), None)
-    if valor is None:
-        return None
-    if not isinstance(valor, str) or not PATRON_IDENTIFICADOR_CASO.fullmatch(valor):
+    [(uno, valor)] = filas
+    if uno != 1 or not isinstance(valor, str) or not PATRON_IDENTIFICADOR_CASO.fullmatch(valor):
         raise BaseIlegible(
             f"{ruta.name} tiene una identidad de caso mal formada. Restaure un respaldo o elija "
             "otro caso."
