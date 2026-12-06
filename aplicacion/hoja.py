@@ -1310,8 +1310,14 @@ def plan_como_filas(
 def plan_desde_filas(
     filas: Sequence[Mapping[str, object]], etiquetas: Sequence[str]
 ) -> list[PeriodoPlan]:
-    """El plan que describe la matriz del editor, o `HojaInvalida`: cada partida debe sumar
-    exactamente 1 y ninguna fraccion puede ser negativa. Una celda vacia es 0."""
+    """El plan que describe la matriz del editor, o `HojaInvalida`: cada periodo lleva su propia
+    etiqueta (L5), cada partida debe sumar exactamente 1 y ninguna fraccion puede ser negativa. Una
+    celda vacia es 0."""
+    repetida = next((e for i, e in enumerate(etiquetas) if e in etiquetas[:i]), None)
+    if repetida is not None:
+        raise HojaInvalida(
+            f"plan: el período «{repetida}» está repetido: cada período lleva su propia etiqueta"
+        )
     reparto: dict[str, list[tuple[str, Decimal]]] = {etiqueta: [] for etiqueta in etiquetas}
     for fila in filas:
         codigo = texto_de_celda(fila, "partida")
