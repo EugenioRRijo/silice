@@ -1,0 +1,31 @@
+{
+  "id": "COT-047",
+  "formato": "texto",
+  "archivo": "COT-047.txt",
+  "lineas": [
+    {
+      "insumo": "Alquiler de vibrocompactador",
+      "unidad": "día",
+      "precio": "193",
+      "moneda": "USD",
+      "tasa_declarada": "37,77",
+      "fecha": "2026-11-24",
+      "validez_dias": 7,
+      "proveedor": "Agregados Turbián C.A.",
+      "iva_incluido": null,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Base granular",
+      "unidad": "m3",
+      "precio": "20",
+      "moneda": "USD",
+      "tasa_declarada": "37,77",
+      "fecha": "2026-11-24",
+      "validez_dias": 7,
+      "proveedor": "Agregados Turbián C.A.",
+      "iva_incluido": null,
+      "flete_aparte": false
+    }
+  ]
+}

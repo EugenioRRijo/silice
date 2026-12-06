@@ -1,0 +1,36 @@
+{
+  "descripcion": "Banco ficticio de DESARROLLO de errores de sentido en APU (tarjeta E0-04)",
+  "generador": "scripts/medicion_ia/banco_sentido.py",
+  "semilla": 20261201,
+  "libros": [
+    {
+      "id": "LIB-01",
+      "vista": "LIB-01.json"
+    },
+    {
+      "id": "LIB-02",
+      "vista": "LIB-02.json"
+    },
+    {
+      "id": "LIB-03",
+      "vista": "LIB-03.json"
+    },
+    {
+      "id": "LIB-04",
+      "vista": "LIB-04.json"
+    },
+    {
+      "id": "LIB-05",
+      "vista": "LIB-05.json"
+    },
+    {
+      "id": "LIB-06",
+      "vista": "LIB-06.json"
+    },
+    {
+      "id": "LIB-07",
+      "vista": "LIB-07.json"
+    }
+  ],
+  "clave": "clave.json"
+}

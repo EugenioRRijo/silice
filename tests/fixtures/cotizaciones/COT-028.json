@@ -1,0 +1,43 @@
+{
+  "id": "COT-028",
+  "formato": "pdf",
+  "archivo": "COT-028.pdf",
+  "lineas": [
+    {
+      "insumo": "Cemento Portland tipo I",
+      "unidad": "saco",
+      "precio": "12,54",
+      "moneda": "USD",
+      "tasa_declarada": null,
+      "fecha": "2026-10-22",
+      "validez_dias": 15,
+      "proveedor": "Distribuidora Calderal",
+      "iva_incluido": false,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Base granular",
+      "unidad": "m3",
+      "precio": "19,49",
+      "moneda": "USD",
+      "tasa_declarada": null,
+      "fecha": "2026-10-22",
+      "validez_dias": 15,
+      "proveedor": "Distribuidora Calderal",
+      "iva_incluido": false,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Geotextil no tejido",
+      "unidad": "m2",
+      "precio": "1,93",
+      "moneda": "USD",
+      "tasa_declarada": null,
+      "fecha": "2026-10-22",
+      "validez_dias": 15,
+      "proveedor": "Distribuidora Calderal",
+      "iva_incluido": false,
+      "flete_aparte": null
+    }
+  ]
+}

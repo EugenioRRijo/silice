@@ -282,6 +282,30 @@ subir nada.
 
 ## 4. Lo que espera a Eugenio
 
+**2026-12-01: ola 1 de la Etapa 0 CERRADA** en `feature/cadena-ia` (subida solo para la CI, sin PR; CI completa en
+verde, run 46775642502):
+- el protocolo de evaluación de las IA A y B ([protocolo](tesis/2026-11-29-protocolo-evaluacion-ia.md));
+- el banco ficticio de cotizaciones con su línea base por reglas y su medición (`scripts/medicion_ia/`, `scripts/medir_cotizaciones.py`);
+- los ADR 13 a 18 aceptados ([arquitectura](arquitectura.md) §6; el ADR 15 queda condicionado a D2);
+- las reglas 4 y 12 del [manual de orquestación](manual_orquestacion.md): la CI sin PR y ub-mode al escribir y al auditar;
+- la tarea de deuda D-1 para después del 2026-12-16;
+- la poda de 281 ramas locales ya fusionadas.
+
+Ola 2 (E0-04, el banco de errores de sentido para B) HECHA y aprobada por el árbitro en la ronda 2; la v9 del anteproyecto, terminada fuera del repositorio (se revisa en Word). Las recomendaciones de ub-mode y de ECC se adoptan por defecto (decisión de Eugenio del 2026-12-01).
+
+**2026-11-29: plan maestro de la tesis APROBADO** ([plan](planes/2026-11-29-plan-maestro-tesis.md),
+[diseño de la cadena con IA](especificaciones/2026-11-29-cadena-ia-design.md), en `feature/cadena-ia`). Lo manda
+este plan, sin desviaciones: toda idea nueva va a la lista «después de defender». Decisiones de Eugenio que bloquean,
+con su tope:
+- D1, la IA central: **DECIDIDA el 2026-11-29: A y B** (A = C3 cotizaciones, primero; B = C2 sentido, después;
+  [orquestación](planes/2026-11-29-orquestacion-etapa0.md));
+- D2, la privacidad de las cotizaciones (2026-12-03);
+- D3, el tope de gasto de API (2026-12-06);
+- D4, la carta de la empresa con el número de presupuestos viales (2026-12-13);
+- D5, el compromiso del experto externo (2026-12-13);
+- D6, el reparto con Nicolaz (2026-12-06);
+- D7, el aval del tutor a la v9 y al protocolo (antes de enero de 2027).
+
 0. **Hecho el 2026-11-24:** los huecos de reglas se cerraron (#145) y las reglas quedaron congeladas con la
    etiqueta `reglas-congeladas-2026-11-24`, que guarda la huella SHA-256 de reglas, umbrales, criterio de fracaso y
    taxonomía de plantilla. La taxonomía del tercero se sella al recibirla, antes de medir. Le toca a Eugenio:

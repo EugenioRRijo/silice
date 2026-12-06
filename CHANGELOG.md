@@ -128,6 +128,17 @@ etiquetar, las líneas pasan a la sección de la versión. La historia anterior 
   como otra cifra. El experimento se re-congeló con acta (`docs/bitacora/2026-11-22-recongelado-experimento-3.md`).
 
 ### Agregado
+- **Medición de la IA B: banco de errores de sentido y línea base por palabras clave** (2026-12-01, E0-04):
+  - `scripts/medicion_ia/banco_sentido.py` siembra, con una semilla fija, componentes faltantes, rendimientos fuera de rango, unidades que no corresponden y partidas duplicadas sobre libros construidos;
+  - `scripts/medir_sentido.py` mide la detección por tipo, los falsos avisos y el kappa por partida, con Wilson, y escribe el informe fuera del repositorio.
+
+  Construida con TDD y ub-mode. Los contratos de A y B viven en `scripts/medicion_ia/__init__.py`.
+- **Medición de la IA A: banco de cotizaciones y línea base por reglas** (2026-12-01, Etapa 0 del plan maestro):
+  - `scripts/medicion_ia/` genera un banco ficticio y reproducible de cotizaciones (texto, PDF e imagen; en el repositorio solo el texto y la verdad);
+  - una línea base por reglas que solo lee texto;
+  - `scripts/medir_cotizaciones.py` mide la exactitud por campo con su intervalo de Wilson y escribe el informe fuera del repositorio.
+
+  Construida con TDD y ub-mode. Es la alternativa contra la que se medirá la IA A, según el [protocolo de evaluación](docs/tesis/2026-11-29-protocolo-evaluacion-ia.md).
 - **Registro con código de 20 caracteres** (2026-11-26/27; decisión de Eugenio: «creo que sera mejor que se registrara con
   su nombre y contraseña y al correo le llegue un codigo de 20 letras para que se convierta en constructor o revisor»).
   En la pantalla de entrada, **«Crear una cuenta»** registra una solicitud (`POST /v1/solicitudes`, tabla

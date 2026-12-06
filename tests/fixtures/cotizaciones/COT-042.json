@@ -1,0 +1,67 @@
+{
+  "id": "COT-042",
+  "formato": "texto",
+  "archivo": "COT-042.txt",
+  "lineas": [
+    {
+      "insumo": "Cabilla de 1/2\"",
+      "unidad": "kg",
+      "precio": "47,24",
+      "moneda": "Bs",
+      "tasa_declarada": null,
+      "fecha": "2026-10-22",
+      "validez_dias": null,
+      "proveedor": "Ferrevial Quenaro",
+      "iva_incluido": false,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Brocal prefabricado de concreto",
+      "unidad": "ml",
+      "precio": "851,04",
+      "moneda": "Bs",
+      "tasa_declarada": null,
+      "fecha": "2026-10-22",
+      "validez_dias": null,
+      "proveedor": "Ferrevial Quenaro",
+      "iva_incluido": false,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Cemento Portland tipo I",
+      "unidad": "saco",
+      "precio": "403,50",
+      "moneda": "Bs",
+      "tasa_declarada": null,
+      "fecha": "2026-10-22",
+      "validez_dias": null,
+      "proveedor": "Ferrevial Quenaro",
+      "iva_incluido": false,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Tubo de concreto de 36\"",
+      "unidad": "ml",
+      "precio": "7.097,72",
+      "moneda": "Bs",
+      "tasa_declarada": null,
+      "fecha": "2026-10-22",
+      "validez_dias": null,
+      "proveedor": "Ferrevial Quenaro",
+      "iva_incluido": false,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Sub-base granular",
+      "unidad": "m3",
+      "precio": "667,70",
+      "moneda": "Bs",
+      "tasa_declarada": null,
+      "fecha": "2026-10-22",
+      "validez_dias": null,
+      "proveedor": "Ferrevial Quenaro",
+      "iva_incluido": false,
+      "flete_aparte": null
+    }
+  ]
+}

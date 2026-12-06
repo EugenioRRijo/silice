@@ -1,0 +1,55 @@
+{
+  "id": "COT-011",
+  "formato": "texto",
+  "archivo": "COT-011.txt",
+  "lineas": [
+    {
+      "insumo": "Gasoil",
+      "unidad": "l",
+      "precio": "0,52",
+      "moneda": "USD",
+      "tasa_declarada": null,
+      "fecha": "2026-10-27",
+      "validez_dias": 5,
+      "proveedor": "Ferrevial Quenaro",
+      "iva_incluido": null,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Emulsión asfáltica RC-250",
+      "unidad": "l",
+      "precio": "1,03",
+      "moneda": "USD",
+      "tasa_declarada": null,
+      "fecha": "2026-10-27",
+      "validez_dias": 5,
+      "proveedor": "Ferrevial Quenaro",
+      "iva_incluido": null,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Base granular",
+      "unidad": "m3",
+      "precio": "21,38",
+      "moneda": "USD",
+      "tasa_declarada": null,
+      "fecha": "2026-10-27",
+      "validez_dias": 5,
+      "proveedor": "Ferrevial Quenaro",
+      "iva_incluido": null,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Sub-base granular",
+      "unidad": "m3",
+      "precio": "14,06",
+      "moneda": "USD",
+      "tasa_declarada": null,
+      "fecha": "2026-10-27",
+      "validez_dias": 5,
+      "proveedor": "Ferrevial Quenaro",
+      "iva_incluido": null,
+      "flete_aparte": true
+    }
+  ]
+}

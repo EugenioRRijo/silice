@@ -1,0 +1,31 @@
+{
+  "id": "COT-017",
+  "formato": "texto",
+  "archivo": "COT-017.txt",
+  "lineas": [
+    {
+      "insumo": "Gasoil",
+      "unidad": "l",
+      "precio": "25,73",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-24",
+      "validez_dias": null,
+      "proveedor": "Suministros Pirindó",
+      "iva_incluido": true,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Emulsión asfáltica RC-250",
+      "unidad": "l",
+      "precio": "48,30",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-24",
+      "validez_dias": null,
+      "proveedor": "Suministros Pirindó",
+      "iva_incluido": true,
+      "flete_aparte": null
+    }
+  ]
+}

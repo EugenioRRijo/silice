@@ -1,0 +1,67 @@
+{
+  "id": "COT-001",
+  "formato": "texto",
+  "archivo": "COT-001.txt",
+  "lineas": [
+    {
+      "insumo": "Cabilla de 1/2\"",
+      "unidad": "kg",
+      "precio": "1,15",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-25",
+      "validez_dias": 3,
+      "proveedor": "Agregados Turbián C.A.",
+      "iva_incluido": true,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Cemento asfáltico AC-20",
+      "unidad": "kg",
+      "precio": "1",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-25",
+      "validez_dias": 3,
+      "proveedor": "Agregados Turbián C.A.",
+      "iva_incluido": true,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Mezcla asfáltica en caliente",
+      "unidad": "t",
+      "precio": "91,9",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-25",
+      "validez_dias": 3,
+      "proveedor": "Agregados Turbián C.A.",
+      "iva_incluido": true,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Tubo de concreto de 36\"",
+      "unidad": "ml",
+      "precio": "114,35",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-25",
+      "validez_dias": 3,
+      "proveedor": "Agregados Turbián C.A.",
+      "iva_incluido": true,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Cemento Portland tipo I",
+      "unidad": "saco",
+      "precio": "10,22",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-25",
+      "validez_dias": 3,
+      "proveedor": "Agregados Turbián C.A.",
+      "iva_incluido": true,
+      "flete_aparte": true
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "id": "COT-031",
+  "formato": "texto",
+  "archivo": "COT-031.txt",
+  "lineas": [
+    {
+      "insumo": "Brocal prefabricado de concreto",
+      "unidad": "ml",
+      "precio": "15,11",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-22",
+      "validez_dias": 7,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": null,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Emulsión asfáltica RC-250",
+      "unidad": "l",
+      "precio": "1,16",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-22",
+      "validez_dias": 7,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": null,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Cemento Portland tipo I",
+      "unidad": "saco",
+      "precio": "11,4",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-22",
+      "validez_dias": 7,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": null,
+      "flete_aparte": null
+    }
+  ]
+}

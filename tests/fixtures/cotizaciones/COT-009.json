@@ -1,0 +1,67 @@
+{
+  "id": "COT-009",
+  "formato": "texto",
+  "archivo": "COT-009.txt",
+  "lineas": [
+    {
+      "insumo": "Cabilla de 1/2\"",
+      "unidad": "kg",
+      "precio": "43,07",
+      "moneda": "Bs",
+      "tasa_declarada": "36,5",
+      "fecha": "2026-10-08",
+      "validez_dias": null,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": true,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Tubo de concreto de 36\"",
+      "unidad": "ml",
+      "precio": "4.098,22",
+      "moneda": "Bs",
+      "tasa_declarada": "36,5",
+      "fecha": "2026-10-08",
+      "validez_dias": null,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": true,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Pintura de tráfico blanca",
+      "unidad": "galón",
+      "precio": "907,03",
+      "moneda": "Bs",
+      "tasa_declarada": "36,5",
+      "fecha": "2026-10-08",
+      "validez_dias": null,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": true,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Tubo de concreto de 48\"",
+      "unidad": "ml",
+      "precio": "9.917,05",
+      "moneda": "Bs",
+      "tasa_declarada": "36,5",
+      "fecha": "2026-10-08",
+      "validez_dias": null,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": true,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Brocal prefabricado de concreto",
+      "unidad": "ml",
+      "precio": "562,83",
+      "moneda": "Bs",
+      "tasa_declarada": "36,5",
+      "fecha": "2026-10-08",
+      "validez_dias": null,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": true,
+      "flete_aparte": false
+    }
+  ]
+}

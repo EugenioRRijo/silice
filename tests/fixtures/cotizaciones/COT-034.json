@@ -1,0 +1,67 @@
+{
+  "id": "COT-034",
+  "formato": "texto",
+  "archivo": "COT-034.txt",
+  "lineas": [
+    {
+      "insumo": "Cemento asfáltico AC-20",
+      "unidad": "kg",
+      "precio": "32,96",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-02",
+      "validez_dias": null,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": false,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Sub-base granular",
+      "unidad": "m3",
+      "precio": "793,10",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-02",
+      "validez_dias": null,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": false,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Cemento Portland tipo I",
+      "unidad": "saco",
+      "precio": "439,31",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-02",
+      "validez_dias": null,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": false,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Imprimación asfáltica MC-30",
+      "unidad": "l",
+      "precio": "38,38",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-02",
+      "validez_dias": null,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": false,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Alquiler de vibrocompactador",
+      "unidad": "día",
+      "precio": "6.937,20",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-02",
+      "validez_dias": null,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": false,
+      "flete_aparte": true
+    }
+  ]
+}

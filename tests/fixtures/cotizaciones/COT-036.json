@@ -1,0 +1,55 @@
+{
+  "id": "COT-036",
+  "formato": "pdf",
+  "archivo": "COT-036.pdf",
+  "lineas": [
+    {
+      "insumo": "Cemento Portland tipo I",
+      "unidad": "saco",
+      "precio": "11,49",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-11-10",
+      "validez_dias": 15,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": false,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Cabilla de 1/2\"",
+      "unidad": "kg",
+      "precio": "1,45",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-11-10",
+      "validez_dias": 15,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": false,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Pintura de tráfico blanca",
+      "unidad": "galón",
+      "precio": "31,47",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-11-10",
+      "validez_dias": 15,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": false,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Tubo de concreto de 48\"",
+      "unidad": "ml",
+      "precio": "262,69",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-11-10",
+      "validez_dias": 15,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": false,
+      "flete_aparte": true
+    }
+  ]
+}

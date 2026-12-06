@@ -1,0 +1,43 @@
+{
+  "id": "COT-037",
+  "formato": "texto",
+  "archivo": "COT-037.txt",
+  "lineas": [
+    {
+      "insumo": "Brocal prefabricado de concreto",
+      "unidad": "ml",
+      "precio": "790,23",
+      "moneda": "Bs",
+      "tasa_declarada": "36,5",
+      "fecha": "2026-11-20",
+      "validez_dias": 15,
+      "proveedor": "Distribuidora Calderal",
+      "iva_incluido": true,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Tubo de concreto de 48\"",
+      "unidad": "ml",
+      "precio": "11.129,22",
+      "moneda": "Bs",
+      "tasa_declarada": "36,5",
+      "fecha": "2026-11-20",
+      "validez_dias": 15,
+      "proveedor": "Distribuidora Calderal",
+      "iva_incluido": true,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Emulsión asfáltica RC-250",
+      "unidad": "l",
+      "precio": "39,79",
+      "moneda": "Bs",
+      "tasa_declarada": "36,5",
+      "fecha": "2026-11-20",
+      "validez_dias": 15,
+      "proveedor": "Distribuidora Calderal",
+      "iva_incluido": true,
+      "flete_aparte": false
+    }
+  ]
+}

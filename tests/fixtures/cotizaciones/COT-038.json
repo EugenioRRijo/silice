@@ -1,0 +1,43 @@
+{
+  "id": "COT-038",
+  "formato": "texto",
+  "archivo": "COT-038.txt",
+  "lineas": [
+    {
+      "insumo": "Geotextil no tejido",
+      "unidad": "m2",
+      "precio": "88,00",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-11-22",
+      "validez_dias": 7,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": false,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Alquiler de vibrocompactador",
+      "unidad": "día",
+      "precio": "9.910,84",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-11-22",
+      "validez_dias": 7,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": false,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Sub-base granular",
+      "unidad": "m3",
+      "precio": "782,61",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-11-22",
+      "validez_dias": 7,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": false,
+      "flete_aparte": null
+    }
+  ]
+}
