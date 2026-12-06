@@ -3,7 +3,9 @@
 El alcance de una clave de API es un rol (o varios), guardado como los de una cuenta
 (`"arma,revisa"`) y resuelto con la misma matriz de `seguridad/permisos.py`. Hasta aquí una clave
 podía todo: las que ya existen reciben los tres roles, con los que toda acción está permitida, así
-que pueden exactamente lo de hoy (el administrador puede restringirlas después). Columna aditiva
+que pueden exactamente lo de hoy. El alcance no se edita: para acotar una clave que ya existe, el
+administrador la revoca y crea otra con `roles` (el listado de claves muestra el de cada una; la
+clave nueva trae otro secreto, que hay que poner en la herramienta que la usa). Columna aditiva
 al final de `clave_api`, no nula, con ese valor por omisión. Una base que ya trae la columna
 (creada con `create_all`) se adopta sin tocarla. Al bajar se quita la columna (DA-S5-6: la bajada
 nunca se ofrece al usuario).
