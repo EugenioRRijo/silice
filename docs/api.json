@@ -25710,7 +25710,7 @@
             },
             "type": "array",
             "title": "Gemelas",
-            "description": "Las otras carpetas con la misma identidad, por nombre; de ordinario, vacía"
+            "description": "Las otras carpetas con la misma identidad, por nombre; de ordinario, vacía. Quitar a un miembro (`DELETE .../miembros/{usuario_id}`) no las busca y la da siempre vacía: las de verdad las da el `GET`"
           }
         },
         "type": "object",

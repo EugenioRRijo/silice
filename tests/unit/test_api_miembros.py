@@ -461,8 +461,13 @@ def test_con_gemelas_no_se_agrega_ni_se_abre(admin) -> None:
 
 @pytest.mark.usefixtures("_con_gemela")
 def test_con_gemelas_quitar_a_un_miembro_lo_quita_de_las_dos(admin) -> None:
+    """Quitar no busca gemelas (§8.3): su respuesta trae `gemelas` vacía; el `GET`, las reales."""
     respuesta = _quitar(admin, "beto")
-    assert respuesta.status_code == 200, respuesta.text
+    assert (respuesta.status_code, respuesta.json()) == (
+        200,
+        _estado(NORTE, _miembro("ana", "Ana")),
+    )
+    assert _consultar(admin).json()["gemelas"] == ["norte-copia.db"]
     copia = _consultar(admin, "norte-copia.db").json()
     assert copia["miembros"] == [_miembro("ana", "Ana")]
 
