@@ -27,6 +27,7 @@ from operacion.base_datos import (
     Destino,
     aplicar_revisiones,
     deshacer_revisiones,
+    leer_estado,
     revision_head,
     revisiones_en_orden,
 )
@@ -134,6 +135,11 @@ def test_la_revision_base_crea_solo_lo_que_falta_y_conserva_las_filas(tmp_path: 
             "composicion_apu: falta la columna modalidad",
         ),
         ("ALTER TABLE partida ADD COLUMN extra TEXT", "partida: sobra la columna extra"),
+        (
+            "CREATE UNIQUE INDEX ux_partida_dominio ON partida (dominio)",
+            "partida: indices distintos",
+        ),
+        ("DROP INDEX ix_partida_descripcion", "partida: indices distintos"),
     ],
 )
 def test_una_tabla_con_otra_forma_es_base_no_adoptable(
@@ -150,6 +156,21 @@ def test_una_tabla_con_otra_forma_es_base_no_adoptable(
     with pytest.raises(BaseNoAdoptable, match=re.escape(mensaje)):
         aplicar_revisiones(base, Destino.CASO)
     assert set(_ddl(base)) == tablas_antes
+
+
+def test_un_indice_de_mas_que_no_es_unico_no_impide_adoptar(tmp_path: Path) -> None:
+    """Una base creada con el modelo trae los índices que una revisión posterior crea (AUD-E2:
+    `caso_0029_indices_fk_nucleo` en tablas de la 0.5.0). La revisión base no la rechaza por eso y
+    la posterior los adopta: un índice que no es único no cambia qué filas caben en la tabla."""
+    base = _create_all(tmp_path / "con_indice.db", Destino.CASO)
+    with closing(sqlite3.connect(base)) as conexion:
+        conexion.execute("CREATE INDEX ix_partida_dominio ON partida (dominio)")
+        conexion.commit()
+
+    aplicar_revisiones(base, Destino.CASO)
+
+    assert leer_estado(base).revision == revision_head(Destino.CASO)
+    assert "ix_partida_dominio" in _ddl(base)
 
 
 # --- RNF-20: deriva cero en cada destino ---------------------------------------------------------
