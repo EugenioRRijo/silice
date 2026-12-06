@@ -7,9 +7,10 @@ Un error del usuario es 422 con su mensaje tal cual. Cualquier otro es un defect
 manejadores globales que `instalar_manejadores` pone en la aplicación (`api/main.py`), todos con
 el mismo cuerpo `{"detalle": ...}`.
 
-`api/rutas/libros.py` y `api/rutas/libros_informe.py` también traducen con `rechazo`: su `_rechazo`
-propio, que el sello de `reglas-congeladas-2026-11-24` dejó hasta la medición, se unió aquí después
-de `medicion-v1` (plan D-1, cierre de la Ola 2; decisión de Eugenio del 2026-12-06, «Adelantar ya»).
+`api/rutas/libros.py` y `api/rutas/libros_informe.py` también traducen con `rechazo`: su `_rechazo`,
+que el sello de `reglas-congeladas-2026-11-24` dejó hasta la medición, solo pasa sus errores del
+usuario a esta función desde `medicion-v1` (plan D-1, cierre de la Ola 2; decisión de Eugenio del
+2026-12-06, «Adelantar ya»).
 """
 
 from __future__ import annotations

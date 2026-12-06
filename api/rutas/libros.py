@@ -526,6 +526,11 @@ def contexto_de_la_api(sesion: SesionDep, entrada: EntradaDep) -> ContextoPrecio
 ContextoDep = Annotated[ContextoPrecios, Depends(contexto_de_la_api)]
 
 
+def _rechazo(error: Exception, mensaje_fijo: str, que: str) -> HTTPException:
+    """La frontera única (`api.errores.rechazo`) con los errores del usuario de los libros."""
+    return rechazo(error, del_usuario=ERRORES_DEL_USUARIO, mensaje_fijo=mensaje_fijo, que=que)
+
+
 async def _procesar(entrada: _Entrada, contexto: ContextoPrecios) -> ResultadoFusion:
     try:
         return await run_in_threadpool(
@@ -542,12 +547,7 @@ async def _procesar(entrada: _Entrada, contexto: ContextoPrecios) -> ResultadoFu
             )
         )
     except Exception as error:  # noqa: BLE001 - frontera: nunca un 500 ni una traza al cliente
-        raise rechazo(
-            error,
-            del_usuario=ERRORES_DEL_USUARIO,
-            mensaje_fijo=MENSAJE_LIBRO,
-            que="POST /v1/libros",
-        ) from None
+        raise _rechazo(error, MENSAJE_LIBRO, "POST /v1/libros") from None
 
 
 # --- Historial (RM-6) ----------------------------------------------------------------------------
@@ -777,12 +777,7 @@ async def devolver_libro(entrada: EntradaDep, contexto: ContextoDep) -> Response
     try:
         contenido = await run_in_threadpool(devolver, r)
     except Exception as error:  # noqa: BLE001 - frontera: nunca un 500 ni una traza al cliente
-        raise rechazo(
-            error,
-            del_usuario=ERRORES_DEL_USUARIO,
-            mensaje_fijo=MENSAJE_LIBRO,
-            que="POST /v1/libros/devolucion",
-        ) from None
+        raise _rechazo(error, MENSAJE_LIBRO, "POST /v1/libros/devolucion") from None
     return Response(
         content=contenido,
         media_type=TIPO_XLSX,
@@ -812,12 +807,7 @@ async def revisar_pdf(
     try:
         r = await run_in_threadpool(auditar_pdf_simple, datos, nombre)
     except Exception as error:  # noqa: BLE001 - frontera: nunca un 500 ni una traza al cliente
-        raise rechazo(
-            error,
-            del_usuario=ERRORES_DEL_USUARIO,
-            mensaje_fijo=MENSAJE_PDF,
-            que="POST /v1/libros/pdf",
-        ) from None
+        raise _rechazo(error, MENSAJE_PDF, "POST /v1/libros/pdf") from None
     ahora = _ahora()
     aviso = await run_in_threadpool(
         _guardar,
@@ -858,12 +848,7 @@ async def replicar(
     try:
         return await run_in_threadpool(lambda: _visual(replicar_libro(datos, nombre)))
     except Exception as error:  # noqa: BLE001 - frontera: nunca un 500 ni una traza al cliente
-        raise rechazo(
-            error,
-            del_usuario=ERRORES_DEL_USUARIO,
-            mensaje_fijo=MENSAJE_LIBRO,
-            que="POST /v1/libros/replica",
-        ) from None
+        raise _rechazo(error, MENSAJE_LIBRO, "POST /v1/libros/replica") from None
 
 
 class PerfilApuPorHojaRespuesta(BaseModel):
@@ -917,12 +902,7 @@ async def hojas_del_libro(
     try:
         hojas = await run_in_threadpool(lambda: list(leer_hojas(datos, nombre, lambda _t: False)))
     except Exception as error:  # noqa: BLE001 - frontera: nunca un 500 ni una traza al cliente
-        raise rechazo(
-            error,
-            del_usuario=ERRORES_DEL_USUARIO,
-            mensaje_fijo=MENSAJE_LIBRO,
-            que="POST /v1/libros/hojas",
-        ) from None
+        raise _rechazo(error, MENSAJE_LIBRO, "POST /v1/libros/hojas") from None
     return HojasDelLibroRespuesta(hojas=hojas)
 
 
@@ -972,12 +952,7 @@ async def auditar_apu_por_hoja_ruta(
     except PerfilInvalido as error:
         raise HTTPException(422, str(error)) from None
     except Exception as error:  # noqa: BLE001 - frontera: nunca un 500 ni una traza al cliente
-        raise rechazo(
-            error,
-            del_usuario=ERRORES_DEL_USUARIO,
-            mensaje_fijo=MENSAJE_LIBRO,
-            que="POST /v1/libros/apu-por-hoja",
-        ) from None
+        raise _rechazo(error, MENSAJE_LIBRO, "POST /v1/libros/apu-por-hoja") from None
     por_severidad: dict[str, int] = {}
     for h in r.hallazgos:
         por_severidad[h.severidad] = por_severidad.get(h.severidad, 0) + 1
