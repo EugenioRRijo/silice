@@ -329,6 +329,24 @@ def test_crear_una_clave_de_api_muestra_el_secreto_una_vez() -> None:
     assert secreto not in "".join(str(f) for f in _filas("SELECT * FROM clave_api"))
 
 
+def test_crear_listar_y_revocar_muestran_el_alcance_de_cada_clave() -> None:
+    """R5 (H09): el administrador ve qué puede cada clave. Sin `roles`, los tres (lo de antes);
+    para acotar una clave que ya existe se revoca y se crea otra con `roles`."""
+    navegador, cab = _admin()
+    url = "/v1/admin/claves-api"
+    de_siempre = navegador.post(url, json={"nombre": "plugin ficticio"}, headers=cab)
+    acotada = navegador.post(url, json={"nombre": "lector", "roles": ["revisa"]}, headers=cab)
+    assert de_siempre.json()["roles"] == ["arma", "revisa", "administrador"]
+    assert acotada.json()["roles"] == ["revisa"]
+    listado = navegador.get(url).json()
+    assert [(f["nombre"], f["roles"]) for f in listado] == [
+        ("plugin ficticio", ["arma", "revisa", "administrador"]),
+        ("lector", ["revisa"]),
+    ]
+    revocada = navegador.post(f"{url}/{acotada.json()['id']}/revocar", headers=cab)
+    assert revocada.json()["roles"] == ["revisa"]
+
+
 def test_una_clave_de_api_sin_nombre_se_rechaza() -> None:
     navegador, cab = _admin()
     respuesta = navegador.post("/v1/admin/claves-api", json={"nombre": " "}, headers=cab)
