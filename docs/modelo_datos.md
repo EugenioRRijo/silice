@@ -1012,3 +1012,29 @@ Lo nuevo en tablas son las §12 a §14. El resto **no crea tablas ni columnas**:
 - **«Qué hacer» de cada hallazgo y alerta (RF-223).** Es un catálogo en el código (`aplicacion/que_hacer.py`) que se
   sirve por `GET /v1/libros/que-hacer`; nada se guarda. El historial de auditorías (§10) no cambia de forma.
 - **Auditar un libro (RF-224).** Usa las rutas de libros de siempre y el mismo historial de §10.
+
+## 16. Membresía por caso (R7, H11; tarea 25 de D-1)
+
+Diseño: [membresía por caso](especificaciones/2026-12-05-membresia-por-caso-design.md) §4 y §9, con las tres decisiones
+de Eugenio del 2026-12-05. Una carpeta de trabajo con miembros queda para ellos y para quien revisa o administra; una
+sin miembros sigue abierta, como antes. La membresía se guarda por la identidad del caso, no por el nombre del archivo,
+que cambia al renombrarlo. La forma del identificador (32 cifras hexadecimales en minúscula, 128 bits al azar) se
+escribe una vez, en `seguridad/modelo.py` (`check_identificador_caso`); las revisiones copian el texto de su `CHECK`.
+
+### 16.1 Identidad de cada caso (base del caso, revisión `caso_0027_identidad_caso`)
+
+El modelo está en `seguridad/membresia.py` (`caso_identidad`, `METADATA_IDENTIDAD_CASO`, registrado en
+`METADATAS_CASO`): la identidad es materia de acceso y la importan `operacion`, que la lee y la renueva, y
+`migraciones`.
+
+| Tabla | Columnas | Restricciones |
+|---|---|---|
+| `caso_identidad` | `id` PK, `identificador` (32, no nulo) | `CHECK (id = 1)` (`ck_caso_identidad_unica`): a lo sumo una fila; `CHECK (length(identificador) = 32 AND identificador NOT GLOB '*[^0-9a-f]*')` (`ck_caso_identidad_formato`) |
+
+- **Al menos una fila:** la escribe la revisión al migrar (si la tabla no tiene fila) y ninguna ruta la borra.
+- **Sin fecha ni autor:** lo que le pasa a la identidad queda en la bitácora de accesos de la instalación, con el
+  identificador completo.
+- **Un archivo sin identidad** (sin la tabla, o con la tabla vacía, como los que crean las pruebas con `create_all`) es
+  un caso sin miembros: está abierto.
+- **Mover o renombrar el archivo, o restaurarlo de un respaldo,** conserva la identidad. Bajar la revisión la pierde:
+  al volver a subir nace otra y la carpeta queda abierta.

@@ -26,6 +26,20 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from seguridad.permisos import TODOS_LOS_ROLES
 
+#: La identidad de un caso (R7, H11; spec de membresía §4): 32 cifras hexadecimales en minúscula,
+#: 128 bits al azar. Su forma se escribe solo aquí; las revisiones copian el texto del `CHECK`,
+#: porque una revisión queda fija en el tiempo.
+LARGO_IDENTIFICADOR_CASO = 32
+_CIFRAS_IDENTIFICADOR_CASO = "0-9a-f"
+
+
+def check_identificador_caso(columna: str) -> str:
+    """El texto del `CHECK` que impide guardar en `columna` algo que no sea un identificador."""
+    return (
+        f"length({columna}) = {LARGO_IDENTIFICADOR_CASO} "
+        f"AND {columna} NOT GLOB '*[^{_CIFRAS_IDENTIFICADOR_CASO}]*'"
+    )
+
 
 class Base(DeclarativeBase):
     """Metadatos de la base de la instalación."""
