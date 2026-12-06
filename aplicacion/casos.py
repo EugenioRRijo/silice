@@ -63,10 +63,12 @@ from operacion.base_datos import (
     ErrorDeBase,
     RutaDeCasoRechazada,
     _validar_forma,
+    identidad_de,
     leer_estado,
     listar_casos,
     motor_solo_lectura,
     preparar_base,
+    renovar_identidad,
     resolver_caso,
     revision_head,
     revisiones_conocidas,
@@ -92,6 +94,7 @@ __all__ = [
     "demostracion",
     "es_demostracion",
     "estado",
+    "gemelas_de",
     "purgar_cuarentena",
     "subir_seguro",
     "ubicacion",
@@ -301,6 +304,28 @@ def carpeta_de_la_lista(nombre: str) -> Path:
     return ruta
 
 
+#: El 409 de agregar o abrir mientras hay gemelas (spec de membresía §8.3 y §8.4); `{otras}`, los
+#: nombres de `gemelas_de` unidos con «, ».
+MENSAJE_GEMELAS = (
+    "«{caso}» comparte su identidad con {otras}. Saque una de ellas de la carpeta de casos y "
+    "súbala con «Subir carpeta»: tendrá una identidad propia."
+)
+
+
+def gemelas_de(ruta: Path, identificador: str) -> list[str]:
+    """Los nombres de las otras carpetas de la lista con la identidad `identificador`, con `.db` y
+    por nombre: una copia hecha a mano dentro de `casos/`, o un juego restaurado después de
+    renombrar el original. Comparten miembros, así que no se agregan ni se abren hasta separarlas
+    (R7, H11; spec de membresía §8.3). Un `ErrorDeBase` de `identidad_de` sale tal cual: no se
+    cambian miembros sin saber si hay gemelas."""
+    propia = ruta.resolve()
+    return [
+        otra.name
+        for otra in listar_casos()
+        if otra.resolve() != propia and identidad_de(otra) == identificador
+    ]
+
+
 def _nombre_elegido(nombre: str) -> str:
     """Un nombre que escribió la persona: la forma de la clásica (sin rutas, `..`, unidades, `:` ni
     reservados de Windows), saneado y no reservado para la demostración."""
@@ -374,18 +399,21 @@ def _cuarentena() -> Iterator[Path]:
 
 
 def _publicar(origen: Path, destino: Path, plantilla: str = MENSAJE_EXISTE) -> None:
-    """Copia `origen` (consolida el WAL) a un temporal invisible de `casos/` y lo renombra al nombre
-    final. Se llama con el cerrojo tomado y tras `_exigir_libre`."""
+    """Copia `origen` (consolida el WAL) a un temporal invisible de `casos/`, le da una identidad
+    nueva (`renovar_identidad`: «un archivo que entra a `casos/` como caso nuevo recibe una
+    identidad nueva», spec de membresía §5) y lo renombra al nombre final. `origen` ya está en
+    `head` (`_preparar`). Se llama con el cerrojo tomado y tras `_exigir_libre`."""
     destino.parent.mkdir(parents=True, exist_ok=True)
     temporal = destino.parent / f"{PREFIJO_TEMPORAL}{secrets.token_hex(16)}{SUFIJO_TEMPORAL}"
     try:
         respaldo.copiar_sqlite(origen, temporal)
         with closing(sqlite3.connect(temporal)) as copia:  # sin WAL: leerla no deja -wal ni -shm
             copia.execute("PRAGMA journal_mode = DELETE").fetchall()
+        renovar_identidad(temporal)  # entra a `casos/` como caso nuevo: identidad nueva (R7)
         os.rename(temporal, destino)  # en Windows falla si el destino existe: nunca pisa
     except FileExistsError:
         raise CasoYaExiste(plantilla.format(nombre=destino.name)) from None
-    except (OSError, sqlite3.Error) as error:
+    except (OSError, sqlite3.Error, ErrorDeBase) as error:
         _registro.warning("no se pudo publicar una carpeta de trabajo: %s", type(error).__name__)
         raise PreparacionFallida(MENSAJE_PREPARACION) from None
     finally:
@@ -533,6 +561,7 @@ def demostracion(construir: Callable[[Path], None]) -> tuple[Path, bool]:
             try:
                 construir(salida)
                 _validar(salida, NOMBRE_DEMOSTRACION)
+                _preparar(salida)  # como crear y subir: llega a `_publicar` en `head` (N1)
             except (DemostracionFallida, CarpetaRechazada, OSError):
                 raise DemostracionFallida(MENSAJE_DEMOSTRACION) from None
             _publicar(salida, destino)

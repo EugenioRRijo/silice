@@ -3625,7 +3625,7 @@
           "miembros"
         ],
         "summary": "Consultar Miembros",
-        "description": "El estado de la carpeta: si está restringida, sus miembros y sus gemelas.",
+        "description": "El estado de la carpeta: si está restringida, sus miembros y sus gemelas. No la prepara:\nsin identidad, abierta y sin miembros.",
         "operationId": "consultar_miembros_v1_casos__caso__miembros_get",
         "parameters": [
           {
@@ -3709,7 +3709,7 @@
           "miembros"
         ],
         "summary": "Abrir Carpeta",
-        "description": "Abre la carpeta a todas las cuentas: quita a todos sus miembros.",
+        "description": "Abre la carpeta a todas las cuentas: quita a todos sus miembros (un solo evento).",
         "operationId": "abrir_carpeta_v1_casos__caso__miembros_delete",
         "parameters": [
           {
@@ -3805,7 +3805,7 @@
           "miembros"
         ],
         "summary": "Agregar Miembro",
-        "description": "Agrega la cuenta a la carpeta; con el primer miembro, queda solo para sus miembros.",
+        "description": "Agrega la cuenta; con el primer miembro, la carpeta queda solo para sus miembros. Antes\nprepara la carpeta para que tenga identidad: sin ella no se dan miembros (503).",
         "operationId": "agregar_miembro_v1_casos__caso__miembros__usuario_id__put",
         "parameters": [
           {
@@ -3911,7 +3911,7 @@
           "miembros"
         ],
         "summary": "Quitar Miembro",
-        "description": "Quita la cuenta de la carpeta; si no era miembro, no cambia nada.",
+        "description": "Quita la cuenta; si no era miembro (o no existe), 200 sin cambios. Solo reduce el acceso,\nasí que no busca gemelas (§8.3): `gemelas` sale vacía y el estado completo lo da el `GET`.",
         "operationId": "quitar_miembro_v1_casos__caso__miembros__usuario_id__delete",
         "parameters": [
           {

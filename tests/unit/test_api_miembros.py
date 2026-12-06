@@ -328,7 +328,8 @@ def test_una_carpeta_que_no_esta_da_404(admin) -> None:
     assert miembros_guardados() == set()
 
 
-@pytest.mark.parametrize("nombre", ["..", "a:b.db", "CON.db"])
+#: `%5C`: la barra invertida llega tal cual (un `..` suelto lo resuelve el cliente antes).
+@pytest.mark.parametrize("nombre", ["..%5Cotra.db", "a:b.db", "CON.db"])
 def test_un_nombre_que_no_es_de_carpeta_da_422(admin, nombre: str) -> None:
     respuesta = _consultar(admin, nombre)
     assert respuesta.status_code == 422, respuesta.text

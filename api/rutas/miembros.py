@@ -13,6 +13,8 @@ reglas viven en `seguridad.membresia` (leer, agregar, quitar, abrir) y las gemel
   de la cuenta en `GET /v1/cuentas`, entero positivo.
 - Ninguna lleva cuerpo; todas responden 200 con el estado de la carpeta (`MiembrosRespuesta`). Las
   tres que escriben son idempotentes: repetirlas deja el mismo estado y no escribe otro evento.
+  Escriben con `SesionInstalacionEscrituraDep` (`BEGIN IMMEDIATE`): dos administradores a la vez no
+  se pisan y la comprobación del último miembro no tiene carrera.
 
 Contrato (§8.2):
 
@@ -27,16 +29,34 @@ Contrato (§8.2):
 
 from __future__ import annotations
 
-from typing import Annotated, NoReturn
+import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Annotated
 
 from fastapi import APIRouter, HTTPException
 from fastapi import Path as EnLaRuta
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
+from api.dependencias import (
+    SesionInstalacionDep,
+    SesionInstalacionEscrituraDep,
+    obtener_motor,
+    url_de_ruta,
+)
+from api.errores import MENSAJE_BASE
+from api.rutas.casos import carpeta_pedida
 from api.rutas.cuentas import Administrador, RutaCuentas
 from api.rutas.sesion import Detalle
+from api.sesion_web import ahora
+from aplicacion import casos as carpetas
+from operacion.base_datos import ErrorDeBase, identidad_de
+from seguridad import membresia
+from seguridad.modelo import Usuario
 
-MENSAJE_SIN_CONSTRUIR = "Esta ruta todavía no está construida."
+_registro = logging.getLogger("silice.miembros")
 
 router = APIRouter(prefix="/v1/casos", tags=["miembros"], route_class=RutaCuentas)
 
@@ -80,37 +100,119 @@ GEMELAS = "La carpeta comparte su identidad con otra: no se cambian sus miembros
 ULTIMO = "Es el último miembro: para abrir la carpeta a todos, ábrala aparte."
 
 
-def _sin_construir() -> NoReturn:
-    raise HTTPException(status_code=501, detail=MENSAJE_SIN_CONSTRUIR)
+@contextmanager
+def _ilegible_es_503() -> Iterator[None]:
+    """Una identidad que no se puede leer (la de la carpeta o la de otra al buscar gemelas): 503
+    con el mensaje fijo; el tipo del error va al registro, sin rutas ni texto de SQLite."""
+    try:
+        yield
+    except ErrorDeBase as error:
+        _registro.warning("no se pudo leer la identidad de una carpeta: %s", type(error).__name__)
+        raise HTTPException(status_code=503, detail=MENSAJE_BASE) from None
+
+
+def _identidad(ruta: Path) -> str | None:
+    with _ilegible_es_503():
+        return identidad_de(ruta)
+
+
+def _identidad_y_gemelas(ruta: Path) -> tuple[str | None, list[str]]:
+    with _ilegible_es_503():
+        identificador = identidad_de(ruta)
+        gemelas = [] if identificador is None else carpetas.gemelas_de(ruta, identificador)
+    return identificador, gemelas
+
+
+def _sin_gemelas(ruta: Path, gemelas: list[str]) -> None:
+    """409 mientras haya gemelas: agregar a una le daría también la otra (§8.3)."""
+    if gemelas:
+        detalle = carpetas.MENSAJE_GEMELAS.format(caso=ruta.name, otras=", ".join(gemelas))
+        raise HTTPException(status_code=409, detail=detalle)
+
+
+def _miembro(usuario: Usuario) -> MiembroRespuesta:
+    return MiembroRespuesta(
+        id=usuario.id, login=usuario.login, nombre=usuario.nombre, activa=usuario.activo
+    )
+
+
+def _estado(
+    sesion: Session, ruta: Path, identificador: str | None, gemelas: list[str]
+) -> MiembrosRespuesta:
+    """El estado de la carpeta después de la operación; sin identidad no puede tener miembros."""
+    miembros = [] if identificador is None else membresia.miembros_de(sesion, identificador)
+    return MiembrosRespuesta(
+        caso=ruta.name,
+        restringida=bool(miembros),
+        miembros=[_miembro(usuario) for usuario in miembros],
+        gemelas=gemelas,
+    )
 
 
 @router.get("/{caso}/miembros", response_model=MiembrosRespuesta, responses=_errores(None))
-def consultar_miembros(caso: Caso, activa: Administrador) -> MiembrosRespuesta:
-    """El estado de la carpeta: si está restringida, sus miembros y sus gemelas."""
-    del caso, activa
-    _sin_construir()
+def consultar_miembros(
+    caso: Caso, _: Administrador, instalacion: SesionInstalacionDep
+) -> MiembrosRespuesta:
+    """El estado de la carpeta: si está restringida, sus miembros y sus gemelas. No la prepara:
+    sin identidad, abierta y sin miembros."""
+    ruta = carpeta_pedida(caso)
+    identificador, gemelas = _identidad_y_gemelas(ruta)
+    return _estado(instalacion, ruta, identificador, gemelas)
 
 
 @router.put(
     "/{caso}/miembros/{usuario_id}", response_model=MiembrosRespuesta, responses=_errores(GEMELAS)
 )
-def agregar_miembro(caso: Caso, usuario_id: UsuarioId, activa: Administrador) -> MiembrosRespuesta:
-    """Agrega la cuenta a la carpeta; con el primer miembro, queda solo para sus miembros."""
-    del caso, usuario_id, activa
-    _sin_construir()
+def agregar_miembro(
+    caso: Caso,
+    usuario_id: UsuarioId,
+    activa: Administrador,
+    instalacion: SesionInstalacionEscrituraDep,
+) -> MiembrosRespuesta:
+    """Agrega la cuenta; con el primer miembro, la carpeta queda solo para sus miembros. Antes
+    prepara la carpeta para que tenga identidad: sin ella no se dan miembros (503)."""
+    ruta = carpeta_pedida(caso)
+    obtener_motor(url_de_ruta(ruta))  # la prepara una vez por proceso (503 si no se puede)
+    identificador, gemelas = _identidad_y_gemelas(ruta)
+    if identificador is None:  # el archivo cambió por debajo, con el motor ya en caché
+        raise HTTPException(status_code=503, detail=MENSAJE_BASE)
+    _sin_gemelas(ruta, gemelas)
+    try:
+        membresia.agregar(instalacion, activa, ruta.name, identificador, usuario_id, ahora())
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from None
+    return _estado(instalacion, ruta, identificador, gemelas)
 
 
 @router.delete(
     "/{caso}/miembros/{usuario_id}", response_model=MiembrosRespuesta, responses=_errores(ULTIMO)
 )
-def quitar_miembro(caso: Caso, usuario_id: UsuarioId, activa: Administrador) -> MiembrosRespuesta:
-    """Quita la cuenta de la carpeta; si no era miembro, no cambia nada."""
-    del caso, usuario_id, activa
-    _sin_construir()
+def quitar_miembro(
+    caso: Caso,
+    usuario_id: UsuarioId,
+    activa: Administrador,
+    instalacion: SesionInstalacionEscrituraDep,
+) -> MiembrosRespuesta:
+    """Quita la cuenta; si no era miembro (o no existe), 200 sin cambios. Solo reduce el acceso,
+    así que no busca gemelas (§8.3): `gemelas` sale vacía y el estado completo lo da el `GET`."""
+    ruta = carpeta_pedida(caso)
+    identificador = _identidad(ruta)
+    if identificador is not None:
+        try:
+            membresia.quitar(instalacion, activa, ruta.name, identificador, usuario_id, ahora())
+        except membresia.UltimoMiembro as error:
+            raise HTTPException(status_code=409, detail=str(error)) from None
+    return _estado(instalacion, ruta, identificador, [])
 
 
 @router.delete("/{caso}/miembros", response_model=MiembrosRespuesta, responses=_errores(GEMELAS))
-def abrir_carpeta(caso: Caso, activa: Administrador) -> MiembrosRespuesta:
-    """Abre la carpeta a todas las cuentas: quita a todos sus miembros."""
-    del caso, activa
-    _sin_construir()
+def abrir_carpeta(
+    caso: Caso, activa: Administrador, instalacion: SesionInstalacionEscrituraDep
+) -> MiembrosRespuesta:
+    """Abre la carpeta a todas las cuentas: quita a todos sus miembros (un solo evento)."""
+    ruta = carpeta_pedida(caso)
+    identificador, gemelas = _identidad_y_gemelas(ruta)
+    if identificador is not None:
+        _sin_gemelas(ruta, gemelas)
+        membresia.abrir(instalacion, activa, ruta.name, identificador, ahora())
+    return _estado(instalacion, ruta, identificador, gemelas)

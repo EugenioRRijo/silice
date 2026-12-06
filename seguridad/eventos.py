@@ -25,6 +25,8 @@ TIPOS = (
     "fecha de entrega",
     # R5 (H09): lo que escribe una clave de API queda a su nombre (`api:<identificador>`)
     "accion con clave de api",
+    # R7 (H11): quién entra en cada carpeta de trabajo (spec de membresía por caso §8.5)
+    "miembro agregado", "miembro quitado", "carpeta abierta",
 )
 
 

@@ -130,6 +130,20 @@ def _describir(ruta: Path) -> CasoRespuesta:
     return CasoRespuesta(nombre=ruta.name, ruta_relativa=relativa)
 
 
+def carpeta_pedida(nombre: str) -> Path:
+    """La carpeta `nombre` de la lista, como la elige la persona: 422 si trae rutas, `..`, `:` o un
+    nombre reservado; 404 (`MENSAJE_NO_ESTA`) si no está. La usan elegir carpeta y las rutas de sus
+    miembros (`api.rutas.miembros`)."""
+    try:
+        return carpetas.carpeta_de_la_lista(nombre)
+    except RutaDeCasoRechazada as error:
+        raise HTTPException(
+            status_code=422, detail=carpetas.en_lenguaje_de_la_interfaz(str(error))
+        ) from None
+    except carpetas.CarpetaFueraDeLaLista as error:
+        raise HTTPException(status_code=404, detail=MENSAJE_NO_ESTA.format(nombre=error)) from None
+
+
 @router.get("", response_model=CasosRespuesta, dependencies=CUALQUIER_ROL)
 def consultar_casos(request: Request) -> CasosRespuesta:
     """El caso de esta sesión y los de la carpeta de casos, por nombre. No abre ninguna base."""
@@ -163,14 +177,7 @@ def elegir_caso(
     cuenta (vuelve al entrar de nuevo)."""
     if activa is None:
         raise HTTPException(status_code=409, detail=MENSAJE_CON_CLAVE)
-    try:
-        ruta = carpetas.carpeta_de_la_lista(datos.nombre)
-    except RutaDeCasoRechazada as error:
-        raise HTTPException(
-            status_code=422, detail=carpetas.en_lenguaje_de_la_interfaz(str(error))
-        ) from None
-    except carpetas.CarpetaFueraDeLaLista as error:
-        raise HTTPException(status_code=404, detail=MENSAJE_NO_ESTA.format(nombre=error)) from None
+    ruta = carpeta_pedida(datos.nombre)
     obtener_motor(url_de_ruta(ruta))  # prepara la base una vez (503 si no se puede)
     recordar_caso(instalacion, activa.usuario_id, ruta.name, ahora())
     instalacion.commit()  # la ficha cambia solo si la instalación lo confirmó

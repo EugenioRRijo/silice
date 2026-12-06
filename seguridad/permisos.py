@@ -122,6 +122,23 @@ def permitido(roles: Iterable[Rol], accion: Accion) -> bool:
     return bool(set(roles) & PERMISOS[accion])
 
 
+#: Los roles a los que la membresía no restringe (Eugenio, 2026-12-05, decisión 2).
+EXENTOS_DE_MEMBRESIA: frozenset[Rol] = frozenset({Rol.REVISA, Rol.ADMINISTRADOR})
+
+
+def exento_de_membresia(roles: Iterable[Rol]) -> bool:
+    """Si la membresía no restringe a la cuenta: basta un rol exento (decisión 2; spec de
+    membresía §12, decisión 5)."""
+    return not EXENTOS_DE_MEMBRESIA.isdisjoint(roles)
+
+
+def puede_entrar_al_caso(roles: Iterable[Rol], usuario_id: int, miembros: frozenset[int]) -> bool:
+    """Si una cuenta puede ver, elegir y trabajar en un caso (R7, H11). Sin miembros, abierto; con
+    miembros, solo para ellos y para los exentos. Lo que hace dentro lo sigue decidiendo
+    `permitido`."""
+    return not miembros or usuario_id in miembros or exento_de_membresia(roles)
+
+
 def exigir(roles: Iterable[Rol], accion: Accion) -> None:
     """`PermisoDenegado` si ningún rol permite `accion`."""
     if not permitido(roles, accion):
