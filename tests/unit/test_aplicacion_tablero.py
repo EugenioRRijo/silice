@@ -12,7 +12,7 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.pool import StaticPool
 
 from aplicacion import control, tablero
@@ -346,3 +346,50 @@ def test_el_comparativo_de_una_decision_de_recuperacion_dice_su_motivo(sesion):
         ("OB-002", "recuperacion", "si"),
     ]
     assert filas[1]["Total"] == "5060.00 USD"  # la decisión cambia el plan, no las cantidades
+
+
+def _consultas_del_comparativo(sesion) -> int:
+    motor = sesion.get_bind()
+    sentencias: list[str] = []
+
+    def anotar(_conexion, _cursor, sentencia, *_resto) -> None:
+        sentencias.append(sentencia)
+
+    event.listen(motor, "before_cursor_execute", anotar)
+    try:
+        sesion.expire_all()
+        tablero.filas_comparativo(sesion, ob.NOMBRE)
+    finally:
+        event.remove(motor, "before_cursor_execute", anotar)
+    return len(sentencias)
+
+
+def _agregar_versiones(sesion, cuantas: int) -> None:
+    from core import models
+
+    base = sesion.scalars(select(models.Presupuesto)).first()
+    for n in range(cuantas):
+        sesion.add(
+            models.Presupuesto(
+                codigo=f"OB-X{n:02d}",
+                proyecto_id=base.proyecto_id,
+                fecha=base.fecha,
+                moneda=base.moneda,
+                lista_precios_id=base.lista_precios_id,
+                fcas=base.fcas,
+                bono_alimentacion=base.bono_alimentacion,
+                administracion=base.administracion,
+                utilidad=base.utilidad,
+            )
+        )
+    sesion.commit()
+
+
+def test_el_comparativo_hace_las_mismas_consultas_con_una_o_con_treinta_versiones(sesion):
+    """R12 (H18): el comparativo no consulta versión por versión (N+1)."""
+    ob.sembrar(sesion)
+    con_una = _consultas_del_comparativo(sesion)
+    _agregar_versiones(sesion, 30)
+    filas = tablero.filas_comparativo(sesion, ob.NOMBRE)
+    assert len(filas) == 31
+    assert _consultas_del_comparativo(sesion) == con_una

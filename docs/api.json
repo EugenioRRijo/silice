@@ -12,7 +12,7 @@
           "catalogo"
         ],
         "summary": "Listar Partidas",
-        "description": "Partidas del catalogo, ordenadas por codigo; filtradas por dominio si se indica.",
+        "description": "Partidas del catalogo por codigo; filtradas por dominio y paginadas si se indica.",
         "operationId": "listar_partidas_partidas_get",
         "parameters": [
           {
@@ -30,6 +30,44 @@
               ],
               "title": "Dominio"
             }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Cuantas filas devolver; sin dato, todas.",
+              "title": "Limite"
+            },
+            "description": "Cuantas filas devolver; sin dato, todas."
+          },
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Cuantas filas saltar; sin dato, ninguna.",
+              "title": "Desde"
+            },
+            "description": "Cuantas filas saltar; sin dato, ninguna."
           }
         ],
         "responses": {
@@ -66,19 +104,69 @@
           "catalogo"
         ],
         "summary": "Listar Insumos",
-        "description": "Insumos del catalogo con su precio en la lista vigente; `None` si no hay lista vigente.",
+        "description": "Insumos del catalogo con su precio en la lista vigente; `None` si no hay lista vigente.\n\nCon `limite` y `desde` devuelve esa pagina, en el mismo orden (por codigo).",
         "operationId": "listar_insumos_insumos_get",
+        "parameters": [
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Cuantas filas devolver; sin dato, todas.",
+              "title": "Limite"
+            },
+            "description": "Cuantas filas devolver; sin dato, todas."
+          },
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Cuantas filas saltar; sin dato, ninguna.",
+              "title": "Desde"
+            },
+            "description": "Cuantas filas saltar; sin dato, ninguna."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/InsumoRespuesta"
                   },
-                  "type": "array",
                   "title": "Response Listar Insumos Insumos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
