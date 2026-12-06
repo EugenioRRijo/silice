@@ -59,6 +59,7 @@ from api.rutas import (
     libros_que_hacer,
     listas,
     mercado,
+    miembros,
     modulos,
     notificaciones,
     obras,
@@ -181,6 +182,8 @@ app.include_router(casos.router)
 app.include_router(proyectos.router)
 # Migracion: Administracion, pestañas Cuentas y Accesos (ADMINISTRAR_CUENTAS, solo sesion)
 app.include_router(cuentas.router)
+# R7 (H11): quién entra en cada carpeta de trabajo (ADMINISTRAR_CUENTAS, solo sesión)
+app.include_router(miembros.router)
 # C9a: el registro con código (pedir una cuenta, aprobarla y canjear el código)
 app.include_router(solicitudes.router)
 # C10: la actividad por persona (solo lectura; la propia cuenta o quien administra las cuentas)
