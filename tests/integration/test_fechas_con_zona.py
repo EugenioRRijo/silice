@@ -1,10 +1,13 @@
-"""AUD-E2, parte 2 (H07): las fechas del núcleo se leen con zona y la cadena de sellos no cambia.
+"""AUD-E2, parte 2 (H07): las fechas del núcleo se guardan en hora de Caracas y la cadena no cambia.
 
-Oráculos a mano: Caracas es UTC−4 fijo (`CARACAS`, escrito aquí y no importado de `core.reloj`).
+Oráculos a mano: Caracas es UTC−4 fijo, escrito aquí en el texto esperado (`TEXTO_GUARDADO`).
 Las fechas del núcleo se guardan en hora de Caracas con el texto de siempre
-(`2026-11-01 10:00:00.000000`) y se leen con su zona: una guardada sin zona (antes de AUD-E2) sale
-como esa hora de Caracas; una escrita en otra zona se guarda en hora de Caracas sin cambiar el
-instante (las 14:00 UTC son las 10:00 en Caracas).
+(`2026-11-01 10:00:00.000000`): una escrita en otra zona pasa a Caracas sin cambiar el instante (las
+14:00 UTC son las 10:00 en Caracas), y una sin zona se toma como hora de Caracas.
+
+Leerlas con su zona (el resto del expediente) no está en esta rama: cambia la forma de las fechas
+que comparan dos pruebas de aceptación (`test_aceptacion_sf.py`) y el texto de la API, y espera la
+decisión de Eugenio. Sus dos pruebas están en el commit fb2a3e5a.
 
 Prueba (c) del expediente: un caso sellado con el formato anterior —las bases de la 1.0.0, generadas
 con el código de esa etiqueta— verifica su cadena después del cambio (verde antes y después). Un
@@ -16,7 +19,7 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import closing
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -26,12 +29,10 @@ from aplicacion.entrega import anexos_de_cadena
 from core import models
 from core.budget import cadena
 from core.catalog import abrir_sesion, crear_motor
-from core.models.cadena import EslabonVersion
 from operacion.base_datos import Destino, aplicar_revisiones, preparar_base
 from tests.fixtures.bases_prueba import copiar_base, nombres
 from tests.fixtures.canonico_minimo import guardar_otra, registro, sembrar_minimo
 
-CARACAS = timezone(timedelta(hours=-4))
 TEXTO_GUARDADO = "2026-11-01 10:00:00.000000"
 
 
@@ -120,28 +121,3 @@ def test_un_cambio_fechado_en_otra_zona_se_guarda_en_hora_de_caracas(tmp_path: P
         assert conexion.execute("SELECT fecha_hora FROM registro_cambio").fetchall() == [
             (TEXTO_GUARDADO,)
         ]
-
-
-def test_una_fecha_guardada_sin_zona_se_lee_como_hora_de_caracas(tmp_path: Path) -> None:
-    ruta = tmp_path / "caso.db"
-    _caso_con_un_cambio(ruta, datetime(2026, 11, 1, 10, 0))
-
-    leida = _con_sesion(ruta, lambda s: s.scalar(select(models.RegistroCambio.fecha_hora)))
-
-    assert leida.utcoffset() == timedelta(hours=-4)
-    assert leida == datetime(2026, 11, 1, 10, 0, tzinfo=CARACAS)
-
-
-def test_el_eslabon_nuevo_lleva_la_hora_de_caracas_con_su_zona(tmp_path: Path) -> None:
-    ruta = tmp_path / "caso.db"
-    antes = datetime.now(UTC)
-    _caso_con_un_cambio(ruta, datetime(2026, 11, 1, 10, 0))
-    despues = datetime.now(UTC)
-
-    fechas = _con_sesion(
-        ruta,
-        lambda s: list(s.scalars(select(EslabonVersion.fecha_hora))),
-    )
-
-    assert [f.utcoffset() for f in fechas] == [timedelta(hours=-4)] * 2
-    assert all(antes - timedelta(seconds=1) <= f <= despues for f in fechas)

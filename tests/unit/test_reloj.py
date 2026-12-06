@@ -20,20 +20,23 @@ from core import reloj
 
 RAIZ = Path(__file__).resolve().parents[2]
 CARACAS = timezone(timedelta(hours=-4))
-#: Capas con código de producción fuera del núcleo (sin `tests/`, `docs/` ni `frontend-desktop/`).
+#: Código de producción fuera del núcleo (sin `tests/`, `docs/` ni `frontend-desktop/`).
 CAPAS = (
     "adapters",
     "api",
     "aplicacion",
     "asistente",
+    "auditoria",
     "fusion",
     "instalador",
+    "migraciones",
     "ml",
     "operacion",
     "paquete",
     "produccion",
     "scripts",
     "seguridad",
+    "start.py",
 )
 #: Los que siguen con el reloj sin zona y por qué; se cambian después de `medicion-v1`.
 PENDIENTES = {
@@ -71,9 +74,11 @@ def _sin_zona(archivo: Path) -> list[int]:
     )
 
 
-def _lecturas_sin_zona(carpeta: str) -> dict[str, list[int]]:
+def _lecturas_sin_zona(lugar: str) -> dict[str, list[int]]:
+    """Por archivo de `lugar` (una carpeta o un archivo), las líneas que leen el reloj sin zona."""
+    ruta = RAIZ / lugar
     hallados = {}
-    for archivo in sorted((RAIZ / carpeta).rglob("*.py")):
+    for archivo in [ruta] if ruta.is_file() else sorted(ruta.rglob("*.py")):
         if lineas := _sin_zona(archivo):
             hallados[archivo.relative_to(RAIZ).as_posix()] = lineas
     return hallados
@@ -138,3 +143,12 @@ def test_una_fecha_con_otra_zona_se_pasa_a_caracas_sin_cambiar_el_instante() -> 
 def test_sin_zona_da_la_hora_de_caracas_como_se_guardaba_antes() -> None:
     assert reloj.sin_zona(datetime(2026, 12, 6, 14, 0, tzinfo=UTC)) == datetime(2026, 12, 6, 10, 0)
     assert reloj.sin_zona(datetime(2026, 12, 6, 10, 0)) == datetime(2026, 12, 6, 10, 0)
+
+
+def test_ahora_sin_zona_es_la_hora_de_caracas_sin_la_zona() -> None:
+    """Para las tablas y los textos que guardan la hora de Caracas sin zona (fuera del núcleo)."""
+    antes = datetime.now(UTC).astimezone(CARACAS).replace(tzinfo=None)
+    hora = reloj.ahora_sin_zona()
+    despues = datetime.now(UTC).astimezone(CARACAS).replace(tzinfo=None)
+    assert hora.tzinfo is None
+    assert antes <= hora <= despues
