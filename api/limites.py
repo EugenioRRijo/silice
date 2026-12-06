@@ -6,13 +6,24 @@ clave o la sesión de cada ruta, así que también frena a quien llama sin cuent
 contraseña (acceso, primer administrador, canje del código y clave de firma) miran
 `limites.FALLOS` antes de verificar y suman con `registrar_fallo` cada intento errado.
 
-Quien trae credencial tiene su propio cupo de escrituras (`cupo_de`). En el escritorio todo llega
-desde 127.0.0.1: sin esa separación, un proceso local o una página ajena que haga POST a ciegas
-dejaría en 429 a la persona. Basta con que la credencial esté **presente** (la cookie de sesión o
-la cabecera de la clave; la validan después la ruta y su acceso): una página de otro sitio no
-puede mandar la cookie `SameSite=Strict` de la persona ni, sin CORS, la cabecera de la clave. No
-se separa por el valor de la credencial: cambiar una credencial falsa en cada solicitud abriría un
-cupo nuevo cada vez y el límite dejaría de frenar a quien llama sin cuenta.
+En el escritorio todo llega desde 127.0.0.1, así que el equipo no separa a la persona de quien
+hace POST a ciegas en su máquina. Por eso cada ruta reparte sus escrituras en tres cupos
+(`cupo_de`), mirados en este orden y sin validar nada (lo validan después la ruta y su acceso):
+
+1. **Con credencial** presente (la cookie de sesión o la cabecera de la clave): quien ya entró. Una
+   página de otro sitio no puede mandar la cookie `SameSite=Strict` de la persona ni, sin CORS, la
+   cabecera de la clave.
+2. **De origen ajeno**: sin credencial y con un `Origin` que no es el propio (`null` incluido;
+   `api.origen`). Es la página de otro sitio abierta en el navegador, que hace POST a ciegas a las
+   rutas de entrada (`/v1/sesion`, el canje del código, el primer arranque, pedir una cuenta)
+   antes de que la ruta rechace ese `Origin`: se frena en su cupo y no deja en 429 a la persona.
+3. **Compartido**: el resto, sin credencial y con el `Origin` propio o sin él. Aquí entra la
+   persona que todavía no tiene sesión (el front manda el `Origin` propio).
+
+No se separa por el valor de la credencial: cambiar una credencial falsa en cada solicitud abriría
+un cupo nuevo cada vez y el límite dejaría de frenar a quien llama sin cuenta. Queda fuera del
+modelo, por decisión ya tomada, un proceso local que escribe sus propias cabeceras: con una cookie
+falsa, o con el `Origin` propio o sin él, gasta el cupo de la persona.
 """
 
 from __future__ import annotations
@@ -22,6 +33,7 @@ from datetime import datetime
 
 from fastapi import HTTPException, Request
 
+from api.origen import origen_ajeno
 from seguridad import claves_api, limites, sesiones
 
 MENSAJE_ESCRITURAS = (
@@ -42,10 +54,13 @@ def ruta_de(request: Request) -> str:
 
 
 def cupo_de(request: Request) -> str:
-    """La ruta, o la ruta con su cupo aparte si la solicitud trae credencial (sin validarla)."""
+    """El cupo de escrituras de la solicitud en su ruta, sin validar nada: con credencial, el suyo;
+    sin ella y con un `Origin` ajeno, el de origen ajeno; si no, el compartido (la ruta sola)."""
     ruta = ruta_de(request)
     if sesiones.COOKIE in request.cookies or claves_api.CABECERA in request.headers:
         return f"{ruta} (con credencial)"
+    if origen_ajeno(request):
+        return f"{ruta} (origen ajeno)"
     return ruta
 
 
