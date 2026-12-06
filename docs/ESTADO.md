@@ -196,7 +196,8 @@ subir nada.
 - Se respetaron las protecciones, por decisión de Eugenio:
   - «Respetar el sello»: `api/rutas/libros.py` vuelve a su huella y su `_rechazo` queda como excepción declarada en
     `api/errores.py`. Por eso la tarea 5 espera a después de la medición.
-  - «Re-congelar con acta»: [cuarto re-congelado](bitacora/2026-12-03-recongelado-experimento-4.md) por las tareas 2 y 20.
+  - «Re-congelar con acta»: cuarto re-congelado por las tareas 2 y 20 (el acta,
+    `docs/bitacora/2026-12-03-recongelado-experimento-4.md`, vive en `feature/deuda-d1` hasta que se fusione).
 - **Ola 2 CERRADA el mismo día** ([bitácora](bitacora/2026-12-03-d1-ola2-cierre.md)).
   - La frontera de errores (tareas 8, 9, 10 y 27) y la calidad (16, 24 y 17 parcial) quedaron unidas en `feature/deuda-d1`.
   - Las tres CI están en verde, y la supervisión de ECC no encontró nada bloqueante.
