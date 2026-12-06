@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import builtins
 import io
+import logging
 import os
 import re
 import shutil
@@ -726,6 +727,25 @@ def test_fallo_interno_al_procesar_500_mensaje_fijo(cliente, limpio, monkeypatch
         assert "RuntimeError" not in r.text
     # El detalle va solo al registro del servidor.
     assert any("RuntimeError" in m for m in caplog.messages)
+
+
+def test_la_traza_del_500_va_al_registro_de_la_api(cliente, limpio, monkeypatch, caplog) -> None:
+    """Plan D-1 (cierre de la Ola 2): los libros traducen sus errores con `api.errores.rechazo`, la
+    frontera única. La traza del 500 queda en `silice.api`, el registro que `operacion.registro`
+    escribe en `silice.log`, con la ruta; no en un registro aparte."""
+    import api.rutas.libros as rutas
+
+    def _revienta(*_a, **_k):
+        raise RuntimeError(SECRETO)
+
+    monkeypatch.setattr(rutas, "procesar_libro", _revienta)
+    with caplog.at_level(logging.ERROR, logger="silice.api"):
+        r = _post(cliente, "/v1/libros/auditoria", limpio.datos)
+
+    assert r.status_code == 500
+    (registro,) = [x for x in caplog.records if x.name == "silice.api"]
+    assert "POST /v1/libros" in registro.getMessage()
+    assert registro.exc_info is not None and isinstance(registro.exc_info[1], RuntimeError)
 
 
 def test_fallo_interno_al_devolver_500_mensaje_fijo(cliente, limpio, monkeypatch) -> None:
