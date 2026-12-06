@@ -10,7 +10,9 @@ y cuentas ficticias.
 from __future__ import annotations
 
 import shutil
+import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -276,12 +278,16 @@ def test_abrir_quita_a_todos_con_un_evento_y_es_idempotente(admin) -> None:
 
 # --- acceso ---------------------------------------------------------------------------------------
 
-_LAS_CUATRO = (
-    ("GET", f"{RAIZ}/{NORTE}/miembros"),
-    ("PUT", f"{RAIZ}/{NORTE}/miembros/1"),
-    ("DELETE", f"{RAIZ}/{NORTE}/miembros/1"),
-    ("DELETE", f"{RAIZ}/{NORTE}/miembros"),
-)
+#: Las cuatro rutas, por método y lo que sigue a `/miembros`.
+_METODOS = (("GET", ""), ("PUT", "/1"), ("DELETE", "/1"), ("DELETE", ""))
+_IDS = ["consultar", "agregar", "quitar", "abrir"]
+
+
+def _ruta(caso: str, cola: str) -> str:
+    return f"{RAIZ}/{caso}/miembros{cola}"
+
+
+_LAS_CUATRO = tuple((metodo, _ruta(NORTE, cola)) for metodo, cola in _METODOS)
 
 
 @pytest.mark.parametrize(("metodo", "ruta"), _LAS_CUATRO)
@@ -319,29 +325,80 @@ def test_las_que_escriben_exigen_csrf(admin, metodo: str, ruta: str) -> None:
 # --- la carpeta y la cuenta pedidas ---------------------------------------------------------------
 
 
-def test_una_carpeta_que_no_esta_da_404(admin) -> None:
-    for respuesta in (_consultar(admin, "otra.db"), _agregar(admin, "ana", "otra.db")):
-        assert (respuesta.status_code, respuesta.json()) == (
-            404,
-            {"detalle": MENSAJE_NO_ESTA.format(nombre="otra.db")},
-        )
-    assert miembros_guardados() == set()
+@pytest.mark.parametrize(("metodo", "cola"), _METODOS, ids=_IDS)
+def test_una_carpeta_que_no_esta_da_404(admin, metodo: str, cola: str) -> None:
+    navegador, ficha = admin
+    respuesta = navegador.request(metodo, _ruta("otra.db", cola), headers=protegida(ficha))
+    assert (respuesta.status_code, respuesta.json()) == (
+        404,
+        {"detalle": MENSAJE_NO_ESTA.format(nombre="otra.db")},
+    )
+    assert respuesta.headers["cache-control"] == "no-store"
+    assert miembros_guardados() == set() and eventos_de(*TIPOS) == []
 
 
-#: `%5C`: la barra invertida llega tal cual (un `..` suelto lo resuelve el cliente antes).
-@pytest.mark.parametrize("nombre", ["..%5Cotra.db", "a:b.db", "CON.db"])
-def test_un_nombre_que_no_es_de_carpeta_da_422(admin, nombre: str) -> None:
-    respuesta = _consultar(admin, nombre)
-    assert respuesta.status_code == 422, respuesta.text
-    assert miembros_guardados() == set()
+#: `%5C`: la barra invertida llega tal cual (un `..` suelto lo resuelve el cliente antes). Los
+#: mensajes, a mano: los de `POST /v1/casos/actual`, con las palabras de la interfaz.
+_NOMBRES_QUE_NO_SON_DE_CARPETA = (
+    ("..%5Cotra.db", r"«..\otra.db» sale de la carpeta de datos (..)."),
+    ("a:b.db", "«a:b.db» es una ruta absoluta: elija una carpeta de trabajo de la lista."),
+    ("CON.db", "«CON.db» es un nombre reservado de Windows: elija otro."),
+)
+
+
+@pytest.mark.parametrize(
+    ("nombre", "mensaje"),
+    _NOMBRES_QUE_NO_SON_DE_CARPETA,
+    ids=[nombre for nombre, _ in _NOMBRES_QUE_NO_SON_DE_CARPETA],
+)
+@pytest.mark.parametrize(("metodo", "cola"), _METODOS, ids=_IDS)
+def test_un_nombre_que_no_es_de_carpeta_da_422(
+    admin, metodo: str, cola: str, nombre: str, mensaje: str
+) -> None:
+    navegador, ficha = admin
+    respuesta = navegador.request(metodo, _ruta(nombre, cola), headers=protegida(ficha))
+    assert (respuesta.status_code, respuesta.json()) == (422, {"detalle": mensaje})
+    assert miembros_guardados() == set() and eventos_de(*TIPOS) == []
+
+
+MENSAJE_DATOS = "Los datos enviados no son válidos."
 
 
 @pytest.mark.parametrize("usuario_id", ["0", "-3", "x"])
-def test_un_usuario_id_que_no_es_positivo_da_422(admin, usuario_id: str) -> None:
+@pytest.mark.parametrize("metodo", ["PUT", "DELETE"])
+def test_un_usuario_id_que_no_es_positivo_da_422(admin, metodo: str, usuario_id: str) -> None:
     navegador, ficha = admin
-    respuesta = navegador.put(f"{RAIZ}/{NORTE}/miembros/{usuario_id}", headers=protegida(ficha))
-    assert respuesta.status_code == 422, respuesta.text
-    assert usuario_id not in respuesta.text  # sin eco de lo enviado
+    respuesta = navegador.request(
+        metodo, f"{RAIZ}/{NORTE}/miembros/{usuario_id}", headers=protegida(ficha)
+    )
+    assert (respuesta.status_code, respuesta.json()) == (422, {"detalle": MENSAJE_DATOS})
+    assert miembros_guardados() == set() and eventos_de(*TIPOS) == []
+
+
+def test_agregar_a_una_carpeta_que_sigue_sin_identidad_da_503_sin_cambios(admin) -> None:
+    """§8.2: el `PUT` prepara la carpeta, pero una que ya está en `head` con la tabla vacía (o
+    cuyo archivo cambió por debajo con el motor en caché) sigue sin identidad: no se dan miembros
+    a una carpeta sin identidad."""
+    with closing(sqlite3.connect(_caso(NORTE))) as conexion, conexion:
+        conexion.execute("DELETE FROM caso_identidad")
+    respuesta = _agregar(admin, "ana")
+    assert (respuesta.status_code, respuesta.json()) == (503, {"detalle": MENSAJE_BASE})
+    assert miembros_guardados() == set() and eventos_de(*TIPOS) == []
+    assert identidad(_caso(NORTE)) is None
+
+
+def test_quien_arma_y_administra_administra_una_carpeta_de_la_que_no_es_miembro() -> None:
+    """jefa (arma y administrador) está exenta: ve y administra norte, restringida a beto."""
+    dar_miembro(_caso(NORTE), "beto")
+    respuesta = _agregar(dentro(app, "jefa"), "ana")
+    assert (respuesta.status_code, respuesta.json()) == (
+        200,
+        _estado(NORTE, _miembro("ana", "Ana"), _miembro("beto", "Beto")),
+    )
+    norte = identidad(_caso(NORTE))
+    assert eventos_de(*TIPOS) == [
+        ("miembro agregado", "ana", id_de("ana"), f"{NORTE} [{norte}]; por jefa")
+    ]
 
 
 # --- gemelas --------------------------------------------------------------------------------------
@@ -380,6 +437,18 @@ def test_con_gemelas_quitar_a_un_miembro_lo_quita_de_las_dos(admin) -> None:
     assert respuesta.status_code == 200, respuesta.text
     copia = _consultar(admin, "norte-copia.db").json()
     assert copia["miembros"] == [_miembro("ana", "Ana")]
+
+
+@pytest.mark.usefixtures("_con_gemela")
+def test_con_gemelas_el_409_va_antes_que_el_404_de_la_cuenta(admin) -> None:
+    """§8.2: en `PUT`, 409 por gemelas antes que 404 de una cuenta que no existe."""
+    navegador, ficha = admin
+    respuesta = navegador.put(f"{RAIZ}/{NORTE}/miembros/999", headers=protegida(ficha))
+    assert (respuesta.status_code, respuesta.json()) == (
+        409,
+        {"detalle": gemelas(NORTE, "norte-copia.db")},
+    )
+    assert len(miembros_guardados()) == 2 and eventos_de(*TIPOS) == []
 
 
 def test_las_gemelas_se_nombran_unidas_por_coma(admin) -> None:
