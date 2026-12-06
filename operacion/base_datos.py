@@ -624,17 +624,22 @@ def listar_casos(
     )
 
 
+def nombre_pedido(nombre: str) -> str:
+    """El nombre de archivo del caso `nombre` tal como lo pidió la persona: sin espacios a los
+    lados y con `.db` si no lo trae. No toca el disco: en Windows, `resolve` daría las mayúsculas
+    reales de un archivo que existe, y un mensaje con ellas diría que existe (R7, H11)."""
+    texto = nombre.strip()
+    return texto if texto.lower().endswith(EXTENSION) else texto + EXTENSION
+
+
 def resolver_caso(
     nombre: str, carpeta: Path | None = None, *, entorno: Mapping[str, str] | None = None
 ) -> Path:
     """La ruta del caso `nombre` dentro de la carpeta de casos (`resolve` + `is_relative_to`).
     `RutaDeCasoRechazada` antes de tocar el disco si sale de ella."""
-    texto = nombre.strip()
-    _validar_forma(texto)
-    if not texto.lower().endswith(EXTENSION):
-        texto += EXTENSION
+    _validar_forma(nombre.strip())
     base = _carpeta(carpeta, entorno).resolve()
-    ruta = (base / texto).resolve()
+    ruta = (base / nombre_pedido(nombre)).resolve()
     if not ruta.is_relative_to(base) or ruta.parent != base:
         raise RutaDeCasoRechazada(f"«{nombre.strip()}» queda fuera de la carpeta de casos.")
     return ruta

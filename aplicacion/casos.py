@@ -67,6 +67,7 @@ from operacion.base_datos import (
     leer_estado,
     listar_casos,
     motor_solo_lectura,
+    nombre_pedido,
     preparar_base,
     renovar_identidad,
     resolver_caso,
@@ -316,10 +317,11 @@ def carpeta_de_la_lista(nombre: str, *, accesible: Accesible) -> Path:
     validación de «elegir carpeta» (`resolver_caso`: sin `..`, rutas, unidades ni reservados;
     luego, que esté en `listar_casos` y que `accesible` diga sí). `RutaDeCasoRechazada` antes de
     tocar el disco; `CarpetaFueraDeLaLista` si no existe o es ajena, sin distinguirlas. Nunca
-    crea nada ni arma una ruta con la entrada fuera de la carpeta de casos."""
+    crea nada ni arma una ruta con la entrada fuera de la carpeta de casos. El error lleva el
+    nombre como se pidió (`nombre_pedido`), no el del disco: no dice si la carpeta existe."""
     ruta = resolver_caso(nombre)
     if ruta not in {caso.resolve() for caso in listar_casos()} or not accesible(ruta):
-        raise CarpetaFueraDeLaLista(ruta.name)
+        raise CarpetaFueraDeLaLista(nombre_pedido(nombre))
     return ruta
 
 
