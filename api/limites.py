@@ -34,6 +34,7 @@ from datetime import datetime
 from fastapi import HTTPException, Request
 
 from api.origen import origen_ajeno
+from core import reloj
 from seguridad import claves_api, limites, sesiones
 
 MENSAJE_ESCRITURAS = (
@@ -90,6 +91,6 @@ def limitar_escrituras(request: Request) -> None:
     equipo en su ruta (y en su cupo, con credencial o sin ella); sin lugar, 429."""
     if request.method not in METODOS_QUE_ESCRIBEN:
         return
-    espera = limites.ESCRITURAS.tomar(ip_de(request), cupo_de(request), datetime.now())
+    espera = limites.ESCRITURAS.tomar(ip_de(request), cupo_de(request), reloj.ahora_sin_zona())
     if espera:
         raise demasiadas(espera, MENSAJE_ESCRITURAS)

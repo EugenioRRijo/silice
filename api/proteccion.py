@@ -19,7 +19,6 @@ import ipaddress
 import logging
 import os
 from collections.abc import Mapping
-from datetime import datetime
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -28,6 +27,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from api.limites import METODOS_QUE_ESCRIBEN, ip_de, ruta_de
+from core import reloj
 from operacion.base_datos import ErrorDeBase
 from operacion.instalacion import sesion_de_instalacion
 from seguridad import claves_api, eventos
@@ -88,7 +88,7 @@ def exigir_clave(request: Request, accion: Accion | None) -> None:
     """`exigir_clave_api` con el alcance de la clave (R5, H09): 403 si su rol no permite `accion`
     (con `None`, cualquier rol). En un método que escribe deja en la solicitud la etiqueta de la
     clave, el método y la ruta, para que `FirmaDeLaClave` los anote si la acción se hace."""
-    ahora = datetime.now()
+    ahora = reloj.ahora_sin_zona()
     try:
         with sesion_de_instalacion() as sesion:
             fila = claves_api.verificar(sesion, request.headers.get(claves_api.CABECERA), ahora)
@@ -118,7 +118,7 @@ def _anotar_accion_con_clave(etiqueta: str, ip: str, detalle: str) -> None:
             eventos.registrar(
                 sesion,
                 "accion con clave de api",
-                datetime.now(),
+                reloj.ahora_sin_zona(),
                 login=etiqueta,
                 ip=ip,
                 detalle=detalle,

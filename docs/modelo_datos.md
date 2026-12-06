@@ -1093,3 +1093,30 @@ rama `feature/auditoria-nucleo`, que no se fusiona antes de `medicion-v1`.
 - **Adopción de una base creada con el modelo** (`migraciones/comun.py`): la revisión base de la 0.5.0 tolera un índice
   de más que no sea único (no cambia qué filas caben en la tabla). Uno que falte, o uno único de más, siguen haciendo la
   base no adoptable.
+
+### 17.3 Un solo reloj con zona y las fechas del núcleo en hora de Caracas (AUD-E2 parte 2, H07; sin migración)
+
+- **Un solo reloj:** `core/reloj.py`. `ahora()` da la hora de Caracas (UTC−4 fijo, sin horario de verano) con su
+  zona, sea cual sea la zona del equipo; `ahora_sin_zona()` es esa misma hora sin la zona, la que se guarda y la que
+  circula hoy por el programa. `en_caracas()` es el único lugar donde una fecha sin zona se interpreta: como hora de
+  Caracas, que es la hora con la que se escribieron. Ningún archivo de `core/` lee el reloj de otra forma, y fuera del
+  núcleo solo los pendientes de abajo (`tests/unit/test_reloj.py`, que no deja crecer la lista).
+- **Las fechas del núcleo** (las nueve columnas de fecha y hora de `core/models`) usan el tipo `FechaHora`
+  (`core/models/tipos.py`): en la base queda la hora de Caracas con el texto de siempre (`DATETIME` de SQLite) y la
+  zona la declara el tipo, no cada valor. Al guardar, una fecha con zona pasa a Caracas sin cambiar el instante; una
+  sin zona se toma como hora de Caracas. No hay migración y las consultas por fecha comparan igual.
+- **La cadena de sellos** pone en sus huellas `cadena.texto_de_fecha`: la hora de Caracas sin la zona, el mismo texto
+  con el que se selló siempre. Un eslabón ya sellado verifica igual y `version_formato` no sube, porque el texto no
+  cambia de forma; `cadena.json` del paquete lleva ese mismo texto. Antes, un cambio fechado con zona rompía la cadena
+  al recargarla (la base perdía la zona y la huella se había calculado con ella).
+- **Fuera del núcleo** las tablas guardan la hora de Caracas sin zona, tomada del mismo reloj (`ahora_sin_zona()`).
+  `seguridad/` no puede importar `core` (`tests/unit/test_arquitectura_s3.py`) y recibe la hora de quien la llama.
+- **Lo que falta del expediente:** leer las fechas con su zona. Ese paso cambia lo que comparan dos pruebas de
+  aceptación (`tests/integration/test_aceptacion_sf.py`) y el texto de fecha que la API de la Hoja manda a la
+  interfaz (gana `-04:00`); ningún monto cambia. Espera la decisión de Eugenio.
+- **Pendientes** (siguen con el reloj del equipo, sin zona): `aplicacion/hoja.py` y `api/rutas/libros.py` (sellados),
+  `asistente/registro.py` (congelado), hasta `medicion-v1`; `produccion/inventario.py` (`produccion/` solo importa
+  `core.contracts`, RT-7), los cuatro de `operacion/` que leen la hora (`eventos_perdidos.py`, `lanzador.py`,
+  `primer_arranque.py` y `respaldo.py`: la arista `operacion -> core` no está en la matriz de dependencias de
+  `tests/unit/test_arquitectura.py`) y `scripts/respaldo_local.py` (autónomo: corre sin el paquete del proyecto). Lo
+  que los primeros escriben en tablas del núcleo se toma como hora de Caracas.

@@ -8,7 +8,6 @@ routers se incluyen sin dependencias propias, salvo los de libros (RS2-5).
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import datetime
 
 from fastapi import Depends, FastAPI
 from starlette.concurrency import run_in_threadpool
@@ -90,6 +89,7 @@ from api.rutas import (
 )
 from api.sesion_web import exigir_clave_o_sesion
 from aplicacion import casos as casos_aplicacion
+from core import reloj
 from operacion import config, primer_arranque
 from operacion.instalacion import sesion_de_instalacion
 from operacion.version import version
@@ -113,7 +113,7 @@ def _preparar_primer_arranque() -> None:
     normal sigue funcionando."""
     try:
         with sesion_de_instalacion() as sesion:
-            primer_arranque.asegurar_codigo(sesion, config.carpeta_datos(), datetime.now())
+            primer_arranque.asegurar_codigo(sesion, config.carpeta_datos(), reloj.ahora_sin_zona())
     except Exception:  # noqa: BLE001
         logging.getLogger("silice.api").exception("no se pudo preparar el primer arranque")
     try:  # BCP-2: lo que dejó en la cuarentena un corte a mitad de una creación

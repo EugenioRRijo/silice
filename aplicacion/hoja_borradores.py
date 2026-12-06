@@ -47,6 +47,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from aplicacion.hoja import Borrador, VersionAbierta
+from core.reloj import ahora_sin_zona
 
 if TYPE_CHECKING:
     from aplicacion.desperdicio import TrazaDesperdicio
@@ -142,7 +143,7 @@ class Registro:
 
     def __init__(
         self,
-        reloj: Callable[[], datetime] = datetime.now,
+        reloj: Callable[[], datetime] = ahora_sin_zona,
         *,
         por_ficha: int = POR_FICHA,
         globales: int = GLOBALES,

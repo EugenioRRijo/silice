@@ -41,7 +41,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -54,7 +54,7 @@ from aplicacion.desperdicio import TrazaDesperdicio, guardar_trazas, trazas_vige
 from aplicacion.frentes import MENSAJE_RESERVADO, con_frente, es_reservado
 from aplicacion.hoja_desperdicio import unir
 from aplicacion.listas_para_armar import lista_de_hoy, lista_para_armar
-from core import models
+from core import models, reloj
 from core.budget.moneda import moneda_del_proyecto
 from core.catalog import Catalogo, CatalogoIncompleto
 from core.catalog.origen import fijar_referencia
@@ -329,7 +329,7 @@ def _trazar(sesion: Session, codigo: str, apu: ApuDelLibro, responsable: str) ->
     unidas = unir(apu.trazas, antes)
     if unidas != antes:
         # la hora solo fecha el rastro de la traza; no entra en ninguna cifra (como Componer)
-        ahora = datetime.now().replace(microsecond=0)
+        ahora = reloj.ahora_sin_zona().replace(microsecond=0)
         guardar_trazas(sesion, codigo, unidas, ahora=ahora, responsable=responsable)
 
 
