@@ -40,6 +40,7 @@ from sqlalchemy.orm import Session
 
 from api import caso_web
 from api.dependencias import (
+    MAYOR_ID,
     SesionInstalacionDep,
     SesionInstalacionEscrituraDep,
     abridor_de_la_carpeta,
@@ -73,8 +74,6 @@ MENSAJE_FORMA_LEIDAS = (
 MENSAJE_FORMA_PREFERENCIAS = (
     "Las preferencias no son válidas: indique cada categoría por su nombre y si queda activa."
 )
-#: El mayor `id` que cabe en el INTEGER de SQLite (64 bits con signo).
-_MAYOR_ID = 2**63 - 1
 
 
 class _RutaNotificaciones(RutaSinCache, RutaSinEco):
@@ -127,7 +126,7 @@ class NotificacionesRespuesta(BaseModel):
 
 
 class MarcarLeidasEntrada(BaseModel):
-    ids: list[Annotated[int, Field(gt=0, le=_MAYOR_ID)]] | None = Field(
+    ids: list[Annotated[int, Field(gt=0, le=MAYOR_ID)]] | None = Field(
         default=None, max_length=MAXIMO_NOTIFICACIONES * 2
     )
     todas: bool = False
