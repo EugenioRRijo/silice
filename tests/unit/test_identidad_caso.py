@@ -1,7 +1,9 @@
 """La vida de la identidad de un caso en las órdenes de `operacion` (R7, H11; spec de membresía §5).
 
 Oráculos a mano: la forma de un identificador (32 cifras hexadecimales en minúscula) escrita aquí
-como expresión regular, y las tablas hechas a mano, sin los `CHECK`, con SQL literal. Crear un caso
+como expresión regular, y las tablas hechas a mano, sin los `CHECK`, con SQL literal. La identidad
+que deja cada orden se lee con `sqlite3` (`tests.fixtures.membresia.identidad`), nunca con
+`identidad_de`, que se prueba aparte: un lector roto no puede tapar una orden rota. Crear un caso
 le da una identidad; subir y adoptar le dan siempre una nueva, también a un `.db` que ya trae otra
 (aunque traiga dos filas), y adoptar no toca el original; renombrar y restaurar la conservan.
 `identidad_de` da `None` sin archivo, sin la tabla o con la tabla vacía, y `BaseIlegible` con un
@@ -35,6 +37,7 @@ from operacion.base_datos import (
     restaurar_juego,
     subir_caso,
 )
+from tests.fixtures.membresia import identidad
 
 IDENTIFICADOR = re.compile(r"[0-9a-f]{32}")
 UNO = "0123456789abcdef0123456789abcdef"
@@ -43,7 +46,9 @@ SIN_IDENTIDAD = "caso_0026_indices_fk"  # la revisión anterior a `caso_0027_ide
 
 
 def _valida(ruta: Path) -> str:
-    identificador = identidad_de(ruta)
+    """La identidad guardada en `ruta`, leída con `sqlite3` (no con `identidad_de`, que se
+    prueba aquí), y con la forma de un identificador."""
+    identificador = identidad(ruta)
     assert identificador is not None and IDENTIFICADOR.fullmatch(identificador), identificador
     return identificador
 
@@ -126,7 +131,7 @@ def test_adoptar_da_una_identidad_nueva_y_no_toca_el_original(tmp_path: Path) ->
 
     assert _valida(copia) != del_original
     assert respaldo.huella(origen) == huella
-    assert identidad_de(origen) == del_original
+    assert identidad(origen) == del_original
 
 
 def test_adoptar_una_base_en_head_sin_la_tabla_no_deja_la_copia(tmp_path: Path) -> None:
@@ -148,11 +153,11 @@ def test_renombrar_y_restaurar_conservan_la_identidad() -> None:
     juego = respaldar_todo()
 
     sur = norte.rename(norte.with_name("sur.db"))
-    assert identidad_de(sur) == identificador
+    assert identidad(sur) == identificador
 
     restaurar_juego(juego, solo_caso="norte")
-    assert identidad_de(norte) == identificador
-    assert identidad_de(sur) == identificador
+    assert identidad(norte) == identificador
+    assert identidad(sur) == identificador
 
 
 # --- identidad_de ---------------------------------------------------------------------------------
@@ -185,8 +190,9 @@ def test_con_la_tabla_vacia_hecha_con_create_all_no_hay_identidad(tmp_path: Path
 def test_leer_la_identidad_no_escribe_en_el_archivo(tmp_path: Path) -> None:
     ruta = _en_head_fuera_de_casos(tmp_path)
     huella = respaldo.huella(ruta)
-    _valida(ruta)
+    leida = identidad_de(ruta)
     assert respaldo.huella(ruta) == huella
+    assert leida == _valida(ruta)
 
 
 @pytest.mark.parametrize("mal_formado", ["no-es-una-identidad", UNO.upper(), UNO[:-1]])
