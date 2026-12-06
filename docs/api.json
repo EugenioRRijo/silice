@@ -3826,6 +3826,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
               "exclusiveMinimum": 0,
               "description": "El `id` de `GET /v1/cuentas`",
               "title": "Usuario Id"
@@ -3932,6 +3933,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
               "exclusiveMinimum": 0,
               "description": "El `id` de `GET /v1/cuentas`",
               "title": "Usuario Id"

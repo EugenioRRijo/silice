@@ -46,6 +46,9 @@ USUARIO_SIN_CLAVE = "api (sin clave)"
 #: El `usuario` de lo que escriben las rutas con clave (RT-S4-4): `exigir_clave_api` no entrega la
 #: identidad de la clave a la ruta, así que la bitácora dice solo que fue por la API.
 USUARIO_API = "api (clave de API)"
+#: El mayor `id` que cabe en el INTEGER de SQLite (64 bits con signo): el tope de un `id` que
+#: llega en una ruta, para que lo que no cabe dé el 422 de la ruta y no llegue a la base.
+MAYOR_ID = 2**63 - 1
 _motores: dict[str, Engine] = {}
 _cerrojo = threading.Lock()
 

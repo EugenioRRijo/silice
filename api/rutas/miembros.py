@@ -42,6 +42,7 @@ from sqlalchemy.orm import Session
 
 from api import caso_web
 from api.dependencias import (
+    MAYOR_ID,
     SesionInstalacionDep,
     SesionInstalacionEscrituraDep,
     obtener_motor,
@@ -63,7 +64,7 @@ _registro = logging.getLogger("silice.miembros")
 router = APIRouter(prefix="/v1/casos", tags=["miembros"], route_class=RutaCuentas)
 
 Caso = Annotated[str, EnLaRuta(max_length=200, description="El nombre de `GET /v1/casos`")]
-UsuarioId = Annotated[int, EnLaRuta(gt=0, description="El `id` de `GET /v1/cuentas`")]
+UsuarioId = Annotated[int, EnLaRuta(gt=0, le=MAYOR_ID, description="El `id` de `GET /v1/cuentas`")]
 
 
 class MiembroRespuesta(BaseModel):
