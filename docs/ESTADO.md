@@ -201,9 +201,11 @@ subir nada.
 - **Ola 2 CERRADA el mismo día** ([bitácora](bitacora/2026-12-03-d1-ola2-cierre.md)).
   - La frontera de errores (tareas 8, 9, 10 y 27) y la calidad (16, 24 y 17 parcial) quedaron unidas en `feature/deuda-d1`.
   - Las tres CI están en verde, y la supervisión de ECC no encontró nada bloqueante.
-- **En curso:**
-  - la línea de seguridad, tareas 21, 22 y 25 de la auditoría del tutor, en `feature/deuda-d1-seguridad`;
-  - la línea de datos, la tarea 23 sin `instalacion.db` y las pruebas intermitentes, en `feature/deuda-d1-datos`.
+- **2026-12-06: líneas de seguridad (tareas 21 y 22) y de datos (tarea 23) UNIDAS en `feature/deuda-d1`** (e51d496e;
+  [bitácora](bitacora/2026-12-06-d1-seguridad-y-datos.md)).
+  - Una revisión adversarial sostuvo 4 hallazgos menores. Se arreglaron en su causa, y ECC aprobó cada rama.
+  - La suite unida dio 14.781 pruebas en verde, y la CI (run 47612707096) también está en verde.
+- **En curso:** la tarea 25 (membresía por caso). Su especificación pasa una revisión adversarial antes de construirse.
 - **Decisiones de Eugenio (2026-12-03), con la recomendación:**
   - `a_decimal` (`asistente/herramientas.py`, congelado) espera al próximo re-congelado, el de después de `medicion-v1`.
   - Las copias del punto de miles en `adapters/` y las cuatro de `_parsear_especificaciones` llevan una «prueba de
