@@ -5,27 +5,29 @@
 Esta página es la **única fuente del estado actual**. Los planes de la raíz y de [planes/](planes/) y la
 [bitácora](bitacora/) cuentan cómo se llegó aquí; si dicen otra cosa, manda esta página. Las cifras de pruebas y de
 requisitos no se repiten aquí: viven en su fuente ([metodologia.md §5](metodologia.md)). Lo que esta página decía hasta
-el 2026-12-06, punto por punto, está tal cual en el [estado histórico](bitacora/2026-12-06-estado-historico.md).
+el 2026-12-06, punto por punto, está tal cual en el [estado histórico](bitacora/2026-12-06-estado-historico.md). Allí
+está también, en su última sección, lo que la página de `main` contaba de `feature/front-b1` (#163).
 
 ## Tablero (2026-12-06)
 
 | Bloque | Dónde | Estado | Qué falta | Quién |
 |---|---|---|---|---|
-| Rediseño del front: cara «Papel y resaltador», Presupuesto nuevo y Auditar un libro | PR #163, `feature/front-b1` | CI verde; sin conflictos con `main` | Fusionarlo, primero | Eugenio |
-| Cadena con IA, Etapa 0: protocolo, bancos ficticios y medición de A y B | PR #164, `feature/cadena-ia` | Árbitro aprobado; CI verde; sin conflictos | Fusionarlo, después de #163 | Eugenio |
-| Marca `medicion-v1`: la versión que se mide con personas | `main` | Tope: 2026-12-16 | Ponerla cuando entren #163 y #164 | Eugenio |
-| Etapa 2: especificaciones A y B, y el ERS con RF-243 y RF-244 | `feature/etapa2-especificaciones`, sin PR | Especificaciones aprobadas; CI 47620394396 verde sobre f233fe5b | Abrir el PR cuando entre #164; fusionarlo del 17 al 31-12 | Claude abre; Eugenio fusiona |
-| Auditoría del tutor, parte de CI (R8 y R13) | `feature/auditoria-tutor-ci`, sin PR | Hecha; CI verde | Fusionarla del 17 al 31-12 | Eugenio |
-| Deuda D-1 | `feature/deuda-d1` (d2f7acfd), sin PR, apilada sobre `feature/front-b1` | Unidas las tareas 1 a 4, 6 a 25 y 27 (la 17 y la 23, en parte); CI 47657003293 verde | Cerrarla en ramas hasta el 16-12: el resto de la 23, la 17 y la 26 (la 5 va con lo sellado, §5); fusionarla del 17 al 31-12 | Claude construye; Eugenio fusiona |
+| Rediseño del front: cara «Papel y resaltador», Presupuesto nuevo y Auditar un libro | `main`: PR #163, unión `fc3fd7c6` | Fusionado el 2026-12-06; CI de `main` 47661092333 en verde | Nada. El front quedó reabierto (fila «Front») | Claude lo fusionó con la aprobación de Eugenio |
+| Cadena con IA, Etapa 0: protocolo, bancos ficticios y medición de A y B | `main`: PR #164, unión `073b8202` | Fusionado el 2026-12-06. Antes se unió `main` en la rama (`23ddeac6`) y su CI 47661291880 salió en verde. CI de `main` sobre `073b8202`: 47663551698, en verde en el intento 2 (el 1 falló solo en una prueba intermitente; fila de abajo) | Nada | Claude lo fusionó con la aprobación de Eugenio |
+| Marca `medicion-v1`: la versión que se mide con personas | `main`: etiqueta anotada `f4905816` sobre `073b8202`, publicada en GitHub | Puesta el 2026-12-06. Antes se comprobó que `core/`, `aplicacion/hoja.py` y los 11 archivos sellados no cambiaron desde `reglas-congeladas-2026-11-24` (`git diff` vacío) | Nada. Las sesiones con personas usan esta versión | Claude |
+| Prueba intermitente de la interfaz | `frontend-desktop/src/marco/EspacioDeCuenta.test.tsx:161` | Hizo fallar el intento 1 de la CI 47663551698 (1 de 6.125 pruebas): carrera con el `h1` del esqueleto de carga | Arreglarla, aparte | Claude |
+| Etapa 2: especificaciones A y B, y el ERS con RF-243 y RF-244 | `feature/etapa2-especificaciones`, sin PR | Especificaciones aprobadas. `main` unido el 2026-12-06 (`8e407d28`); su CI se lanzó al subirla. La anterior, 47620394396, en verde sobre `f233fe5b` | Abrir el PR y fusionarlo del 17 al 31-12, después de `medicion-v1` | Claude abre y fusiona, con el visto bueno de Eugenio |
+| Auditoría del tutor, parte de CI (R8 y R13) | `feature/auditoria-tutor-ci`, sin PR | Hecha; CI verde | Fusionarla del 17 al 31-12 | Claude, con el visto bueno de Eugenio |
+| Deuda D-1 | `feature/deuda-d1` (d2f7acfd), sin PR; salió de `feature/front-b1`, que ya está en `main` | Unidas las tareas 1 a 4, 6 a 25 y 27 (la 17 y la 23, en parte); CI 47657003293 verde | Cerrarla en ramas hasta el 16-12: el resto de la 23, la 17 y la 26 (la 5 va con lo sellado, §5); fusionarla del 17 al 31-12 | Claude construye y fusiona, con el visto bueno de Eugenio |
 | Índices de `instalacion.db` (`ins_0019`, resto de la tarea 23) | `feature/deuda-d1-indices-instalacion`, solo en el equipo | En construcción | Terminarla y unirla a `feature/deuda-d1`; no entra antes de `medicion-v1` | Claude |
-| Carril del núcleo: AUD-E1 (cascadas) y AUD-E2 (índices y fechas con zona) | `feature/auditoria-nucleo`, solo en el equipo | En construcción; aval comunicado | Seguir con AUD-E4, AUD-E3 y AUD-E6 y cerrarlo en ramas hasta el 16-12; fusionarlo del 17 al 31-12 | Claude construye; Eugenio fusiona |
-| NUC-E1: alias «ton» y «litro» en el núcleo | PR #100, `feature/nucleo-alias-ton-litro` | Aval comunicado; en conflicto con `main`; su CI del 2026-11-04 falló | Ponerlo al día; fusionarlo cuando entren #163 y #164 (ver el punto 3 de abajo) | Claude lo pone al día; Eugenio fusiona |
+| Carril del núcleo: AUD-E1 (cascadas) y AUD-E2 (índices y fechas con zona) | `feature/auditoria-nucleo`, solo en el equipo | En construcción; aval comunicado | Seguir con AUD-E4, AUD-E3 y AUD-E6 y cerrarlo en ramas hasta el 16-12; fusionarlo del 17 al 31-12 | Claude construye y fusiona, con el visto bueno de Eugenio |
+| NUC-E1: alias «ton» y «litro» en el núcleo | PR #100, `feature/nucleo-alias-ton-litro` | Aval comunicado; en conflicto con `main`; su CI del 2026-11-04 falló. No se fusionó el 2026-12-06: cambia `core/` y la huella del experimento | Ponerlo al día y fusionarlo después de `medicion-v1`, en la tanda del 17 al 31-12 | Claude lo pone al día y lo fusiona, con el visto bueno de Eugenio |
 | Detenido por el sello hasta `medicion-v1` | — | La tarea 5 de D-1, `a_decimal`, AUD-E5 y los expedientes que tocan reglas selladas | La 5, `a_decimal` y AUD-E5: del 17 al 31-12, con un solo re-congelado con acta. Los expedientes de reglas selladas: después de `medicion-v1` (§5) | Claude |
 | Anteproyecto v9 y reparto con Nicolaz | Word, fuera del repositorio | 3 comentarios sin responder; DR7 sin hablar | Responderlos; hablar DR7 | Eugenio |
 | Escritos formales: carta a la empresa y mensaje al experto | Carpeta «Decisiones Silice», fuera del repositorio | En pausa por decisión de Eugenio (2026-12-03, §4) | Nada, hasta que Eugenio los retome | Eugenio |
 | Código terminado antes de marzo | [Enmienda del plan maestro del 2026-12-06](planes/2026-11-29-plan-maestro-tesis.md) | Decidido por Eugenio el 2026-12-06 | Seguir el calendario de abajo | Claude, el código; Eugenio, la tesis |
 | Capacidades A (cotizaciones) y B (sentido de los APU) | Especificaciones en `feature/etapa2-especificaciones` | Aprobadas; sin construir | Empezar del 17 al 31-12; completas, con sus pantallas, en enero; piloto y corrida oficial con la API del 1 al 15-02 (tope 20 USD) | Claude |
-| Front (`frontend-desktop/`) | — | Cerrado (2026-12-03: «no hagas nada aún») | Se reabre al fusionar #163, solo para las pantallas de A y B y la de miembros | Claude |
+| Front (`frontend-desktop/`) | — | Reabierto el 2026-12-06 al fusionar #163 (Eugenio: «Al fusionar #163»), solo para las pantallas de A y B y la de miembros | Lo demás del front sigue para después de medir (§5, punto 7) | Claude |
 | Metas de código ordenado y validado (mención publicación) | §5 | Adoptadas por Eugenio el 2026-12-06 | Llegar a cada meta (§5; el plazo lo fija la enmienda del plan maestro) | Claude |
 
 ### Calendario hasta el código terminado (decisión de Eugenio, 2026-12-06)
@@ -36,34 +38,30 @@ tesis con Nicolaz y los expertos». Manda la
 
 | Cuándo | El código (Claude) | Eugenio |
 |---|---|---|
-| Hasta el 16-12 | Cerrar D-1 y el carril del núcleo en ramas | Fusionar #163 y #164; poner `medicion-v1` |
-| Del 17 al 31-12 | Lo sellado (tarea 5, `a_decimal` y AUD-E5) con un solo re-congelado con acta; empezar las capacidades A y B en paralelo | Fusionar D-1 y el carril del núcleo |
+| Hasta el 16-12 | Cerrar D-1 y el carril del núcleo en ramas | Hecho el 2026-12-06: #163 y #164 fusionados y `medicion-v1` puesta |
+| Del 17 al 31-12 | Lo sellado (tarea 5, `a_decimal` y AUD-E5) con un solo re-congelado con acta; empezar las capacidades A y B en paralelo; abrir y fusionar los PR de después de `medicion-v1` | Dar el visto bueno a cada fusión |
 | Enero | A y B completas, con sus pantallas, y el orden del código | Escribir la tesis con Nicolaz y los expertos |
 | Del 1 al 15-02 | El piloto y la corrida oficial con la API (tope 20 USD) | Sigue la tesis |
-| Del 16 al 28-02 | La validación y la marca `v1.0-tesis`: código terminado | Sigue la tesis |
+| Del 16 al 28-02 | La validación y la marca `v2.0-tesis`: código terminado | Sigue la tesis |
 | Marzo | Margen de pruebas y control: solo arreglos | — |
 
 ### Lo que depende de Eugenio, en el orden en que conviene hacerlo
 
-1. **Fusionar el PR #163** (rediseño del front), antes del 16-12. Va primero: D-1 está apilada encima. Al fusionarlo se
-   reabre el front, solo para las pantallas de A y B y la de miembros («Al fusionar #163»).
-2. **Fusionar el PR #164** (cadena con IA, Etapa 0), antes del 16-12.
-3. **El PR #100** (alias «ton» y «litro»): el plan es que lo fusione cuando entren #163 y #164, después de que Claude
-   lo ponga al día. Ojo: cambia `core/contracts/unidades.py` y la huella del experimento, y la regla del 2026-11-25
-   dice que `core/` no cambia antes de `medicion-v1`. Si prefiere respetarla, va con el punto 7.
-4. **Hablar DR7 con Nicolaz.** El tope era hoy, 2026-12-06 (con D6).
-5. **Responder en el Word de la v9 los 3 comentarios:** la fuente de las 4 horas y las 4 reuniones, el día de la
+1. **Hablar DR7 con Nicolaz.** El tope era hoy, 2026-12-06 (con D6).
+2. **Responder en el Word de la v9 los 3 comentarios:** la fuente de las 4 horas y las 4 reuniones, el día de la
    Gaceta 6.806 y los editores de Hart y Staveland.
-6. **Poner la marca `medicion-v1` en `main` antes del 2026-12-16.** Antes de la prueba con personas, ratificar las
-   tarjetas T8 (§4).
-7. **Del 17 al 31-12, después de `medicion-v1`, fusionar en este orden:** `feature/etapa2-especificaciones`,
-   `feature/auditoria-tutor-ci`, `feature/deuda-d1` y el carril del núcleo (que salió de D-1). Claude abre los PR.
-8. **Enero y febrero:** escribir la tesis con Nicolaz y los expertos.
-9. **Opcional:** decir si quiere una ruta para cambiar el alcance de una clave de API. Hoy se revoca la clave y se crea
+3. **Antes de la prueba con personas** (sobre `medicion-v1`, puesta el 2026-12-06), ratificar las tarjetas T8 (§4).
+4. **Del 17 al 31-12, después de `medicion-v1`, dar el visto bueno a cada fusión, en este orden:**
+   `feature/etapa2-especificaciones`, `feature/auditoria-tutor-ci`, `feature/deuda-d1` y el carril del núcleo (que
+   salió de D-1). En la misma tanda va el PR #100, puesto al día. Claude abre cada PR y lo fusiona cuando su CI está en
+   verde.
+5. **Enero y febrero:** escribir la tesis con Nicolaz y los expertos.
+6. **Opcional:** decir si quiere una ruta para cambiar el alcance de una clave de API. Hoy se revoca la clave y se crea
    otra.
 
-Sin fecha: lo que está en §4. Los escritos formales siguen en pausa por su decisión. La tesis se entrega en
-**junio de 2027**.
+Ya hecho el 2026-12-06: aprobó fusionar #163 y #164 («fusiona las PR necesarias, lo apruebo»), y la marca
+`medicion-v1` quedó puesta. Sin fecha: lo que está
+en §4. Los escritos formales siguen en pausa por su decisión. La tesis se entrega en **junio de 2027**.
 
 ### Reglas que rigen hoy
 
@@ -75,7 +73,8 @@ Sin fecha: lo que está en §4. Los escritos formales siguen en pausa por su dec
   cambian `core/`, los archivos sellados por la etiqueta `reglas-congeladas-2026-11-24` ni `aplicacion/hoja.py`. La
   etiqueta está sobre `723fb7ed` y guarda la huella SHA-256 de reglas, umbrales, criterio de fracaso y taxonomía de
   plantilla. La prueba con personas se hace sobre esa versión, y nada cambia entre sesiones. Eugenio ratificó
-  «Respetar el sello» el 2026-12-06: «Sí, hasta medicion-v1».
+  «Respetar el sello» el 2026-12-06: «Sí, hasta medicion-v1». Por eso el PR #100 no entró con #163 y #164. La marca
+  quedó puesta el mismo 2026-12-06 (tablero).
 - **Aval del tutor.** El 2026-12-06 Eugenio escribió: «el tutor avala toda decisión». Queda como aval comunicado por
   Eugenio para todo lo que esperaba al tutor: el PR #100 (NUC-E1), los
   [expedientes AUD-E1 a AUD-E6](expedientes/2026-12-03-expedientes-auditoria.md), los expedientes de `core/` de §5 y
@@ -84,38 +83,59 @@ Sin fecha: lo que está en §4. Los escritos formales siguen en pausa por su dec
 - **Hookify.** La regla que bloquea `core/` (`.claude/hookify.bloquear-core-sin-expediente.local.md`) está apagada
   desde el 2026-12-06, con autorización de Eugenio («Apágala tú»). Es solo mientras dura el carril del núcleo: se
   enciende al cerrarlo.
-- **Código terminado antes de marzo** (2026-12-06): el calendario de arriba.
-- **El front se reabre al fusionar #163** (2026-12-06, Eugenio: «Al fusionar #163»), solo para las pantallas de A y B y
-  la de miembros. Hasta entonces sigue «no hagas nada aún» (2026-12-03).
+- **Código terminado antes de marzo** (2026-12-06): el calendario de arriba. La marca final se llama **`v2.0-tesis`**:
+  `v1.0-tesis` ya existe (2026-10-15, «release: version 1.0 para la tesis», sobre `v1.0.0`) y una etiqueta publicada
+  no se mueve ([enmienda del plan maestro](planes/2026-11-29-plan-maestro-tesis.md)).
+- **El front está reabierto desde el 2026-12-06**, al fusionar #163 (Eugenio: «Al fusionar #163»), solo para las
+  pantallas de A y B y la de miembros. Lo demás del front sigue para después de medir (§5, punto 7).
 - **Metas de código ordenado y validado para la mención publicación** (2026-12-06, Eugenio: «Adoptarlas»): §5.
 - **La API de Gemini va al final** (2026-12-02): Eugenio dijo «dejemos pendiente esa api, ese será el último paso que
   hagamos» (§4). Con el calendario, el piloto y la corrida oficial van del 1 al 15-02.
-- `main` la fusiona Eugenio en GitHub. El trabajo nuevo vive en ramas `feature/*`, con su PR.
+- **Quién fusiona** (desde el 2026-12-06): Claude abre cada PR y lo fusiona en `main` con el visto bueno de Eugenio,
+  cuando su CI está en verde. Así entraron #163 y #164 (Eugenio: «fusiona las PR necesarias, lo apruebo») y así van las
+  fusiones de después de `medicion-v1`. El trabajo nuevo vive en ramas `feature/*`, con su PR.
 
 ## 1. Qué hay en `main`
 
-`main` está en `3ea5e986` (PR #162, 2026-11-26) y es **el programa completo**:
+`main` está en `073b8202` (PR #164, 2026-12-06), con la marca `medicion-v1` (etiqueta anotada `f4905816`), y es **el
+programa completo**:
 - la API FastAPI (`api/`) y la interfaz React (`frontend-desktop/`), en un solo proceso Uvicorn;
 - los módulos Auditoría, Presupuestos y obras, y Producción;
 - el instalador con huella SHA-256 firmada.
 
 Streamlit y el Visor 3D se retiraron el 2026-10-21 (enmienda de [arquitectura.md](arquitectura.md)). Lo último que
-entró fue la fase B0 de la reestructuración del front (#161) y esta página al día (#162). Lo que entró del 2026-11-04
-al 2026-11-26, PR por PR, está en el [estado histórico](bitacora/2026-12-06-estado-historico.md), §1; lo que cambia en
-cada versión, en el [CHANGELOG](../CHANGELOG.md).
+entró, el 2026-12-06, lo fusionó Claude con la aprobación de Eugenio:
+- **#163, la reestructuración del front** (`feature/front-b1`; unión `fc3fd7c6`; CI de `main` 47661092333 en verde):
+  la cara «Papel y resaltador» en claro y oscuro, el marco y el Inicio, el Presupuesto nuevo (B1), Auditar un libro con
+  su «Qué hacer» (B2), el registro con código de 20 caracteres, las notificaciones y la fecha de entrega, la actividad
+  por persona, los gráficos y la accesibilidad. Trae también E3 (el cliente en la cabecera de la obra) y E4 (los avisos
+  agrupados en uno). Sus requisitos son RF-215 a RF-225 (enmienda del 2026-11-28 del [ERS](ERS.md)). No cambió `core/`
+  ni `aplicacion/hoja.py`. Qué trae en detalle, cómo se verificó y su plan de cierre: la última sección del
+  [estado histórico](bitacora/2026-12-06-estado-historico.md).
+- **#164, la Etapa 0 de la cadena con IA** (`feature/cadena-ia`; unión `073b8202`): el
+  [protocolo de evaluación](tesis/2026-11-29-protocolo-evaluacion-ia.md) de A y B, los bancos ficticios con su línea
+  base y su medición (`scripts/medicion_ia/`), y los ADR 13 a 18, con el árbitro aprobado. Antes de fusionarlo se unió
+  `main` en la rama (`23ddeac6`; el único conflicto, `CHANGELOG.md`, se resolvió conservando las dos entradas) y su CI
+  47661291880 salió en verde. El árbol de `073b8202` es el mismo de `23ddeac6`. CI de `main` sobre `073b8202`:
+  47663551698, en verde en el intento 2; el intento 1 falló solo en la prueba intermitente
+  `frontend-desktop/src/marco/EspacioDeCuenta.test.tsx:161` (§5, punto 9).
+
+GitHub borró las ramas `feature/front-b1` y `feature/cadena-ia`. Antes de eso, lo último había sido la fase B0 de la
+reestructuración del front (#161) y esta página al día (#162). Lo que entró del 2026-11-04 al 2026-11-26, PR por PR,
+está en el [estado histórico](bitacora/2026-12-06-estado-historico.md), §1; lo que cambia en cada versión, en el
+[CHANGELOG](../CHANGELOG.md).
 
 ## 2. PR y ramas abiertas
 
-Comprobado el 2026-12-06 con `gh pr list --state open`, `git ls-remote --heads origin` y `git branch -r --merged`.
+Comprobado el 2026-12-06 con `gh pr list --state open`, `gh pr view`, `git ls-remote --heads origin` y
+`git branch -r --merged`. #163 y #164 se fusionaron ese día (§1).
 
 | PR o rama | Qué trae | Estado |
 |---|---|---|
-| #163 `feature/front-b1` (23accdfb) | La reestructuración del front: cara «Papel y resaltador» en claro y oscuro, marco e Inicio, Presupuesto nuevo (B1), Auditar un libro (B2), registro con código, notificaciones y fecha de entrega, actividad, gráficos y accesibilidad | CI verde; sin conflictos. Lo fusiona Eugenio, primero |
-| #164 `feature/cadena-ia` (81fc4c7e) | Etapa 0 de la cadena con IA: el [protocolo de evaluación](tesis/2026-11-29-protocolo-evaluacion-ia.md) de A y B, los bancos ficticios con su línea base y su medición (`scripts/medicion_ia/`), y los ADR 13 a 18 | Árbitro aprobado; CI verde; sin conflictos. Después de #163 |
-| #100 `feature/nucleo-alias-ton-litro` (dd70dfa1) | Alias «ton»→t y «lt»/«litro»→l en `core/contracts/unidades.py` (expediente NUC-E1, [bitácora](bitacora/2026-10-sf-expedientes.md)) y su re-congelado del 2026-11-04 | Aval comunicado (2026-12-06). En conflicto con `main`; su CI del 2026-11-04 falló en Ubuntu y Windows. Claude lo pone al día; Eugenio lo fusiona (tablero, punto 3) |
-| `feature/etapa2-especificaciones` (f233fe5b en GitHub) | Especificaciones A y B, el plan de D-1, las enmiendas del ERS (hasta RF-243 y RF-244), las bitácoras de D-1 y los expedientes de la auditoría del tutor | Sin PR; apilada sobre #164. CI 47620394396 verde sobre f233fe5b. En el equipo lleva además commits de documentos sin subir. PR cuando entre #164 |
+| #100 `feature/nucleo-alias-ton-litro` (dd70dfa1) | Alias «ton»→t y «lt»/«litro»→l en `core/contracts/unidades.py` (expediente NUC-E1, [bitácora](bitacora/2026-10-sf-expedientes.md)) y su re-congelado del 2026-11-04 | Aval comunicado (2026-12-06). En conflicto con `main`; su CI del 2026-11-04 falló en Ubuntu y Windows. No se fusionó el 2026-12-06: cambia `core/` y la huella del experimento, así que va después de `medicion-v1` (tablero). Claude lo pone al día |
+| `feature/etapa2-especificaciones` | Especificaciones A y B, el plan de D-1, las enmiendas del ERS (hasta RF-243 y RF-244), las bitácoras de D-1 y los expedientes de la auditoría del tutor | Sin PR. `main` (`073b8202`) unido el 2026-12-06 en `8e407d28` y subida ese día, con su CI lanzada; la anterior, 47620394396, en verde sobre `f233fe5b`. PR después de `medicion-v1` |
 | `feature/auditoria-tutor-ci` (dc9e4ab5) | R8 (Actions fijadas por SHA y vigilancia de dependencias) y la CI de R13 (cobertura de `aplicacion`, `produccion` y `fusion`; piso global del 90 % en Linux) | Sin PR; CI 47165810739 verde. Se fusiona después de `medicion-v1` |
-| `feature/deuda-d1` (d2f7acfd) | D-1 unida (tablero) | Sin PR; apilada sobre `feature/front-b1`. CI 47657003293 verde en sus siete trabajos. Se fusiona después de `medicion-v1` |
+| `feature/deuda-d1` (d2f7acfd) | D-1 unida (tablero) | Sin PR; salió de `feature/front-b1`, que ya está en `main`. CI 47657003293 verde en sus siete trabajos. Se fusiona después de `medicion-v1` |
 | `archivo/b1-11-intento` (f13ad7f1) | El intento de B1-11 de Gemini, que no quedó en verde (tarea T11 del plan de cierre del front) | No se fusiona. Su trabajo no está en ninguna otra rama: borrarla lo decide Eugenio |
 
 **Solo en el equipo, sin subir:** `feature/deuda-d1-indices-instalacion` (en `.worktrees/tanda`) y
@@ -141,6 +161,12 @@ del repositorio, en `C:\RespaldoSilice\worktrees-2026-11-24` y `C:/Users/euger/S
   hookify que bloquea `core/` está apagada mientras dura.
 
 Lo último que se cerró, con su bitácora:
+- **2026-12-06:** #163 y #164, fusionados en `main` (§1). Con #163 quedan resueltas las decisiones E1 a E5 del
+  [plan de cierre del front](planes/2026-11-28-plan-cierre-rama-front.md): E1 y E2 el 2026-12-03, E3 y E4 construidas
+  en `23accdfb` y E5 (fusionar el PR) el 2026-12-06.
+- **2026-12-06:** la marca `medicion-v1`, etiqueta anotada `f4905816` sobre `073b8202`, publicada en GitHub. Antes de
+  ponerla se comprobó que `core/`, `aplicacion/hoja.py` y los 11 archivos sellados no cambiaron desde
+  `reglas-congeladas-2026-11-24` (`git diff` vacío).
 - **2026-12-06:** la membresía por caso (tarea 25), unida en `feature/deuda-d1`
   ([bitácora](bitacora/2026-12-06-d1-membresia.md)).
 - **2026-12-06:** las líneas de seguridad (tareas 21 y 22) y de datos (tarea 23), unidas
@@ -151,7 +177,7 @@ Lo último que se cerró, con su bitácora:
 - **2026-12-03:** la auditoría técnica del tutor, H01 a H22 y R1 a R15
   ([bitácora](bitacora/2026-12-03-auditoria-del-tutor.md)).
 - **2026-12-02:** la Etapa 2, olas 3 a 5 ([bitácora](bitacora/2026-12-02-etapa2-olas-3-a-5.md)).
-- **2026-12-01:** la Etapa 0 de la cadena con IA, hoy en el PR #164 (estado histórico, §4).
+- **2026-12-01:** la Etapa 0 de la cadena con IA, en `main` desde el 2026-12-06 con #164 (estado histórico, §4).
 - Lo que esta sección contaba hasta el 2026-12-03 (F6, autocompletado, tanda de detalles, F5, F7, F8 y la ola 2) ya
   está en `main` (estado histórico, §3).
 
@@ -203,14 +229,15 @@ pero dejaremos una documentacion escrita».
     prueba de comprensión y 5 personas para el SUS (los 3 economistas y 2 nuevas);
   - completar los datos que faltan en el consentimiento;
   - ratificar las tarjetas T8 de la prueba de comprensión: las frases de introducción, la clave de corrección y las
-    preguntas marcadas «propuesta» (`docs/tesis/2026-11-28-tarjetas-comprension-alertas.md`, en `feature/front-b1`);
+    preguntas marcadas «propuesta» ([tarjetas](tesis/2026-11-28-tarjetas-comprension-alertas.md), en `main` desde
+    #163);
   - la respuesta de la Dirección de Investigación (mención publicación).
 - **Firmar el [registro de decisiones](bitacora/registro-de-decisiones.md):** las filas «Por ratificar» (DS-59 a
   DS-127, todas reversibles) y las de «Decisiones de Eugenio en persona». Fuera de ese registro, el estado histórico
   marca «por ratificar» los topes del lector (d) a (f) (§4.10), el desperdicio en la Hoja (§5.4) y la opción de DS-75
   (§5.8).
-- **Del front (#163):** quién puede fijar o quitar la fecha de entrega de una obra. Hoy, cualquier cuenta que arma;
-  la recomendación es dejarlo así.
+- **Del front (#163):** quién puede fijar o quitar la fecha de entrega de una obra. Hoy, cualquier cuenta que arma
+  (quien solo revisa no puede), y cada cambio deja rastro con el valor anterior; la recomendación es dejarlo así.
 - **En su equipo:** negar en el IDE de Antigravity la lectura de `docs/auditoria` y `data/confidencial` (en su línea de
   comandos ya está), y revisar unas carpetas vacías que un agente dejó en `C:\c\Users\...`.
 - **El commit `534b382f`**, ya en `main`, tiene una frase cortada en su mensaje («El resumen de la fusión pasa a ,»).
@@ -220,7 +247,8 @@ pero dejaremos una documentacion escrita».
 
 1. **Lo que falta de D-1** ([plan](planes/2026-12-02-plan-deuda-d1.md)), para cerrarla en ramas hasta el 16-12:
    - el resto de la tarea 23, en construcción (§3); su parte de `core/models/` va en AUD-E2;
-   - la 17 entera: falta `scripts/medicion_ia` en mypy, que llega con #164;
+   - la 17 entera: falta `scripts/medicion_ia` en mypy. Ya está en `main` (#164); falta unir `main` en
+     `feature/deuda-d1`;
    - la 26 (TLS en la red local y cookie `Secure`): hay que probarla en la ventana real del programa (punto 5);
    - la 5 y el `_rechazo` de `api/rutas/libros.py`: del 17 al 31-12, con lo sellado (punto 3).
 
@@ -257,16 +285,23 @@ pero dejaremos una documentacion escrita».
 6. **Auditoría del tutor, aparte:** las copias v2 del SQL propuesto y del documento al tutor (H01, H04 y H05). Después
    de defender: R14 y R15.
 7. **El front, después de medir:** el [plan del front tras medir](planes/2026-11-25-plan-front-tras-medir.md) (unos 170
-   hallazgos de cinco auditorías) y lo que la rama del front deja para después: B1-11; B1-12, solo si editar una celda
+   hallazgos de cinco auditorías) y lo que la rama del front dejó para después: B1-11; B1-12, solo si editar una celda
    con 500 filas tarda más de 200 ms; el plazo «Responder antes del» en las notificaciones; el código por correo
-   (SMTP, C9b); y una familia propia para cada insumo. El detalle está en el `ESTADO.md` de `feature/front-b1`, que
-   llega con #163. La reapertura del front al fusionar #163 es solo para las pantallas de A y B y la de miembros; lo de
-   este punto queda fuera de ella.
+   (SMTP, C9b); una familia propia para cada insumo; y ver en oscuro los gráficos de Riesgo, Mercado histórico y
+   Producción, que el cierre del front no alcanzó (T3). El detalle está en la última sección del
+   [estado histórico](bitacora/2026-12-06-estado-historico.md). La reapertura del front (2026-12-06) es solo para las
+   pantallas de A y B y la de miembros; lo de este punto queda fuera de ella.
 8. **Mejoras anotadas, sin fecha:**
    - «Versiones» y «Revisar» siguen sin el insumo en el rótulo del desglose (DS-75).
    - Una obra aparte para ver más movimiento en Riesgo: la reserva de la demo es pequeña, unos 74 USD, para no
      desequilibrar Control.
    - La defensa de `patron_banda` sigue siendo una heurística: lo peor que acepta es cúbico.
+   - Si la carpeta de la empresa se borra con el servidor encendido, `obtener_motor` la crea en su sitio y la cartera
+     la omite unos segundos (riesgo bajo; T6 del cierre del front). El arreglo de raíz es crearla en un temporal y
+     renombrarla, en `operacion/base_datos.py`.
+9. **La prueba intermitente de la interfaz:** `frontend-desktop/src/marco/EspacioDeCuenta.test.tsx:161` («notificaciones
+   tiene un único h1») hizo fallar el intento 1 de la CI 47663551698 de `main` (1 de 6.125 pruebas); el intento 2 salió
+   en verde. Es una carrera con el `h1` del esqueleto de carga. Su arreglo va aparte.
 
 ### Metas de código ordenado y validado (mención publicación)
 
