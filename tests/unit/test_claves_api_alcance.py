@@ -14,6 +14,7 @@ literales. FICTICIO.
 from __future__ import annotations
 
 import copy
+import logging
 import sqlite3
 from contextlib import closing
 from datetime import datetime
@@ -22,13 +23,14 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 
 from api.main import app
 from api.rutas.auditorias import servicios_de_la_api
 from auditoria.reauditoria import Servicios
 from operacion.base_datos import Destino, aplicar_revisiones, deshacer_revisiones
 from operacion.instalacion import sesion_de_instalacion
-from seguridad import claves_api
+from seguridad import claves_api, eventos
 from seguridad.modelo import EventoAcceso
 from seguridad.permisos import Rol
 from tests.fixtures.canonico.ejemplo_v1 import EJEMPLO_V1
@@ -165,6 +167,34 @@ def test_lo_que_una_clave_no_llega_a_hacer_no_queda_a_su_nombre() -> None:
     assert _cliente(lectora).post(EDITAR, json={}).status_code == 403  # su alcance no basta
     solo_sesion = "/v1/cuentas/1/desbloquear"  # la puerta del router deja pasar la clave
     assert _cliente(clave).post(solo_sesion, json={}).status_code == 403  # la de la ruta, no
+    assert _acciones_con_clave() == []
+
+
+def test_si_la_firma_no_se_escribe_la_accion_hecha_responde_igual_y_queda_el_error(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """La firma es de mejor esfuerzo: la acción ya se confirmó y un 500 haría que la persona la
+    repitiera. El fallo queda en `silice.api` como ERROR con su traza."""
+    clave, etiqueta = _clave()
+    registrar = eventos.registrar
+
+    def registrar_salvo_la_firma(sesion, tipo, *args, **kwargs):
+        if tipo == "accion con clave de api":
+            raise OperationalError("INSERT INTO evento_acceso", {}, Exception("database is locked"))
+        return registrar(sesion, tipo, *args, **kwargs)
+
+    monkeypatch.setattr(eventos, "registrar", registrar_salvo_la_firma)
+    app.dependency_overrides[servicios_de_la_api] = lambda: Servicios()
+    try:
+        with caplog.at_level(logging.ERROR, logger="silice.api"):
+            hecha = _cliente(clave).post(AUDITAR, json=_auditoria())
+    finally:
+        app.dependency_overrides.clear()
+    assert hecha.status_code == 200, hecha.text
+    [linea] = [r for r in caplog.records if r.name == "silice.api"]
+    assert linea.levelno == logging.ERROR
+    assert linea.exc_info is not None and linea.exc_info[0] is OperationalError
+    assert etiqueta in linea.getMessage() and "POST /v1/auditorias" in linea.getMessage()
     assert _acciones_con_clave() == []
 
 
