@@ -367,6 +367,18 @@ es el parche en `api/rutas/libros.py` (RM‑6), cuya prueba de RF‑144 queda en
 | RNF‑28 | `tests/integration/test_migracion_auditoria_libro.py::test_las_columnas_son_las_del_ddl_literal` (ninguna columna binaria), `tests/integration/test_historial_auditorias.py::test_un_mensaje_largo_se_corta_a_500_caracteres` y `::test_el_nombre_del_archivo_pierde_la_ruta` |
 | documentos | `tests/unit/test_documentos_historial_auditorias.py` (la ERS, el modelo de datos y este plan nombran lo construido) |
 
+### 8.0h Filas de la membresía por caso (deuda D-1, tarea 25): RF‑243 y RF‑244
+
+Fuente: la enmienda de la ERS del 2026-12-06 y la
+[especificación de la membresía por caso](especificaciones/2026-12-05-membresia-por-caso-design.md) (§10). Estado:
+**por construir**. Las pruebas se escriben en rojo antes del código, en el orden de commits de la §11 de la
+especificación, sobre `feature/deuda-d1`.
+
+| RF | Prueba |
+|---|---|
+| RF‑243 | la tabla de verdad de `puede_entrar_al_caso` en `tests/unit/test_permisos.py`; las pruebas (a) a (k) de `tests/unit/test_membresia_caso.py`; `tests/unit/test_identidad_caso.py`; las migraciones en `tests/integration/test_migracion_identidad_caso.py` (`caso_0027`) y `tests/integration/test_migracion_miembro_caso.py` (`ins_0018`) |
+| RF‑244 | `tests/unit/test_api_miembros.py` (las cuatro rutas, idempotencia, 409 del último miembro y de las gemelas, el evento en `evento_acceso`) y las cuatro rutas en la tabla escrita a mano de `tests/unit/test_api_acceso_por_ruta.py` |
+
 ### 8.1 Trazabilidad por paso de todos los casos de uso
 
 Regla (metodología §3.4): cada paso numerado y cada flujo alternativo de un caso de uso cita la
