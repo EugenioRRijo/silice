@@ -883,6 +883,22 @@ miembros (contrato primero, regla 13; el front las usará más adelante). Prueba
   `tests/unit/test_api_caso_web_hoja.py` y `tests/unit/test_openapi.py`.
 - [ ] **Paso 5:** commits `feat(migraciones): membresia por caso` y `feat(seguridad): permisos por caso (R7, H11)`.
 
+**Enmienda del 2026-12-05 (decisiones de Eugenio; [especificación](../especificaciones/2026-12-05-membresia-por-caso-design.md)).**
+La tarea se construye según la especificación. Lo de arriba queda como estaba; esto es lo que cambia:
+
+- **Archivos.** La tabla de la instalación es `caso_miembro (caso_identificador, usuario_id)`, **sin rol**
+  (especificación §4.2), en `ins_0018`. Se suma una tabla de identidad dentro de cada caso, `caso_identidad`, en
+  `caso_0027` (§4.1 y §9). Por eso la tarea espera también a `caso_0026` de la línea de datos.
+- **Paso 1.** (a) cambia: elegir un caso ajeno da 404 y trabajar en uno ajeno ya abierto da 403 (§7). (c) se extiende:
+  quien revisa y las cuentas mixtas también ven todo, y la clave de API no mira miembros (decisiones 2 y 3). **(d) se
+  reemplaza:** la migración no siembra nada; tras ella `caso_miembro` está vacía, todo caso sin miembros sigue abierto y
+  nadie pierde acceso (decisión 1). Se suman las pruebas (e) a (k) y las de la §10.
+- **Paso 2.** Fallan todas, cada una por la razón que da la tabla de la §10.
+- **Paso 3.** Orden de commits de la §11: primero la línea de base de datos (las dos migraciones y la identidad), después
+  el contrato de las rutas y al final la regla.
+- **Paso 4.** Se suman las pruebas que lista la §10.
+- **Paso 5.** Los commits son los de la §11.
+
 ### Tarea 26 (R4, H08): TLS en la red local y cookie `Secure`
 
 **Archivos:** `api/sesion_web.py:59,63` (`secure` deja de ser `False` fijo), `operacion/lanzador.py` (Uvicorn con

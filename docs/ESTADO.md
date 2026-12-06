@@ -208,6 +208,10 @@ subir nada.
   - Las copias del punto de miles en `adapters/` y las cuatro de `_parsear_especificaciones` llevan una «prueba de
     paridad» (`tests/unit/test_paridad_adaptadores.py`, en `feature/deuda-d1-calidad`): ni `core/` ni la regla de
     arquitectura cambian.
+- **Decisiones de Eugenio (2026-12-05), tarea 25 (membresía por caso, R7 y H11), con la recomendación:** la identidad va
+  dentro de cada `.db`; un caso sin miembros sigue abierto y el primer miembro lo cierra (reemplaza «todo usuario que
+  existía es miembro de todo caso que existía»); el administrador y quien revisa ven todo, y la membresía solo restringe
+  a quien arma; las claves de API se rigen por su alcance. [Especificación](especificaciones/2026-12-05-membresia-por-caso-design.md).
 
 **2026-12-03: auditoría técnica del tutor** (H01 a H22, R1 a R15; [bitácora](bitacora/2026-12-03-auditoria-del-tutor.md)).
 Resumen del tutor: las pruebas y el código, bien; la base de datos, lo más débil; el límite de solicitudes solo en el login, mal.
