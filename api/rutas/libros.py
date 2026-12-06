@@ -82,7 +82,7 @@ import unicodedata
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -106,6 +106,7 @@ from api.presentacion import exacto, exacto_o_nada, exacto_sin_ceros, monto, por
 from api.proteccion import LIMITE_CUERPO
 from api.rutas.libros_causas import CausaRaizRespuesta, causas_de_tabla
 from api.sesion_web import exigir_clave_o_sesion
+from aplicacion.cifras import CifraInvalida, decimal_de_maquina
 from aplicacion.nombres_reglas import nombre_de_regla
 from fusion.alertas import ContextoPrecios
 from fusion.apu_por_hoja import auditar_apu_por_hoja
@@ -440,14 +441,17 @@ def _fecha(texto: str | None, campo: str) -> date | None:
 
 
 def _umbral(texto: str | None) -> Decimal:
-    """La fracción de alerta (0 < u < 1); sin ella, 0.05. 422 si no es un decimal en ese rango."""
+    """La fracción de alerta (0 < u < 1); sin ella, 0.05. 422 si no es un decimal en ese rango.
+
+    Se lee con la regla única del decimal de máquina (`decimal_de_maquina`, plan D-1, tarea 5):
+    «5e-2», «+0.05», «.05» o «0.0_5» no son el contrato, aunque `Decimal` los aceptaría."""
     if texto is None or not texto.strip():
         return UMBRAL_POR_OMISION
     try:
-        valor = Decimal(texto.strip())
-    except InvalidOperation:
+        valor = decimal_de_maquina(texto)
+    except CifraInvalida:
         valor = None
-    if valor is None or not valor.is_finite() or not Decimal(0) < valor < Decimal(1):
+    if valor is None or not Decimal(0) < valor < Decimal(1):
         raise HTTPException(
             422,
             f"'umbral' debe ser un decimal con punto mayor que 0 y menor que 1 (0.05 = 5 %): "
