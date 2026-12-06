@@ -200,6 +200,20 @@ def test_b_quien_arma_lista_las_abiertas_y_las_suyas() -> None:
     assert _lista(dentro(app, "beto")) == [NORTE, EMPRESA]
 
 
+def test_b_las_gemelas_comparten_los_miembros_al_entrar() -> None:
+    """Spec §8.3: una copia hecha a mano dentro de `casos/` tiene la misma identidad, así que
+    comparte los miembros: el de norte entra también en la copia; quien no lo es, en ninguna."""
+    gemela = "norte-copia.db"  # por nombre va antes que norte.db: «-» < «.»
+    shutil.copyfile(_caso(NORTE), _caso(gemela))
+    dar_miembro(_caso(NORTE), "beto")
+    assert identidad(_caso(gemela)) == identidad(_caso(NORTE))
+    assert _lista(dentro(app, "ana")) == [EMPRESA, SUR]
+    beto = dentro(app, "beto")
+    assert _lista(beto) == [gemela, NORTE, EMPRESA, SUR]
+    _abierta(beto, gemela)
+    assert _trabajar(beto).status_code == 200
+
+
 VIEJA = "vieja.db"
 
 
