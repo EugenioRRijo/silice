@@ -4,11 +4,12 @@ Contraseñas solo como Argon2 (`argon2-cffi`, parámetros por defecto de la bibl
 semáforo que limita las verificaciones simultáneas: cada una usa unos 64 MiB (SEG-11). Un login
 inexistente se verifica igual contra una huella de relleno, con el mismo mensaje y el mismo
 contador, para que ni el texto ni el tiempo delaten qué cuentas existen. Cinco fallos seguidos
-bloquean el login 15 minutos; un freno global con espera progresiva cubre a quien recarga la
-pestaña. Todo evento queda en `evento_acceso`, sin secretos.
+bloquean el login 15 minutos; el límite de fallos por equipo y por ruta (`seguridad.limites`, que
+aplica la API) cubre a quien prueba muchos logins. Todo evento queda en `evento_acceso`, sin
+secretos.
 
 Cada función que cambia estado **confirma su propia transacción** (la base de la instalación no
-comparte transacción con ningún caso). El reloj `ahora` y la espera `dormir` se inyectan.
+comparte transacción con ningún caso). El reloj `ahora` se inyecta.
 """
 
 from __future__ import annotations
@@ -18,9 +19,7 @@ import os
 import re
 import secrets
 import threading
-import time
-from collections import deque
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from datetime import datetime, timedelta
 from functools import cache
 from pathlib import Path
@@ -49,9 +48,6 @@ BLOQUEO = timedelta(minutes=15)
 #: Un código de RESTABLECIMIENTO sirve menos de 24 h (a las 24:00 exactas ya no); el de la primera
 #: vez no caduca (BCP-1, diseño §3.3).
 CADUCIDAD_RESTABLECIMIENTO = timedelta(hours=24)
-FRENO_FALLOS = 20
-FRENO_VENTANA = timedelta(minutes=10)
-FRENO_ESPERA_MAXIMA_S = 60.0
 VERIFICACIONES_SIMULTANEAS = 4
 MINIMO_CONTRASENA = 10
 MAXIMO_CONTRASENA = 128
@@ -66,8 +62,6 @@ LOGIN_NO_VALIDO = "(usuario no válido)"
 
 _hasher = PasswordHasher()
 _semaforo = threading.BoundedSemaphore(VERIFICACIONES_SIMULTANEAS)
-
-Dormir = Callable[[float], None]
 
 
 class ErrorDeAcceso(ValueError):  # noqa: N818
@@ -84,40 +78,6 @@ class ContrasenaInvalida(ValueError):  # noqa: N818
 
 class BaseOcupada(ValueError):  # noqa: N818
     """Venció `busy_timeout` al tomar el bloqueo de escritura (`BEGIN IMMEDIATE`)."""
-
-
-class FrenoGlobal:
-    """Espera progresiva por fallos de todo el proceso (no de un login): 20 en 10 minutos y
-    cada intento nuevo espera 1, 2, 4... s, hasta 60 s. Estado del proceso, no de un usuario
-    (excepción declarada a la regla de S3 §4.4)."""
-
-    def __init__(self) -> None:
-        self._fallos: deque[datetime] = deque()
-        self._candado = threading.Lock()
-
-    def registrar_fallo(self, ahora: datetime) -> None:
-        with self._candado:
-            self._fallos.append(ahora)
-            self._podar(ahora)
-
-    def espera(self, ahora: datetime) -> float:
-        with self._candado:
-            self._podar(ahora)
-            exceso = len(self._fallos) - FRENO_FALLOS
-        if exceso < 0:
-            return 0.0
-        return float(min(FRENO_ESPERA_MAXIMA_S, 2**exceso))
-
-    def reiniciar(self) -> None:
-        with self._candado:
-            self._fallos.clear()
-
-    def _podar(self, ahora: datetime) -> None:
-        while self._fallos and ahora - self._fallos[0] >= FRENO_VENTANA:
-            self._fallos.popleft()
-
-
-FRENO = FrenoGlobal()
 
 
 # --- contraseñas y logins -------------------------------------------------------------------
@@ -232,11 +192,10 @@ def _intento(session: Session, clave: str) -> IntentoAcceso:
     return fila
 
 
-def _fallar(session: Session, fila: IntentoAcceso, ahora: datetime, freno: FrenoGlobal) -> bool:
+def _fallar(fila: IntentoAcceso, ahora: datetime) -> bool:
     """Cuenta un fallo; True si este fallo bloquea el login."""
     fila.fallos_seguidos += 1
     fila.ultimo_fallo = ahora
-    freno.registrar_fallo(ahora)
     if fila.fallos_seguidos >= FALLOS_PARA_BLOQUEAR:
         fila.bloqueado_hasta = ahora + BLOQUEO
         return True
@@ -250,7 +209,7 @@ def clave_de_intento(login: str) -> str:
     administrador: una contraseña pegada ahí quedaría legible. Una cuenta real siempre cumple el
     patrón (`validar_login`), así que el marcador nunca es el login de nadie: su contador y su
     bloqueo, compartidos por todo texto imposible, no pueden negarle el acceso a una persona
-    real, y cada fallo sigue alimentando el freno global (`_fallar`).
+    real, y cada fallo sigue contando en el límite del equipo (`seguridad.limites`, en la API).
 
     Limitación conocida: una contraseña que cumpla `PATRON_LOGIN` (3 a 40 caracteres de
     `[a-z0-9._-]`, sin espacios ni mayúsculas) se guarda como si fuera un login; no se distingue
@@ -279,15 +238,9 @@ def autenticar(
     ahora: datetime,
     *,
     ip: str = "",
-    freno: FrenoGlobal | None = None,
-    dormir: Dormir = time.sleep,
 ) -> Usuario:
     """El usuario si el par es correcto. `ErrorDeAcceso` (mismo mensaje exista o no el login) o
     `CuentaBloqueada`. Cuenta y registra el intento; confirma en todos los casos."""
-    freno = FRENO if freno is None else freno
-    espera = freno.espera(ahora)
-    if espera:
-        dormir(espera)
     clave = clave_de_intento(login)
     fila_previa = session.get(IntentoAcceso, clave)
     if (
@@ -332,7 +285,7 @@ def autenticar(
             usuario.huella_clave = recalculada
         session.commit()
         return usuario
-    bloquea = _fallar(session, fila, ahora, freno)
+    bloquea = _fallar(fila, ahora)
     eventos.registrar(session, "fallo", ahora, login=clave, ip=ip)
     if bloquea:
         eventos.registrar(session, "bloqueo", ahora, login=clave, ip=ip, detalle="5 fallos")
@@ -400,7 +353,7 @@ def normalizar_codigo(codigo: str) -> str:
     """Lo que se compara de un código escrito o pegado: mayúsculas; 0, 1 y 8 leídos como O, I y
     B; si el texto trae un único grupo con la forma del código, solo ese grupo; y sin nada que no
     sea letra o cifra. Lo que no es un código sigue sin serlo: solo cambia qué huella se busca,
-    una por intento, y el freno cuenta el intento igual."""
+    una por intento, y el límite del equipo cuenta el intento igual."""
     texto = codigo.upper().translate(_CIFRAS_POR_LETRAS)
     grupo = _grupo_con_forma_de_codigo(texto)
     return "".join(c for c in (texto if grupo is None else grupo) if c.isalnum())
@@ -514,11 +467,11 @@ def preparar_primera_vez(session: Session, carpeta: Path, ahora: datetime) -> st
     return emitir_codigo(session, carpeta, ahora)
 
 
-def _rechazar_codigo(session: Session, ahora: datetime, freno: FrenoGlobal, ip: str) -> None:
+def _rechazar_codigo(session: Session, ahora: datetime, ip: str) -> None:
     """Un código inválido, usado, caducado o perdido en una carrera: cuenta el fallo (contador
-    global del código y freno), lo registra sin el código y lanza el error de siempre."""
+    global del código), lo registra sin el código y lanza el error de siempre."""
     fila = _intento(session, CLAVE_INTENTOS_CODIGO)
-    bloquea = _fallar(session, fila, ahora, freno)
+    bloquea = _fallar(fila, ahora)
     eventos.registrar(session, "fallo", ahora, login="(codigo)", ip=ip, detalle="codigo")
     session.commit()
     raise CuentaBloqueada(MENSAJE_BLOQUEO) if bloquea else ErrorDeAcceso(MENSAJE_CODIGO)
@@ -534,23 +487,17 @@ def reclamar_instalacion(
     carpeta: Path,
     *,
     ip: str = "",
-    freno: FrenoGlobal | None = None,
-    dormir: Dormir = time.sleep,
     ademas_arma: bool = False,
 ) -> Usuario:
     """Crea el primer administrador (o, con un código de restablecimiento, devuelve el acceso a
     un administrador). El código solo se acepta mientras no haya cuentas o haya un
-    restablecimiento pendiente (y este, menos de 24 h), con el mismo freno que el acceso; al
+    restablecimiento pendiente (y este, menos de 24 h), con el mismo bloqueo que el acceso; al
     usarse se borra el archivo y se invalida la huella.
 
     Dos reclamos del mismo código nunca crean dos cuentas: el bloqueo de escritura se toma
     antes de leer y el uso del código es un `UPDATE ... WHERE usado IS NULL` que debe afectar
     una fila. `ademas_arma` da también el rol de armar a la cuenta NUEVA (no cambia nada más en
     un restablecimiento). `ValueError(MENSAJE_BASE_OCUPADA)` si otra escritura no termina."""
-    freno = FRENO if freno is None else freno
-    espera = freno.espera(ahora)
-    if espera:
-        dormir(espera)
     # Bloqueo de escritura ANTES de leer si el código sigue vivo y si hay cuentas: dos reclamos
     # simultáneos del mismo código se serializan (el segundo espera y ve `usado` fijado).
     _tomar_escritura(session)
@@ -567,7 +514,7 @@ def reclamar_instalacion(
         and (not hay_usuarios(session) or pendiente.motivo == "restablecimiento")
     )
     if not aceptable:
-        _rechazar_codigo(session, ahora, freno, ip)
+        _rechazar_codigo(session, ahora, ip)
     try:
         login_normal = validar_login(login)
         validar_contrasena(contrasena, login_normal)
@@ -584,7 +531,7 @@ def reclamar_instalacion(
     )
     if gastado.rowcount != 1:
         session.rollback()
-        _rechazar_codigo(session, ahora, freno, ip)
+        _rechazar_codigo(session, ahora, ip)
     motivo = pendiente.motivo
     usuario = session.scalar(select(Usuario).where(Usuario.login == login_normal))
     if usuario is None:

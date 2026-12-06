@@ -150,9 +150,7 @@ def _instalacion(_plantilla: Path) -> Iterator[None]:
     destino = config.ruta_instalacion()
     destino.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(_plantilla, destino)
-    cuentas.FRENO.reiniciar()
     yield
-    cuentas.FRENO.reiniciar()
 
 
 def _cliente(**extra) -> TestClient:

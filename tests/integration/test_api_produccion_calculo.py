@@ -22,7 +22,6 @@ from api.dependencias import USUARIO_API
 from operacion.base_datos import preparar_base
 from operacion.config import ruta_caso_por_defecto
 from produccion.modelo import Calculo
-from seguridad import cuentas
 from tests.fixtures import costo_propio as cp
 from tests.fixtures.hoja_versiones_api import base
 from tests.fixtures.produccion_api import Web, cliente_con_clave, contar
@@ -41,7 +40,6 @@ def _instalacion_migrada(tmp_path_factory) -> Path:
 def _instalacion_de_la_prueba(_instalacion_migrada: Path):
     copiar_instalacion(_instalacion_migrada)
     yield
-    cuentas.FRENO.reiniciar()
     dependencias.cerrar_motores()  # en Windows un motor abierto retiene el archivo del caso
 
 

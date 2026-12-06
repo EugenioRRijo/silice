@@ -32,15 +32,15 @@ from datetime import datetime
 from fastapi import HTTPException, Request, Response
 
 from api import caso_web
-from api.proteccion import exigir_clave_api
+from api.origen import origen_propio
+from api.proteccion import exigir_clave
 from aplicacion import equipo
 from operacion.base_datos import ErrorDeBase
 from operacion.instalacion import sesion_de_instalacion
 from seguridad import claves_api, sesiones
 from seguridad.permisos import ROL_DE_LO_SENSIBLE, Accion, PermisoDenegado, Sensible, exigir
-from seguridad.sesiones import SesionActiva
+from seguridad.sesiones import COOKIE, SesionActiva
 
-COOKIE = "silice_sesion"
 CABECERA_CSRF = "X-Silice-CSRF"
 METODOS_SEGUROS = frozenset({"GET", "HEAD"})
 MENSAJE_SIN_SESION = "Sesión ausente o vencida: entre de nuevo con su cuenta."
@@ -96,13 +96,6 @@ def exigir_sesion(request: Request) -> tuple[str, SesionActiva]:
     return vigente
 
 
-def origen_propio(request: Request) -> bool:
-    """True si `Origin` es `http://<Host>` (sin distinguir mayúsculas). Falso si falta."""
-    origen = request.headers.get("origin")
-    anfitrion = request.headers.get("host")
-    return bool(origen and anfitrion) and origen.lower() == f"http://{anfitrion}".lower()
-
-
 def exigir_csrf_y_origen(request: Request, ficha: str) -> None:
     """En todo método que no sea GET ni HEAD: `X-Silice-CSRF` correcto y `Origin` propio (403)."""
     if request.method in METODOS_SEGUROS:
@@ -118,14 +111,15 @@ def exigir_clave_o_sesion(accion: Accion | None) -> Callable[[Request], SesionAc
     """Dependencia de las rutas que usan la interfaz nueva y las integraciones (RS2-5, RM-3).
 
     Con la cabecera `X-Silice-Clave` (aunque venga vacía) se comporta como `exigir_clave_api`
-    y no mira la cookie. Sin ella: cookie vigente (401), contraseña ya cambiada (403), CSRF y
-    `Origin` en métodos que escriben (403) y un rol con `accion` (403; con `None`, cualquier
-    rol). Devuelve la sesión del navegador, o `None` por clave.
+    con el alcance de la clave (403 si su rol no permite `accion`; R5) y no mira la cookie. Sin
+    ella: cookie vigente (401), contraseña ya cambiada (403), CSRF y `Origin` en métodos que
+    escriben (403) y un rol con `accion` (403; con `None`, cualquier rol). Devuelve la sesión del
+    navegador, o `None` por clave.
     """
 
     def dependencia(request: Request) -> SesionActiva | None:
         if claves_api.CABECERA in request.headers:
-            exigir_clave_api(request)
+            exigir_clave(request, accion)
             return None
         ficha, activa = exigir_sesion(request)
         exigir_csrf_y_origen(request, ficha)

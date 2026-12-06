@@ -17,7 +17,7 @@ from urllib.parse import unquote
 import pytest
 from sqlalchemy import event, select
 
-from seguridad import cuentas, solicitudes
+from seguridad import cuentas, limites, solicitudes
 from seguridad.modelo import EventoAcceso, IntentoAcceso, SolicitudCuenta, Usuario
 from seguridad.permisos import PermisoDenegado
 from tests.fixtures.instalacion import AHORA, CONTRASENA, administrador, instalacion, persona
@@ -40,30 +40,6 @@ SIETE_DIAS = timedelta(days=7)
 IP = "192.168.1.20"
 
 
-class FrenoQueCuenta(cuentas.FrenoGlobal):
-    """El freno de siempre, que además cuenta cuántos fallos se le registran."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.fallos = 0
-
-    def registrar_fallo(self, ahora) -> None:
-        self.fallos += 1
-        super().registrar_fallo(ahora)
-
-
-@pytest.fixture(autouse=True)
-def _reiniciar_cupo():
-    solicitudes.CUPO.reiniciar()
-    yield
-    solicitudes.CUPO.reiniciar()
-
-
-@pytest.fixture
-def freno() -> FrenoQueCuenta:
-    return FrenoQueCuenta()
-
-
 @pytest.fixture
 def base(tmp_path: Path):
     with instalacion(tmp_path) as sesion:
@@ -84,10 +60,8 @@ def _aprobada(sesion, admin, papel="arma", cuando=AHORA):
     return pedida, solicitudes.aprobar(sesion, admin, pedida.id, papel, cuando)
 
 
-def _canjear(sesion, codigo, freno, *, login=LOGIN, clave=CLAVE, cuando=AHORA):
-    return solicitudes.canjear(
-        sesion, login, clave, codigo, cuando, ip=IP, freno=freno, dormir=lambda _s: None
-    )
+def _canjear(sesion, codigo, *, login=LOGIN, clave=CLAVE, cuando=AHORA):
+    return solicitudes.canjear(sesion, login, clave, codigo, cuando, ip=IP)
 
 
 def _ultimo_evento(sesion) -> EventoAcceso:
@@ -384,32 +358,32 @@ def test_si_el_login_ya_es_una_cuenta_no_se_aprueba(base) -> None:
         solicitudes.aprobar(sesion, admin, pedida.id, "arma", AHORA)
 
 
-def test_reaprobar_invalida_el_codigo_anterior(base, freno) -> None:
+def test_reaprobar_invalida_el_codigo_anterior(base) -> None:
     sesion, admin = base
     pedida, primera = _aprobada(sesion, admin)
     segunda = solicitudes.aprobar(sesion, admin, pedida.id, "revisa", AHORA + timedelta(hours=1))
     assert segunda.codigo != primera.codigo
     assert segunda.vence == AHORA + timedelta(hours=1) + SIETE_DIAS
     with pytest.raises(cuentas.ErrorDeAcceso):
-        _canjear(sesion, primera.codigo, freno)
-    assert _canjear(sesion, segunda.codigo, freno).roles == "revisa"
+        _canjear(sesion, primera.codigo)
+    assert _canjear(sesion, segunda.codigo).roles == "revisa"
 
 
-def test_una_vencida_se_vuelve_a_aprobar_con_un_codigo_nuevo(base, freno) -> None:
+def test_una_vencida_se_vuelve_a_aprobar_con_un_codigo_nuevo(base) -> None:
     sesion, admin = base
     pedida, primera = _aprobada(sesion, admin)
     despues = AHORA + SIETE_DIAS
     solicitudes.listar(sesion, admin, despues)
     nueva = solicitudes.aprobar(sesion, admin, pedida.id, "arma", despues)
     with pytest.raises(cuentas.ErrorDeAcceso):
-        _canjear(sesion, primera.codigo, freno, cuando=despues)
-    assert _canjear(sesion, nueva.codigo, freno, cuando=despues).login == LOGIN
+        _canjear(sesion, primera.codigo, cuando=despues)
+    assert _canjear(sesion, nueva.codigo, cuando=despues).login == LOGIN
 
 
 # --- rechazar -------------------------------------------------------------------------------
 
 
-def test_rechazar_la_cierra_y_borra_su_codigo(base, freno) -> None:
+def test_rechazar_la_cierra_y_borra_su_codigo(base) -> None:
     sesion, admin = base
     pedida, aprobacion = _aprobada(sesion, admin)
     solicitudes.rechazar(sesion, admin, pedida.id, AHORA)
@@ -419,7 +393,7 @@ def test_rechazar_la_cierra_y_borra_su_codigo(base, freno) -> None:
     assert fila.resuelta_por == "Admin de Prueba <admin>"
     assert _ultimo_evento(sesion).tipo == "solicitud rechazada"
     with pytest.raises(cuentas.ErrorDeAcceso):
-        _canjear(sesion, aprobacion.codigo, freno)
+        _canjear(sesion, aprobacion.codigo)
 
 
 def test_solo_el_administrador_rechaza(base) -> None:
@@ -430,10 +404,10 @@ def test_solo_el_administrador_rechaza(base) -> None:
         solicitudes.rechazar(sesion, rita, pedida.id, AHORA)
 
 
-def test_una_usada_no_se_rechaza(base, freno) -> None:
+def test_una_usada_no_se_rechaza(base) -> None:
     sesion, admin = base
     pedida, aprobacion = _aprobada(sesion, admin)
-    _canjear(sesion, aprobacion.codigo, freno)
+    _canjear(sesion, aprobacion.codigo)
     with pytest.raises(solicitudes.SolicitudResuelta):
         solicitudes.rechazar(sesion, admin, pedida.id, AHORA)
 
@@ -441,11 +415,11 @@ def test_una_usada_no_se_rechaza(base, freno) -> None:
 # --- canjear --------------------------------------------------------------------------------
 
 
-def test_canjear_crea_la_cuenta_con_su_papel_y_la_solicitud_queda_usada(base, freno) -> None:
+def test_canjear_crea_la_cuenta_con_su_papel_y_la_solicitud_queda_usada(base) -> None:
     sesion, admin = base
     pedida, aprobacion = _aprobada(sesion, admin)
     cuando = AHORA + timedelta(days=2)
-    usuario = _canjear(sesion, aprobacion.codigo.lower(), freno, cuando=cuando)
+    usuario = _canjear(sesion, aprobacion.codigo.lower(), cuando=cuando)
     assert (usuario.login, usuario.nombre, usuario.correo, usuario.roles) == (
         LOGIN,
         NOMBRE,
@@ -460,27 +434,24 @@ def test_canjear_crea_la_cuenta_con_su_papel_y_la_solicitud_queda_usada(base, fr
     evento = _ultimo_evento(sesion)
     assert (evento.tipo, evento.usuario_id) == ("codigo canjeado", usuario.id)
     # la cuenta entra con su contraseña, como cualquier otra
-    assert (
-        cuentas.autenticar(sesion, LOGIN, CLAVE, cuando, freno=freno, dormir=lambda _s: None).id
-        == usuario.id
-    )
+    assert cuentas.autenticar(sesion, LOGIN, CLAVE, cuando).id == usuario.id
 
 
-def test_un_segundo_canje_del_mismo_codigo_falla(base, freno) -> None:
+def test_un_segundo_canje_del_mismo_codigo_falla(base) -> None:
     sesion, admin = base
     _, aprobacion = _aprobada(sesion, admin)
-    _canjear(sesion, aprobacion.codigo, freno)
+    _canjear(sesion, aprobacion.codigo)
     with pytest.raises(cuentas.ErrorDeAcceso) as error:
-        _canjear(sesion, aprobacion.codigo, freno)
+        _canjear(sesion, aprobacion.codigo)
     assert str(error.value) == MENSAJE_CANJE
     assert _ultimo_evento(sesion).detalle == "solicitud usada"
 
 
-def test_un_dia_antes_de_vencer_vale_y_a_los_7_dias_exactos_no(base, freno) -> None:
+def test_un_dia_antes_de_vencer_vale_y_a_los_7_dias_exactos_no(base) -> None:
     sesion, admin = base
     pedida_vencida, aprobacion = _aprobada(sesion, admin)
     with pytest.raises(cuentas.ErrorDeAcceso) as error:
-        _canjear(sesion, aprobacion.codigo, freno, cuando=AHORA + SIETE_DIAS)
+        _canjear(sesion, aprobacion.codigo, cuando=AHORA + SIETE_DIAS)
     assert str(error.value) == MENSAJE_CANJE
     assert _ultimo_evento(sesion).detalle == "codigo vencido"
     sesion.expire_all()
@@ -490,98 +461,84 @@ def test_un_dia_antes_de_vencer_vale_y_a_los_7_dias_exactos_no(base, freno) -> N
     ultimo_segundo = AHORA + SIETE_DIAS - timedelta(seconds=1)
     assert (
         _canjear(
-            sesion, aprobada_vigente.codigo, freno, login="lucia.vigente", cuando=ultimo_segundo
+            sesion, aprobada_vigente.codigo, login="lucia.vigente", cuando=ultimo_segundo
         ).login
         == "lucia.vigente"
     )
 
 
-def _fallo(sesion, freno, codigo, **extra) -> str:
+def _fallo(sesion, codigo, **extra) -> str:
     with pytest.raises(cuentas.ErrorDeAcceso) as error:
-        _canjear(sesion, codigo, freno, **extra)
+        _canjear(sesion, codigo, **extra)
     assert type(error.value) is cuentas.ErrorDeAcceso
     return str(error.value)
 
 
-def test_todos_los_fallos_dan_el_mismo_mensaje(base, freno) -> None:
+def test_todos_los_fallos_dan_el_mismo_mensaje(base) -> None:
     sesion, admin = base
     _, aprobacion = _aprobada(sesion, admin)
     _solicitar(sesion, "sin.aprobar", ip="10.0.0.9")
     ajeno = "AAAA-BBBB-CCCC-DDDD-EEEE"
     mensajes = {
-        _fallo(sesion, freno, ajeno),  # código ajeno
-        _fallo(sesion, freno, aprobacion.codigo, clave=MALA),  # contraseña mala
-        _fallo(sesion, freno, aprobacion.codigo, login="nadie"),  # sin solicitud
-        _fallo(sesion, freno, aprobacion.codigo, login="sin.aprobar"),  # pendiente
-        _fallo(sesion, freno, aprobacion.codigo, cuando=AHORA + SIETE_DIAS),  # vencido
+        _fallo(sesion, ajeno),  # código ajeno
+        _fallo(sesion, aprobacion.codigo, clave=MALA),  # contraseña mala
+        _fallo(sesion, aprobacion.codigo, login="nadie"),  # sin solicitud
+        _fallo(sesion, aprobacion.codigo, login="sin.aprobar"),  # pendiente
+        _fallo(sesion, aprobacion.codigo, cuando=AHORA + SIETE_DIAS),  # vencido
     }
     assert mensajes == {MENSAJE_CANJE}
     assert sesion.scalar(select(Usuario).where(Usuario.login == LOGIN)) is None
 
 
-def test_el_codigo_de_otra_solicitud_no_sirve(base, freno) -> None:
+def test_el_codigo_de_otra_solicitud_no_sirve(base) -> None:
     sesion, admin = base
     _, mio = _aprobada(sesion, admin)
     otra = _solicitar(sesion, "otra.persona")
     suyo = solicitudes.aprobar(sesion, admin, otra.id, "arma", AHORA)
-    assert _fallo(sesion, freno, suyo.codigo) == MENSAJE_CANJE
+    assert _fallo(sesion, suyo.codigo) == MENSAJE_CANJE
     assert _ultimo_evento(sesion).detalle == "codigo"
-    assert _canjear(sesion, mio.codigo, freno).login == LOGIN
+    assert _canjear(sesion, mio.codigo).login == LOGIN
 
 
-def test_cada_fallo_cuenta_en_el_contador_del_login_y_en_el_freno(base, freno) -> None:
+def test_cada_fallo_cuenta_en_el_contador_del_login(base) -> None:
     sesion, admin = base
     _, aprobacion = _aprobada(sesion, admin)
     for intento in range(1, 5):
-        _fallo(sesion, freno, aprobacion.codigo, clave=MALA)
+        _fallo(sesion, aprobacion.codigo, clave=MALA)
         assert sesion.get(IntentoAcceso, LOGIN).fallos_seguidos == intento
-        assert freno.fallos == intento
     with pytest.raises(cuentas.CuentaBloqueada):  # el quinto bloquea, como al entrar
-        _canjear(sesion, aprobacion.codigo, freno, clave=MALA)
+        _canjear(sesion, aprobacion.codigo, clave=MALA)
     with pytest.raises(cuentas.CuentaBloqueada):  # y bloqueado, ni el bueno pasa
-        _canjear(sesion, aprobacion.codigo, freno)
+        _canjear(sesion, aprobacion.codigo)
 
 
-def test_un_canje_bueno_reinicia_el_contador(base, freno) -> None:
+def test_un_canje_bueno_reinicia_el_contador(base) -> None:
     sesion, admin = base
     _, aprobacion = _aprobada(sesion, admin)
-    _fallo(sesion, freno, aprobacion.codigo, clave=MALA)
-    _canjear(sesion, aprobacion.codigo, freno)
+    _fallo(sesion, aprobacion.codigo, clave=MALA)
+    _canjear(sesion, aprobacion.codigo)
     assert sesion.get(IntentoAcceso, LOGIN).fallos_seguidos == 0
-
-
-def test_con_el_freno_activo_el_canje_espera(base) -> None:
-    sesion, admin = base
-    _, aprobacion = _aprobada(sesion, admin)
-    freno = cuentas.FrenoGlobal()
-    for _ in range(20):
-        freno.registrar_fallo(AHORA)
-    esperas: list[float] = []
-    solicitudes.canjear(
-        sesion, LOGIN, CLAVE, aprobacion.codigo, AHORA, freno=freno, dormir=esperas.append
-    )
-    assert esperas == [1.0]
 
 
 # --- el orden de las comprobaciones: estado, vence, código y contraseña ---------------------
 
 
-def test_vencida_y_con_el_codigo_ajeno_se_rechaza_por_vencida(base, freno) -> None:
+def test_vencida_y_con_el_codigo_ajeno_se_rechaza_por_vencida(base) -> None:
     sesion, admin = base
     _aprobada(sesion, admin)
-    _fallo(sesion, freno, "AAAA-BBBB-CCCC-DDDD-EEEE", cuando=AHORA + SIETE_DIAS)
+    _fallo(sesion, "AAAA-BBBB-CCCC-DDDD-EEEE", cuando=AHORA + SIETE_DIAS)
     assert _ultimo_evento(sesion).detalle == "codigo vencido"
 
 
-def test_pendiente_se_rechaza_por_su_estado_antes_que_por_el_codigo(base, freno) -> None:
+def test_pendiente_se_rechaza_por_su_estado_antes_que_por_el_codigo(base) -> None:
     sesion, _ = base
     _solicitar(sesion)
-    _fallo(sesion, freno, "AAAA-BBBB-CCCC-DDDD-EEEE", clave=MALA)
+    _fallo(sesion, "AAAA-BBBB-CCCC-DDDD-EEEE", clave=MALA)
     assert _ultimo_evento(sesion).detalle == "solicitud pendiente"
 
 
 def test_con_el_codigo_ajeno_la_contrasena_ni_se_verifica(
-    base, freno, monkeypatch: pytest.MonkeyPatch
+    base, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     sesion, admin = base
     _aprobada(sesion, admin)
@@ -590,26 +547,26 @@ def test_con_el_codigo_ajeno_la_contrasena_ni_se_verifica(
     monkeypatch.setattr(
         solicitudes, "_coincide", lambda h, c: verificadas.append(c) or original(h, c)
     )
-    _fallo(sesion, freno, "AAAA-BBBB-CCCC-DDDD-EEEE", clave=MALA)
+    _fallo(sesion, "AAAA-BBBB-CCCC-DDDD-EEEE", clave=MALA)
     assert _ultimo_evento(sesion).detalle == "codigo"
     assert verificadas == []
 
 
-def test_con_el_codigo_bueno_y_la_contrasena_mala_se_rechaza_por_la_contrasena(base, freno) -> None:
+def test_con_el_codigo_bueno_y_la_contrasena_mala_se_rechaza_por_la_contrasena(base) -> None:
     sesion, admin = base
     _, aprobacion = _aprobada(sesion, admin)
-    _fallo(sesion, freno, aprobacion.codigo, clave=MALA)
+    _fallo(sesion, aprobacion.codigo, clave=MALA)
     assert _ultimo_evento(sesion).detalle == "contrasena"
 
 
 # --- sin secretos en el registro ------------------------------------------------------------
 
 
-def test_ningun_evento_lleva_el_codigo_ni_la_contrasena(base, freno) -> None:
+def test_ningun_evento_lleva_el_codigo_ni_la_contrasena(base) -> None:
     sesion, admin = base
     pedida, aprobacion = _aprobada(sesion, admin)
-    _fallo(sesion, freno, aprobacion.codigo, clave=MALA)
-    _canjear(sesion, aprobacion.codigo, freno)
+    _fallo(sesion, aprobacion.codigo, clave=MALA)
+    _canjear(sesion, aprobacion.codigo)
     otra = _solicitar(sesion, "otra.persona")
     solicitudes.rechazar(sesion, admin, otra.id, AHORA)
     sin_guiones = aprobacion.codigo.replace("-", "")
@@ -840,7 +797,7 @@ def test_exigir_cupo_en_la_base_tambien_agrupa_ipv6_por_64(base) -> None:
     sesion, _ = base
     for i in range(5):
         _solicitar(sesion, f"reinicio.p{i}", ip=f"2001:db8:cafe:0010::{i + 1:x}")
-    cupo_nuevo = solicitudes.CupoPorEquipo()
+    cupo_nuevo = limites.Limite(5, timedelta(hours=1))
     with pytest.raises(solicitudes.DemasiadasSolicitudes) as error:
         solicitudes.solicitar(
             sesion,
@@ -876,11 +833,11 @@ def test_ipv4_mapeada_en_ipv6_comparte_cupo_con_ipv4(base) -> None:
 
 
 def test_cupo_en_memoria_se_libera_a_la_hora_exacta() -> None:
-    cupo = solicitudes.CupoPorEquipo()
+    cupo, ruta = limites.SOLICITUDES_DE_CUENTA, solicitudes.RUTA_DEL_CUPO
     for _ in range(5):
-        assert cupo.tomar("2001:db8:1:2::1", AHORA) is True
-    assert cupo.tomar("2001:db8:1:2:aaaa::2", AHORA + timedelta(minutes=59, seconds=59)) is False
-    assert cupo.tomar("2001:db8:1:2:bbbb::3", AHORA + timedelta(hours=1)) is True
+        assert cupo.tomar("2001:db8:1:2::1", ruta, AHORA) == 0.0
+    assert cupo.tomar("2001:db8:1:2:aaaa::2", ruta, AHORA + timedelta(minutes=59, seconds=59))
+    assert cupo.tomar("2001:db8:1:2:bbbb::3", ruta, AHORA + timedelta(hours=1)) == 0.0
 
 
 # #5: la aprobación guarda `resuelta_por_id` y no sobrevive si quien la dio dejó de ser admin activo
@@ -901,7 +858,7 @@ def test_aprobar_y_rechazar_guardan_resuelta_por_id(base) -> None:
 
 
 def test_canjear_falla_si_quien_aprobo_fue_desactivado(
-    base, freno, monkeypatch: pytest.MonkeyPatch
+    base, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     sesion, admin = base
     admin2 = persona(sesion, admin, "admin2", ("administrador",))
@@ -912,37 +869,37 @@ def test_canjear_falla_si_quien_aprobo_fue_desactivado(
     monkeypatch.setattr(
         solicitudes, "_coincide", lambda h, c: verificadas.append(c) or original(h, c)
     )
-    assert _fallo(sesion, freno, aprobacion.codigo, cuando=AHORA + timedelta(minutes=10)) == (
+    assert _fallo(sesion, aprobacion.codigo, cuando=AHORA + timedelta(minutes=10)) == (
         MENSAJE_CANJE
     )
     assert _ultimo_evento(sesion).detalle == "aprobador revocado"
     assert verificadas == []
-    assert freno.fallos == 1
+    assert sesion.get(IntentoAcceso, LOGIN).fallos_seguidos == 1
     assert sesion.scalar(select(Usuario).where(Usuario.login == LOGIN)) is None
 
 
-def test_canjear_falla_si_quien_aprobo_perdio_el_rol_de_administrador(base, freno) -> None:
+def test_canjear_falla_si_quien_aprobo_perdio_el_rol_de_administrador(base) -> None:
     sesion, admin = base
     admin2 = persona(sesion, admin, "admin2", ("administrador",))
     pedida, aprobacion = _aprobada(sesion, admin2)
     cuentas.cambiar_roles(sesion, admin, admin2.id, ("arma",), AHORA + timedelta(minutes=5))
-    assert _fallo(sesion, freno, aprobacion.codigo, cuando=AHORA + timedelta(minutes=10)) == (
+    assert _fallo(sesion, aprobacion.codigo, cuando=AHORA + timedelta(minutes=10)) == (
         MENSAJE_CANJE
     )
     assert _ultimo_evento(sesion).detalle == "aprobador revocado"
     # otro administrador activo puede volver a aprobarla y el código nuevo sí vale
     nueva = solicitudes.aprobar(sesion, admin, pedida.id, "arma", AHORA + timedelta(minutes=15))
-    creada = _canjear(sesion, nueva.codigo, freno, cuando=AHORA + timedelta(minutes=20))
+    creada = _canjear(sesion, nueva.codigo, cuando=AHORA + timedelta(minutes=20))
     assert creada.login == LOGIN
 
 
-def test_canjear_falla_si_resuelta_por_id_es_nulo(base, freno) -> None:
+def test_canjear_falla_si_resuelta_por_id_es_nulo(base) -> None:
     """Una aprobación heredada de una base anterior a `ins_0016` no tiene aprobador verificable."""
     sesion, admin = base
     pedida, aprobacion = _aprobada(sesion, admin)
     pedida.resuelta_por_id = None
     sesion.commit()
-    assert _fallo(sesion, freno, aprobacion.codigo) == MENSAJE_CANJE
+    assert _fallo(sesion, aprobacion.codigo) == MENSAJE_CANJE
     assert _ultimo_evento(sesion).detalle == "aprobador revocado"
 
 
@@ -981,7 +938,7 @@ def test_reutilizar_una_vencida_anota_la_historia_y_la_marca_reutilizada(base) -
 # #9: el estado `vencida` se persiste en aprobar, canjear y solicitar (nunca en listar)
 
 
-def test_el_estado_vencida_se_persiste_en_aprobar_canjear_y_solicitar(base, freno) -> None:
+def test_el_estado_vencida_se_persiste_en_aprobar_canjear_y_solicitar(base) -> None:
     sesion, admin = base
     despues = AHORA + SIETE_DIAS
 
@@ -997,7 +954,7 @@ def test_el_estado_vencida_se_persiste_en_aprobar_canjear_y_solicitar(base, fren
     solicitudes.aprobar(sesion, admin, v2.id, "arma", despues)
     p3 = _solicitar(sesion, "cuarta", ip="10.0.0.4", cuando=despues + timedelta(days=1))
     ap3 = solicitudes.aprobar(sesion, admin, p3.id, "arma", despues + timedelta(days=1))
-    _canjear(sesion, ap3.codigo, freno, login="cuarta", cuando=despues + SIETE_DIAS)
+    _canjear(sesion, ap3.codigo, login="cuarta", cuando=despues + SIETE_DIAS)
     sesion.expire_all()
     assert sesion.get(SolicitudCuenta, v2.id).estado == "vencida"
 

@@ -18,7 +18,6 @@ from fastapi.testclient import TestClient
 from api.dependencias import USUARIO_API
 from operacion.instalacion import sesion_de_instalacion
 from produccion.modelo import Movimiento, RecetaRegistrada
-from seguridad import cuentas
 from tests.fixtures.produccion_api import Web, cliente_con_clave, contar
 from tests.fixtures.sesion_web import copiar_instalacion, plantilla_con_cuentas
 
@@ -34,7 +33,6 @@ def _instalacion_migrada(tmp_path_factory) -> Path:
 def _instalacion_de_la_prueba(_instalacion_migrada: Path):
     copiar_instalacion(_instalacion_migrada)
     yield
-    cuentas.FRENO.reiniciar()
 
 
 @pytest.fixture

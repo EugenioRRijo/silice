@@ -20,7 +20,7 @@ from sqlalchemy import select
 from api import dependencias
 from api.main import app
 from operacion import config
-from seguridad import solicitudes
+from seguridad import limites, solicitudes
 from seguridad.base import abrir_sesion, crear_motor
 from seguridad.modelo import EventoAcceso, SolicitudCuenta, Usuario
 from tests.fixtures.claves_api import CABECERA, crear_clave_de_prueba
@@ -47,6 +47,9 @@ MENSAJE_RECIBIDA = (
     "20 caracteres a su correo. Escríbalo en “Tengo un código”."
 )
 MENSAJE_CANJE = "El usuario, la contraseña o el código no son válidos."
+MENSAJE_FRENO = (
+    "Demasiados intentos fallidos en este equipo. Espere unos segundos y vuelva a probar."
+)
 MENSAJE_LIMITE = (
     "Hay demasiadas solicitudes pendientes. Pida al administrador que revise las que hay."
 )
@@ -74,9 +77,7 @@ def _plantilla(tmp_path_factory) -> Path:
 def _instalacion(_plantilla: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv(dependencias.VARIABLE_BASE, raising=False)
     copiar_instalacion(_plantilla)
-    solicitudes.CUPO.reiniciar()
     yield
-    solicitudes.CUPO.reiniciar()
     dependencias.cerrar_motores()
 
 
@@ -331,6 +332,22 @@ def test_el_segundo_canje_y_un_codigo_ajeno_dan_401_con_el_mismo_mensaje(admin) 
     assert _canjear(codigo).status_code == 200
     segundo = _canjear(codigo)
     assert segundo.status_code == 401 and segundo.json() == {"detalle": MENSAJE_CANJE}
+
+
+def test_tras_el_tope_de_fallos_del_equipo_el_canje_espera_con_429_y_retry_after(admin) -> None:
+    """R6 (H10): el canje mira `limites.FALLOS` del equipo en su ruta antes de verificar; con el
+    tope alcanzado ni el código bueno entra, y otro equipo sí."""
+    _pedir()
+    codigo = _aprobar(admin, _id()).json()["codigo"]
+    for numero in range(limites.TOPE_FALLOS):  # logins distintos: ninguna cuenta llega a bloquearse
+        assert _canjear(codigo, login=f"nadie{numero}").status_code == 401
+    frenado = _canjear(codigo)
+    assert frenado.status_code == 429
+    # los fallos acaban de ocurrir: falta casi toda la ventana de 10 minutos, no 1 s
+    assert 540 < int(frenado.headers["retry-after"]) <= 600
+    assert frenado.json() == {"detalle": MENSAJE_FRENO}
+    assert COOKIE not in frenado.cookies
+    assert _canjear(codigo, cliente(app, "192.168.1.30")).status_code == 200
 
 
 def test_el_canje_con_un_origen_ajeno_da_403(admin) -> None:

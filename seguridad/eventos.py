@@ -23,6 +23,8 @@ TIPOS = (
     "solicitud fallida",
     # revisión de seguridad T5: quién cambió la fecha de entrega al cliente de una obra
     "fecha de entrega",
+    # R5 (H09): lo que escribe una clave de API queda a su nombre (`api:<identificador>`)
+    "accion con clave de api",
 )
 
 

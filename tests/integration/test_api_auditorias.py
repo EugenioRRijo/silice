@@ -81,12 +81,16 @@ def test_la_misma_peticion_da_siempre_el_mismo_informe(api) -> None:
 
 
 def test_la_ruta_no_guarda_nada_en_la_instalacion(api) -> None:
-    """Solo la clave toca la instalación (último uso): ningún evento nuevo por auditar."""
+    """Solo la clave toca la instalación (último uso) y la bitácora anota que la clave auditó
+    (R5, H09: lo hecho con una clave queda a su nombre); nada más por auditar."""
     cliente, clave = api
     post(cliente, clave, cuerpo())  # primer uso: renueva `ultimo_uso`
     antes = _eventos()
     assert post(cliente, clave, cuerpo()).status_code == 200
-    assert _eventos() == antes
+    assert _eventos() == antes + 1
+    with sesion_de_instalacion() as bd:
+        ultimo = bd.query(EventoAcceso).order_by(EventoAcceso.id.desc()).first()
+    assert (ultimo.tipo, ultimo.detalle) == ("accion con clave de api", "POST /v1/auditorias")
 
 
 def test_declarado_contra_recalculado_se_informa_con_su_monto(api) -> None:

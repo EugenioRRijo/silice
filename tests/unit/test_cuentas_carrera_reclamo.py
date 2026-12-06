@@ -61,7 +61,6 @@ def _carrera(
                     CONTRASENA,
                     AHORA,
                     carpeta,
-                    freno=cuentas.FrenoGlobal(),
                 )
     barrera = threading.Barrier(2)
     resultados: list[tuple[str, str]] = []
@@ -79,8 +78,6 @@ def _carrera(
                     CONTRASENA,
                     AHORA,
                     carpeta,
-                    freno=cuentas.FrenoGlobal(),
-                    dormir=lambda segundos: None,
                 )
                 resultado = ("ok", login)
             except Exception as error:  # noqa: BLE001 - el tipo del error ES lo que se mide

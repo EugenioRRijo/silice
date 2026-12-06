@@ -96,7 +96,6 @@ def _reclamar(sesion, texto: str, carpeta: Path):
         CONTRASENA,
         AHORA,
         carpeta,
-        freno=cuentas.FrenoGlobal(),
     )
 
 

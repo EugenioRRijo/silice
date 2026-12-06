@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from seguridad import cuentas
 from tests.fixtures.produccion_api import Web, cliente_con_clave
 from tests.fixtures.sesion_web import copiar_instalacion, plantilla_con_cuentas
 
@@ -30,7 +29,6 @@ def _instalacion_migrada(tmp_path_factory) -> Path:
 def _instalacion_de_la_prueba(_instalacion_migrada: Path):
     copiar_instalacion(_instalacion_migrada)
     yield
-    cuentas.FRENO.reiniciar()
 
 
 BONIFICACION = {

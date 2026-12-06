@@ -51,7 +51,6 @@ from core import models
 from core.catalog import abrir_sesion, crear_motor
 from operacion import config
 from operacion.base_datos import preparar_base
-from seguridad import cuentas
 from tests.fixtures.produccion_api import Web
 from tests.fixtures.sesion_web import copiar_instalacion, plantilla_con_cuentas
 
@@ -132,7 +131,6 @@ def _entorno(_plantillas: dict[str, Path], monkeypatch: pytest.MonkeyPatch) -> I
     hoja_borradores.olvidar_todo()
     caso_web.olvidar_todo()
     dependencias.cerrar_motores()
-    cuentas.FRENO.reiniciar()
 
 
 def _en_la_carpeta(login: str) -> Web:

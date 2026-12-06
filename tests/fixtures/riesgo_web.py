@@ -15,7 +15,6 @@ import pytest
 
 from api import caso_web, dependencias
 from operacion import config
-from seguridad import cuentas
 from tests.fixtures.produccion_api import Web
 from tests.fixtures.riesgo_obra import ARCHIVO, crear_via
 from tests.fixtures.sesion_web import copiar_instalacion, plantilla_con_cuentas
@@ -45,7 +44,6 @@ def instalacion_con_la_via(
     finally:
         caso_web.olvidar_todo()
         dependencias.cerrar_motores()
-        cuentas.FRENO.reiniciar()
 
 
 def en_la_via(login: str = "ana") -> Web:

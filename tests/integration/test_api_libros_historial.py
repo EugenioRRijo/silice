@@ -77,9 +77,7 @@ def _instalacion_de_la_prueba(_instalacion_migrada: Path):
     destino = config.ruta_instalacion()
     destino.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(_instalacion_migrada, destino)
-    cuentas.FRENO.reiniciar()
     yield
-    cuentas.FRENO.reiniciar()
 
 
 @pytest.fixture(scope="module")
@@ -317,7 +315,14 @@ def test_la_puerta_de_los_libros_se_declara_una_sola_vez() -> None:
     incluido = next(
         r for r in app.router.routes if getattr(r, "original_router", None) is libros.router
     )
-    en_main = [d.dependency for d in incluido.include_context.dependencies]
+    from api.limites import limitar_escrituras
+
+    # la de toda la aplicación (R6, el tope de escrituras) va primero y no es la puerta
+    en_main = [
+        d.dependency
+        for d in incluido.include_context.dependencies
+        if d.dependency is not limitar_escrituras
+    ]
     en_usuario = [d.call for d in get_dependant(path="/", call=libros._usuario).dependencies]
     assert en_main == [libros.ACCESO_LIBROS]
     assert en_usuario == [libros.ACCESO_LIBROS]

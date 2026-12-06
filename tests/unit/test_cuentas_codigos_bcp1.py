@@ -36,11 +36,6 @@ from tests.fixtures.instalacion import (
 OTRA = "otra contrasena larga distinta"
 
 
-@pytest.fixture
-def freno() -> cuentas.FrenoGlobal:
-    return cuentas.FrenoGlobal()
-
-
 def _filas(sesion) -> list[CodigoInstalacion]:
     return list(sesion.scalars(select(CodigoInstalacion).order_by(CodigoInstalacion.creado)))
 
@@ -48,7 +43,7 @@ def _filas(sesion) -> list[CodigoInstalacion]:
 # --- emitir invalida los pendientes -----------------------------------------------------------
 
 
-def test_emitir_un_codigo_invalida_los_pendientes_anteriores(tmp_path: Path, freno) -> None:
+def test_emitir_un_codigo_invalida_los_pendientes_anteriores(tmp_path: Path) -> None:
     with instalacion(tmp_path) as sesion:
         viejo = cuentas.emitir_codigo(sesion, tmp_path, AHORA)
         nuevo = cuentas.emitir_codigo(sesion, tmp_path, AHORA + timedelta(minutes=5))
@@ -56,11 +51,9 @@ def test_emitir_un_codigo_invalida_los_pendientes_anteriores(tmp_path: Path, fre
         assert antiguas.usado == AHORA + timedelta(minutes=5)  # invalidado al emitir el nuevo
         assert ultima.usado is None
         with pytest.raises(cuentas.ErrorDeAcceso, match="código de instalación"):
-            cuentas.reclamar_instalacion(
-                sesion, viejo, "uno", "U", CONTRASENA, AHORA, tmp_path, freno=freno
-            )
+            cuentas.reclamar_instalacion(sesion, viejo, "uno", "U", CONTRASENA, AHORA, tmp_path)
         usuario = cuentas.reclamar_instalacion(
-            sesion, nuevo, "uno", "U", CONTRASENA, AHORA, tmp_path, freno=freno
+            sesion, nuevo, "uno", "U", CONTRASENA, AHORA, tmp_path
         )
         assert usuario.login == "uno"
 
@@ -86,13 +79,13 @@ def test_el_archivo_lleva_siempre_el_ultimo_codigo(tmp_path: Path) -> None:
     ],
 )
 def test_el_codigo_de_restablecimiento_caduca_a_las_24_horas(
-    tmp_path: Path, freno, pasado: timedelta, sirve: bool
+    tmp_path: Path, pasado: timedelta, sirve: bool
 ) -> None:
     with instalacion(tmp_path) as sesion:
         admin = administrador(sesion, tmp_path)
         rescate = cuentas.emitir_codigo_de_restablecimiento(sesion, tmp_path, AHORA)
         reclamo = lambda: cuentas.reclamar_instalacion(  # noqa: E731
-            sesion, rescate, admin.login, "Admin", OTRA, AHORA + pasado, tmp_path, freno=freno
+            sesion, rescate, admin.login, "Admin", OTRA, AHORA + pasado, tmp_path
         )
         if sirve:
             assert reclamo().id == admin.id
@@ -106,7 +99,7 @@ def test_el_codigo_de_restablecimiento_caduca_a_las_24_horas(
         assert sesion.get(IntentoAcceso, cuentas.CLAVE_INTENTOS_CODIGO).fallos_seguidos == 1
 
 
-def test_el_codigo_de_la_primera_vez_no_caduca(tmp_path: Path, freno) -> None:
+def test_el_codigo_de_la_primera_vez_no_caduca(tmp_path: Path) -> None:
     with instalacion(tmp_path) as sesion:
         codigo = cuentas.emitir_codigo(sesion, tmp_path, AHORA)
         usuario = cuentas.reclamar_instalacion(
@@ -117,7 +110,6 @@ def test_el_codigo_de_la_primera_vez_no_caduca(tmp_path: Path, freno) -> None:
             CONTRASENA,
             AHORA + timedelta(days=90),
             tmp_path,
-            freno=freno,
         )
         assert usuario.login == "uno"
 
@@ -126,7 +118,7 @@ def test_el_codigo_de_la_primera_vez_no_caduca(tmp_path: Path, freno) -> None:
 
 
 def test_sin_cuentas_y_sin_archivo_preparar_reemite_e_invalida_el_codigo_anterior(
-    tmp_path: Path, freno
+    tmp_path: Path,
 ) -> None:
     with instalacion(tmp_path) as sesion:
         primero = cuentas.preparar_primera_vez(sesion, tmp_path, AHORA)
@@ -139,9 +131,7 @@ def test_sin_cuentas_y_sin_archivo_preparar_reemite_e_invalida_el_codigo_anterio
         vigentes = [f for f in _filas(sesion) if f.usado is None]
         assert len(vigentes) == 1  # el anterior quedó invalidado
         with pytest.raises(cuentas.ErrorDeAcceso):
-            cuentas.reclamar_instalacion(
-                sesion, primero, "uno", "U", CONTRASENA, AHORA, tmp_path, freno=freno
-            )
+            cuentas.reclamar_instalacion(sesion, primero, "uno", "U", CONTRASENA, AHORA, tmp_path)
 
 
 def test_con_cuentas_preparar_no_emite_aunque_falte_el_archivo(tmp_path: Path) -> None:
@@ -185,7 +175,6 @@ def test_con_una_escritura_ajena_abierta_vence_con_base_ocupada(
                     CONTRASENA,
                     AHORA,
                     tmp_path,
-                    freno=cuentas.FrenoGlobal(),
                 ),
                 "restablecimiento": lambda: cuentas.emitir_codigo_de_restablecimiento(
                     sesion, tmp_path, AHORA
@@ -206,7 +195,7 @@ def test_con_una_escritura_ajena_abierta_vence_con_base_ocupada(
 # --- ademas_arma y promoción ----------------------------------------------------------------------
 
 
-def test_ademas_arma_da_los_dos_roles_a_la_cuenta_nueva(tmp_path: Path, freno) -> None:
+def test_ademas_arma_da_los_dos_roles_a_la_cuenta_nueva(tmp_path: Path) -> None:
     with instalacion(tmp_path) as sesion:
         codigo = cuentas.emitir_codigo(sesion, tmp_path, AHORA)
         usuario = cuentas.reclamar_instalacion(
@@ -217,17 +206,16 @@ def test_ademas_arma_da_los_dos_roles_a_la_cuenta_nueva(tmp_path: Path, freno) -
             CONTRASENA,
             AHORA,
             tmp_path,
-            freno=freno,
             ademas_arma=True,
         )
         assert usuario.roles == "arma,administrador"  # el orden de `Rol`
 
 
-def test_sin_ademas_arma_la_cuenta_nueva_es_solo_administradora(tmp_path: Path, freno) -> None:
+def test_sin_ademas_arma_la_cuenta_nueva_es_solo_administradora(tmp_path: Path) -> None:
     with instalacion(tmp_path) as sesion:
         codigo = cuentas.emitir_codigo(sesion, tmp_path, AHORA)
         usuario = cuentas.reclamar_instalacion(
-            sesion, codigo, "solo", "Solo", CONTRASENA, AHORA, tmp_path, freno=freno
+            sesion, codigo, "solo", "Solo", CONTRASENA, AHORA, tmp_path
         )
         assert usuario.roles == "administrador"
 
@@ -236,13 +224,13 @@ def _eventos(sesion, tipo: str) -> list[EventoAcceso]:
     return list(sesion.scalars(select(EventoAcceso).where(EventoAcceso.tipo == tipo)))
 
 
-def test_un_restablecimiento_que_promueve_una_cuenta_deja_el_evento(tmp_path: Path, freno) -> None:
+def test_un_restablecimiento_que_promueve_una_cuenta_deja_el_evento(tmp_path: Path) -> None:
     with instalacion(tmp_path) as sesion:
         admin = administrador(sesion, tmp_path)
         ana = persona(sesion, admin, "ana", ("arma",))
         rescate = cuentas.emitir_codigo_de_restablecimiento(sesion, tmp_path, AHORA)
         cuentas.reclamar_instalacion(
-            sesion, rescate, "ana", "Ana", OTRA, AHORA, tmp_path, freno=freno, ademas_arma=True
+            sesion, rescate, "ana", "Ana", OTRA, AHORA, tmp_path, ademas_arma=True
         )
         sesion.refresh(ana)
         assert ana.roles == "arma,administrador"  # `ademas_arma` no cambia nada más
@@ -255,7 +243,7 @@ def test_un_restablecimiento_que_promueve_una_cuenta_deja_el_evento(tmp_path: Pa
 
 
 def test_un_restablecimiento_de_un_administrador_no_deja_evento_de_promocion(
-    tmp_path: Path, freno
+    tmp_path: Path,
 ) -> None:
     with instalacion(tmp_path) as sesion:
         admin = administrador(sesion, tmp_path)
@@ -268,7 +256,6 @@ def test_un_restablecimiento_de_un_administrador_no_deja_evento_de_promocion(
             OTRA,
             AHORA,
             tmp_path,
-            freno=freno,
             ademas_arma=True,
         )
         sesion.refresh(admin)
@@ -276,14 +263,12 @@ def test_un_restablecimiento_de_un_administrador_no_deja_evento_de_promocion(
         assert [e for e in _eventos(sesion, "cambio de roles") if "promovida" in e.detalle] == []
 
 
-def test_el_codigo_no_aparece_en_ningun_evento(tmp_path: Path, freno) -> None:
+def test_el_codigo_no_aparece_en_ningun_evento(tmp_path: Path) -> None:
     with instalacion(tmp_path) as sesion:
         admin = administrador(sesion, tmp_path)
         persona(sesion, admin, "ana", ("arma",))
         rescate = cuentas.emitir_codigo_de_restablecimiento(sesion, tmp_path, AHORA)
-        cuentas.reclamar_instalacion(
-            sesion, rescate, "ana", "Ana", OTRA, AHORA, tmp_path, freno=freno
-        )
+        cuentas.reclamar_instalacion(sesion, rescate, "ana", "Ana", OTRA, AHORA, tmp_path)
         todos = sesion.scalars(select(EventoAcceso)).all()
         usuarios = sesion.scalars(select(Usuario)).all()
         assert todos and usuarios

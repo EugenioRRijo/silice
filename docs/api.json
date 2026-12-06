@@ -2065,7 +2065,7 @@
             }
           },
           "429": {
-            "description": "Freno global: reintentar tras `Retry-After`.",
+            "description": "Fallos del equipo: reintentar tras `Retry-After`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2414,7 +2414,7 @@
             }
           },
           "429": {
-            "description": "Freno global: reintentar tras `Retry-After`.",
+            "description": "Fallos del equipo: reintentar tras `Retry-After`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3936,7 +3936,7 @@
             }
           },
           "429": {
-            "description": "Freno global: reintentar tras `Retry-After`.",
+            "description": "Fallos del equipo: reintentar tras `Retry-After`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -17961,13 +17961,21 @@
           "secreto": {
             "type": "string",
             "title": "Secreto"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Roles"
           }
         },
         "type": "object",
         "required": [
           "id",
           "etiqueta",
-          "secreto"
+          "secreto",
+          "roles"
         ],
         "title": "ClaveCreada"
       },
@@ -18035,6 +18043,13 @@
               }
             ],
             "title": "Ultimo Uso"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Roles"
           }
         },
         "type": "object",
@@ -18043,7 +18058,8 @@
           "etiqueta",
           "nombre",
           "estado",
-          "ultimo_uso"
+          "ultimo_uso",
+          "roles"
         ],
         "title": "ClaveRespuesta"
       },
@@ -33305,6 +33321,21 @@
           "nombre": {
             "type": "string",
             "title": "Nombre"
+          },
+          "roles": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Rol"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roles"
           }
         },
         "type": "object",
