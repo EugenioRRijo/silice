@@ -7,9 +7,11 @@ proyecto o una versión con historia falla en la base en vez de llevarse la evid
 
 Oráculos a mano. El caso construido (`tests/fixtures/canonico_minimo.py`, FICTICIO) tiene dos
 versiones selladas (001 y 002) y un cambio registrado (el de la 002): dos eslabones y un registro.
-Quien borra un proyecto entero lo hace en una sola transacción y quita lo demás después: con las
-claves diferidas hasta el `COMMIT` (`PRAGMA defer_foreign_keys`), solo actúan en el acto las
-acciones de las claves: `CASCADE` borra y `RESTRICT` falla.
+El borrado se hace como lo haría una función de «borrar proyecto» que no conoce la evidencia: en
+una sola transacción, con las claves diferidas hasta el `COMMIT` (`PRAGMA defer_foreign_keys`),
+borra lo pedido, quita después todo lo que quedó colgando (salvo la evidencia) y confirma. Con
+`CASCADE` la evidencia se va en el acto y el `COMMIT` pasa; con `RESTRICT` queda y el `COMMIT`
+falla, así que la transacción no deja nada.
 """
 
 from __future__ import annotations
@@ -47,6 +49,7 @@ CLAVES = {
 }
 #: La clave que no es evidencia y no cambia: el origen de un cambio se olvida, el cambio no.
 ORIGEN = ("registro_cambio", "version_origen_id")
+EVIDENCIA = frozenset(tabla for tabla, _ in CLAVES)
 
 
 def _url(ruta: Path) -> str:
@@ -100,8 +103,17 @@ def _evidencia(ruta: Path) -> dict[str, list[tuple]]:
         }
 
 
+def _colgando(conexion: sqlite3.Connection) -> list[tuple[str, int]]:
+    """Las filas fuera de la evidencia cuya clave foránea apunta a algo ya borrado."""
+    return [
+        (tabla, fila)
+        for tabla, fila, *_ in conexion.execute("PRAGMA foreign_key_check")
+        if tabla not in EVIDENCIA
+    ]
+
+
 def _borrar(ruta: Path, *sentencias: tuple[str, tuple]) -> None:
-    """Las sentencias en una transacción con las claves activas y diferidas; nunca confirma."""
+    """Borra, quita lo que quedó colgando salvo la evidencia y confirma; si falla, no deja nada."""
     with closing(sqlite3.connect(ruta, isolation_level=None)) as conexion:
         conexion.execute("PRAGMA foreign_keys = ON")
         conexion.execute("BEGIN")
@@ -109,8 +121,13 @@ def _borrar(ruta: Path, *sentencias: tuple[str, tuple]) -> None:
         try:
             for sql, parametros in sentencias:
                 conexion.execute(sql, parametros)
-        finally:
+            while colgando := _colgando(conexion):
+                for tabla, fila in colgando:
+                    conexion.execute(f'DELETE FROM "{tabla}" WHERE rowid = ?', (fila,))
+            conexion.execute("COMMIT")
+        except sqlite3.Error:
             conexion.execute("ROLLBACK")
+            raise
 
 
 def _al_borrar(ruta: Path) -> dict[tuple[str, str], str]:
