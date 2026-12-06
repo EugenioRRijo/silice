@@ -56,8 +56,8 @@ def declarar_moneda(
                       .where(models.Presupuesto.proyecto_id == proyecto.id)):
         raise ValueError("el proyecto ya tiene versiones: cambiar su moneda es convertir_version")
     fila = models.MonedaProyecto(proyecto_id=proyecto.id, moneda=exigir_moneda(moneda),
-                                 desde=ahora or reloj.ahora_sin_zona(), responsable=responsable.strip(),
-                                 fuente=fuente)
+                                 desde=ahora or reloj.ahora_sin_zona(),
+                                 responsable=responsable.strip(), fuente=fuente)
     session.add(fila)
     session.flush()
     return fila
