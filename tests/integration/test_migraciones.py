@@ -159,10 +159,16 @@ def test_una_tabla_con_otra_forma_es_base_no_adoptable(
 
 
 def test_un_indice_de_mas_que_no_es_unico_no_impide_adoptar(tmp_path: Path) -> None:
-    """Una base creada con el modelo trae los índices que una revisión posterior crea (AUD-E2:
-    `caso_0029_indices_fk_nucleo` en tablas de la 0.5.0). La revisión base no la rechaza por eso y
-    la posterior los adopta: un índice que no es único no cambia qué filas caben en la tabla."""
-    base = _create_all(tmp_path / "con_indice.db", Destino.CASO)
+    """Una base con el núcleo creado por el modelo (como la de la prueba de arriba) trae los índices
+    que una revisión posterior crea (AUD-E2: `caso_0029_indices_fk_nucleo` en tablas de la 0.5.0).
+    La revisión base no la rechaza por eso y la posterior los adopta: un índice que no es único no
+    cambia qué filas caben en la tabla. Aquí el de más es uno que ninguna revisión crea."""
+    base = tmp_path / "con_indice.db"
+    motor = create_engine(_url(base))
+    try:
+        models.Base.metadata.create_all(motor)
+    finally:
+        motor.dispose()
     with closing(sqlite3.connect(base)) as conexion:
         conexion.execute("CREATE INDEX ix_partida_dominio ON partida (dominio)")
         conexion.commit()

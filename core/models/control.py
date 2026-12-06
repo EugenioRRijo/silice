@@ -42,7 +42,9 @@ class LineaBaseControl(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     proyecto_id: Mapped[int] = mapped_column(ForeignKey("proyecto.id", ondelete="CASCADE"))
-    presupuesto_id: Mapped[int] = mapped_column(ForeignKey("presupuesto.id", ondelete="CASCADE"))
+    presupuesto_id: Mapped[int] = mapped_column(
+        ForeignKey("presupuesto.id", ondelete="CASCADE"), index=True
+    )
     desde: Mapped[date] = mapped_column(Date)
     perspectiva: Mapped[str] = mapped_column(String(10))
     fuente: Mapped[str] = mapped_column(String(300))
@@ -162,7 +164,7 @@ class CostoReal(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     proyecto_id: Mapped[int] = mapped_column(ForeignKey("proyecto.id", ondelete="CASCADE"))
     valuacion_id: Mapped[int | None] = mapped_column(
-        ForeignKey("valuacion.id", ondelete="SET NULL"), default=None
+        ForeignKey("valuacion.id", ondelete="SET NULL"), default=None, index=True
     )
     codigo_partida: Mapped[str | None] = mapped_column(String(40), default=None)
     monto: Mapped[Decimal] = mapped_column(DecimalExacto)
@@ -182,7 +184,9 @@ class CitaValuacion(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     periodo_id: Mapped[int] = mapped_column(ForeignKey("periodo_reajuste.id", ondelete="CASCADE"))
-    valuacion_id: Mapped[int] = mapped_column(ForeignKey("valuacion.id", ondelete="CASCADE"))
+    valuacion_id: Mapped[int] = mapped_column(
+        ForeignKey("valuacion.id", ondelete="CASCADE"), index=True
+    )
 
 
 class DecisionRecuperacion(Base):
@@ -194,10 +198,10 @@ class DecisionRecuperacion(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     proyecto_id: Mapped[int] = mapped_column(ForeignKey("proyecto.id", ondelete="CASCADE"))
     linea_base_id: Mapped[int] = mapped_column(
-        ForeignKey("linea_base_control.id", ondelete="CASCADE")
+        ForeignKey("linea_base_control.id", ondelete="CASCADE"), index=True
     )
     version_resultante_id: Mapped[int] = mapped_column(
-        ForeignKey("presupuesto.id", ondelete="CASCADE")
+        ForeignKey("presupuesto.id", ondelete="CASCADE"), index=True
     )
     fecha_corte: Mapped[date] = mapped_column(Date)
     opcion: Mapped[str] = mapped_column(String(20))

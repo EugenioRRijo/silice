@@ -861,8 +861,8 @@ aplica a los `Decimal` dentro de las columnas JSON‑texto (§4.3).
 | `ix_composicion_partida_orden` | `ComposicionAPU` | (`partida_id`, `orden`) | reconstrucción del desglose en el orden del documento original |
 
 Los índices de las claves foráneas restantes (`presupuesto_id` en `PartidaPresupuestada`,
-`PuntoCurva`, `ItemComputo` y `Hallazgo`) los crea SQLite implícitamente al resolver las restricciones;
-se añadirán explícitamente si el perfilado de I1 los reclama.
+`PuntoCurva`, `ItemComputo` y `Hallazgo`, entre otras) no los crea SQLite solo, como se creía al
+redactar esta sección: desde AUD‑E2 cada clave foránea del núcleo tiene el suyo (§17.2).
 
 ## 8. Decisiones ya tomadas
 
@@ -1065,13 +1065,13 @@ rama `feature/auditoria-nucleo`, que no se fusiona antes de `medicion-v1`.
 
 ### 17.1 La evidencia forense no se borra en cascada (AUD-E1, H06; revisión `caso_0028_evidencia_sin_cascada`)
 
-| Tabla | Clave | Antes | Ahora |
+| Modelo | Clave | Antes | Ahora |
 |---|---|---|---|
-| `registro_cambio` | `proyecto_id` → `proyecto.id` | `CASCADE` | `RESTRICT` |
-| `registro_cambio` | `version_resultante_id` → `presupuesto.id` | `CASCADE` | `RESTRICT` |
-| `registro_cambio` | `version_origen_id` → `presupuesto.id` | `SET NULL` | `SET NULL` (sin cambio) |
-| `eslabon_version` | `presupuesto_id` (PK) → `presupuesto.id` | `CASCADE` | `RESTRICT` |
-| `eslabon_version` | `proyecto_id` → `proyecto.id` | `CASCADE` | `RESTRICT` |
+| `RegistroCambio` | `proyecto_id` → `proyecto.id` | `CASCADE` | `RESTRICT` |
+| `RegistroCambio` | `version_resultante_id` → `presupuesto.id` | `CASCADE` | `RESTRICT` |
+| `RegistroCambio` | `version_origen_id` → `presupuesto.id` | `SET NULL` | `SET NULL` (sin cambio) |
+| `EslabonVersion` | `presupuesto_id` (PK) → `presupuesto.id` | `CASCADE` | `RESTRICT` |
+| `EslabonVersion` | `proyecto_id` → `proyecto.id` | `CASCADE` | `RESTRICT` |
 
 - **Qué cambia:** borrar un proyecto o una versión con historia falla en la base (`FOREIGN KEY constraint failed`) en
   vez de llevarse la bitácora de cambios y la cadena de sellos. Ningún código de producción borra proyectos ni
@@ -1081,3 +1081,15 @@ rama `feature/auditoria-nucleo`, que no se fusiona antes de `medicion-v1`.
   copia; con ellas activas no se intenta) y comprueba `PRAGMA foreign_key_check` de cada una al terminar. Las filas,
   los índices y las huellas no cambian, y la cadena verifica igual. Es idempotente: una tabla que ya restringe no se
   reconstruye. Bajar la reconstruye con `CASCADE`.
+
+### 17.2 Índices de las claves foráneas del núcleo (AUD-E2 parte 1, H07; revisión `caso_0029_indices_fk_nucleo`)
+
+- **Regla:** toda clave foránea de `core/models` tiene un índice que empieza por ella (la misma de R12 para las tablas de
+  caso fuera del núcleo; la vigila `tests/unit/test_indices_fuera_del_nucleo.py`). Las 42 que no lo tenían lo ganan con
+  `index=True`, de un solo campo, con el nombre `ix_<tabla>_<columna>`. Completa la nota de §7.2: los índices de las
+  claves foráneas restantes ya no quedan a cargo del perfilado.
+- **La revisión** los crea con su nombre, adopta el que ya exista (una base creada con el modelo los trae) y no toca
+  filas; bajar quita solo los de su lista y salta el que falte.
+- **Adopción de una base creada con el modelo** (`migraciones/comun.py`): la revisión base de la 0.5.0 tolera un índice
+  de más que no sea único (no cambia qué filas caben en la tabla). Uno que falte, o uno único de más, siguen haciendo la
+  base no adoptable.
