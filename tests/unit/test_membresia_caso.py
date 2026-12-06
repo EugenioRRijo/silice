@@ -16,6 +16,7 @@ prueba.
 from __future__ import annotations
 
 import ast
+import logging
 import secrets
 import shutil
 import sqlite3
@@ -29,7 +30,8 @@ import pytest
 from api import caso_web, dependencias
 from api.main import app
 from api.rutas import casos as rutas_casos
-from aplicacion import aprobaciones, hoja_borradores
+from aplicacion import aprobaciones, avisos_por_evento, hoja_borradores
+from aplicacion.entrega_de_obra import fijar_entrega
 from aplicacion.hoja import Borrador
 from core.catalog import abrir_sesion, crear_esquema, crear_motor
 from operacion import config
@@ -496,11 +498,54 @@ def test_j_solo_tres_modulos_usan_la_url_sin_comprobar() -> None:
     }
 
 
-def test_j_con_una_ajena_las_notificaciones_responden_y_el_resumen_no() -> None:
+#: El aviso que da norte a quien trabajó en su obra: la entrega ya pasó (`_entrega_vencida`).
+ENTREGA_VENCIDA_EN_NORTE = (
+    f"«{OBRA}» no está entregada y debía entregarse el 05/01/2026.",
+    f"/obra/{NORTE}/1/resumen",
+)
+
+
+def _entrega_vencida(nombre: str) -> None:
+    """Fija en `nombre` una entrega al cliente ya pasada de la obra que envió ana: al barrer esa
+    carpeta, `GET /v1/notificaciones` le da a ana el aviso «debía entregarse»."""
+    motor = crear_motor(f"sqlite:///{_caso(nombre).as_posix()}")
+    try:
+        with abrir_sesion(motor) as sesion:
+            fijar_entrega(
+                sesion, OBRA, date(2026, 1, 5), responsable=ANA, ahora=datetime(2026, 1, 1, 9)
+            )
+            sesion.commit()
+    finally:
+        motor.dispose()
+
+
+def _avisos(cuenta) -> list[tuple[str, str]]:
+    respuesta = cuenta[0].get("/v1/notificaciones")
+    assert respuesta.status_code == 200, respuesta.text
+    return [(n["titulo"], n["enlace"]["ruta"]) for n in respuesta.json()["notificaciones"]]
+
+
+def test_j_las_notificaciones_barren_la_carpeta_abierta_de_un_miembro() -> None:
+    """El testigo de la siguiente: la carpeta sembrada sí da un aviso a quien puede entrar."""
+    _entrega_vencida(NORTE)
+    ana = dentro(app, "ana")
+    _abierta(ana, NORTE)
+    dar_miembro(_caso(NORTE), "beto", "ana")
+    assert _avisos(ana) == [ENTREGA_VENCIDA_EN_NORTE]
+
+
+def test_j_con_una_ajena_las_notificaciones_responden_sin_barrerla_y_la_carpeta_no(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Con la carpeta ajena abierta, `GET /v1/notificaciones` barre sin ella (spec §7.2): no la
+    abre (nada que registrar) y no da sus avisos; `GET /v1/casos/actual`, que la lee, da 403."""
+    _entrega_vencida(NORTE)
     ana = dentro(app, "ana")
     _abierta(ana, NORTE)
     dar_miembro(_caso(NORTE), "beto")
-    assert ana[0].get("/v1/notificaciones").status_code == 200
+    with caplog.at_level(logging.WARNING, logger=avisos_por_evento.__name__):
+        assert _avisos(ana) == []
+    assert [r.getMessage() for r in caplog.records if r.name == avisos_por_evento.__name__] == []
     respuesta = ana[0].get("/v1/casos/actual")
     assert (respuesta.status_code, respuesta.json()) == (403, {"detalle": sin_entrada(NORTE)})
     assert ana[0].get("/v1/casos").status_code == 200
