@@ -65,7 +65,7 @@ from core.models.moneda import (
     SerieIndice,
     ValorIndice,
 )
-from core.models.tipos import DecimalExacto
+from core.models.tipos import DecimalExacto, FechaHora
 
 __all__ = [
     "ALCANCES_FUERA_DE_VIGENTE",
@@ -87,6 +87,7 @@ __all__ = [
     "CostoReal",
     "Cotizacion",
     "DecimalExacto",
+    "FechaHora",
     "DecisionRecuperacion",
     "DescarteVersion",
     "Ejecucion",

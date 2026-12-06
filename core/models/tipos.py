@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Dialect, String
+from sqlalchemy import DateTime, Dialect, String
 from sqlalchemy.types import TypeDecorator
+
+from core.reloj import sin_zona
 
 LONGITUD_DECIMAL = 40
 
@@ -36,3 +39,21 @@ class DecimalExacto(TypeDecorator[Decimal]):
         if value is None:
             return None
         return Decimal(str(value))
+
+
+class FechaHora(TypeDecorator[datetime]):
+    """AUD-E2 (H07): una fecha y hora del núcleo, guardada en hora de Caracas.
+
+    En la base queda la hora de Caracas con el texto de siempre (`DATETIME` de SQLite, sin zona): la
+    zona la declara este tipo, no cada valor. Por eso no hay migración, las consultas por fecha
+    comparan igual y lo guardado antes se lee igual. Al guardar, una fecha con zona pasa a Caracas
+    sin cambiar el instante (`core.reloj.sin_zona`); una sin zona se toma como hora de Caracas. Al
+    leer sale sin zona, como siempre: leerla con zona espera una decisión (docs/modelo_datos.md
+    §17.3).
+    """
+
+    impl = DateTime
+    cache_ok = True
+
+    def process_bind_param(self, value: Any, dialect: Dialect) -> datetime | None:
+        return None if value is None else sin_zona(value)

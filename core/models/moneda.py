@@ -10,7 +10,6 @@ from decimal import Decimal
 from sqlalchemy import (
     Boolean,
     Date,
-    DateTime,
     ForeignKey,
     Index,
     Integer,
@@ -21,7 +20,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from core.models.base import Base
-from core.models.tipos import DecimalExacto
+from core.models.tipos import DecimalExacto, FechaHora
 
 
 class SerieIndice(Base):
@@ -51,7 +50,7 @@ class ImportacionIndice(Base):
     huella: Mapped[str] = mapped_column(String(64))
     fuente: Mapped[str] = mapped_column(String(500))
     fecha_descarga: Mapped[date] = mapped_column(Date)
-    fecha_importacion: Mapped[datetime] = mapped_column(DateTime)
+    fecha_importacion: Mapped[datetime] = mapped_column(FechaHora)
     responsable: Mapped[str] = mapped_column(String(120))
     filas_leidas: Mapped[int] = mapped_column(Integer)
     filas_rechazadas: Mapped[int] = mapped_column(Integer)
@@ -87,7 +86,7 @@ class MonedaProyecto(Base):
         ForeignKey("proyecto.id", ondelete="CASCADE"), index=True
     )
     moneda: Mapped[str] = mapped_column(String(10))
-    desde: Mapped[datetime] = mapped_column(DateTime)
+    desde: Mapped[datetime] = mapped_column(FechaHora)
     version_id: Mapped[int | None] = mapped_column(
         ForeignKey("presupuesto.id", ondelete="SET NULL"), default=None, index=True
     )
@@ -200,7 +199,7 @@ class EstudioReajuste(Base):
     avisos: Mapped[str] = mapped_column(Text, default="[]")
     fuente: Mapped[str] = mapped_column(String(300))
     responsable: Mapped[str] = mapped_column(String(120))
-    fecha_hora: Mapped[datetime] = mapped_column(DateTime)
+    fecha_hora: Mapped[datetime] = mapped_column(FechaHora)
 
 
 class PeriodoReajuste(Base):

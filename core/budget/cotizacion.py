@@ -20,7 +20,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from core import models
+from core import models, reloj
 from core.budget.edicion import _exigir_codigo_libre, _exigir_respaldo
 from core.budget.instantanea import composiciones_revaloradas, plan_de_version
 from core.budget.persistencia import (
@@ -187,7 +187,7 @@ def _registrar(
             valor_nuevo=nuevo,
             fuente=fuente,
             responsable=responsable,
-            fecha_hora=ahora or datetime.now(),
+            fecha_hora=ahora or reloj.ahora_sin_zona(),
         )
     )
     session.flush()

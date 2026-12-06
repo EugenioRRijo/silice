@@ -21,7 +21,6 @@ from enum import StrEnum
 from sqlalchemy import (
     CheckConstraint,
     Date,
-    DateTime,
     ForeignKey,
     Index,
     Integer,
@@ -33,7 +32,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.contracts.apu import TipoRendimiento
 from core.models.base import Base
-from core.models.tipos import DecimalExacto
+from core.models.tipos import DecimalExacto, FechaHora
 
 
 class TipoInsumo(StrEnum):
@@ -571,7 +570,7 @@ class RegistroCambio(Base):
     valor_nuevo: Mapped[str] = mapped_column(Text, default="")
     fuente: Mapped[str] = mapped_column(String(300))
     responsable: Mapped[str] = mapped_column(String(120))
-    fecha_hora: Mapped[datetime] = mapped_column(DateTime)
+    fecha_hora: Mapped[datetime] = mapped_column(FechaHora)
 
 
 #: Alcances de una lista de precios.

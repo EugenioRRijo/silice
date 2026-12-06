@@ -21,7 +21,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from core import models
+from core import models, reloj
 from core.budget._modelo import _parametros_de
 from core.budget.calendario import dia_habil
 from core.budget.control import ResultadoControl
@@ -169,7 +169,7 @@ def aplicar_decision(
             ),
             fuente=fuente,
             responsable=responsable,
-            fecha_hora=ahora or datetime.now(),
+            fecha_hora=ahora or reloj.ahora_sin_zona(),
         )
         sesion.add(fila)
         sesion.flush()

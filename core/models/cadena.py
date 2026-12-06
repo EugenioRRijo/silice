@@ -10,10 +10,11 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String
+from sqlalchemy import ForeignKey, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from core.models.base import Base
+from core.models.tipos import FechaHora
 
 #: Tipos de sellado: `retroactivo` es el de las versiones que ya existían al abrir el caso con S3.
 TIPOS_DE_ESLABON = ("normal", "retroactivo")
@@ -40,6 +41,6 @@ class EslabonVersion(Base):
     huella_anexos: Mapped[str] = mapped_column(String(64))
     huella_eslabon: Mapped[str] = mapped_column(String(64))
     usuario: Mapped[str] = mapped_column(String(120))
-    fecha_hora: Mapped[datetime] = mapped_column(DateTime)
+    fecha_hora: Mapped[datetime] = mapped_column(FechaHora)
     tipo: Mapped[str] = mapped_column(String(12))
     version_formato: Mapped[int] = mapped_column(Integer)

@@ -25,7 +25,7 @@ from datetime import datetime
 from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
-from core import models
+from core import models, reloj
 from core.budget.excel import COLUMNAS_TRAZABILIDAD, PESTANA_TRAZABILIDAD, TablaExportable
 from core.budget.instantanea import plan_de_version
 from core.budget.persistencia import (
@@ -141,7 +141,7 @@ def guardar_edicion(
         heredar_insumos=True,
         usuario=responsable,
     )
-    momento = ahora or datetime.now()
+    momento = ahora or reloj.ahora_sin_zona()
     session.add_all(
         models.RegistroCambio(
             proyecto_id=origen.proyecto_id,
@@ -213,7 +213,7 @@ def restaurar_version(
             valor_nuevo=codigo_nuevo,
             fuente=fuente,
             responsable=responsable,
-            fecha_hora=ahora or datetime.now(),
+            fecha_hora=ahora or reloj.ahora_sin_zona(),
         )
     )
     session.flush()

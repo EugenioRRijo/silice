@@ -16,7 +16,6 @@ from decimal import Decimal
 from sqlalchemy import (
     Boolean,
     Date,
-    DateTime,
     ForeignKey,
     Index,
     Integer,
@@ -27,7 +26,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.models.base import Base
-from core.models.tipos import DecimalExacto
+from core.models.tipos import DecimalExacto, FechaHora
 
 PERSPECTIVAS = ("costo", "precio")
 
@@ -49,7 +48,7 @@ class LineaBaseControl(Base):
     perspectiva: Mapped[str] = mapped_column(String(10))
     fuente: Mapped[str] = mapped_column(String(300))
     responsable: Mapped[str] = mapped_column(String(120))
-    fecha_hora: Mapped[datetime] = mapped_column(DateTime)
+    fecha_hora: Mapped[datetime] = mapped_column(FechaHora)
 
     calendario: Mapped[CalendarioObra] = relationship(
         back_populates="linea_base", uselist=False, cascade="all, delete-orphan"
@@ -113,7 +112,7 @@ class Valuacion(Base):
     origen: Mapped[str] = mapped_column(String(300))
     fuente: Mapped[str] = mapped_column(String(300))
     responsable: Mapped[str] = mapped_column(String(120))
-    fecha_hora: Mapped[datetime] = mapped_column(DateTime)
+    fecha_hora: Mapped[datetime] = mapped_column(FechaHora)
 
     lineas: Mapped[list[LineaValuacion]] = relationship(
         back_populates="valuacion", order_by="LineaValuacion.id", cascade="all, delete-orphan"
@@ -149,7 +148,7 @@ class AnulacionValuacion(Base):
     )
     motivo: Mapped[str] = mapped_column(Text)
     responsable: Mapped[str] = mapped_column(String(120))
-    fecha_hora: Mapped[datetime] = mapped_column(DateTime)
+    fecha_hora: Mapped[datetime] = mapped_column(FechaHora)
 
     valuacion: Mapped[Valuacion] = relationship(back_populates="anulacion")
 
@@ -217,4 +216,4 @@ class DecisionRecuperacion(Base):
     supuestos: Mapped[str] = mapped_column(Text, default="[]")
     fuente: Mapped[str] = mapped_column(String(300))
     responsable: Mapped[str] = mapped_column(String(120))
-    fecha_hora: Mapped[datetime] = mapped_column(DateTime)
+    fecha_hora: Mapped[datetime] = mapped_column(FechaHora)

@@ -9,6 +9,10 @@ eslabón anterior del mismo proyecto:
     huella_eslabon   = SHA-256(JSON canónico de {anterior, codigo, contenido, cambios, anexos,
                                 usuario, fecha_hora, tipo, version_formato})
 
+**La fecha en una huella** (AUD-E2) es `texto_de_fecha`: la hora de Caracas sin la zona, en ISO
+8601. Es el mismo texto con el que se selló siempre, así que un eslabón ya sellado verifica igual
+y `version_formato` no cambia; una fecha con zona da el texto de su hora en Caracas.
+
 **Sellado en el embudo.** No depende de una lista de caminos: `guardar_presupuesto` (el único
 embudo) llama a `marcar_por_sellar`, y un evento `before_commit` de la sesión sella cada versión
 pendiente en la MISMA transacción, cuando ya existen sus `RegistroCambio` y su gancho (la hoja
@@ -34,7 +38,7 @@ from sqlalchemy import event, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from core import models
+from core import models, reloj
 from core.budget import canonico
 from core.models.cadena import TIPOS_DE_ESLABON, EslabonVersion
 
@@ -57,6 +61,7 @@ __all__ = [
     "mensaje_de_cadena",
     "sellar_historial",
     "sellar_version",
+    "texto_de_fecha",
     "texto_retroactivo",
     "verificar_cadena",
 ]
@@ -103,6 +108,11 @@ def _sha(octetos: bytes) -> str:
     return hashlib.sha256(octetos).hexdigest()
 
 
+def texto_de_fecha(fecha: datetime) -> str:
+    """El texto de una fecha en las huellas y en `cadena.json`: la hora de Caracas sin la zona."""
+    return reloj.sin_zona(fecha).isoformat()
+
+
 def fila_de_cambio(registro: models.RegistroCambio) -> list[str]:
     """Los ocho campos de un `RegistroCambio` que entran a la huella, en su orden."""
     return [
@@ -113,7 +123,7 @@ def fila_de_cambio(registro: models.RegistroCambio) -> list[str]:
         registro.valor_nuevo,
         registro.fuente,
         registro.responsable,
-        registro.fecha_hora.isoformat(),
+        texto_de_fecha(registro.fecha_hora),
     ]
 
 
@@ -152,7 +162,7 @@ def huella_del_eslabon(
                 "cambios": cambios,
                 "anexos": anexos,
                 "usuario": usuario,
-                "fecha_hora": fecha_hora.isoformat(),
+                "fecha_hora": texto_de_fecha(fecha_hora),
                 "tipo": tipo,
                 "version_formato": version_formato,
             }
@@ -219,7 +229,7 @@ def sellar_version(
     contenido = canonico.huella(canonico.documento(session, version))
     cambios = huella_de_cambios(_registros(session, version))
     anexos = huella_de_anexos(anexos_de(session, version))
-    fecha_hora = ahora or datetime.now()
+    fecha_hora = ahora or reloj.ahora_sin_zona()
     eslabon = EslabonVersion(
         presupuesto_id=version.id,
         proyecto_id=version.proyecto_id,
@@ -338,7 +348,7 @@ def sellar_historial(
     proyecto y en orden de `id`, con `tipo = "retroactivo"`. Devuelve `proyecto/codigo` de cada
     una. No confirma. Una versión se puede sellar aunque ya no recargue: el documento sale de
     las filas."""
-    ahora = ahora or datetime.now()
+    ahora = ahora or reloj.ahora_sin_zona()
     selladas: list[str] = []
     for proyecto in session.scalars(select(models.Proyecto).order_by(models.Proyecto.id)):
         for version in sorted(proyecto.presupuestos, key=lambda v: v.id):
