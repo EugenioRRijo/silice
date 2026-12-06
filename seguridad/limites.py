@@ -117,7 +117,7 @@ class Limite:
         return cola
 
     def _hacer_lugar(self, ahora: datetime) -> None:
-        """Con el tope lleno: fuera los pares sin sucesos vigentes y, si no basta, el más antiguo."""
+        """Con el tope lleno: fuera los pares sin sucesos vigentes y, si no basta, el más viejo."""
         if len(self._sucesos) < MAXIMO_CLAVES_EN_MEMORIA:
             return
         self._barrer(ahora)
