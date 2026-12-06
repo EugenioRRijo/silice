@@ -375,6 +375,34 @@ def test_un_usuario_id_que_no_es_positivo_da_422(admin, metodo: str, usuario_id:
     assert miembros_guardados() == set() and eventos_de(*TIPOS) == []
 
 
+#: El mayor `id` que cabe en un entero de SQLite (64 bits con signo), escrito a mano.
+MAYOR_ID = 9_223_372_036_854_775_807
+
+
+@pytest.mark.parametrize("usuario_id", [str(MAYOR_ID + 1), "1" + "0" * 30])
+@pytest.mark.parametrize("metodo", ["PUT", "DELETE"])
+def test_un_usuario_id_que_no_cabe_en_sqlite_da_el_422_de_siempre(
+    admin, metodo: str, usuario_id: str
+) -> None:
+    """Pasado el tope, el mismo 422 que con 0, no el de «un importe mal formado»."""
+    navegador, ficha = admin
+    respuesta = navegador.request(
+        metodo, f"{RAIZ}/{NORTE}/miembros/{usuario_id}", headers=protegida(ficha)
+    )
+    assert (respuesta.status_code, respuesta.json()) == (422, {"detalle": MENSAJE_DATOS})
+    assert miembros_guardados() == set() and eventos_de(*TIPOS) == []
+
+
+def test_el_mayor_usuario_id_se_acepta_y_no_es_una_cuenta(admin) -> None:
+    """En el tope, la ruta lo acepta: es una cuenta que no existe (404)."""
+    navegador, ficha = admin
+    respuesta = navegador.put(f"{RAIZ}/{NORTE}/miembros/{MAYOR_ID}", headers=protegida(ficha))
+    assert (respuesta.status_code, respuesta.json()) == (
+        404,
+        {"detalle": f"no hay una cuenta con id {MAYOR_ID}"},
+    )
+
+
 def test_agregar_a_una_carpeta_que_sigue_sin_identidad_da_503_sin_cambios(admin) -> None:
     """§8.2: el `PUT` prepara la carpeta, pero una que ya está en `head` con la tabla vacía (o
     cuyo archivo cambió por debajo con el motor en caché) sigue sin identidad: no se dan miembros
