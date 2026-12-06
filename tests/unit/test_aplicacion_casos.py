@@ -253,10 +253,16 @@ def test_un_fallo_al_preparar_no_deja_nada(datos: Path, monkeypatch: pytest.Monk
 def test_un_fallo_al_publicar_no_deja_temporales(
     datos: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """S9: un `os.rename` que falla no deja `.subiendo-*.tmp` en `casos/` ni la cuarentena."""
+    """S9: un `os.rename` que falla no deja `.subiendo-*.tmp` en `casos/` ni la cuarentena.
 
-    def falla(_origen, _destino):
-        raise OSError("disco lleno")
+    Solo falla el renombrado hacia `casos/` (la publicación): `casos.os` es el módulo `os` de todo
+    el proceso y `preparar_base` también renombra, en la cuarentena, la base nueva que crea."""
+    renombrar = os.rename
+
+    def falla(origen, destino):
+        if Path(destino).resolve().parent == config.carpeta_casos().resolve():
+            raise OSError("disco lleno")
+        renombrar(origen, destino)
 
     monkeypatch.setattr(casos.os, "rename", falla)
     with pytest.raises(casos.PreparacionFallida):

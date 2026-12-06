@@ -28,10 +28,19 @@ function mismaCifra(a: string, b: string): boolean {
 
 const NUMERICAS = new Set(["precio", "depreciacion", "sueldo"]);
 
+export const ID_DEL_RENDIMIENTO = "hoja-apu-rendimiento";
 const idDeCantidad = (rubro: string, n: number) => `hoja-apu-${rubro.replace(/\s+/g, "-")}-${n}`;
 const idDeDesperdicio = (rubro: string, n: number) => `hoja-apu-desperdicio-${rubro.replace(/\s+/g, "-")}-${n}`;
 const idDeCambiar = (rubro: string, n: number) => `hoja-apu-cambiar-${rubro.replace(/\s+/g, "-")}-${n}`;
 const idDeQuitar = (rubro: string, n: number) => `hoja-apu-quitar-${rubro.replace(/\s+/g, "-")}-${n}`;
+
+// El campo del APU que el servidor rechazó, para llevarle el foco desde el aviso (la cantidad de la línea, su desperdicio o el
+// rendimiento de la partida).
+export function idDelCampoRechazado(ubicacion: UbicacionDeApu): string {
+  if (ubicacion.campo === "rendimiento") return ID_DEL_RENDIMIENTO;
+  if (ubicacion.campo === "desperdicio") return idDeDesperdicio("materiales", ubicacion.fila);
+  return idDeCantidad(ubicacion.grupo, ubicacion.fila);
+}
 
 export function TablaDelRubro({
   grupo,
@@ -44,6 +53,7 @@ export function TablaDelRubro({
   alCambiar,
   alRestaurar,
   alQuitar,
+  quitarImpedidoPor,
   alCambiarInsumo,
   conDesperdicio = false,
   desperdicios = [],
@@ -63,6 +73,9 @@ export function TablaDelRubro({
   alCambiar: (indice: number, texto: string) => void;
   alRestaurar: (indice: number) => void;
   alQuitar: (linea: LineaApu) => void;
+  // Un rechazo del servidor sin corregir impide quitar (el id del texto que lo dice): «Quitar» queda `aria-disabled` y su clic
+  // no abre la confirmación (lo resuelve `alQuitar`, que lleva el foco al campo rechazado).
+  quitarImpedidoPor?: string | undefined;
   // Abre el diálogo único de las líneas en modo «cambiar» (Tarea 8); se pinta donde se pinta «Quitar».
   alCambiarInsumo: (linea: LineaApu) => void;
   // Solo Materiales edita el porcentaje de desperdicio junto a su cantidad neta.
@@ -190,6 +203,7 @@ export function TablaDelRubro({
             kind="ghost"
             size="sm"
             aria-label={`Quitar ${descripcion}, ${grupo.rotulo} fila ${n}`}
+            {...(quitarImpedidoPor !== undefined ? { "aria-disabled": true, "aria-describedby": quitarImpedidoPor, className: "silice-hoja__quitar-impedido" } : {})}
             onClick={() => alQuitar({ grupo: grupo.clave, indice: n - 1, descripcion, boton: idDeQuitar(grupo.clave, n) })}
           >
             Quitar

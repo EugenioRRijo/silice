@@ -13,7 +13,8 @@ import { useFocoAlCerrar } from "./AgregarPartida";
 import { AvisoDeEdicion, AvisoDeEnvio } from "./AvisoDeEdicion";
 import { CampoDeCelda } from "./CampoDeCelda";
 import { Cifra } from "./Cifra";
-import { TablaDelRubro } from "./TablaDelRubro";
+import { ImpedimentoDeQuitar } from "./ImpedimentoDeQuitar";
+import { ID_DEL_RENDIMIENTO, TablaDelRubro, idDelCampoRechazado } from "./TablaDelRubro";
 import { VistaCarga } from "./VistaCarga";
 import { rutaDeVista } from "./logica";
 import type { BaseAbierta, BorradorAbierto, DetalleApu, Resumen, VistaApu } from "./logica";
@@ -107,6 +108,10 @@ export function EditorDelDetalle({
   });
   const { error, accionarEnOrden, esperarEnvios, resembrar, recargar } = edicion;
   const ubicacion = error?.ubicacion ?? null;
+  // Mientras el servidor tenga un rechazo de lo escrito sin corregir, ninguna línea se quita: la baja daría por aceptado lo
+  // rechazado y borraría su aviso (ver `ImpedimentoDeQuitar`).
+  const rechazada = error?.tipo === "rechazo" ? ubicacion : null;
+  const idDelImpedimento = useId();
   // Agregar y quitar líneas (Tarea 26): solo en el borrador de una versión guardada.
   const conLineas = puedeEditar && !detalle.solo_lectura_insumos;
   const { abierto, anfitrion, abrir, cerrar, anclaDelBoton } = useDialogoDeOperacion();
@@ -175,11 +180,16 @@ export function EditorDelDetalle({
         setAviso(`Se quitó «${descripcion}» de ${RUBROS[grupo]!.enFrase} de ${detalle.codigo}.`);
         enfocar(ID_AGREGAR_LINEA);
       } else {
-        enfocar(boton);
+        // Si lo escrito acaba de ser rechazado, el foco va a su campo y no al botón, que queda impedido.
+        const fallo = edicion.errorAlMomento();
+        enfocar(fallo?.tipo === "rechazo" && fallo.ubicacion !== null ? idDelCampoRechazado(fallo.ubicacion) : boton);
       }
     } finally {
       setQuitando(false);
     }
+  };
+  const irAlRechazado = () => {
+    if (rechazada !== null) document.getElementById(idDelCampoRechazado(rechazada))?.focus();
   };
 
   return (
@@ -192,7 +202,16 @@ export function EditorDelDetalle({
         )}
         <AvisoDeEnvio envio={edicion.envio} />
         {error !== null && (
-          <AvisoDeEdicion error={error} id={idDelError} alRecargar={() => void recargar()} alReabrir={alReabrir} />
+          <AvisoDeEdicion error={error} id={idDelError} alRecargar={() => void recargar()} alReabrir={alReabrir}>
+            {conLineas && rechazada !== null && (
+              <ImpedimentoDeQuitar
+                id={idDelImpedimento}
+                texto={`No se puede quitar ninguna línea de ${detalle.codigo} mientras haya un cambio rechazado sin corregir. Corríjalo, o pulse Esc en el campo para volver al último valor aceptado.`}
+                rotuloDelBoton="Ir al campo rechazado"
+                alIr={irAlRechazado}
+              />
+            )}
+          </AvisoDeEdicion>
         )}
         <fieldset className="silice-hoja__sin-marco" disabled={quitando} aria-busy={quitando}>
           <legend className="cds--visually-hidden">Líneas y rendimiento del APU de {detalle.codigo}</legend>
@@ -223,7 +242,12 @@ export function EditorDelDetalle({
                   cambiarDesperdicioDeLinea(previo, indice, edicion.aceptado().desperdicios[indice] ?? ""),
                 )
               }
+              quitarImpedidoPor={rechazada !== null ? idDelImpedimento : undefined}
               alQuitar={(linea) => {
+                if (rechazada !== null) {
+                  irAlRechazado();
+                  return;
+                }
                 setAviso("");
                 setPorQuitar(linea);
               }}
@@ -261,7 +285,7 @@ export function EditorDelDetalle({
           </p>
           <CampoDeCelda
             soloLectura={!puedeEditar}
-            id="hoja-apu-rendimiento"
+            id={ID_DEL_RENDIMIENTO}
             etiqueta="Rendimiento (unidades por día)"
             etiquetaVisible
             valor={edicion.estado.rendimiento}

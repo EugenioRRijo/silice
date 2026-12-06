@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
 
@@ -72,6 +74,112 @@ def test_un_archivo_vacio_nace_en_head(tmp_path: Path) -> None:
     ruta.touch()
     assert preparar_base(ruta).nueva
     assert leer_estado(ruta).revision == revision_head(Destino.CASO)
+
+
+
+# --- una base nueva nace aparte y aparece entera (la carpeta borrada con el servidor encendido) ---
+
+
+def _a_medias(monkeypatch, ruta_final: Path, vistas: list) -> None:
+    """`aplicar_revisiones` migra hasta la mitad, mira la ruta final (como la cartera, que lee
+    cada carpeta mientras otra petición la crea) y termina."""
+    original = base_datos.aplicar_revisiones
+
+    def espia(migrada: Path, destino: Destino, objetivo: str = "head") -> None:
+        revisiones = base_datos.revisiones_en_orden(destino)
+        original(migrada, destino, revisiones[len(revisiones) // 2])
+        vistas.append(leer_estado(ruta_final))
+        original(migrada, destino, objetivo)
+
+    monkeypatch.setattr(base_datos, "aplicar_revisiones", espia)
+
+
+@pytest.mark.parametrize("destino", list(Destino))
+def test_una_base_nueva_nunca_se_ve_a_medio_migrar(
+    tmp_path: Path, monkeypatch, destino: Destino
+) -> None:
+    """Quien lee la ruta mientras se crea la ve inexistente o ya en `head`: nunca con la mitad de
+    las tablas («no such table: ficha_obra» y la carpeta omitida de la cartera)."""
+    ruta = tmp_path / "casos" / "silice.db"
+    vistas: list = []
+    _a_medias(monkeypatch, ruta, vistas)
+    resultado = preparar_base(ruta, destino)
+    head = revision_head(destino)
+    assert resultado.nueva and resultado.revision_destino == head
+    assert len(vistas) == 1
+    assert all(not v.existe or v.revision == head for v in vistas), vistas
+    assert leer_estado(ruta).revision == head
+    assert sorted(p.name for p in ruta.parent.iterdir()) == ["silice.db"]
+
+
+def test_un_archivo_vacio_tampoco_se_ve_a_medio_migrar(tmp_path: Path, monkeypatch) -> None:
+    ruta = tmp_path / "vacia.db"
+    ruta.touch()
+    vistas: list = []
+    _a_medias(monkeypatch, ruta, vistas)
+    assert preparar_base(ruta).nueva
+    assert [v.sin_datos for v in vistas] == [True]
+    assert leer_estado(ruta).revision == revision_head(Destino.CASO)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["vacia.db"]
+
+
+def test_si_crear_falla_no_queda_nada_en_la_carpeta(tmp_path: Path, monkeypatch) -> None:
+    ruta = tmp_path / "casos" / "silice.db"
+    original = base_datos.aplicar_revisiones
+
+    def falla(migrada: Path, destino: Destino, objetivo: str = "head") -> None:
+        original(migrada, destino, base_datos.revisiones_en_orden(destino)[1])
+        raise RuntimeError("falla inyectada")
+
+    monkeypatch.setattr(base_datos, "aplicar_revisiones", falla)
+    with pytest.raises(MigracionFallida, match="silice.db"):
+        preparar_base(ruta)
+    assert list(ruta.parent.iterdir()) == []
+
+
+def test_dos_peticiones_a_la_vez_crean_la_base_una_sola_vez(tmp_path: Path, monkeypatch) -> None:
+    """Las dos ven la base nueva (la barrera las deja pasar juntas de la primera mirada) y solo una
+    la crea: la otra espera y la encuentra al día (el primero gana)."""
+    ruta = tmp_path / "casos" / "silice.db"
+    clasificar, aplicar = base_datos._clasificar, base_datos.aplicar_revisiones
+    barrera, candado = threading.Barrier(2, timeout=30), threading.Lock()
+    miraron: set[int] = set()
+    creadas: list[Path] = []
+
+    def primera_mirada_juntas(r: Path, d: Destino):
+        resultado = clasificar(r, d)
+        with candado:
+            primera = threading.get_ident() not in miraron
+            miraron.add(threading.get_ident())
+        if primera:
+            barrera.wait()
+        return resultado
+
+    def contar(migrada: Path, destino: Destino, objetivo: str = "head") -> None:
+        creadas.append(migrada)
+        aplicar(migrada, destino, objetivo)
+
+    monkeypatch.setattr(base_datos, "_clasificar", primera_mirada_juntas)
+    monkeypatch.setattr(base_datos, "aplicar_revisiones", contar)
+    with ThreadPoolExecutor(max_workers=2) as hilos:
+        resultados = list(hilos.map(lambda _: preparar_base(ruta), range(2)))
+    assert len(creadas) == 1
+    assert sorted(r.nueva for r in resultados) == [False, True]
+    assert leer_estado(ruta).revision == revision_head(Destino.CASO)
+    assert sorted(p.name for p in ruta.parent.iterdir()) == ["silice.db"]
+
+
+def test_una_base_al_dia_no_se_vuelve_a_crear(tmp_path: Path, monkeypatch) -> None:
+    ruta = tmp_path / "caso.db"
+    preparar_base(ruta)
+    antes = respaldo.huella(ruta)
+
+    def no_debe(*_a, **_k) -> None:
+        raise AssertionError("una base al día no se migra ni se crea")
+
+    monkeypatch.setattr(base_datos, "aplicar_revisiones", no_debe)
+    assert not preparar_base(ruta).nueva
+    assert respaldo.huella(ruta) == antes
 
 
 @pytest.mark.parametrize("nombre", bases_prueba.nombres("0.5.0"))
@@ -267,7 +375,7 @@ def test_la_base_de_la_instalacion_nace_con_las_tablas_de_seguridad() -> None:
     """S3-1 llena el destino de la instalación (hasta la 0.7.0 nacía vacío)."""
     ruta = config.ruta_instalacion()
     primero = preparar_base(ruta, Destino.INSTALACION)
-    assert primero.nueva and primero.revision_destino == "ins_0012_conteo_anulado"
+    assert primero.nueva and primero.revision_destino == "ins_0016_solicitud_resuelta_por"
     with closing(sqlite3.connect(ruta)) as conexion:
         tablas = {
             n for (n,) in conexion.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
@@ -295,6 +403,9 @@ def test_la_base_de_la_instalacion_nace_con_las_tablas_de_seguridad() -> None:
         "prod_calculo",
         "prod_publicacion",
         "modulo_cambio",
+        "solicitud_cuenta",
+        "notificacion",
+        "preferencia_notificacion",
     }
     segundo = preparar_base(ruta, Destino.INSTALACION)
     assert segundo.juego is None and not segundo.nueva

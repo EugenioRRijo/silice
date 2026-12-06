@@ -633,7 +633,7 @@ def test_las_opciones_de_parametros_son_las_de_omision_con_su_rotulo(api: TestCl
         "campos": [
             {
                 "clave": "fcas",
-                "rotulo": "FCAS (fracción: 6.00 = prestaciones del 600 %)",
+                "rotulo": "FCAS (fracción: 6,00 = prestaciones del 600 %)",
                 "valor": "6,00",
             },
             {

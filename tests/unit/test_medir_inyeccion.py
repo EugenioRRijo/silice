@@ -48,6 +48,9 @@ def test_ejecutar_escribe_json_con_claves_pedidas_y_resumen_cp1252(tmp_path: Pat
         "criterio_de_fracaso",
     }
     assert carga["modo"] == "todas_a_la_vez"
+    # Desde el 2026-12-03 la oficial es una por vez (acta de la cifra oficial, segunda enmienda);
+    # todas a la vez (celda exacta) es secundaria y se informa siempre.
+    assert carga["cifra_oficial"] is False
     assert carga["sha256_libro_base"] == hashlib.sha256(datos_base).hexdigest()
     assert carga["manifiesto"]["version_libreoffice"] == "LibreOffice 24.8.3.2 (falso)"
     assert carga["manifiesto"]["semilla"] == 7
@@ -65,6 +68,7 @@ def test_ejecutar_escribe_json_con_claves_pedidas_y_resumen_cp1252(tmp_path: Pat
     texto.encode("cp1252")
     assert "Detectó " in texto
     assert " de 3 fallas inyectadas (" in texto
+    assert "Esta cifra (todas a la vez) es secundaria" in texto
     assert "," in texto
 
     for secreto in ("Friso liso", "Condominio Ejemplo", "Constructora Didáctica", "Rehabilitación"):

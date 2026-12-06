@@ -12,6 +12,7 @@ import { AyudaDePestana } from "./AyudaDePestana";
 import { CampoDeCelda } from "./CampoDeCelda";
 import { Cifra } from "./Cifra";
 import { EstadoDeFila } from "./EstadoDeFila";
+import { ImpedimentoDeQuitar } from "./ImpedimentoDeQuitar";
 import { IvaDelPresupuesto, parrafosDeAyudaDelIva } from "./IvaDelPresupuesto";
 import { PresupuestoPorFrentes } from "./PresupuestoPorFrentes";
 import { useObjetivosDeMercado } from "./ObjetivoDeMercado";
@@ -127,6 +128,7 @@ function EditorDePresupuesto({
 }: PropsEditor) {
   const { alExpirar } = useAplicacion();
   const idDelError = useId();
+  const idDelImpedimento = useId();
   const edicion = useEdicionDeSeccion<EdicionDeCantidades, number>({
     borrador: id,
     inicial: sembrarCantidades(vista.filas),
@@ -145,6 +147,10 @@ function EditorDePresupuesto({
   // Tarea 16: el objetivo de mercado de cada partida y su margen (lo calcula la API) junto al precio unitario.
   const objetivos = useObjetivosDeMercado(vista.filas, vista.moneda);
   const filaInvalida = error?.ubicacion ?? null;
+  // La fila cuya cantidad el servidor rechazó y sigue sin resolver: su «Quitar» no sale (ver `ImpedimentoDeQuitar`).
+  const filaRechazada = error?.tipo === "rechazo" ? filaInvalida : null;
+  const partidaRechazada = filaRechazada === null ? null : vista.filas[filaRechazada - 1];
+  const irALaRechazada = () => document.getElementById(idDeCantidad(filaRechazada ?? 0))?.focus();
   const mover = (desde: number, paso: 1 | -1) => document.getElementById(idDeCantidad(desde + paso))?.focus();
   // La fila que la persona pidió quitar: espera su confirmación.
   const [porQuitar, setPorQuitar] = useState<{ clave: string; partida: string; boton: string } | null>(null);
@@ -175,14 +181,31 @@ function EditorDePresupuesto({
       cuerpo: { rev: r, clave },
       frase: "",
     }));
-    if (aceptado !== null) alQuitada(partida);
-    else enfocar(boton);
+    if (aceptado !== null) {
+      alQuitada(partida);
+      return;
+    }
+    // Si lo escrito en esa misma fila acaba de ser rechazado, el foco va a su celda y no al botón, que queda impedido.
+    const fallo = edicion.errorAlMomento();
+    const fila = vista.filas.findIndex((f) => f.clave === clave) + 1;
+    enfocar(fallo?.tipo === "rechazo" && fallo.ubicacion === fila ? idDeCantidad(fila) : boton);
   };
 
   return (
     <>
       <AvisoDeEnvio envio={edicion.envio} />
-      {error !== null && <AvisoDeEdicion error={error} id={idDelError} alRecargar={() => void edicion.recargar()} alReabrir={alReabrir} />}
+      {error !== null && (
+        <AvisoDeEdicion error={error} id={idDelError} alRecargar={() => void edicion.recargar()} alReabrir={alReabrir}>
+          {puedeEditar && partidaRechazada?.quitable === true && (
+            <ImpedimentoDeQuitar
+              id={idDelImpedimento}
+              texto={`No se puede quitar ${partidaRechazada.partida} mientras su cantidad rechazada siga sin corregir. Corríjala, o pulse Esc en la celda para volver a la última cantidad aceptada.`}
+              rotuloDelBoton="Ir a la cantidad rechazada"
+              alIr={irALaRechazada}
+            />
+          )}
+        </AvisoDeEdicion>
+      )}
       <TablaPaginada
         etiqueta="Presupuesto"
         desplazable
@@ -303,7 +326,12 @@ function EditorDePresupuesto({
                   kind="ghost"
                   size="sm"
                   aria-label={`Quitar ${f.partida}, Presupuesto fila ${f.n}`}
-                  onClick={() => setPorQuitar({ clave: f.clave!, partida: f.partida!, boton: idDeQuitar(f.n!) })}
+                  {...(filaRechazada === enteroDeDigitos(f.n!) ? { "aria-disabled": true, "aria-describedby": idDelImpedimento, className: "silice-hoja__quitar-impedido" } : {})}
+                  onClick={() =>
+                    filaRechazada === enteroDeDigitos(f.n!)
+                      ? irALaRechazada()
+                      : setPorQuitar({ clave: f.clave!, partida: f.partida!, boton: idDeQuitar(f.n!) })
+                  }
                 >
                   Quitar
                 </Button>
