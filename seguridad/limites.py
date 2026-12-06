@@ -1,8 +1,11 @@
 """Límites de solicitudes por equipo y por ruta (R6, H10): la única regla de límites de Sílice.
 
 Un `Limite` cuenta, por cada par (equipo, ruta), los sucesos de su ventana. Mientras van menos que
-el tope no pide nada; con el tope alcanzado pide esperar 1 s, y 2, 4, 8... s por cada suceso de
-más, hasta `ESPERA_MAXIMA_S`. Lo usan tres cosas, cada una con su tope:
+el tope no pide nada; con el tope alcanzado pide esperar lo que falta para que quepa el siguiente,
+es decir, para que salga de la ventana el suceso que sobra (como mucho, la ventana entera). Es lo
+que anuncia `Retry-After`: tras esperarlo, el reintento cabe, y antes no. Lo rechazado no suma
+(`tomar`, y el freno de los fallos, que mira antes de verificar), así que reintentar antes de
+tiempo no alarga la espera. Lo usan tres cosas, cada una con su tope:
 
 - `FALLOS`: los fallos de contraseña o de código (acceso, primer administrador, canje del código,
   contraseña de la clave de firma). Protege al servidor de una ráfaga; el bloqueo de 15 minutos por
@@ -37,8 +40,6 @@ VENTANA_ESCRITURAS = timedelta(minutes=1)
 #: Solicitudes de cuenta de un equipo por hora (C9a, spec del registro con código).
 TOPE_SOLICITUDES_DE_CUENTA = 5
 VENTANA_SOLICITUDES_DE_CUENTA = timedelta(hours=1)
-#: La espera más larga que se pide, en segundos.
-ESPERA_MAXIMA_S = 60.0
 #: Pares (equipo, ruta) que guarda cada límite: unas 150 rutas que escriben por unos pocos
 #: equipos activos en la misma ventana caben de sobra; con el tope lleno se olvida el más antiguo.
 MAXIMO_CLAVES_EN_MEMORIA = 1024
@@ -77,7 +78,7 @@ class Limite:
     def espera(self, ip: str, ruta: str, ahora: datetime) -> float:
         """Segundos que debe esperar el equipo en esa ruta (0.0 si todavía cabe)."""
         with self._candado:
-            return self._espera(self._cola(ip, ruta, ahora))
+            return self._espera(self._cola(ip, ruta, ahora), ahora)
 
     def registrar(self, ip: str, ruta: str, ahora: datetime) -> None:
         with self._candado:
@@ -87,7 +88,7 @@ class Limite:
         """Si cabe, suma el suceso y devuelve 0.0; si no, devuelve la espera sin sumar nada."""
         with self._candado:
             cola = self._cola(ip, ruta, ahora)
-            espera = self._espera(cola)
+            espera = self._espera(cola, ahora)
             if espera == 0.0:
                 cola.append(ahora)
             return espera
@@ -101,9 +102,13 @@ class Limite:
         with self._candado:
             return len(self._sucesos)
 
-    def _espera(self, cola: deque[datetime]) -> float:
-        exceso = len(cola) - self._tope
-        return 0.0 if exceso < 0 else float(min(ESPERA_MAXIMA_S, 2**exceso))
+    def _espera(self, cola: deque[datetime], ahora: datetime) -> float:
+        """Segundos hasta que salga de la ventana el suceso que sobra (la cola ya está podada):
+        con el tope lleno, el primero; con más (`registrar` suma siempre), el que deja sitio."""
+        sobran = len(cola) - self._tope
+        if sobran < 0:
+            return 0.0
+        return (cola[sobran] + self._ventana - ahora).total_seconds()
 
     def _cola(self, ip: str, ruta: str, ahora: datetime) -> deque[datetime]:
         clave = (clave_de_equipo(ip), ruta)
