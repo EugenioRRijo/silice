@@ -7,6 +7,7 @@ import json
 import pytest
 from pydantic import ValidationError
 
+from aplicacion.cifras import CifraInvalida
 from asistente.herramientas import (
     CAMPOS_PROHIBIDOS,
     HERRAMIENTAS,
@@ -105,3 +106,27 @@ def test_un_campo_opcional_es_requerido_pero_admite_null():
 def test_a_decimal_acepta_coma_y_punto():
     assert str(a_decimal("2,40")) == "2.40"
     assert str(a_decimal("-0.005")) == "-0.005"
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("1.234,56", "1234.56"),  # con coma: la regla de lo tecleado, punto de miles
+        ("2,40", "2.40"),
+        ("-0,5", "-0.5"),
+        ("2.400", "2.400"),  # sin coma: el decimal de máquina, como lo escribe el modelo
+        ("1.125", "1.125"),  # nunca mil ciento veinticinco (espacio_desde_filas, tecleado=False)
+        ("-0", "0"),  # el cero negativo se lee como cero, igual que en aplicacion/cifras.py
+    ],
+)
+def test_a_decimal_lee_con_la_regla_unica(texto, esperado):
+    """`a_decimal` lee con `aplicacion/cifras.py`, no con `Decimal` suelto (cierre de la Ola 2
+    de D-1): con coma, `cifra_escrita`; sin coma, `decimal_de_maquina`. Con todo texto que cumple
+    `PATRON_NUMERO` da lo mismo que antes, salvo el signo del cero."""
+    assert format(a_decimal(texto), "f") == esperado
+
+
+@pytest.mark.parametrize("malo", ["1e3", "1_000", "+5", "NaN", "Infinity", "1,2,3", "١٢"])
+def test_a_decimal_rechaza_lo_que_la_regla_no_acepta(malo):
+    with pytest.raises(CifraInvalida):
+        a_decimal(malo)
