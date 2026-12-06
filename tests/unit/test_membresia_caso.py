@@ -200,6 +200,32 @@ def test_b_quien_arma_lista_las_abiertas_y_las_suyas() -> None:
     assert _lista(dentro(app, "beto")) == [NORTE, EMPRESA]
 
 
+VIEJA = "vieja.db"
+
+
+def _sin_identidad(forma: str) -> None:
+    """`vieja.db` sin identidad: de antes de `caso_0027` (sin la tabla) o con la tabla vacía."""
+    vieja = _caso(VIEJA)
+    if forma == "sin la tabla":
+        aplicar_revisiones(vieja, Destino.CASO, "caso_0026_indices_fk")
+    else:
+        shutil.copyfile(_caso(SUR), vieja)
+        with closing(sqlite3.connect(vieja)) as conexion, conexion:
+            conexion.execute("DELETE FROM caso_identidad")
+    assert identidad(vieja) is None
+
+
+@pytest.mark.parametrize("forma", ["sin la tabla", "con la tabla vacía"])
+def test_b_una_carpeta_sin_identidad_esta_abierta_para_quien_arma(forma: str) -> None:
+    """Spec §4.1: un archivo sin identidad es un caso sin miembros, abierto como hoy."""
+    _sin_identidad(forma)
+    dar_miembro(_caso(NORTE), "beto")
+    ana = dentro(app, "ana")
+    assert _lista(ana) == [EMPRESA, SUR, VIEJA]
+    _abierta(ana, VIEJA)
+    assert _trabajar(ana).status_code == 200
+
+
 # --- (c) los exentos y la clave -------------------------------------------------------------------
 
 
