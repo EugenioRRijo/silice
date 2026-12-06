@@ -14,13 +14,18 @@ El equipo sale de `clave_de_equipo` con la IP del par TCP (`request.client.host`
 `X-Forwarded-For`, porque Sílice no tiene proxy delante y esa cabecera la escribe quien llama. La
 ruta es la plantilla de la ruta (`/presupuestos/{codigo}/descartar`), no la dirección pedida. El
 estado vive en el proceso (ADR 9; excepción declarada de S3 §4.4): un reinicio lo vacía.
+
+La memoria tiene tope: cada `Limite` guarda a lo sumo `MAXIMO_CLAVES_EN_MEMORIA` pares. Al llegar
+uno nuevo con el tope lleno se barren los que ya no tienen sucesos en su ventana y, si aun así no
+cabe, se olvida el de actividad más antigua (su cuenta vuelve a cero: se pierde un límite, nunca
+se frena a nadie de más).
 """
 
 from __future__ import annotations
 
 import ipaddress
 import threading
-from collections import deque
+from collections import OrderedDict, deque
 from datetime import datetime, timedelta
 
 #: Fallos de acceso de un equipo en una ruta antes de empezar a esperar, y su ventana.
@@ -34,8 +39,9 @@ TOPE_SOLICITUDES_DE_CUENTA = 5
 VENTANA_SOLICITUDES_DE_CUENTA = timedelta(hours=1)
 #: La espera más larga que se pide, en segundos.
 ESPERA_MAXIMA_S = 60.0
-#: Pasadas estas claves en memoria se barren las que quedaron vacías (una ráfaga de equipos).
-MAXIMO_CLAVES_EN_MEMORIA = 256
+#: Pares (equipo, ruta) que guarda cada límite: unas 150 rutas que escriben por unos pocos
+#: equipos activos en la misma ventana caben de sobra; con el tope lleno se olvida el más antiguo.
+MAXIMO_CLAVES_EN_MEMORIA = 1024
 
 
 def clave_de_equipo(ip: str) -> str:
@@ -64,7 +70,8 @@ class Limite:
     def __init__(self, tope: int, ventana: timedelta) -> None:
         self._tope = tope
         self._ventana = ventana
-        self._sucesos: dict[tuple[str, str], deque[datetime]] = {}
+        #: Del par de actividad más antigua al más reciente.
+        self._sucesos: OrderedDict[tuple[str, str], deque[datetime]] = OrderedDict()
         self._candado = threading.Lock()
 
     def espera(self, ip: str, ruta: str, ahora: datetime) -> float:
@@ -100,11 +107,22 @@ class Limite:
 
     def _cola(self, ip: str, ruta: str, ahora: datetime) -> deque[datetime]:
         clave = (clave_de_equipo(ip), ruta)
-        if clave not in self._sucesos and len(self._sucesos) >= MAXIMO_CLAVES_EN_MEMORIA:
-            self._barrer(ahora)
-        cola = self._sucesos.setdefault(clave, deque())
+        if clave in self._sucesos:
+            self._sucesos.move_to_end(clave)
+        else:
+            self._hacer_lugar(ahora)
+            self._sucesos[clave] = deque()
+        cola = self._sucesos[clave]
         self._podar(cola, ahora)
         return cola
+
+    def _hacer_lugar(self, ahora: datetime) -> None:
+        """Con el tope lleno: fuera los pares sin sucesos vigentes y, si no basta, el más antiguo."""
+        if len(self._sucesos) < MAXIMO_CLAVES_EN_MEMORIA:
+            return
+        self._barrer(ahora)
+        while len(self._sucesos) >= MAXIMO_CLAVES_EN_MEMORIA:
+            self._sucesos.popitem(last=False)
 
     def _podar(self, cola: deque[datetime], ahora: datetime) -> None:
         while cola and ahora - cola[0] >= self._ventana:
