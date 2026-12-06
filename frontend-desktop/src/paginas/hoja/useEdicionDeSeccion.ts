@@ -56,7 +56,15 @@ interface Opciones<E, U> {
 export function useEdicionDeSeccion<E, U>(opciones: Opciones<E, U>) {
   const [estado, setEstado] = useState<E>(opciones.inicial);
   const [envio, setEnvio] = useState<EnvioDeSeccion>("quieto");
-  const [error, setError] = useState<ErrorDeSeccion<U> | null>(null);
+  const [error, setErrorVisible] = useState<ErrorDeSeccion<U> | null>(null);
+  // El fallo que se está mostrando, al día en cuanto se pone (el estado de React llega con el dibujo siguiente): lo lee quien
+  // acaba de esperar una acción y necesita saber si fue por un rechazo, antes de que la pantalla lo dibuje.
+  const errorAhora = useRef<ErrorDeSeccion<U> | null>(null);
+  const setError = useCallback((nuevo: ErrorDeSeccion<U> | null) => {
+    errorAhora.current = nuevo;
+    setErrorVisible(nuevo);
+  }, []);
+  const errorAlMomento = useCallback(() => errorAhora.current, []);
 
   // Lo que los manejadores de eventos y de temporizador necesitan ver al día (no se lee al pintar).
   const motor = useRef({
@@ -168,7 +176,7 @@ export function useEdicionDeSeccion<E, U>(opciones: Opciones<E, U>) {
     })();
     m.envioEnCurso = envio;
     return envio;
-  }, []);
+  }, [setError]);
 
   const enviarEdicion = useCallback(() => mandar((rev, e) => actuales.current.peticion(rev, e), true), [mandar]);
   useEffect(() => {
@@ -280,7 +288,7 @@ export function useEdicionDeSeccion<E, U>(opciones: Opciones<E, U>) {
       else if (esBorradorAusente(e)) actuales.current.alAusente();
       else setError({ tipo: "otro", mensaje: mensajeDeError(e), ubicacion: null });
     }
-  }, []);
+  }, [setError]);
 
   // La vista cambió de forma (se agregó o se quitó un renglón): se vuelve a sembrar sin mandar nada y sin borrar el error.
   // `cambio` recibe lo escrito y lo aceptado y decide qué se conserva (lo tocado y no aceptado). Lo que espera la pausa
@@ -296,5 +304,5 @@ export function useEdicionDeSeccion<E, U>(opciones: Opciones<E, U>) {
   // Lo último que aceptó el servidor (Esc devuelve un campo a eso).
   const aceptado = useCallback((): E => motor.current.aceptado, []);
 
-  return { estado, envio, error, cambiar, accionarEnOrden, esperarEnvios, resembrar, recargar, aceptado };
+  return { estado, envio, error, errorAlMomento, cambiar, accionarEnOrden, esperarEnvios, resembrar, recargar, aceptado };
 }

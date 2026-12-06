@@ -5,9 +5,10 @@ Herramienta LOCAL de la Fase 1: encadena `inyectar` -> `RecalculadorLibreOffice`
 del repositorio con el manifiesto de corrida y los resultados por inyección, e imprime el resumen
 con coma decimal (sin descripciones de la empresa y compatible con cp1252).
 
-La cifra OFICIAL de detección es la de TODAS LAS FALLAS A LA VEZ, la de este modo (decisión de
-Eugenio, `docs/bitacora/2026-11-25-cifra-oficial-de-deteccion.md`). `--una-por-vez` da la cifra
-secundaria y no decide el criterio de fracaso. En los dos modos lo que el libro base ya tenía no
+Qué modo da la cifra OFICIAL lo decide `MODO_OFICIAL` en `scripts/medir_auditoria_libro.py`
+(acta `docs/bitacora/2026-11-25-cifra-oficial-de-deteccion.md`; desde el 2026-12-03, una por
+vez). El otro modo es secundario: se informa siempre y no decide el criterio de fracaso.
+En los dos modos lo que el libro base ya tenía no
 se acredita a ninguna falla (`scripts/hallazgos_previos.py`): un hallazgo que coincide entero con
 uno previo no cuenta, y en las reglas que agrupan por hoja o sección (L5, L7 y el L1 de AUX) solo
 cuentan las celdas que la regla no citaba.
@@ -53,6 +54,7 @@ from scripts.inyector_fallas import (  # noqa: E402
     inyectar,
 )
 from scripts.medir_auditoria_libro import (  # noqa: E402
+    MODO_OFICIAL,
     Sembrado,
     _destino_seguro,
     _no_aplica,
@@ -87,14 +89,14 @@ def _auditar(
 # --- cifras: Wilson y criterio de fracaso ------------------------------------------------------
 
 
-def _bloque_cifras(detectadas: int, total: int, *, oficial: bool, previos: int = 0) -> list[str]:
+def _bloque_cifras(detectadas: int, total: int, *, modo: str, previos: int = 0) -> list[str]:
     lineas = [f"Intervalo de Wilson 95 %: {intervalo_wilson(detectadas, total)}"]
     if previos:
         lineas.append(f"Hallazgos previos del libro descontados: {previos}")
     lineas.append("Criterio de fracaso sellado:")
     lineas += [f"- {t}" for t in criterio_de_fracaso(deteccion=(detectadas, total))]
-    if not oficial:
-        lineas.append("Esta cifra (una por vez) es secundaria: no decide el fracaso.")
+    if modo != MODO_OFICIAL:
+        lineas.append(f"Esta cifra ({modo.replace('_', ' ')}) es secundaria: no decide el fracaso.")
     return lineas
 
 
@@ -110,7 +112,7 @@ def resumen_pantalla(
     detectadas = sum(1 for inj in inyecciones if detectado_por.get(inj.numero) is not None)
     pct = porcentaje_de(detectadas, total)
     lineas = [f"Detectó {detectadas} de {total} fallas inyectadas ({pct})"]
-    lineas += _bloque_cifras(detectadas, total, oficial=True, previos=previos)
+    lineas += _bloque_cifras(detectadas, total, modo="todas_a_la_vez", previos=previos)
     for inj in inyecciones:
         if detectado_por.get(inj.numero) is None:
             lineas.append(
@@ -136,8 +138,8 @@ def ejecutar(
     permitir_menos: bool = False,
 ) -> tuple[Path, str]:
     """Inyecta todas las fallas a la vez, recalcula, trasplanta, audita, mide detección y escribe
-    el JSON. Es la cifra OFICIAL. Audita también el libro base por la misma cadena y no acredita
-    a una falla un hallazgo que el base ya tenía."""
+    el JSON (cifra oficial o secundaria según `MODO_OFICIAL`). Audita también el libro base por la
+    misma cadena y no acredita a una falla un hallazgo que el base ya tenía."""
     origen = Path(ruta_libro)
     destino = _destino_seguro(
         Path(carpeta_salida) / f"medicion_{origen.stem}_s{semilla}.json",
@@ -167,7 +169,7 @@ def ejecutar(
 
     carga = {
         "modo": "todas_a_la_vez",
-        "cifra_oficial": True,
+        "cifra_oficial": MODO_OFICIAL == "todas_a_la_vez",
         "sha256_libro_base": hashlib.sha256(datos_base).hexdigest(),
         "manifiesto": manifiesto(
             version_libreoffice=ver_lo,
@@ -289,7 +291,7 @@ def ejecutar_mutantes(
     rechazados = sum(1 for m in mutantes if m["rechazado"])
     carga = {
         "modo": "una_por_vez",
-        "cifra_oficial": False,
+        "cifra_oficial": MODO_OFICIAL == "una_por_vez",
         "sha256_libro_base": hashlib.sha256(datos_base).hexdigest(),
         "manifiesto": manifiesto(
             version_libreoffice=motor.version() if hasattr(motor, "version") else None,
@@ -310,7 +312,7 @@ def ejecutar_mutantes(
     if rechazados:
         lineas.append(f"Sílice rechazó {rechazados} libros mutantes: se cuentan aparte, no como "
                       "detectados.")  # fmt: skip
-    lineas += _bloque_cifras(detectadas, len(mutantes), oficial=False)
+    lineas += _bloque_cifras(detectadas, len(mutantes), modo="una_por_vez")
     for m in mutantes:
         if not m["detectada"]:
             rotulo = "Rechazada" if m["rechazado"] else "Escapada"

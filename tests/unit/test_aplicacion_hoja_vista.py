@@ -1089,7 +1089,7 @@ def test_el_equilibrio_de_un_borrador_en_blanco_no_aplica():
 #: Los rotulos de los parametros, escritos a mano y sin tildes;
 #: la nueva los lleva con tildes (D-3), asi que se comparan normalizados.
 ROTULOS_DE_LOS_PARAMETROS = {
-    "fcas": "FCAS (fraccion: 6.00 = prestaciones del 600 %)",
+    "fcas": "FCAS (fraccion: 6,00 = prestaciones del 600 %)",
     "bono_alimentacion": "Bono de alimentacion (por obrero y dia)",
     "administracion": "Administracion (fraccion del costo directo)",
     "utilidad": "Utilidad (fraccion, en cascada sobre la administracion)",
