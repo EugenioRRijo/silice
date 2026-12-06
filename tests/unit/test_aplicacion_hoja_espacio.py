@@ -173,6 +173,17 @@ def _tramo_suelto(**celdas: str):
     return agregar
 
 
+def _dos_tramos(**segundo: str):
+    """El recorrido R9 con dos tramos: el primero va al punto P1 y el segundo cambia `segundo`."""
+
+    def agregar(filas: dict[str, list[dict[str, str]]]) -> None:
+        _tramo_suelto()(filas)
+        otro = {**filas["tramos"][0], "orden": "2", "vertices": "0,0,2; 1,0,2", **segundo}
+        filas["tramos"].append(otro)
+
+    return agregar
+
+
 #: (como se rompe la tabla, el mensaje que debe salir). Los textos son los de
 #: H:452-492 y H:564-568 del diseno (§2.5.1) y los del modelo `Espacio`; la fila es la posicion de
 #: la fila en la tabla enviada, desde 1 (los ambientes de OF-001 salen por id: COC-01 es la 2).
@@ -229,6 +240,20 @@ ERRORES = [
         "vertices de recorridos, fila 1: empotrado: 'tal vez' debe ser «si», «no» o quedar vacio",
         id="tri-estado",
     ),
+    # L7 (auditoría de agy del 2026-11-15, anotada para el re-congelado): un recorrido que va a un
+    # destino en un tramo y a otro en el siguiente se quedaba con el primero sin avisar.
+    pytest.param(
+        _dos_tramos(punto_id="P2"),
+        "vertices de recorridos: el recorrido 'R9' va al punto 'P1' en un tramo y al punto 'P2' "
+        "en otro; todos sus tramos van al mismo punto o circuito",
+        id="recorrido-a-dos-puntos",
+    ),
+    pytest.param(
+        _dos_tramos(punto_id="", circuito_id="C1"),
+        "vertices de recorridos: el recorrido 'R9' va al punto 'P1' en un tramo y al circuito "
+        "'C1' en otro; todos sus tramos van al mismo punto o circuito",
+        id="recorrido-a-punto-y-circuito",
+    ),
     pytest.param(
         _repetir_ambiente,
         "ids repetidos en ambientes: ['BAN-01']",
@@ -249,6 +274,16 @@ def test_el_texto_de_cada_error_es_el_escrito_a_mano(romper, mensaje) -> None:
     with pytest.raises(HojaInvalida) as error:
         hoja.espacio_desde_filas(filas, base=espacio_of001())
     assert str(error.value) == mensaje
+
+
+def test_un_tramo_que_no_nombra_destino_sigue_el_de_su_recorrido() -> None:
+    """L7, lo que no cambia: un tramo con el punto y el circuito en blanco no contradice al
+    recorrido; el recorrido va al punto de su primer tramo, con los dos tramos."""
+    filas = _filas()
+    _dos_tramos(punto_id="")(filas)
+    recorridos = hoja.espacio_desde_filas(filas, base=espacio_of001()).recorridos
+    (r9,) = [r for r in recorridos if r.id == "R9"]
+    assert (r9.punto_id, r9.circuito_id, [t.orden for t in r9.tramos]) == ("P1", None, [1, 2])
 
 
 # --- cantidades y Estado tras editar el espacio ------------------------------------
