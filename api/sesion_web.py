@@ -38,9 +38,8 @@ from operacion.base_datos import ErrorDeBase
 from operacion.instalacion import sesion_de_instalacion
 from seguridad import claves_api, sesiones
 from seguridad.permisos import ROL_DE_LO_SENSIBLE, Accion, PermisoDenegado, Sensible, exigir
-from seguridad.sesiones import SesionActiva
+from seguridad.sesiones import COOKIE, SesionActiva
 
-COOKIE = "silice_sesion"
 CABECERA_CSRF = "X-Silice-CSRF"
 METODOS_SEGUROS = frozenset({"GET", "HEAD"})
 MENSAJE_SIN_SESION = "Sesión ausente o vencida: entre de nuevo con su cuenta."
