@@ -19,7 +19,7 @@ from operacion.base_datos import (
 
 REVISION = "ins_0011_receta_ligante"
 ANTERIOR = "ins_0010_modulo"
-CABEZA = "ins_0018_miembro_caso"  # la cabeza (R7)
+CABEZA = "ins_0019_indices_fk"  # la cabeza (R7)
 TABLA = "prod_receta_componente"
 ANTES = ["id", "receta_id", "orden", "codigo", "cantidad_por_t", "unidad", "tipo"]
 

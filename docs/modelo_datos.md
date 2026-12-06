@@ -1057,3 +1057,20 @@ El modelo está en `seguridad/modelo.py` (`MiembroCaso`, en la `Base` de la inst
 - **Sin `ON DELETE`:** las cuentas no se borran, se desactivan; una cuenta desactivada sigue contando como miembro.
 - **El índice** cumple la regla de R12 (H07): toda clave foránea con un índice que empieza por ella. Sirve además para
   saber de qué carpetas es miembro una cuenta.
+
+## 17. Índices de las claves foráneas de la instalación (R12, H07; revisión `ins_0019_indices_fk`)
+
+SQLite no indexa solo las claves foráneas: sin índice, borrar o consultar por la cuenta recorre toda la tabla hija. La
+regla es uniforme y sin excepciones (la prueba `tests/unit/test_indices_fk_instalacion.py` la vigila sobre toda
+`MetaData` de la instalación): toda clave foránea tiene un índice cuya primera columna es ella; una clave primaria o una
+restricción única que empieza por la foránea cuenta. Faltaban tres, declarados también en `seguridad/modelo.py` para que
+una base nueva y una migrada queden iguales; la revisión adopta el que ya exista y solo toca estructura:
+
+| Índice | Tabla y columna |
+|---|---|
+| `ix_solicitud_cuenta_resuelta_por_id` | `solicitud_cuenta.resuelta_por_id` |
+| `ix_sesion_usuario_id` | tabla de sesiones, `usuario_id` |
+| `ix_evento_acceso_usuario_id` | registro de accesos, `usuario_id` |
+
+Bajar quita solo esos tres, salta el que falte y no toca datos. El equivalente de las bases de caso fuera de `core/` es
+`caso_0026_indices_fk`.

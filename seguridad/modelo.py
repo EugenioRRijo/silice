@@ -83,6 +83,7 @@ class SolicitudCuenta(Base):
     solo sus huellas (Argon2 y SHA-256)."""
 
     __tablename__ = "solicitud_cuenta"
+    __table_args__ = (Index("ix_solicitud_cuenta_resuelta_por_id", "resuelta_por_id"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     login: Mapped[str] = mapped_column(String(60), unique=True)  # normalizado
@@ -115,6 +116,7 @@ class IntentoAcceso(Base):
 
 class Sesion(Base):
     __tablename__ = "sesion"
+    __table_args__ = (Index("ix_sesion_usuario_id", "usuario_id"),)
 
     huella_ficha: Mapped[str] = mapped_column(String(64), primary_key=True)  # SHA-256 de la ficha
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id"))
@@ -128,6 +130,7 @@ class EventoAcceso(Base):
     """Registro de seguridad solo-agregar. Lo lee `operacion.respaldo` (`id`, `fecha_hora`)."""
 
     __tablename__ = "evento_acceso"
+    __table_args__ = (Index("ix_evento_acceso_usuario_id", "usuario_id"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     fecha_hora: Mapped[datetime] = mapped_column(DateTime)

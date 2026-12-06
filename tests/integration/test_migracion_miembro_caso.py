@@ -24,7 +24,6 @@ from operacion.base_datos import (
     aplicar_revisiones,
     deshacer_revisiones,
     leer_estado,
-    revision_head,
 )
 
 REVISION = "ins_0018_miembro_caso"
@@ -87,10 +86,9 @@ def _instantanea(ruta: Path) -> dict:
         motor.dispose()
 
 
-def test_la_cabeza_de_la_instalacion_cuelga_de_la_anterior() -> None:
+def test_la_revision_cuelga_de_la_anterior() -> None:
     from operacion.base_datos import _guion
 
-    assert revision_head(Destino.INSTALACION) == REVISION
     assert _guion(Destino.INSTALACION).get_revision(REVISION).down_revision == ANTERIOR
 
 
