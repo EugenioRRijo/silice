@@ -49,7 +49,7 @@
     "eslint": "10.12.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.13.0",
-    "jscpd": "4.0.5",
+    "jscpd": "5.4.3",
     "jsdom": "30.1.1",
     "knip": "5.66.1",
     "sass": "1.105.1",
