@@ -68,13 +68,28 @@ def ahora() -> datetime:
     return datetime.now()
 
 
+#: Dónde guarda `sesion_vigente` lo que validó en esta petición (`request.state`, por petición).
+_VIGENTE = "silice_sesion_vigente"
+
+
 def sesion_vigente(request: Request) -> tuple[str, SesionActiva] | None:
     """La ficha de la cookie y su sesión vigente, o `None` (sin cookie, cerrada o expirada:
     `sesiones.validar` cierra la expirada y aquí se olvida su caso). 503 si la base de la
-    instalación no abre."""
+    instalación no abre. Valida una vez por petición (R7, H11; spec de membresía §7.2): la
+    dependencia de acceso y `url_de_la_peticion` comparten el resultado, en cualquier orden. Nada
+    pasa de una petición a otra."""
     ficha = request.cookies.get(COOKIE)
     if not ficha:
         return None
+    guardada = getattr(request.state, _VIGENTE, None)
+    if guardada is not None and guardada[0] == ficha:
+        return guardada[1]
+    vigente = _validar(ficha)
+    setattr(request.state, _VIGENTE, (ficha, vigente))
+    return vigente
+
+
+def _validar(ficha: str) -> tuple[str, SesionActiva] | None:
     try:
         with sesion_de_instalacion() as sesion:
             activa = sesiones.validar(sesion, ficha, ahora())

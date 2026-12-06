@@ -18,7 +18,8 @@ C11b (`docs/especificaciones/2026-11-26-notificaciones-por-evento.md`):
   su dictamen desde 2 días hábiles y las compras por pedir de las obras de la carpeta abierta.
   Escribe, así que su sesión de la instalación es la de escritura (`BEGIN IMMEDIATE`), pero lee
   la carpeta y las preferencias con la diferida: el cerrojo de escritura se toma después de leer
-  la carpeta, solo para emitir y listar (orden caso→instalación).
+  la carpeta, solo para emitir y listar (orden caso→instalación). Con la carpeta abierta ajena
+  (R7, H11), barre sin ella en vez de responder 403: la persona sigue viendo sus avisos.
 - `GET /v1/notificaciones/preferencias` -> 200 `{categorias: [{categoria, titulo, descripcion,
   activa, aplica, obligatoria}]}`: las seis categorías de la cuenta de la sesión.
 - `PUT /v1/notificaciones/preferencias` `{categorias: [{categoria, activa}]}` -> 200 con la misma
@@ -29,17 +30,22 @@ C11b (`docs/especificaciones/2026-11-26-notificaciones-por-evento.md`):
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
+from api import caso_web
 from api.dependencias import (
     SesionInstalacionDep,
     SesionInstalacionEscrituraDep,
     abridor_de_la_carpeta,
     carpeta_de_la_empresa,
-    carpeta_de_la_peticion,
+    ruta_de_url,
+    url_sin_comprobar_membresia,
 )
 from api.sesion_web import ahora, exigir_clave_o_sesion
 from api.sin_cache import RutaSinCache
@@ -187,6 +193,17 @@ def _serializar(item: ItemNotificacion) -> NotificacionRespuesta:
     )
 
 
+def _carpeta_que_se_barre(
+    request: Request, activa: SesionActiva
+) -> tuple[str | None, Callable[[], AbstractContextManager[Session]] | None]:
+    """El nombre de la carpeta de la petición y su abridor perezoso. Con la carpeta ajena (R7,
+    H11; spec de membresía §7.2), ninguno de los dos: se barre sin ella, sin abrirla."""
+    ruta = ruta_de_url(url_sin_comprobar_membresia(request))
+    if not caso_web.puede_entrar(activa)(ruta):
+        return None, None
+    return (None if ruta is None else ruta.name), abridor_de_la_carpeta(request)
+
+
 @router.get("/v1/notificaciones", response_model=NotificacionesRespuesta)
 def listar_notificaciones(
     request: Request,
@@ -197,13 +214,14 @@ def listar_notificaciones(
     """Las notificaciones vigentes (últimos 30 días) de la cuenta actual, más nuevas primero,
     después de crear las que vencen hoy para ella (recordatorios y compras, C11b)."""
     momento = ahora()
+    caso, abrir_carpeta = _carpeta_que_se_barre(request, activa)
     avisos_por_evento.barrer(
         instalacion,
         activa,
         momento,
         carpeta_empresa=carpeta_de_la_empresa(),
-        caso=carpeta_de_la_peticion(request),
-        abrir_carpeta=abridor_de_la_carpeta(request),
+        caso=caso,
+        abrir_carpeta=abrir_carpeta,
         lectura=lectura,
     )
     items = notificaciones.listar(instalacion, activa.usuario_id, momento)

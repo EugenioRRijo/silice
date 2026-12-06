@@ -42,8 +42,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from api import caso_web
 from api.acceso import EDITAR, LEER
-from api.dependencias import SesionDep, ruta_de_url, url_de_la_peticion, url_del_proceso
+from api.dependencias import SesionDep, ruta_de_url, url_del_proceso, url_sin_comprobar_membresia
 from api.presentacion import exacto, exacto_o_nada, monto_o_nada, porcentaje_o_nada
 from api.sesion_web import ahora, exigir_clave_o_sesion
 from api.sin_cache import RutaSinCache
@@ -290,12 +291,15 @@ def _titulo_de_carpeta(carpeta: str | None) -> str:
 def _carpetas_visibles(
     request: Request, activa: SesionActiva | None
 ) -> tuple[str | None, list[tuple[str | None, Path]]]:
-    """`aplicacion.casos.carpetas_visibles` con la carpeta del proceso, la de la petición y si la
-    cuenta puede abrir carpetas (`ABRIR_CARPETA`; la clave de API, sin cuenta, no)."""
+    """`aplicacion.casos.carpetas_visibles` con la carpeta del proceso, la de la petición, si la
+    cuenta puede abrir carpetas (`ABRIR_CARPETA`; la clave de API, sin cuenta, no) y en cuáles
+    puede entrar (R7, H11). La carpeta de la petición solo se rotula, no se lee: por eso sin
+    comprobar la membresía (la lista sí se filtra, también la abierta)."""
     return carpetas_visibles(
         ruta_de_url(url_del_proceso()),
-        ruta_de_url(url_de_la_peticion(request)),
+        ruta_de_url(url_sin_comprobar_membresia(request)),
         ve_todas=activa is not None and permitido(activa.roles, Accion.ABRIR_CARPETA),
+        accesible=caso_web.puede_entrar(activa),
     )
 
 

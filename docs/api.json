@@ -2612,7 +2612,7 @@
           "casos"
         ],
         "summary": "Consultar Casos",
-        "description": "El caso de esta sesión y los de la carpeta de casos, por nombre. No abre ninguna base.",
+        "description": "El caso de esta sesión y los de la carpeta de casos que la cuenta puede abrir (sin las\najenas: R7, H11), por nombre. `actual` y `empresa` se nombran sin comprobar la membresía: la\npersona tiene que poder ver la lista y salir de una carpeta ajena. No abre ninguna base.",
         "operationId": "consultar_casos_v1_casos_get",
         "responses": {
           "200": {
@@ -13339,7 +13339,7 @@
           "aprobaciones"
         ],
         "summary": "Por Aprobar",
-        "description": "Lo que espera dictamen en todas las carpetas, lo más antiguo primero.",
+        "description": "Lo que espera dictamen en las carpetas en que la cuenta puede entrar, lo más antiguo\nprimero.",
         "operationId": "por_aprobar_v1_aprobaciones_pendientes_get",
         "responses": {
           "200": {
@@ -13391,7 +13391,7 @@
           "aprobaciones"
         ],
         "summary": "Resumen",
-        "description": "La cifra «Por aprobar»: cuántas versiones esperan dictamen y cuánto lleva la más antigua.",
+        "description": "La cifra «Por aprobar»: cuántas versiones esperan dictamen y cuánto lleva la más antigua,\nsin las de carpetas ajenas.",
         "operationId": "resumen_v1_aprobaciones_resumen_get",
         "responses": {
           "200": {

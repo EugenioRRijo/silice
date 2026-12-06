@@ -40,6 +40,7 @@ from fastapi import Path as EnLaRuta
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from api import caso_web
 from api.dependencias import (
     SesionInstalacionDep,
     SesionInstalacionEscrituraDep,
@@ -55,6 +56,7 @@ from aplicacion import casos as carpetas
 from operacion.base_datos import ErrorDeBase, identidad_de
 from seguridad import membresia
 from seguridad.modelo import Usuario
+from seguridad.sesiones import SesionActiva
 
 _registro = logging.getLogger("silice.miembros")
 
@@ -111,6 +113,11 @@ def _ilegible_es_503() -> Iterator[None]:
         raise HTTPException(status_code=503, detail=MENSAJE_BASE) from None
 
 
+def _carpeta(caso: str, activa: SesionActiva) -> Path:
+    """`{caso}` con el predicado del administrador, que está exento y siempre dice sí."""
+    return carpeta_pedida(caso, accesible=caso_web.puede_entrar(activa))
+
+
 def _identidad(ruta: Path) -> str | None:
     with _ilegible_es_503():
         return identidad_de(ruta)
@@ -151,11 +158,11 @@ def _estado(
 
 @router.get("/{caso}/miembros", response_model=MiembrosRespuesta, responses=_errores(None))
 def consultar_miembros(
-    caso: Caso, _: Administrador, instalacion: SesionInstalacionDep
+    caso: Caso, activa: Administrador, instalacion: SesionInstalacionDep
 ) -> MiembrosRespuesta:
     """El estado de la carpeta: si está restringida, sus miembros y sus gemelas. No la prepara:
     sin identidad, abierta y sin miembros."""
-    ruta = carpeta_pedida(caso)
+    ruta = _carpeta(caso, activa)
     identificador, gemelas = _identidad_y_gemelas(ruta)
     return _estado(instalacion, ruta, identificador, gemelas)
 
@@ -171,7 +178,7 @@ def agregar_miembro(
 ) -> MiembrosRespuesta:
     """Agrega la cuenta; con el primer miembro, la carpeta queda solo para sus miembros. Antes
     prepara la carpeta para que tenga identidad: sin ella no se dan miembros (503)."""
-    ruta = carpeta_pedida(caso)
+    ruta = _carpeta(caso, activa)
     obtener_motor(url_de_ruta(ruta))  # la prepara una vez por proceso (503 si no se puede)
     identificador, gemelas = _identidad_y_gemelas(ruta)
     if identificador is None:  # el archivo cambió por debajo, con el motor ya en caché
@@ -195,7 +202,7 @@ def quitar_miembro(
 ) -> MiembrosRespuesta:
     """Quita la cuenta; si no era miembro (o no existe), 200 sin cambios. Solo reduce el acceso,
     así que no busca gemelas (§8.3): `gemelas` sale vacía y el estado completo lo da el `GET`."""
-    ruta = carpeta_pedida(caso)
+    ruta = _carpeta(caso, activa)
     identificador = _identidad(ruta)
     if identificador is not None:
         try:
@@ -210,7 +217,7 @@ def abrir_carpeta(
     caso: Caso, activa: Administrador, instalacion: SesionInstalacionEscrituraDep
 ) -> MiembrosRespuesta:
     """Abre la carpeta a todas las cuentas: quita a todos sus miembros (un solo evento)."""
-    ruta = carpeta_pedida(caso)
+    ruta = _carpeta(caso, activa)
     identificador, gemelas = _identidad_y_gemelas(ruta)
     if identificador is not None:
         _sin_gemelas(ruta, gemelas)

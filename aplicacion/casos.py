@@ -232,18 +232,30 @@ def es_demostracion(nombre: str) -> bool:
     return _sin_tildes(base.strip()) == "demostracion"
 
 
+#: Si una cuenta puede entrar en una carpeta (R7, H11): el predicado de `api.caso_web.puede_entrar`.
+Accesible = Callable[[Path], bool]
+
+
 def carpetas_visibles(
-    empresa: Path | None, abierta: Path | None, *, ve_todas: bool
+    empresa: Path | None, abierta: Path | None, *, ve_todas: bool, accesible: Accesible
 ) -> tuple[str | None, list[tuple[str | None, Path]]]:
     """La carpeta abierta (`None` si es la de la empresa) y las que una cuenta puede listar en las
     rutas `/v1/obras/*/todas`: todas con `ve_todas` (quien puede abrir carpetas, tambien quien
     revisa: enmienda 2026-11-05); si no, solo la abierta (la clave de API ve el caso del proceso y
-    no elige otra). Nunca ofrece una obra que al abrirla diera 403.
+    no elige otra). Nunca ofrece una obra que al abrirla diera 403: sin las ajenas (`accesible`,
+    obligatorio), tampoco la de la empresa ni la abierta (spec de membresía §7.3).
 
     `empresa` es la carpeta del proceso y `abierta` la de la peticion (`None`: la de la empresa).
     Se comparan resueltas, como al listar las demas: `datos/x/../empresa.db` es la de la empresa.
     La demostracion (`es_demostracion`) nunca se mezcla con las carpetas de la empresa, como en
     todo sistema con modo de prueba: con ella abierta solo se lista ella; con otra, nunca entra."""
+    actual, candidatas = _candidatas(empresa, abierta, ve_todas=ve_todas)
+    return actual, [(nombre, ruta) for nombre, ruta in candidatas if accesible(ruta)]
+
+
+def _candidatas(
+    empresa: Path | None, abierta: Path | None, *, ve_todas: bool
+) -> tuple[str | None, list[tuple[str | None, Path]]]:
     es_empresa = abierta is None or (empresa is not None and abierta.resolve() == empresa.resolve())
     actual = None if es_empresa or abierta is None else abierta.name
     en_uso = abierta if abierta is not None else empresa
@@ -293,13 +305,20 @@ class CarpetaFueraDeLaLista(LookupError):  # noqa: N818
     """El nombre es válido pero no es el de ninguna carpeta de la carpeta de casos."""
 
 
-def carpeta_de_la_lista(nombre: str) -> Path:
-    """La ruta de la carpeta `nombre` si es una de las que hay: la validación de «elegir carpeta»
-    (`resolver_caso`: sin `..`, rutas, unidades ni reservados; luego, que esté en `listar_casos`).
-    `RutaDeCasoRechazada` antes de tocar el disco; `CarpetaFueraDeLaLista` si no existe. Nunca
+def carpetas_de_la_lista(*, accesible: Accesible) -> list[Path]:
+    """`listar_casos()` sin las carpetas ajenas: la única lista de lo que una cuenta puede abrir
+    (R7, H11; spec de membresía §7.3)."""
+    return [ruta for ruta in listar_casos() if accesible(ruta)]
+
+
+def carpeta_de_la_lista(nombre: str, *, accesible: Accesible) -> Path:
+    """La ruta de la carpeta `nombre` si es una de las que hay y la cuenta puede entrar: la
+    validación de «elegir carpeta» (`resolver_caso`: sin `..`, rutas, unidades ni reservados;
+    luego, que esté en `listar_casos` y que `accesible` diga sí). `RutaDeCasoRechazada` antes de
+    tocar el disco; `CarpetaFueraDeLaLista` si no existe o es ajena, sin distinguirlas. Nunca
     crea nada ni arma una ruta con la entrada fuera de la carpeta de casos."""
     ruta = resolver_caso(nombre)
-    if ruta not in {caso.resolve() for caso in listar_casos()}:
+    if ruta not in {caso.resolve() for caso in listar_casos()} or not accesible(ruta):
         raise CarpetaFueraDeLaLista(ruta.name)
     return ruta
 

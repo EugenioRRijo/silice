@@ -218,12 +218,19 @@ def test_con_la_clave_solo_la_carpeta_del_proceso_y_alcance_todo() -> None:
 
 @pytest.mark.usefixtures("_fuentes_falsas")
 def test_carpeta_ilegible_da_200_y_se_cuenta(_entorno: Path) -> None:
+    """Quien revisa (exenta de la membresía) la intenta leer y se cuenta. A quien solo arma ni se
+    le lista: su identidad no se puede leer y la membresía falla cerrada (R7, H11; spec §7.1 y
+    prueba (i)), así que tampoco se cuenta; sus pendientes de las demás no cambian."""
     (_entorno / "Carpeta Rota.db").write_bytes(b"esto no es SQLite, es texto " * 40)
+    revisa, _ = con_cuenta(app, "rita")
+    de_rita = revisa.get("/v1/obras/pendientes/todas")
+    assert de_rita.status_code == 200, de_rita.text
+    assert de_rita.json()["carpetas_omitidas"] == 1
     navegador, _ = con_cuenta(app, "ana")
     respuesta = navegador.get("/v1/obras/pendientes/todas")
     assert respuesta.status_code == 200, respuesta.text
     cuerpo = respuesta.json()
-    assert cuerpo["carpetas_omitidas"] == 1
+    assert cuerpo["carpetas_omitidas"] == 0
     assert _filas(cuerpo) == [GALPON, VIALIDAD, CENTRAL, CLINICA]
 
 
