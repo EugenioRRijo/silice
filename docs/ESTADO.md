@@ -205,7 +205,8 @@ subir nada.
   [bitácora](bitacora/2026-12-06-d1-seguridad-y-datos.md)).
   - Una revisión adversarial sostuvo 4 hallazgos menores. Se arreglaron en su causa, y ECC aprobó cada rama.
   - La suite unida dio 14.781 pruebas en verde, y la CI (run 47612707096) también está en verde.
-- **En curso:** la tarea 25 (membresía por caso). Su especificación pasa una revisión adversarial antes de construirse.
+- **En curso:** la tarea 25 (membresía por caso). Su especificación quedó enmendada el 2026-12-06 tras la revisión
+  adversarial (§14) y el ERS la recoge (RF-243 y RF-244); falta construirla.
 - **Decisiones de Eugenio (2026-12-03), con la recomendación:**
   - `a_decimal` (`asistente/herramientas.py`, congelado) espera al próximo re-congelado, el de después de `medicion-v1`.
   - Las copias del punto de miles en `adapters/` y las cuatro de `_parsear_especificaciones` llevan una «prueba de

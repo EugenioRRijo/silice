@@ -1988,6 +1988,40 @@ verificable está en el criterio de ese requisito.
 
 La matriz de trazabilidad (§4) tiene su fila «cadena con IA, propuesta».
 
+## Enmienda (2026-12-06): membresía por caso (tarea 25) y límites por equipo y ruta (tarea 21)
+
+**Estado: la membresía está especificada y se construye en la tarea 25 de D-1, sobre la rama `feature/deuda-d1`; los
+límites ya están construidos en esa rama (tarea 21).** Nada de la membresía está construido. Las dos cosas salen de la
+auditoría del tutor del 2026-12-03 ([bitácora](bitacora/2026-12-03-auditoria-del-tutor.md)): H11, toda cuenta con sesión
+ve y abre todas las carpetas de trabajo, y H10, el límite de solicitudes solo en la entrada. La membresía sigue las tres
+decisiones de Eugenio del 2026-12-05 ([especificación](especificaciones/2026-12-05-membresia-por-caso-design.md), §2):
+la identidad va dentro de cada carpeta y una carpeta sin miembros sigue abierta; quien revisa y quien administra quedan
+exentos; las claves de API se rigen por su alcance. `core/` no cambia.
+
+**Numeración.** Confirmada libre el 2026-12-06 con `grep` sobre este archivo y sobre el ERS de cada rama remota (guion
+normal y no separable): el último era RF-242. La membresía usa RF-243 y RF-244. No hay RNF ni UC nuevos: los dos
+requisitos son de UC-21.
+
+**Pruebas por crear.** Los archivos de prueba que se citan nacen en la tarea 25, con su prueba en rojo primero
+(especificación, §10 y §11).
+
+#### Requisitos de la membresía por caso
+
+| ID | Requisito | Prioridad | Caso de uso | Criterio de aceptación |
+|---|---|---|---|---|
+| RF-243 | **Membresía por carpeta de trabajo.** Una carpeta con miembros queda para ellos y para quien revisa o administra. Una cuenta que solo arma y no es miembro no la ve en `GET /v1/casos` ni en lo que lee varias carpetas («Por aprobar», las obras de todas), no la puede elegir (404, como una que no está) y no puede trabajar en ella (403 desde la petición siguiente, también si se la quitan con la carpeta abierta). Una carpeta sin miembros sigue abierta, como antes: tras migrar, ninguna tiene miembros y nadie pierde acceso. La exención es por rol (`revisa` o `administrador`, basta uno); la clave de API se rige por su alcance (tarea 22), no por membresía. La identidad de cada carpeta va dentro de su archivo (`caso_identidad`): sobrevive a moverlo, renombrarlo y restaurarlo, y es nueva al subirlo o adoptarlo. Si no se puede leer, quien no está exento no entra (falla cerrada). Especificación, §4 a §7 | Esencial | UC-21 | la tabla de verdad de `puede_entrar_al_caso`, escrita a mano en `tests/unit/test_permisos.py`; las pruebas (a) a (k) de `tests/unit/test_membresia_caso.py`; `tests/unit/test_identidad_caso.py`; y las migraciones `caso_0027` e `ins_0018` en `tests/integration/test_migracion_identidad_caso.py` y `tests/integration/test_migracion_miembro_caso.py` (especificación, §10) |
+| RF-244 | **Administrar los miembros de una carpeta.** Quien administra, con su sesión y `ADMINISTRAR_CUENTAS` (con la clave de API, 403), ve los miembros de una carpeta (`GET /v1/casos/{caso}/miembros`), agrega o quita una cuenta (`PUT` y `DELETE /v1/casos/{caso}/miembros/{usuario_id}`) y la abre a todos (`DELETE /v1/casos/{caso}/miembros`). Las tres que escriben son idempotentes. Quitar al último miembro da 409: abrirla es un paso aparte. Con dos archivos que comparten identidad (gemelas), agregar y abrir dan 409 hasta separarlos. Cada cambio deja en `evento_acceso`, en la misma transacción y solo si algo cambió, un evento «miembro agregado», «miembro quitado» o «carpeta abierta». Especificación, §8 | Esencial | UC-21 | `tests/unit/test_api_miembros.py` (fila «Las cuatro rutas» de la §10 de la especificación) y las cuatro rutas en la tabla escrita a mano de `tests/unit/test_api_acceso_por_ruta.py` |
+
+#### Precisiones a requisitos existentes
+
+Las filas originales no se reescriben. Cada precisión dice qué cambia, por qué y a qué requisito remite.
+
+| Requisito (línea) | Lo que dice hoy | Qué cambia | Por qué | Vínculo |
+|---|---|---|---|---|
+| UC-21, flujo alternativo 21i (l. 904); RF-81 (l. 1194); RF-113 (l. 1509); UC-26, flujo alternativo 1c (l. 1491) | «freno global con espera progresiva»; en RF-113, «429 con `Retry-After` si el freno global lo pide» | **Corrección (2026-12-06).** No hay freno global ni espera progresiva. Rigen los límites por equipo y ruta de `seguridad/limites.py` (rama `feature/deuda-d1`, tarea 21): cada equipo (la IP del par TCP; en IPv6, su prefijo /64) tiene un tope por ruta en una ventana deslizante (`:35-42` y `:143-145`). `FALLOS`: 20 fallos de contraseña o de código cada 10 minutos (acceso, primer administrador, canje del código y clave de firma). `ESCRITURAS`: 300 solicitudes por minuto a toda ruta que escribe (dependencia de toda la aplicación, `api/main.py:139`). `SOLICITUDES_DE_CUENTA`: 5 por hora. Con el tope alcanzado, 429 con un `Retry-After` igual a lo que falta para que quepa el siguiente intento, en segundos enteros, hacia arriba y nunca menos de 1 (`api/limites.py:67-71`); lo rechazado no suma, y el intento frenado no prueba la contraseña. Las escrituras de cada ruta tienen cupos aparte con credencial (la cookie o la cabecera de la clave) y, sin ella, con un `Origin` ajeno (`api/limites.py:56-64`), para que una página de otro sitio no deje en 429 a la persona. El bloqueo de una cuenta tras 5 fallos seguidos durante 15 minutos no cambia, ni los criterios de RF-81 y RF-113 | Auditoría del tutor, H10 (R6): el límite de solicitudes solo en la entrada | `tests/unit/test_limites.py` (en `feature/deuda-d1`) |
+| UC-21 (l. 880) | El flujo principal y los alternativos no hablan de carpetas | Se agrega el flujo alternativo *21k. El administrador da o quita miembros a una carpeta de trabajo, o la abre a todos* (RF-244). Postcondición: una cuenta que solo arma y no es miembro no ve ni abre esa carpeta (RF-243) | Auditoría del tutor, H11 (R7) | RF-243, RF-244 |
+| §2.3, «Herramienta externa» (l. 1034) | «… con su **clave de API** …; sin rol» | La clave de API tiene un alcance: uno o varios roles, resueltos con la matriz de §5.1 (tarea 22, `ins_0017_clave_api_roles`); lo que hace queda firmado a su nombre. La membresía no la restringe | Decisión 3 de Eugenio (2026-12-05), que se apoya en el alcance de la clave | RF-243 |
+
 ## Apéndices
 - A. Caso de estudio y línea base: [docs/linea_base.md](linea_base.md).
 - B. Modelo de datos: [docs/modelo_datos.md](modelo_datos.md).
