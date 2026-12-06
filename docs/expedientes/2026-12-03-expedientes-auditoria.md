@@ -4,6 +4,7 @@
 verificada en [la bitácora](../bitacora/2026-12-03-auditoria-del-tutor.md) · **Decisión de Eugenio:** «Pedir el aval
 con un expediente» para lo que toca `core/` o `aplicacion/hoja.py` · **Plan:** las tareas sin núcleo van en
 [D‑1, «Ola de la auditoría del tutor»](../planes/2026-12-02-plan-deuda-d1.md#ola-de-la-auditoría-del-tutor-desde-el-2026-12-17).
+· **Enmienda del 2026‑12‑06:** aval comunicado por Eugenio; ver [«Aval del tutor»](#aval-del-tutor), al final.
 
 Cada expediente sigue el método de NUC‑E1 (rama `feature/nucleo-alias-ton-litro`, en la
 [bitácora de expedientes](../bitacora/2026-10-sf-expedientes.md)): la regla que lo motiva, por
@@ -50,7 +51,8 @@ en qué ola entra.
   revert del commit.
 - **Costo si es erróneo:** un borrado legítimo pide un paso más. No se pierde ningún dato.
 - **Ola:** primera del carril de núcleo, en la ola de la auditoría (desde el 2026‑12‑17), tras el aval.
-- **Estado:** espera el aval del tutor.
+- **Estado:** espera el aval del tutor. **Enmienda del 2026‑12‑06:** aval comunicado por Eugenio («el tutor avala toda
+  decisión»). En construcción en `feature/auditoria-nucleo`; no se fusiona antes de `medicion-v1`.
 
 ## AUD‑E2: índices en las claves foráneas y fechas con zona (H07)
 
@@ -81,7 +83,9 @@ en qué ola entra.
 - **Costo si es erróneo:** escrituras algo más lentas por los índices, que no se notan en bases de este tamaño.
 - **Ola:** segunda del carril de núcleo, en la ola de la auditoría, tras el aval. La parte 2 puede ir en un commit
   aparte si el tutor la aprueba después de la 1.
-- **Estado:** espera el aval del tutor.
+- **Estado:** espera el aval del tutor. **Enmienda del 2026‑12‑06:** aval comunicado por Eugenio («el tutor avala toda
+  decisión»), para las dos partes. En construcción en `feature/auditoria-nucleo`, después de AUD‑E1; no se fusiona
+  antes de `medicion-v1`.
 
 ## AUD‑E3: el tipo de los montos según el motor de base (H02)
 
@@ -101,7 +105,8 @@ en qué ola entra.
 - **Costo si es erróneo:** nulo mientras el producto sea local; preparará el camino de R15 (después de defender).
 - **Ola:** cuarta del carril de núcleo, tras el aval. No tiene prisa: si el tutor lo prefiere, pasa a después de
   defender, con R15.
-- **Estado:** espera el aval del tutor.
+- **Estado:** espera el aval del tutor. **Enmienda del 2026‑12‑06:** aval comunicado por Eugenio («el tutor avala toda
+  decisión»). Sigue en el carril de núcleo, en el orden de las reglas comunes (después de AUD‑E4).
 
 ## AUD‑E4: una huella estable para cada hallazgo (H03)
 
@@ -130,7 +135,9 @@ en qué ola entra.
   huella, que vive en un solo lugar.
 - **Ola:** tercera del carril de núcleo si el tutor elige (b); con (a), tarea sin núcleo en la ola de la auditoría.
   En los dos casos va antes de construir P2.
-- **Estado:** espera el aval del tutor.
+- **Estado:** espera el aval del tutor. **Enmienda del 2026‑12‑06:** aval comunicado por Eugenio («el tutor avala toda
+  decisión»). Sigue en el carril de núcleo, en el orden de las reglas comunes (después de AUD‑E2). El aval no elige
+  entre (a) y (b); este expediente recomienda la (a).
 
 ## AUD‑E5: partir `aplicacion/hoja.py` (H13)
 
@@ -153,7 +160,9 @@ en qué ola entra.
 - **Costo si es erróneo:** horas de trabajo; ningún dato ni resultado.
 - **Ola:** después de `medicion-v1` y del aval; rama propia fuera del carril de núcleo. Si no cabe en la ola de la
   auditoría, Eugenio fija la fecha.
-- **Estado:** espera el aval del tutor.
+- **Estado:** espera el aval del tutor. **Enmienda del 2026‑12‑06:** aval comunicado por Eugenio («el tutor avala toda
+  decisión»). Espera a después de `medicion-v1`: parte `aplicacion/hoja.py`, que está sellado y congelado hasta esa
+  marca (decisión de Eugenio «Respetar el sello», ratificada el 2026‑12‑06: «Sí, hasta medicion-v1»).
 
 ## AUD‑E6: puertos para la persistencia y el Excel (H15)
 
@@ -182,7 +191,8 @@ en qué ola entra.
 - **Costo si es erróneo:** trabajo; ni datos ni resultados.
 - **Ola:** quinta del carril de núcleo: rebanadas 1 y 2 tras el aval, si caben en la ola de la auditoría; la 3 después
   de defender.
-- **Estado:** espera el aval del tutor.
+- **Estado:** espera el aval del tutor. **Enmienda del 2026‑12‑06:** aval comunicado por Eugenio («el tutor avala toda
+  decisión»). Sigue en el carril de núcleo, en el orden de las reglas comunes (el último, después de AUD‑E3).
 
 ---
 
@@ -198,3 +208,24 @@ en qué ola entra.
 | AUD‑E6 (H15, puertos; rebanadas 1 y 2) | | |
 
 Firma del tutor: ______________________________ Fecha: ____________
+
+### Enmienda del 2026‑12‑06: aval comunicado por Eugenio
+
+- **Lo que escribió Eugenio el 2026‑12‑06:** «el tutor avala toda decisión».
+- **Cómo se registra:** como aval comunicado por Eugenio para los seis expedientes. No hay firma ni acta del tutor en el
+  repositorio; por eso la tabla y la línea de firma de arriba quedan en blanco.
+- **Qué no cambia:** el aval no levanta el sello. Hasta `medicion-v1`, en `main` no cambian `core/`, los archivos
+  sellados por `reglas-congeladas-2026-11-24` ni `aplicacion/hoja.py`. Ningún expediente se fusiona antes de esa marca.
+- **Cada expediente:**
+  - AUD‑E1 y AUD‑E2: en construcción en `feature/auditoria-nucleo`.
+  - AUD‑E4, AUD‑E3 y AUD‑E6: siguen en el carril de núcleo, en el orden de las reglas comunes. Para AUD‑E4 el aval no
+    elige forma; la recomendada es la (a).
+  - AUD‑E5: espera a después de `medicion-v1`, porque parte `aplicacion/hoja.py`.
+- **Calendario** (decisión de Eugenio del 2026‑12‑06; manda la enmienda del plan maestro de esa fecha): el carril de
+  núcleo se cierra en ramas hasta el 16‑12 y Eugenio lo fusiona del 17 al 31‑12. AUD‑E5 va del 17 al 31‑12, con la
+  tarea 5 de D‑1 y `a_decimal`, en un solo re-congelado con acta.
+- **Dos datos que las reglas comunes dicen de otro modo (comprobados en git el 2026‑12‑06):**
+  - La rama `feature/auditoria-nucleo` salió de `feature/deuda-d1` (d2f7acfd), no de `main`. Por eso trae las
+    migraciones de D‑1, y la siguiente migración de casos libre es `caso_0028`, no `caso_0025`.
+  - La construcción empezó el 2026‑12‑06, antes del 2026‑12‑17. Lo que se cumple es que nada entra a `main` antes de
+    `medicion-v1`.
