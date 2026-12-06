@@ -53,6 +53,10 @@ recuerda entre sesiones y reinicios vive en `mp_eleccion` de la instalación (`a
   sondea qué códigos existen. Lo que no viene
   (o viene `null`) en las preferencias no cambia. 422 sin repetir lo enviado: `MENSAJE_MODULO` si
   el módulo no existe; un mensaje fijo si el cuerpo no tiene la forma.
+- Membresía por caso (R7, H11; spec 2026-12-05 §7.3): una carpeta recordada ajena se trata como
+  sin `ABRIR_CARPETA` (`caso: null` y la fila intacta) y ninguna carpeta ajena se lee para buscar
+  la obra recordada (`proyecto: null`). `PUT /proyecto` con una obra y la carpeta de la ficha (o
+  la del proceso, sin elección) ajena → 403 `MENSAJE_SIN_ENTRADA`, sin abrirla ni guardar nada.
 """
 
 from __future__ import annotations
@@ -72,6 +76,7 @@ from api import caso_web
 from api.dependencias import (
     SesionInstalacionDep,
     obtener_motor,
+    ruta_de_url,
     url_de_ruta,
     url_del_proceso,
 )
@@ -223,6 +228,38 @@ def _obra_sigue(carpeta: Path | None, proyecto: str) -> bool:
         return True
 
 
+def _en_uso(carpeta: Path | None) -> Path | None:
+    """La carpeta con que trabaja la ficha: la elegida o, sin ella (`None`), la del proceso."""
+    return carpeta if carpeta is not None else ruta_de_url(url_del_proceso())
+
+
+def _ajena(caso: str | None, accesible: Callable[[Path | None], bool]) -> bool:
+    """La carpeta recordada `caso` sigue en la lista y es ajena para la cuenta (R7, H11)."""
+    ruta = None if caso is None else _carpeta_en_la_lista(caso)
+    return ruta is not None and not accesible(ruta)
+
+
+def _obra_recordada(
+    sesion: Session,
+    activa: SesionActiva,
+    efectiva: Path | None,
+    proyecto: str | None,
+    *,
+    puede_elegir: bool,
+    accesible: Callable[[Path | None], bool],
+) -> str | None:
+    """La obra recordada si sigue en `efectiva`, la carpeta con que trabajará la ficha (`None` = la
+    del proceso); si ya no está, se olvida (solo quien puede elegir carpeta). Una carpeta ajena no
+    se lee para buscarla (R7, H11): `None` y la fila no cambia."""
+    if proyecto is None or not accesible(_en_uso(efectiva)):
+        return None
+    if _obra_sigue(efectiva, proyecto):
+        return proyecto
+    if puede_elegir:
+        recordar_proyecto(sesion, activa.usuario_id, None, ahora())
+    return None
+
+
 def _obra_existe(carpeta: Path | None, proyecto: str) -> bool:
     """Como `_obra_sigue`, pero para aceptar una elección nueva: si no se puede comprobar, 503 con
     un texto fijo (el error de la base puede traer rutas o SQL) y no se guarda nada."""
@@ -238,6 +275,7 @@ def _restaurar(activa: SesionActiva) -> tuple[EleccionRespuesta | None, Preferen
         return None, SIN_PREFERENCIAS
     huella = activa.huella_ficha
     puede_elegir = permitido(activa.roles, Accion.ABRIR_CARPETA)
+    accesible = caso_web.puede_entrar(activa)
     elegida = caso_web.elegido(huella)
     efectiva = elegida  # la carpeta con que trabajará la ficha (`None` = la del proceso)
     fijar = olvidar = False
@@ -247,10 +285,11 @@ def _restaurar(activa: SesionActiva) -> tuple[EleccionRespuesta | None, Preferen
             if recordada is None:
                 return EleccionRespuesta(caso=None, proyecto=None, aviso=None), SIN_PREFERENCIAS
             caso, proyecto, aviso = recordada.caso, recordada.proyecto, None
-            if not puede_elegir:
-                # §12.2: sin `abrir_carpeta` no se vuelve a una carpeta que ya no podría elegir. La
-                # fila no se toca (vuelve si recupera el permiso). Un código de obra es de su
-                # carpeta: la de otra no se mira en la de la ficha (el «7» de s1 no es el de aquí)
+            if not puede_elegir or _ajena(caso, accesible):
+                # §12.2: sin `abrir_carpeta` (o con la recordada ajena: R7, H11) no se vuelve a una
+                # carpeta que ya no podría elegir. La fila no se toca (vuelve si recupera el
+                # permiso o la membresía). Un código de obra es de su carpeta: la de otra no se
+                # mira en la de la ficha (el «7» de s1 no es el de aquí)
                 if caso is not None:
                     proyecto = None
                 caso = None
@@ -265,10 +304,9 @@ def _restaurar(activa: SesionActiva) -> tuple[EleccionRespuesta | None, Preferen
                     caso = proyecto = None
                 elif elegida is None:
                     fijar, efectiva = True, ruta
-            if proyecto is not None and not _obra_sigue(efectiva, proyecto):
-                if puede_elegir:
-                    recordar_proyecto(sesion, activa.usuario_id, None, ahora())
-                proyecto = None
+            proyecto = _obra_recordada(
+                sesion, activa, efectiva, proyecto, puede_elegir=puede_elegir, accesible=accesible
+            )
             sesion.commit()
     except ErrorDeBase as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
@@ -525,7 +563,9 @@ def recordar_obra(
             exigir(activa.roles, Accion.LEER_PROYECTO)  # sin él no se sondea qué obras existen
         except PermisoDenegado as error:
             raise HTTPException(status_code=403, detail=str(error)) from None
-        if not _obra_existe(caso_web.elegido(activa.huella_ficha), datos.proyecto):
+        carpeta = caso_web.elegido(activa.huella_ficha)
+        caso_web.exigir_entrada(activa, _en_uso(carpeta))  # ajena: 403 sin abrirla (R7, H11)
+        if not _obra_existe(carpeta, datos.proyecto):
             raise HTTPException(status_code=404, detail=MENSAJE_OBRA_BORRADA)
     if not permitido(activa.roles, Accion.ABRIR_CARPETA):
         recordar_caso(sesion, activa.usuario_id, None, ahora())

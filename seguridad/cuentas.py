@@ -170,7 +170,8 @@ def cuenta_por_id(session: Session, usuario_id: int) -> Usuario | None:
     return session.get(Usuario, usuario_id)
 
 
-def _usuario(session: Session, usuario_id: int) -> Usuario:
+def cuenta_existente(session: Session, usuario_id: int) -> Usuario:
+    """La cuenta con ese `id`; `LookupError` (el 404 de las rutas) si no existe. No escribe."""
     usuario = cuenta_por_id(session, usuario_id)
     if usuario is None:
         raise LookupError(f"no hay una cuenta con id {usuario_id}")
@@ -642,7 +643,7 @@ def cambiar_roles(
     _tomar_escritura(session)
     session.refresh(actor)  # puede haber sido desactivado mientras tanto
     _exigir_administrador(actor)
-    usuario = _usuario(session, usuario_id)
+    usuario = cuenta_existente(session, usuario_id)
     session.refresh(usuario)
     nuevos = texto_de_roles(roles)
     if Rol.ADMINISTRADOR in roles_de(usuario.roles) and Rol.ADMINISTRADOR not in roles_de(nuevos):
@@ -680,7 +681,7 @@ def desactivar(session: Session, actor: Usuario, usuario_id: int, ahora: datetim
     _tomar_escritura(session)
     session.refresh(actor)  # puede haber sido desactivado mientras tanto
     _exigir_administrador(actor)
-    usuario = _usuario(session, usuario_id)
+    usuario = cuenta_existente(session, usuario_id)
     session.refresh(usuario)
     if Rol.ADMINISTRADOR in roles_de(usuario.roles):
         _exigir_otro_administrador(session, usuario)
@@ -699,7 +700,7 @@ def desactivar(session: Session, actor: Usuario, usuario_id: int, ahora: datetim
 
 def reactivar(session: Session, actor: Usuario, usuario_id: int, ahora: datetime) -> None:
     _exigir_administrador(actor)
-    usuario = _usuario(session, usuario_id)
+    usuario = cuenta_existente(session, usuario_id)
     usuario.activo = True
     eventos.registrar(
         session,
@@ -728,7 +729,7 @@ def restablecer(
     """Contraseña temporal nueva: obliga a cambiarla, cierra las sesiones de la cuenta y marca
     sus cambios siguientes en la trazabilidad hasta que la persona la cambie."""
     _exigir_administrador(actor)
-    usuario = _usuario(session, usuario_id)
+    usuario = cuenta_existente(session, usuario_id)
     validar_contrasena(contrasena_temporal, usuario.login)
     usuario.huella_clave = _huella(contrasena_temporal)
     usuario.debe_cambiar_clave, usuario.restablecida_por_admin = True, True
@@ -751,7 +752,7 @@ def cambiar_contrasena(
     session: Session, usuario_id: int, actual: str, nueva: str, ahora: datetime
 ) -> str:
     """Cambia la contraseña propia: cierra todas las fichas y devuelve una NUEVA (S3 §5.3)."""
-    usuario = _usuario(session, usuario_id)
+    usuario = cuenta_existente(session, usuario_id)
     if not _coincide(usuario.huella_clave, actual):
         raise ErrorDeAcceso(MENSAJE_FALLO)
     validar_contrasena(nueva, usuario.login)
