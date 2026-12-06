@@ -165,7 +165,7 @@ un caso sin miembros: está abierto. No puede tener miembros, porque la membres�
 | Crear un caso (aplicación u orden de línea) | Nace en `head` por `preparar_base`, así que `caso_0027` le da uno | sin código nuevo |
 | Subir un `.db` (aplicación u orden de línea) | **Uno nuevo siempre,** aunque traiga otro | `renovar_identidad` en `_publicar` y en `subir_caso` |
 | Adoptar una base de fuera de `casos/` (orden de línea) | Uno nuevo: es una copia, y el original conserva el suyo | `renovar_identidad` en `adoptar_base` |
-| La demostración | Uno nuevo (pasa por `_publicar`) | sin código nuevo |
+| La demostración | Uno nuevo: se prepara y pasa por `_publicar`, como crear y subir | `_preparar` en `demostracion` (abajo) |
 | Duplicar una carpeta | Hoy no hay ruta para duplicar. Si llega, pasa por `_publicar` y recibe uno nuevo | — |
 | Mover o renombrar el archivo | Se conserva, y con él los miembros (decisión 1) | — |
 | Restaurar un respaldo | Se conserva: vuelve el mismo caso, con sus miembros. Si el original se renombró después del respaldo, el restaurado y el renombrado quedan gemelas (§8.3) | — |
@@ -184,6 +184,17 @@ un caso sin miembros: está abierto. No puede tener miembros, porque la membres�
 - `_publicar` (`aplicacion/casos.py:376-396`), sobre la copia temporal, entre `respaldo.copiar_sqlite` y `os.rename`
   (`:382-385`). El archivo aparece en `casos/` ya con su identidad nueva, de una vez. Cubre crear, subir y la
   demostración; para crear y la demostración no cambia nada de fondo, porque ya eran nuevos.
+  - **La demostración se prepara antes de publicarse.** Hoy `demostracion` (`aplicacion/casos.py:517-539`) publica sin
+    `_preparar`, a diferencia de crear (`:487`) y subir (`:509`), y la siembra real crea solo las tablas del núcleo
+    (`scripts/seed_demo.py:475`). Sin la tabla, `renovar_identidad` lanzaría `MigracionFallida` y «Crear
+    demostración» daría 503 `MENSAJE_PREPARACION` (`api/rutas/casos.py:265-266`). Por eso `demostracion` llama a
+    `_preparar(salida)` dentro de su `try`, después de `_validar` (`:534-535`): un fallo sale como hoy, como
+    `DemostracionFallida`. Las tres altas siguen un solo camino y `_publicar` renueva siempre, sin un parámetro.
+  - **No cambia lo que ve la persona.** Una base con las tablas del núcleo y sin `alembic_version` es «pendiente»
+    (`operacion/base_datos.py:262-269`) y se adopta con respaldo y migración a `head`, como una de la 0.5.0
+    (`tests/integration/test_preparar_base.py:186`). Hoy eso mismo ocurre al abrir la carpeta por primera vez
+    (`obtener_motor`, `api/dependencias.py:94-107`); ahora ocurre al crearla, y el juego de respaldo lleva
+    `MOTIVO_SUBIDA` (`aplicacion/casos.py:402`).
 - `subir_caso` y `adoptar_base` (`operacion/base_datos.py:598-646`), después de `preparar_base` y dentro de su mismo
   `try` (`:617-621` y `:642-646`): si falla, el archivo se borra, como cuando falla la preparación. La orden de línea
   escribe directamente en `casos/` (`:615-618`), así que el archivo tiene por un instante su identidad vieja; la orden
@@ -326,7 +337,7 @@ puede olvidarlo.
 | `aplicacion/casos.py`: `carpetas_de_la_lista(*, accesible)` (nueva) | — | `listar_casos()` sin las ajenas. Es la única lista de lo que una cuenta puede abrir |
 | `aplicacion/casos.py:293-301`: `carpeta_de_la_lista(nombre, *, accesible)` | `CarpetaFueraDeLaLista` si no está | también si es ajena |
 | `aplicacion/casos.py:232-260`: `carpetas_visibles(..., accesible)` | todas con `ABRIR_CARPETA`; si no, la abierta | lo mismo sin las ajenas, también la de la empresa y la abierta |
-| `GET /v1/casos` (`api/rutas/casos.py:133-143`) | todas | `casos` sale de `carpetas_de_la_lista`; `actual` y `empresa`, por nombre (§7.2) |
+| `GET /v1/casos` (`api/rutas/casos.py:133-143`) | todas | `casos` sale de `carpetas_de_la_lista`; `actual` y `empresa`, por nombre (§7.2). `consultar_casos` pasa a recibir `activa` (hoy solo recibe `request`, y `CUALQUIER_ROL` va en `dependencies`) para construir `accesible` |
 | `POST /v1/casos/actual` (`:157-178`) | 404 si no está | 404 también si es ajena, con el mismo mensaje (`MENSAJE_NO_ESTA`, `:81-83`): lo que no se ve en la lista no se elige, y esta respuesta no distingue una carpeta ajena de una que no está |
 | `DELETE /v1/casos/actual` (`:181-197`) | vuelve a la del proceso | 403 `MENSAJE_SIN_ENTRADA` si la de la empresa es ajena |
 | `POST /v1/proyectos` con `carpeta` (`api/rutas/proyectos.py:141-177`) | exige `ABRIR_CARPETA` | además, el destino pasa por el predicado en las dos ramas de `_ruta_de_destino` (`:141-150`): un nombre, por `carpeta_de_la_lista(nombre, accesible=...)`; el centinela `empresa`, por `caso_web.puede_entrar(activa)` sobre la carpeta del proceso. Si es ajena, 422 con `MENSAJE_CARPETA` (`:84`), como una carpeta que no está, y no se crea nada |
@@ -360,7 +371,27 @@ puede olvidarlo.
   `operacion.base_datos` → `migraciones.metadatos` → `seguridad.membresia` (`operacion/base_datos.py:87`), que rechaza
   `test_no_aparecen_ciclos_nuevos` (`tests/unit/test_arquitectura.py:1382`). Las gemelas se buscan en
   `aplicacion/casos.py`, con `listar_casos` e `identidad_de`. La ruta resuelve `{caso}`, lee la identidad y pasa el
-  identificador.
+  identificador. Las firmas (ninguna confirma: confirma la dependencia de la ruta, `api/dependencias.py:159-180`):
+
+  ```python
+  # seguridad/membresia.py
+  def leer(sesion: Session) -> dict[str, frozenset[int]]: ...  # por identificador, sus cuentas
+  def miembros_de(sesion: Session, identificador: str) -> list[Usuario]: ...  # por login
+  def agregar(sesion: Session, actor: SesionActiva, caso: str, identificador: str, usuario_id: int,
+              ahora: datetime) -> bool: ...  # True si la agregó; LookupError si la cuenta no existe
+  def quitar(sesion: Session, actor: SesionActiva, caso: str, identificador: str, usuario_id: int,
+             ahora: datetime) -> bool: ...  # True si la quitó; ValueError(MENSAJE_ULTIMO_MIEMBRO) si es la última
+  def abrir(sesion: Session, actor: SesionActiva, caso: str, identificador: str,
+            ahora: datetime) -> list[str]: ...  # los logins quitados, por login; vacía si ya estaba abierta
+
+  # aplicacion/casos.py
+  def gemelas_de(ruta: Path, identificador: str) -> list[str]: ...  # §8.3
+  ```
+
+  - `agregar`, `quitar` y `abrir` escriben su evento (§8.5) solo cuando devuelven `True` o una lista no vacía; el
+    `bool` y la lista dicen si algo cambió. `caso` es el nombre del archivo, solo para el evento.
+  - `gemelas_de` da los nombres de las otras carpetas de `listar_casos()` con ese identificador (con `.db`, por
+    nombre). Un `ErrorDeBase` de `identidad_de` sale tal cual, y la ruta responde 503 (§8.4).
 - **`{caso}`** es el nombre de la carpeta como lo da `GET /v1/casos` (`casos[].nombre`, con `.db`), codificado en la
   URL. Pasa por `carpeta_de_la_lista` con el predicado del administrador, que siempre dice sí:
   - 422 si trae rutas, `..`, `:` o un nombre reservado;
@@ -382,7 +413,7 @@ puede olvidarlo.
 | Método y ruta | Qué hace | Errores propios |
 |---|---|---|
 | `GET /v1/casos/{caso}/miembros` | Devuelve el estado. No prepara la carpeta: sin identidad, `restringida: false` y sin miembros | 404, 422, 503 |
-| `PUT /v1/casos/{caso}/miembros/{usuario_id}` | Agrega la cuenta. Antes prepara la carpeta (`obtener_motor`, `api/dependencias.py:94-107`) para que tenga identidad | 404 (carpeta o cuenta), 409 (gemelas), 422, 503 |
+| `PUT /v1/casos/{caso}/miembros/{usuario_id}` | Agrega la cuenta. Antes prepara la carpeta (`obtener_motor`, `api/dependencias.py:94-107`) para que tenga identidad. Si después sigue sin identidad (el motor ya estaba en caché y el archivo cambió por debajo, fuera de Sílice), 503 `MENSAJE_BASE` sin cambios: no se dan miembros a una carpeta sin identidad | 404 (carpeta o cuenta), 409 (gemelas), 422, 503 |
 | `DELETE /v1/casos/{caso}/miembros/{usuario_id}` | Quita la cuenta. Si no era miembro, 200 sin cambios. No responde 404 por una cuenta que no existe: no hay nada que quitar | 404 (carpeta), **409 si es el último miembro**, 422, 503 |
 | `DELETE /v1/casos/{caso}/miembros` | Abre la carpeta: quita a todos | 404, 409 (gemelas), 422, 503 |
 
@@ -440,8 +471,8 @@ se cambian miembros sin saber si hay gemelas (falla cerrada).
 
 | Constante | Dónde | Texto |
 |---|---|---|
-| `MENSAJE_SIN_ENTRADA` | `api/caso_web.py` (403 de §7.2 y §7.3) | «No puede trabajar en la carpeta de trabajo «{nombre}»: no es miembro o no se pudo comprobar. Elija otra o pida acceso al administrador.» |
-| `MENSAJE_NO_ESTA` | el de hoy (`api/rutas/casos.py:81-83`), sin cambios | «La carpeta de trabajo «{nombre}» no está en la carpeta de datos: elija una de la lista.» |
+| `MENSAJE_SIN_ENTRADA` | `api/caso_web.py` (403 de §7.2 y §7.3); `{nombre}` es el nombre del archivo, con `.db` (`ruta.name`), como en `MENSAJE_NO_ESTA` | «No puede trabajar en la carpeta de trabajo «{nombre}»: no es miembro o no se pudo comprobar. Elija otra o pida acceso al administrador.» |
+| `MENSAJE_NO_ESTA` | el de hoy (`api/rutas/casos.py:81-83`), sin cambios; es también el 404 de la carpeta en las cuatro rutas, con el nombre que lleva `CarpetaFueraDeLaLista` (`aplicacion/casos.py:300`); el 422 es el de `POST /v1/casos/actual` (`api/rutas/casos.py:168-171`) | «La carpeta de trabajo «{nombre}» no está en la carpeta de datos: elija una de la lista.» |
 | `MENSAJE_ULTIMO_MIEMBRO` | `seguridad/membresia.py`, junto a la regla: la función que quita lanza `ValueError` con este texto y la ruta lo traduce a 409 | «Si quita a la última persona, «{caso}» queda abierta a todas las cuentas que arman. Si es lo que quiere, ábrala a todos; si no, agregue antes a otra persona.» |
 | `MENSAJE_GEMELAS` | `aplicacion/casos.py`, junto a la función que busca las gemelas (409); `{otras}`, los nombres unidos con «, », por nombre | ««{caso}» comparte su identidad con {otras}. Saque una de ellas de la carpeta de casos y súbala con «Subir carpeta»: tendrá una identidad propia.» |
 | 404 de la cuenta | el `LookupError` de `_usuario` (`seguridad/cuentas.py:173-177`), que ya traduce `/v1/cuentas`; pasa a pública para que `seguridad/membresia.py` lo use sin copiar el texto | «no hay una cuenta con id {usuario_id}», sin cambios |
@@ -542,12 +573,13 @@ front, y miran lo que vería la persona.
 | (c) Los exentos y la clave | la misma | Quien revisa, quien administra y las cuentas mixtas listan y entran en todas; la clave de API trabaja en el caso del proceso aunque tenga miembros | ídem |
 | (d) Nadie pierde acceso (reemplaza la (d) del plan) | la misma | Instalación con casos y cuentas de antes: tras las dos migraciones, `caso_miembro` está vacía, todo caso tiene identidad válida y la respuesta de `GET /v1/casos` de cada cuenta es igual a la de antes | ídem |
 | (e) El cambio vale en la petición siguiente | la misma | Agregar a otra persona deja a quien la tenía abierta con 403 en la siguiente; la lista sigue respondiendo, sin esa carpeta | ídem |
-| (f) Lo que lee varias carpetas | la misma | `/v1/obras/todas`, `/v1/aprobaciones/pendientes` y `/v1/aprobaciones/resumen` (la cifra y «La más antigua») omiten lo de una carpeta ajena para quien arma y lo muestran para quien revisa; tampoco muestran a quien arma las filas pendientes de una carpeta restringida que se renombró o se borró a mano | ídem |
+| (f) Lo que lee varias carpetas | la misma | `/v1/obras/todas`, `/v1/aprobaciones/pendientes` y `/v1/aprobaciones/resumen` (la cifra y «La más antigua») omiten lo de una carpeta ajena para quien arma y lo muestran para quien revisa; tampoco muestran a quien arma las filas pendientes de una carpeta restringida que se renombró o se borró a mano. Lo mismo `/v1/obras/pendientes/todas` y `/v1/obras/resumen/todas`, que comparten `_carpetas_visibles` (`api/rutas/obras.py:290-298`); y con una carpeta ajena abierta, `/v1/aprobaciones/mias` da 403 | ídem |
 | (g) La entrada y la obra recordada | la misma | Con una carpeta recordada ajena, `eleccion.caso` es `null` y la fila de `mp_eleccion` no cambia; con la carpeta abierta ajena, o la de la empresa ajena y sin elección, `PUT /v1/sesion/proyecto` con el código de una obra que existe y con uno que no da 403 en los dos casos, y `mp_eleccion` no cambia | ídem |
-| (h) Crear en otra y abrir un envío | la misma | `POST /v1/proyectos` con `carpeta` ajena da 422, y también con `carpeta: "empresa"` si la de la empresa está restringida y la cuenta solo arma, no es miembro y tiene abierta otra permitida (no crea nada); `POST /v1/aprobaciones/abrir` en una ajena da 404 | ídem |
+| (h) Crear en otra y abrir un envío | la misma | `POST /v1/proyectos` con `carpeta` ajena da 422, y también con `carpeta: "empresa"` si la de la empresa está restringida y la cuenta solo arma, no es miembro y tiene abierta otra permitida (no crea nada); `POST /v1/aprobaciones/abrir` en una ajena da 404, y también con un envío de la carpeta de la empresa restringida (el mismo atajo, `api/rutas/aprobaciones.py:418-420`): 404 `SIN_ENVIO` y la ficha no cambia | ídem |
 | (i) Identidad ilegible | la misma | Una carpeta con un identificador mal formado (hecha a mano, sin `CHECK`) no aparece para quien arma y sí para el administrador | `identidad_de` no existe |
 | (j) La lista de los que no comprueban | la misma | Solo `api/rutas/casos.py`, `api/rutas/obras.py` y `api/rutas/notificaciones.py` importan `url_sin_comprobar_membresia`; con una carpeta ajena, `GET /v1/notificaciones` da 200 y `GET /v1/casos/actual` da 403 (en `api/rutas/casos.py` solo `GET /v1/casos` la usa) | la función no existe |
 | (k) El costo | la misma | En `GET /v1/hoja/borradores/{id}` (`api/rutas/hoja.py:501-510`), que resuelve el caso dos veces (`SesionDep` y `_vivo`): con una cuenta que solo arma, una validación de sesión, una lectura de identidad y una consulta de miembros; exenta o con clave, ninguna lectura de identidad ni de miembros | ídem |
+| (l) La demostración con la siembra real | la misma | Un doble con la forma real de la siembra (solo `crear_esquema` del núcleo, como `scripts/seed_demo.py:475`) pasa por `POST /v1/casos/demostracion` (`casos.demostracion`): 201, y al abrir la carpeta `identidad_de` da un identificador válido. Los dobles de hoy copian plantillas ya preparadas; la prueba con el proceso hijo real (`tests/unit/test_api_casos_carpetas.py:448`) no mira la identidad | `identidad_de` no existe |
 | Tabla de verdad | `tests/unit/test_permisos.py` | `puede_entrar_al_caso` fila por fila (§6), escrita a mano; `EXENTOS_DE_MEMBRESIA` es revisa y administrador | `ImportError` |
 | Las cuatro rutas | `tests/unit/test_api_miembros.py` (nueva) | Forma de la respuesta y `no-store`; `PUT` dos veces deja un miembro y un evento; `DELETE` de quien no es miembro da 200 sin evento; quitar al último da 409 sin cambios; abrir da 200 y un evento con los logins; 401, 403 (arma, revisa, clave con alcance de administrador, sin CSRF), 404 y 422; gemelas: 409 en `PUT` y en abrir, y `DELETE` de un miembro funciona y lo quita de las dos; `PUT` sobre una carpeta sin identidad la prepara y funciona | 404 (las rutas no existen) |
 | La vida de la identidad | `tests/unit/test_identidad_caso.py` (nueva) | Crear da una; subir con `subir_caso` dos veces el mismo archivo con nombres distintos da dos distintas, y distintas de la del archivo; un `.db` en `head` con dos filas en `caso_identidad` queda al subir con una sola fila nueva; adoptar da una nueva y el original no cambia (misma huella); restaurar y renombrar la conservan; `identidad_de` da `None` sin la tabla o con la tabla vacía, y `BaseIlegible` con un valor mal formado | `ImportError` de `identidad_de` |
@@ -560,9 +592,9 @@ otra razón (una cuenta mal sembrada, una ruta mal escrita), se arregla la prueb
 que falle porque falta lo que construye ese tramo (un `ImportError` de un nombre del tramo, un 501 o la aserción), nunca
 por su preparación. (d) fija lo de hoy y puede quedar en verde desde 1.3. `test_identidad_caso.py` (1.4) prueba las
 órdenes de `operacion`: `crear_caso`, `subir_caso`, `adoptar_base` y restaurar. Que `_publicar` renueve la identidad al
-subir por la API (`subir_seguro`, `aplicacion/casos.py:492-514`) se prueba en 3.1, en `test_membresia_caso.py`;
-`test_api_miembros.py` también va en 3.1. El 2.1 es la prueba de contrato: las cuatro rutas en la tabla de
-`test_api_acceso_por_ruta.py` y en `test_openapi.py`.
+subir por la API (`subir_seguro`, `aplicacion/casos.py:492-514`) y en la demostración, (l), se prueba en 3.1, en
+`test_membresia_caso.py`; `test_api_miembros.py` también va en 3.1. El 2.1 es la prueba de contrato: las cuatro rutas
+en la tabla de `test_api_acceso_por_ruta.py` y en `test_openapi.py`.
 
 **Paso 4 del plan:** en verde estas y, además, `tests/unit/test_permisos.py`, `tests/unit/test_api_casos*.py`,
 `tests/unit/test_api_caso_web_hoja.py`, `tests/unit/test_openapi.py`, `tests/unit/test_api_acceso_por_ruta.py` (con las
@@ -591,9 +623,13 @@ funciones), una a la vez.
 3. **Back, la regla:**
    1. `test(seguridad): membresia por caso (rojo; R7, H11)`
    2. `feat(seguridad): permisos por caso (R7, H11)`: la regla, `caso_web`, `sesion_web`, `url_de_la_peticion`, las
-      listas, las rutas, los eventos y `_publicar`
+      listas, las rutas, los eventos, `_publicar` y `_preparar` en `demostracion` (§5)
 
 Cada commit dice por qué, qué cambió y cómo se probó. Sin `--no-verify`.
+
+**Requisitos al unir las ramas.** RF-243 y RF-244 viven hoy solo en el ERS de `feature/etapa2-especificaciones`
+(enmienda del 2026-12-06); el de `feature/deuda-d1` llega a RF-225. Los commits de la tarea 25 citan esos RF, y el ERS
+se reconcilia al unir las ramas.
 
 ## 12. Decisiones que tomó este diseño (con `ub-mode`)
 
@@ -604,7 +640,8 @@ Ninguna es irreversible ni contradice lo decidido; las que cambian conducta est�
 3. **La tabla de la identidad se declara en `seguridad/`** (§4.1). Es el único paquete que pueden importar `operacion` y
    `migraciones` a la vez.
 4. **Subir y adoptar renuevan la identidad; restaurar, mover y renombrar la conservan** (§5). Una sola función,
-   `renovar_identidad`, y un solo punto de la aplicación, `_publicar`.
+   `renovar_identidad`, y un solo punto de la aplicación, `_publicar`, al que las tres altas (crear, subir y la
+   demostración) llegan ya preparadas.
 5. **La exención es por cuenta.** Una cuenta con `arma` y `revisa` (o con `arma` y `administrador`) está exenta y
    conserva todos sus roles en una carpeta ajena: es «quien revisa» de la decisión 2.
    - **La alternativa:** que en una carpeta ajena valgan solo los roles exentos, de modo que una cuenta mixta vea pero
@@ -653,8 +690,7 @@ Ninguna es irreversible ni contradice lo decidido; las que cambian conducta est�
   «Lista de precios nueva», que llega a toda cuenta que arma con el nombre de la carpeta, el de la lista y el de quien la
   cargó, que es el administrador (`aplicacion/avisos_por_evento.py:539-552`; `ADMINISTRAR_PRECIOS` es solo suya,
   `seguridad/permisos.py:82`). `GET /v1/actividad` no se filtra: muestra lo que hizo la propia cuenta, como `/mias`, o
-  lo ve el administrador (`api/rutas/actividad.py:95-98`). Filtrar a los destinatarios de ese aviso con
-  `puede_entrar_al_caso` queda fuera de esta tarea.
+  lo ve el administrador (`api/rutas/actividad.py:95-98`). Filtrar a los destinatarios de ese aviso queda fuera (abajo).
 - **Restaurar solo una parte.** Un juego anterior a `ins_0018` deja todas las carpetas abiertas, como hoy. Un caso de
   un juego anterior a `caso_0027` recibe una identidad nueva al abrirse y no tiene miembros.
 - **Bajar las migraciones** pierde identidades o miembros (§9). La bajada nunca se ofrece al usuario (DA-S5-6).
@@ -672,6 +708,8 @@ Ninguna es irreversible ni contradice lo decidido; las que cambian conducta est�
 - que un miembro vea quiénes son los demás;
 - limpiar filas huérfanas de `caso_miembro`;
 - un evento por cada 403 de membresía;
+- filtrar con `puede_entrar_al_caso` a los destinatarios del aviso «Lista de precios nueva» (§13, «El nombre no es
+  secreto»);
 - la línea de órdenes (`python -m operacion`), que corre en el equipo y no mira miembros.
 
 ## 14. Cambios tras la revisión adversarial (2026-12-06)
@@ -713,3 +751,17 @@ esa premisa; no la marca en `request.state` ni la prueba nueva.
 **Citas.** Pasan a `origin/feature/deuda-d1` (`e51d496e`). Al unir las líneas cambiaron `ins_0017` (`:21` y `:28-29`),
 `caso_0026` (`:17`) y `api/sesion_web.py`: `exigir_clave_o_sesion` está en `:110-131`, y `origen_propio`, que vivía
 allí, está en `api/origen.py:18-22`.
+
+**Segunda vuelta (2026-12-06).** Un revisor de seguridad verificó `b1352336`: H1, H2, H9, H11 y H13 quedaron cerrados.
+Encontró un hallazgo mayor nuevo (N1) y varios menores:
+
+| H | Sección | Cambio |
+|---|---|---|
+| N1 (mayor) | §5, §10 (l), §11 (3.2), §12.4 | `demostracion` llama a `_preparar` antes de `_publicar`, como crear y subir. Sin eso, `renovar_identidad` no encuentra la tabla en la siembra real y «Crear demostración» da 503 |
+| N2 | §10 (h) | `POST /v1/aprobaciones/abrir` con un envío de la carpeta de la empresa restringida: 404 `SIN_ENVIO` y la ficha no cambia |
+| H5 (2.ª) | §8.1 | Firmas de `leer`, `miembros_de`, `agregar`, `quitar`, `abrir` y `gemelas_de`, y qué devuelven para saber si algo cambió |
+| H23 (2.ª) | §8.2, §8.4 | El 404 de la carpeta es `MENSAJE_NO_ESTA`; `{nombre}` lleva `.db`; el `PUT` sin identidad tras preparar da 503 sin cambios |
+| H15 (2.ª) | §10 (f) | `/v1/obras/pendientes/todas`, `/v1/obras/resumen/todas` y el 403 de `/v1/aprobaciones/mias` |
+| N3 | §7.3 (`GET /v1/casos`) | `consultar_casos` pasa a recibir `activa` para construir `accesible` |
+| Aviso de listas | §13 | Filtrar sus destinatarios va también en «Fuera de esta tarea» |
+| Unión de ramas | §11 | RF-243 y RF-244 viven solo en `feature/etapa2-especificaciones`; el ERS se reconcilia al unir |
