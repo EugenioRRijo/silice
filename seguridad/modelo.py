@@ -8,6 +8,8 @@ ficha de sesión ni un secreto de API en claro: solo huellas (Argon2 o SHA-256) 
 
 from __future__ import annotations
 
+import re
+import secrets
 from datetime import datetime
 
 from sqlalchemy import (
@@ -31,6 +33,10 @@ from seguridad.permisos import TODOS_LOS_ROLES
 #: porque una revisión queda fija en el tiempo.
 LARGO_IDENTIFICADOR_CASO = 32
 _CIFRAS_IDENTIFICADOR_CASO = "0-9a-f"
+#: La misma forma en Python, para leer un identificador que no pasó por los `CHECK`.
+PATRON_IDENTIFICADOR_CASO = re.compile(
+    f"[{_CIFRAS_IDENTIFICADOR_CASO}]{{{LARGO_IDENTIFICADOR_CASO}}}"
+)
 
 
 def check_identificador_caso(columna: str) -> str:
@@ -39,6 +45,11 @@ def check_identificador_caso(columna: str) -> str:
         f"length({columna}) = {LARGO_IDENTIFICADOR_CASO} "
         f"AND {columna} NOT GLOB '*[^{_CIFRAS_IDENTIFICADOR_CASO}]*'"
     )
+
+
+def nuevo_identificador_caso() -> str:
+    """Un identificador al azar con esa forma (`token_hex` da dos cifras en minúscula por byte)."""
+    return secrets.token_hex(LARGO_IDENTIFICADOR_CASO // 2)
 
 
 class Base(DeclarativeBase):

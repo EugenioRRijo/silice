@@ -19,6 +19,10 @@ Los casos viven en `<datos>/casos/` y se eligen de `listar_casos`; un nombre que
 pasa por `resolver_caso` (`resolve` + `is_relative_to`): se rechazan rutas UNC, absolutas, con `..`
 o con carpetas antes de tocar el disco. `SILICE_CASO` y `APU_BASE` son configuración de quien
 arranca (el lanzador, las pruebas), no entrada del usuario: se preparan sin pasar por la lista.
+
+Cada caso lleva su identidad dentro (`caso_identidad`, R7 y H11): `identidad_de` la lee y
+`renovar_identidad` le da una nueva a todo archivo que entra a la carpeta como caso nuevo (subir o
+adoptar); mover, renombrar o restaurar la conservan.
 """
 
 from __future__ import annotations
@@ -31,7 +35,7 @@ import shutil
 import sqlite3
 import threading
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass
 from enum import StrEnum
@@ -47,6 +51,8 @@ import migraciones
 from migraciones.comun import TABLA_VERSION, BaseNoAdoptable, ErrorDeBase
 from operacion import config, respaldo
 from operacion.respaldo import RespaldoFallido, Restauracion
+from seguridad.membresia import caso_identidad
+from seguridad.modelo import PATRON_IDENTIFICADOR_CASO, nuevo_identificador_caso
 
 CARPETA_MIGRACIONES = Path(migraciones.__file__).resolve().parent
 
@@ -215,17 +221,14 @@ def _es_bloqueo(error: sqlite3.Error) -> bool:
     return "locked" in texto or "busy" in texto
 
 
-def leer_estado(ruta: Path) -> EstadoBase:
-    """Existencia, tablas y revisión, con una conexión de solo lectura: nunca crea ni escribe."""
-    ruta = Path(ruta)
-    if not ruta.exists():
-        return EstadoBase(existe=False)
+def _leer_solo_lectura[T](ruta: Path, leer: Callable[[sqlite3.Connection], T]) -> T:
+    """`leer` sobre una conexión de solo lectura a `ruta`, que existe: nunca crea ni escribe. Una
+    carpeta o un error de SQLite salen como `BaseIlegible` o `BaseBloqueada`."""
     if ruta.is_dir():
         raise BaseIlegible(f"{ruta} es una carpeta, no una base de Sílice.")
     try:
         with closing(respaldo.abrir_solo_lectura(ruta)) as conexion:
-            tablas = frozenset(respaldo.tablas_de(conexion))
-            revision = respaldo.revision_de(conexion)
+            return leer(conexion)
     except sqlite3.OperationalError as error:
         if _es_bloqueo(error):
             raise BaseBloqueada(
@@ -241,7 +244,76 @@ def leer_estado(ruta: Path) -> EstadoBase:
             f"{ruta.name} no es una base de Sílice legible ({error}). Restaure un respaldo o elija "
             "otro caso."
         ) from error
+
+
+def _tablas_y_revision(conexion: sqlite3.Connection) -> tuple[frozenset[str], str | None]:
+    return frozenset(respaldo.tablas_de(conexion)), respaldo.revision_de(conexion)
+
+
+def leer_estado(ruta: Path) -> EstadoBase:
+    """Existencia, tablas y revisión, con una conexión de solo lectura: nunca crea ni escribe."""
+    ruta = Path(ruta)
+    if not ruta.exists():
+        return EstadoBase(existe=False)
+    tablas, revision = _leer_solo_lectura(ruta, _tablas_y_revision)
     return EstadoBase(existe=True, tablas=tablas, revision=revision)
+
+
+# --- la identidad de un caso (R7, H11; spec de membresía §5) --------------------------------------
+
+
+def _filas_de_identidad(conexion: sqlite3.Connection) -> list[tuple[object, object]]:
+    """Hasta dos filas `(id, identificador)` de la identidad (bastan para ver si sobra una);
+    ninguna si la tabla no existe."""
+    if caso_identidad.name not in respaldo.tablas_de(conexion):
+        return []
+    consulta = f"SELECT id, identificador FROM {caso_identidad.name} LIMIT 2"
+    return conexion.execute(consulta).fetchall()
+
+
+def identidad_de(ruta: Path) -> str | None:
+    """La identidad del caso `ruta` (la fila `id` = 1 de `caso_identidad`), en solo lectura como
+    `leer_estado` y sin caché: restaurar un respaldo puede cambiar el archivo detrás de una ruta.
+    `None` si el archivo no existe, no tiene la tabla o no tiene esa fila: un caso sin identidad no
+    tiene miembros. `BaseIlegible` si hay más de una fila o el valor no tiene la forma (un archivo
+    hecho a mano, sin los `CHECK`)."""
+    ruta = Path(ruta)
+    if not ruta.exists():
+        return None
+    filas = _leer_solo_lectura(ruta, _filas_de_identidad)
+    if len(filas) > 1:
+        raise BaseIlegible(
+            f"{ruta.name} tiene más de una identidad de caso. Restaure un respaldo o elija otro "
+            "caso."
+        )
+    valor = next((identificador for uno, identificador in filas if uno == 1), None)
+    if valor is None:
+        return None
+    if not isinstance(valor, str) or not PATRON_IDENTIFICADOR_CASO.fullmatch(valor):
+        raise BaseIlegible(
+            f"{ruta.name} tiene una identidad de caso mal formada. Restaure un respaldo o elija "
+            "otro caso."
+        )
+    return valor
+
+
+def renovar_identidad(ruta: Path) -> str:
+    """Da al caso `ruta`, ya en `head`, una identidad nueva y la devuelve: «un archivo que entra a
+    `casos/` como caso nuevo recibe una identidad nueva». En una transacción borra toda fila de
+    `caso_identidad` e inserta `(1, <nueva>)`, así que deja una sola aunque el archivo traiga otras
+    (uno subido que ya declara `head` no se migra ni se revisa). Sin la tabla, o ante cualquier
+    error de SQLite, `MigracionFallida`."""
+    nueva = nuevo_identificador_caso()
+    tabla = caso_identidad.name
+    try:
+        with closing(sqlite3.connect(ruta)) as conexion, conexion:
+            conexion.execute(f"DELETE FROM {tabla}")
+            conexion.execute(f"INSERT INTO {tabla} (id, identificador) VALUES (1, ?)", (nueva,))
+    except sqlite3.Error as error:
+        raise MigracionFallida(
+            f"No se pudo dar una identidad nueva a {ruta.name}: {error}."
+        ) from error
+    return nueva
 
 
 def _heads() -> dict[str, str | None]:
@@ -602,9 +674,10 @@ def subir_caso(
     *,
     entorno: Mapping[str, str] | None = None,
 ) -> ResultadoPreparacion:
-    """Copia un `.db` subido a la carpeta de casos con nombre saneado y lo prepara; si no se puede
-    preparar, no queda en la carpeta. Como la subida de `aplicacion/casos.py`, su respaldo previo
-    lleva `MOTIVO_SUBIDA` y no desplaza al de la migración real."""
+    """Copia un `.db` subido a la carpeta de casos con nombre saneado, lo prepara y le da una
+    identidad nueva, aunque traiga otra (`renovar_identidad`); si algo de eso falla, no queda en la
+    carpeta. Como la subida de `aplicacion/casos.py`, su respaldo previo lleva `MOTIVO_SUBIDA` y no
+    desplaza al de la migración real."""
     ruta = resolver_caso(sanear_nombre(nombre_original), carpeta, entorno=entorno)
     if ruta.exists():
         raise CasoYaExiste(
@@ -615,10 +688,12 @@ def subir_caso(
     ruta.parent.mkdir(parents=True, exist_ok=True)
     ruta.write_bytes(contenido)
     try:
-        return preparar_base(ruta, entorno=entorno, motivo=respaldo.MOTIVO_SUBIDA)
+        resultado = preparar_base(ruta, entorno=entorno, motivo=respaldo.MOTIVO_SUBIDA)
+        renovar_identidad(ruta)
     except ErrorDeBase:
         ruta.unlink(missing_ok=True)
         raise
+    return resultado
 
 
 def adoptar_base(
@@ -626,7 +701,8 @@ def adoptar_base(
 ) -> ResultadoPreparacion:
     """Adopta una base que vive fuera de la carpeta de casos (la `data/apu.db` de la 0.5.0, la de
     `SILICE_CASO` o la de `APU_BASE`): la COPIA con la API de respaldo a `<datos>/casos/` y prepara
-    la copia. El original nunca se modifica (huella igual)."""
+    la copia, que recibe una identidad nueva: el original conserva la suya y nunca se modifica
+    (huella igual)."""
     origen = Path(origen)
     if not leer_estado(origen).existe:
         raise BaseIlegible(f"No existe {origen}.")
@@ -640,7 +716,9 @@ def adoptar_base(
         ruta.unlink(missing_ok=True)
         raise BaseIlegible(f"No se pudo copiar {origen}: {error}.") from error
     try:
-        return preparar_base(ruta, entorno=entorno)
+        resultado = preparar_base(ruta, entorno=entorno)
+        renovar_identidad(ruta)
     except ErrorDeBase:
         ruta.unlink(missing_ok=True)
         raise
+    return resultado
