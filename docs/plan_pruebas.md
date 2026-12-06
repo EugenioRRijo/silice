@@ -376,7 +376,7 @@ especificación, sobre `feature/deuda-d1`.
 
 | RF | Prueba |
 |---|---|
-| RF‑243 | la tabla de verdad de `puede_entrar_al_caso` en `tests/unit/test_permisos.py`; las pruebas (a) a (k) de `tests/unit/test_membresia_caso.py`; `tests/unit/test_identidad_caso.py`; las migraciones en `tests/integration/test_migracion_identidad_caso.py` (`caso_0027`) y `tests/integration/test_migracion_miembro_caso.py` (`ins_0018`) |
+| RF‑243 | la tabla de verdad de `puede_entrar_al_caso` en `tests/unit/test_permisos.py`; las pruebas (a) a (l) de `tests/unit/test_membresia_caso.py`; `tests/unit/test_identidad_caso.py`; las migraciones en `tests/integration/test_migracion_identidad_caso.py` (`caso_0027`) y `tests/integration/test_migracion_miembro_caso.py` (`ins_0018`) |
 | RF‑244 | `tests/unit/test_api_miembros.py` (las cuatro rutas, idempotencia, 409 del último miembro y de las gemelas, el evento en `evento_acceso`) y las cuatro rutas en la tabla escrita a mano de `tests/unit/test_api_acceso_por_ruta.py` |
 
 ### 8.1 Trazabilidad por paso de todos los casos de uso
