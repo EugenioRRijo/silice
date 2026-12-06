@@ -170,6 +170,19 @@ def test_a_elegir_una_ajena_da_404_como_una_que_no_esta() -> None:
     assert _trabajar(beto).status_code == 200
 
 
+@pytest.mark.parametrize(
+    ("pedido", "en_el_mensaje"),
+    [("NORTE.DB", "NORTE.DB"), ("Norte", "Norte.db"), ("NOEXISTE.DB", "NOEXISTE.DB")],
+)
+def test_a_el_404_nombra_la_carpeta_como_se_pidio(pedido: str, en_el_mensaje: str) -> None:
+    """Spec §7.3 y §12.6: el 404 no dice si una carpeta ajena existe. Nombra lo que pidió la
+    persona (con el `.db` de la regla de nombres), nunca lo que devuelve el disco: en Windows,
+    `resolve` da las mayúsculas reales de un archivo que existe."""
+    dar_miembro(_caso(NORTE), "beto")
+    respuesta = _elegir(dentro(app, "ana"), pedido)
+    assert (respuesta.status_code, respuesta.json()) == (404, {"detalle": no_esta(en_el_mensaje)})
+
+
 def test_a_la_ajena_que_ya_tenia_abierta_da_403_en_la_peticion_siguiente() -> None:
     ana = dentro(app, "ana")
     _abierta(ana, NORTE)
