@@ -701,6 +701,10 @@ Ninguna es irreversible ni contradice lo decidido; las que cambian conducta est�
   pasa por la API, no el disco (como hoy los roles).
 - **Una cuenta sin miembros recibe 403 en «Por aprobar»** si su carpeta abierta es ajena (§7.3). Es el costo de una regla
   sin excepciones; se resuelve eligiendo otra carpeta.
+- **El aviso «Dictamen» llega a quien envió aunque ya no sea miembro** (`aplicacion/avisos_por_evento.py`,
+  `_avisar_cierre`), con las notas de quien revisó. Es coherente con «Mis envíos» (`/mias`), que tampoco se filtra.
+  Anotado tras la revisión de seguridad de la construcción (2026-12-06,
+  [bitácora](../bitacora/2026-12-06-d1-membresia.md)).
 
 **Fuera de esta tarea:**
 - la pantalla del front para dar y quitar miembros (más adelante, con estas rutas);
