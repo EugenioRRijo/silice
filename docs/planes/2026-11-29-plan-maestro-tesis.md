@@ -14,6 +14,41 @@
 | 4. Evaluación y cierre | agosto a octubre de 2027 | Abril y mayo de 2027: los tres grupos en abril; los capítulos IV y V en mayo |
 | Entrega | octubre de 2027 | **Junio de 2027** |
 
+**Enmienda del 2026-12-06 (Eugenio): el código, terminado antes de marzo.** «Me gustaría terminar antes de marzo para
+tener un margen de pruebas y control; en ese tiempo yo escribo la tesis con Nicolaz y los expertos. Así lo que quedaría
+hacer es arreglar el código desordenado y validar como tal el código para que sea una tesis de mención publicación.»
+Prevalece sobre las filas D-1 y 3 de la tabla anterior. El contenido de cada etapa no cambia; cambian las fechas, y se
+suma la validación.
+
+| Cuándo | Claude (con agentes, como máximo 3 a la vez) | Eugenio |
+|---|---|---|
+| Hasta el 2026-12-16 | Cerrar D-1 y el carril del núcleo (AUD-E1, E2, E4, E3 y E6, con el aval del tutor comunicado por Eugenio el 2026-12-06: «el tutor avala toda decisión»), todo en ramas | Fusionar #163 y #164; poner la marca `medicion-v1` |
+| 2026-12-17 → 2026-12-31 | Lo sellado y congelado (tarea 5, `a_decimal`, AUD-E5 que parte `aplicacion/hoja.py`) con **un solo** re-congelado con acta; empezar A y B en paralelo | Fusionar D-1 y el carril del núcleo |
+| Enero de 2027 | A y B completas, con sus pantallas (el front se reabre al fusionar #163: «Al fusionar #163»); el orden del código del producto | Escribir la tesis con Nicolaz y los expertos |
+| 2027-02-01 → 2027-02-15 | La API al final, como siempre: piloto y corrida oficial (tope de 20 USD) | Escribir |
+| 2027-02-16 → 2027-02-28 | La validación (tabla siguiente) y la marca `v1.0-tesis`: **el código queda terminado** | Escribir |
+| Marzo de 2027 | Margen de pruebas y control: solo arreglos | Revisar el programa terminado |
+| Abril a junio de 2027 | Etapa 4 sin cambios: evaluación, capítulos IV y V, entrega | |
+
+**Metas de código ordenado y validado (adoptadas por Eugenio el 2026-12-06: «Adoptarlas»).** Se miden sobre el
+producto (no sobre `scripts/` ni `tests/`, salvo donde se dice) y cada una se vigila con un trinquete en la CI que solo
+baja:
+
+| Qué se mide | Al 2026-12-06 (`feature/deuda-d1`, d2f7acfd) | Meta al 2027-02-28 |
+|---|---|---|
+| Requisitos sin fila en la trazabilidad del plan de pruebas (`RF_SIN_PRUEBA`) | 97 (80 de funciones ya hechas; 17 de la cadena con IA) | 0 |
+| Funciones con complejidad ciclomática mayor que 10 (`scripts/trinquete_complejidad.json`, repositorio entero) | 118 (49 en `adapters/`, la peor con 32) | 40 o menos, y ninguna del producto por encima de 20 |
+| Módulos del producto de más de 1.000 líneas (`MODULOS_GRANDES`) | 12 (el mayor, `aplicacion/hoja.py`, con 3.195) | 0 |
+| Rutas que llegan al núcleo profundo (`NUCLEO_PROFUNDO_EN_RUTAS`) | 22 | 0 |
+| Archivos con mypy estricto (`[tool.mypy] files`) | 2 | todo `core/`, `aplicacion/`, `api/`, `seguridad/` y `asistente/` |
+| Mutantes detectados en el cálculo y las reglas (`core/costing/`, `core/verification/`) | sin medir | 80 % o más |
+| Hallazgos de la auditoría del tutor (H01 a H22) | en curso | todos cerrados o declarados con su razón |
+| Informe de calidad según ISO/IEC 25010 | no existe | uno, con la evidencia de cada característica |
+
+**Orden, con `ub-mode` («haz primero lo que ayuda a todas las fases»):** lo sellado se ordena justo después de
+`medicion-v1` y antes de construir A y B, para que haya un solo re-congelado y la corrida oficial de febrero mida sobre
+el código ya ordenado. La IA nunca escribe un número final, y la API sigue siendo el último paso.
+
 **Fuentes:**
 - el diseño [docs/especificaciones/2026-11-29-cadena-ia-design.md](../especificaciones/2026-11-29-cadena-ia-design.md);
 - los consejos del 2026-11-29 (lugar de la IA y calidad de la tesis);
