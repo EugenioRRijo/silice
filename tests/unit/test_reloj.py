@@ -6,9 +6,10 @@ de AUD-E2, con el reloj del equipo) se lee como hora de Caracas.
 
 Prueba (b) del expediente: ningún archivo de `core/` lee el reloj sin zona (`datetime.now()` sin
 argumento, `datetime.utcnow()`, `datetime.today()` ni `datetime.now` pasado como reloj). Fuera del
-núcleo, solo lo hacen todavía los archivos que no se tocan hasta `medicion-v1` (sellados o
-congelados) y los que no pueden importar `core` (`produccion/`, RT-7; `operacion/`, por la matriz
-de dependencias; un script autónomo); la lista no crece.
+núcleo, solo lo hacen todavía los que no pueden importar `core` (`produccion/`, RT-7;
+`operacion/`, por la matriz de dependencias; un script autónomo); la lista no crece. Los sellados
+y congelados que esperaban a `medicion-v1` (la Hoja, `api/rutas/libros.py` y
+`asistente/registro.py`) pasaron al reloj único antes del re-congelado del 2026-12-07.
 """
 
 from __future__ import annotations
@@ -39,13 +40,9 @@ CAPAS = (
     "seguridad",
     "start.py",
 )
-#: Los que siguen con el reloj sin zona y por qué: los protegidos se cambian después de
-#: `medicion-v1`; los demás no pueden importar `core`.
+#: Los que siguen con el reloj sin zona y por qué: no pueden importar `core`.
 _SIN_ARISTA = "operacion -> core no está en DEPENDENCIAS_PERMITIDAS (test_arquitectura.py)"
 PENDIENTES = {
-    "aplicacion/hoja.py": "sellado (test_sellos_de_reglas) y congelado (experimento)",
-    "api/rutas/libros.py": "sellado (test_sellos_de_reglas)",
-    "asistente/registro.py": "congelado: todo asistente/*.py hasta medicion-v1",
     "operacion/eventos_perdidos.py": _SIN_ARISTA,
     "operacion/lanzador.py": _SIN_ARISTA,
     "operacion/primer_arranque.py": _SIN_ARISTA,
