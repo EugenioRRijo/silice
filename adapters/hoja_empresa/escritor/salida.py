@@ -117,6 +117,18 @@ def _dimensiones(ws: Any, h: HojaSalida) -> None:
 def _escribir_hoja(wb: Any, fm: _Formatos, h: HojaSalida) -> Any:
     ws = wb.add_worksheet(h.nombre)
     _dimensiones(ws, h)
+    _combinadas(ws, fm, h)
+    for (f, c), cel in sorted(h.celdas.items()):
+        _escribir_celda(ws, fm, f - 1, c - 1, cel)
+    _reglas(ws, fm, h)
+    _impresion(ws, h)
+    _vista(ws, h)
+    _imagenes(ws, h)
+    _graficos(wb, ws, h)
+    return ws
+
+
+def _combinadas(ws: Any, fm: _Formatos, h: HojaSalida) -> None:
     for f1, c1, f2, c2 in h.combinadas:
         if (f1, c1) == (f2, c2):
             continue
@@ -125,35 +137,49 @@ def _escribir_hoja(wb: Any, fm: _Formatos, h: HojaSalida) -> Any:
             ws.merge_range(f1 - 1, c1 - 1, f2 - 1, c2 - 1, "", fm.de(tope.estilo if tope else None))
         except OverlappingRange:
             continue
-    for (f, c), cel in sorted(h.celdas.items()):
-        r, k = f - 1, c - 1
-        fmt = fm.de(cel.estilo)
-        if cel.formula and not es_formula_peligrosa(cel.formula):
-            valor = cel.fijo if cel.fijo is not NADA else cel.calculado
-            ws.write_formula(r, k, cel.formula, fmt, valor_para_xlsx(valor))
+
+
+def _valor_literal(cel: Any) -> object:
+    """El valor que se escribe cuando la celda no lleva fórmula (o su fórmula es peligrosa)."""
+    v = cel.valor
+    if cel.formula:  # peligrosa: su valor, nunca la fórmula
+        v = cel.fijo if cel.fijo is not NADA else cel.calculado
+        v = cel.respaldo if v is NADA else v
+        v = v.codigo if isinstance(v, Err) else v
+    return v
+
+
+def _escribir_literal(ws: Any, r: int, k: int, v: object, fmt: Any) -> None:
+    if isinstance(v, str):
+        if v == "":
+            ws.write_blank(r, k, None, fmt)
         else:
-            v = cel.valor
-            if cel.formula:  # peligrosa: su valor, nunca la fórmula
-                v = cel.fijo if cel.fijo is not NADA else cel.calculado
-                v = cel.respaldo if v is NADA else v
-                v = v.codigo if isinstance(v, Err) else v
-            if isinstance(v, str):
-                if v == "":
-                    ws.write_blank(r, k, None, fmt)
-                else:
-                    ws.write_string(r, k, v, fmt)
-            elif isinstance(v, bool):
-                ws.write_boolean(r, k, v, fmt)
-            elif isinstance(v, Decimal | int | float):
-                ws.write_number(r, k, float(v), fmt)
-            elif isinstance(v, datetime | date):
-                ws.write_datetime(r, k, v, fmt)
-            elif v is None:
-                ws.write_blank(r, k, None, fmt)
-            else:
-                ws.write_string(r, k, str(v), fmt)
-        if cel.comentario:
-            ws.write_comment(r, k, cel.comentario[:32767], {"author": "Silice"})
+            ws.write_string(r, k, v, fmt)
+    elif isinstance(v, bool):
+        ws.write_boolean(r, k, v, fmt)
+    elif isinstance(v, Decimal | int | float):
+        ws.write_number(r, k, float(v), fmt)
+    elif isinstance(v, datetime | date):
+        ws.write_datetime(r, k, v, fmt)
+    elif v is None:
+        ws.write_blank(r, k, None, fmt)
+    else:
+        ws.write_string(r, k, str(v), fmt)
+
+
+def _escribir_celda(ws: Any, fm: _Formatos, r: int, k: int, cel: Any) -> None:
+    fmt = fm.de(cel.estilo)
+    if cel.formula and not es_formula_peligrosa(cel.formula):
+        valor = cel.fijo if cel.fijo is not NADA else cel.calculado
+        ws.write_formula(r, k, cel.formula, fmt, valor_para_xlsx(valor))
+    else:
+        _escribir_literal(ws, r, k, _valor_literal(cel), fmt)
+    if cel.comentario:
+        ws.write_comment(r, k, cel.comentario[:32767], {"author": "Silice"})
+
+
+def _reglas(ws: Any, fm: _Formatos, h: HojaSalida) -> None:
+    """Validaciones de datos y formatos condicionales (sin los que llevan fórmulas peligrosas)."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         for rango, opciones in h.validaciones:
@@ -167,7 +193,9 @@ def _escribir_hoja(wb: Any, fm: _Formatos, h: HojaSalida) -> Any:
             if estilo is not None:
                 op["format"] = fm.dxf(estilo)
             ws.conditional_format(_sin_hoja(rango), op)
-    _impresion(ws, h)
+
+
+def _vista(ws: Any, h: HojaSalida) -> None:
     if h.paneles is not None and h.paneles != (0, 0):
         ws.freeze_panes(*h.paneles)
     if h.color_pestana:
@@ -176,17 +204,22 @@ def _escribir_hoja(wb: Any, fm: _Formatos, h: HojaSalida) -> Any:
         ws.set_zoom(h.zoom)
     if h.sin_cuadricula:
         ws.hide_gridlines(2)
+
+
+def _imagenes(ws: Any, h: HojaSalida) -> None:
     for img in h.imagenes:
         nombre = "imagen.png" if img.datos[:4] == b"\x89PNG" else "imagen.jpeg"
         ws.insert_image(
             img.fila - 1, img.col - 1, nombre, {"image_data": io.BytesIO(img.datos), **img.opciones}
         )
+
+
+def _graficos(wb: Any, ws: Any, h: HojaSalida) -> None:
     for g in h.graficos:
         try:
             _grafico(wb, ws, h, g)
         except Exception:  # noqa: BLE001 - un gráfico que XlsxWriter rechaza se omite
             continue
-    return ws
 
 
 def _opciones_peligrosas(opciones: dict[str, Any]) -> bool:
@@ -291,17 +324,7 @@ def _grafico(wb: Any, ws: Any, h: HojaSalida, g: Any) -> None:
         return
     for serie in g.series:
         chart.add_series(dict(serie))
-    if g.titulo:
-        chart.set_title({"name": g.titulo})
-    if g.tipo not in ("pie", "doughnut"):
-        if g.eje_x:
-            chart.set_x_axis({"name": g.eje_x})
-        if g.eje_y:
-            chart.set_y_axis({"name": g.eje_y})
-    if g.leyenda == "none":
-        chart.set_legend({"none": True})
-    elif g.leyenda:
-        chart.set_legend({"position": g.leyenda})
+    _titulos_y_leyenda(chart, g)
     ancho, alto = tamano_grafico(h, g)
     if ancho > 20 and alto > 20:
         chart.set_size({"width": ancho, "height": alto})
@@ -313,8 +336,26 @@ def _grafico(wb: Any, ws: Any, h: HojaSalida, g: Any) -> None:
     )
 
 
+def _titulos_y_leyenda(chart: Any, g: Any) -> None:
+    if g.titulo:
+        chart.set_title({"name": g.titulo})
+    if g.tipo not in ("pie", "doughnut"):
+        if g.eje_x:
+            chart.set_x_axis({"name": g.eje_x})
+        if g.eje_y:
+            chart.set_y_axis({"name": g.eje_y})
+    if g.leyenda == "none":
+        chart.set_legend({"none": True})
+    elif g.leyenda:
+        chart.set_legend({"position": g.leyenda})
+
+
 def _impresion(ws: Any, h: HojaSalida) -> None:
-    imp = h.impresion
+    _papel_y_escala(ws, h.impresion)
+    _area_y_titulos(ws, h.impresion)
+
+
+def _papel_y_escala(ws: Any, imp: dict[str, Any]) -> None:
     if imp.get("orientacion") == "landscape":
         ws.set_landscape()
     elif imp.get("orientacion") == "portrait":
@@ -325,6 +366,9 @@ def _impresion(ws: Any, h: HojaSalida) -> None:
         ws.fit_to_pages(*imp["ajuste"])
     elif imp.get("escala"):
         ws.set_print_scale(imp["escala"])
+
+
+def _area_y_titulos(ws: Any, imp: dict[str, Any]) -> None:
     if imp.get("area"):
         area = _sin_hoja(imp["area"])
         if re.fullmatch(r"[A-Z]{1,3}\d+:[A-Z]{1,3}\d+", area):
