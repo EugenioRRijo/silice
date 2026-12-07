@@ -260,9 +260,8 @@ def test_un_cuerpo_invalido_es_422_y_no_devuelve_lo_enviado() -> None:
     assert r.status_code == 422 and PRIVADO not in r.text
 
 
-def test_la_responsable_en_blanco_es_la_persona_de_la_sesion() -> None:
-    sin_responsable = {**CAMPOS, "responsable": ""}
-    r = _post("calcular", clausula=sin_responsable)
+def test_la_clausula_calculada_toma_el_responsable_de_la_sesion() -> None:
+    r = _post("calcular", clausula=dict(CAMPOS))
     assert r.status_code == 200, r.text  # la sesión de ana pone el nombre
 
 
