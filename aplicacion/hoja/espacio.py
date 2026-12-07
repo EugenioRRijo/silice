@@ -427,9 +427,10 @@ def _recorridos_declarados(
         primero, primer_circuito, tramos = por_recorrido.setdefault(rid, (punto, circuito, []))
         if (punto or circuito) and (punto, circuito) != (primero, primer_circuito):
             raise HojaInvalida(
-                f"{ROTULOS['tramos']}: el recorrido {rid!r} va "
-                f"{_destino(primero, primer_circuito)} en un tramo y {_destino(punto, circuito)} "
-                "en otro; todos sus tramos van al mismo punto o circuito"
+                f"{ROTULOS['tramos']}: el tramo {tramo.orden} del recorrido {rid!r} va "
+                f"{_destino(punto, circuito)} y su primer tramo "
+                f"{_destino(primero, primer_circuito)}; escriba en todos sus tramos el mismo punto "
+                "o circuito"
             )
         tramos.append(tramo)
     try:
