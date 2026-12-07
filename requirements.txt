@@ -251,7 +251,7 @@ scipy==1.18.1
     #   scikit-learn
     #   sentence-transformers
     #   xgboost
-sentence-transformers==6.0.0
+sentence-transformers==6.3.0
     # via apu-system
 setuptools==84.0.0
     # via torch
