@@ -68,6 +68,60 @@ def _rango(archivo: str, letras: Mapping[str, int]) -> tuple[date, date] | None:
     return inicio, fin + timedelta(days=DIAS_DE_FECHA_VALOR)
 
 
+def _motivo_de_fecha(fecha, vistas: set, fecha_descarga: date, rango) -> str:
+    """Por que la fecha valor de una hoja no vale; vacio si vale. El orden es el de prioridad."""
+    if fecha is None:
+        return "fecha valor ilegible"
+    if fecha in vistas:
+        return "fecha repetida"
+    if fecha > fecha_descarga:
+        return "fecha posterior a la descarga"
+    if rango and not rango[0] <= fecha <= rango[1]:
+        return "fecha fuera del trimestre del archivo"
+    return ""
+
+
+def _fila_usd(hoja: Hoja):
+    """(numero de fila, fila) de la primera fila con el codigo USD, o None."""
+    return next(
+        (
+            (n, f)
+            for n, f in enumerate(hoja.filas)
+            if any(isinstance(c, str) and c.strip().upper() == CODIGO_USD for c in f)
+        ),
+        None,
+    )
+
+
+def _cotizacion_usd(hoja: Hoja, n: int, fila) -> tuple[Decimal, Decimal] | Rechazo:
+    """Compra y venta en Bs de la fila USD, o el rechazo de la hoja."""
+    lugar = f"{hoja.nombre}!{n + 1}"
+    # Tras el codigo vienen el pais, la cotizacion M.E./US$ (compra y venta: 1.0 y 1.0 para el
+    # USD) y los Bs por moneda (compra y venta). Las cuatro cifras se leen por su posicion: si
+    # falta una, tomar «las dos ultimas» metia la cotizacion M.E./US$ como tasa en Bs.
+    inicio = [i for i, c in enumerate(fila) if _es_usd(c)][0] + 2
+    cifras = fila[inicio : inicio + CIFRAS_TRAS_EL_PAIS]
+    if len(cifras) < CIFRAS_TRAS_EL_PAIS or any(x is None for x in cifras):
+        return Rechazo(lugar, "falta una cifra de la fila USD (M.E./US$ y Bs, compra y venta)")
+    if not all(isinstance(x, Decimal) for x in cifras):
+        return Rechazo(lugar, "valor no numerico en compra o venta")
+    c, v = cifras[2:]
+    if not (c.is_finite() and v.is_finite()):  # antes de comparar: un NaN lanza al comparar
+        return Rechazo(lugar, "valor no finito en compra o venta")
+    if c <= 0 or v <= 0:
+        return Rechazo(lugar, "el valor debe ser mayor que cero")
+    return c, v
+
+
+def _filas_de_otras_monedas(hoja: Hoja) -> int:
+    return sum(
+        1
+        for f in hoja.filas
+        for x in f[:1]
+        if isinstance(x, str) and re.fullmatch(r"[A-Z]{3}", x.strip()) and x.strip() != CODIGO_USD
+    )
+
+
 def leer_tasa(
     libro: Libro, *, fuente: str, fecha_descarga: date, trimestre_por_letra: Mapping[str, int]
 ) -> InformeImportacion:
@@ -86,59 +140,22 @@ def leer_tasa(
             rechazos.append(Rechazo(hoja.nombre, "falta la etiqueta «Fecha Valor»"))
             continue
         con_etiqueta += 1
-        motivo = (
-            "fecha valor ilegible"
-            if fecha is None
-            else "fecha repetida"
-            if fecha in vistas
-            else "fecha posterior a la descarga"
-            if fecha > fecha_descarga
-            else "fecha fuera del trimestre del archivo"
-            if rango and not rango[0] <= fecha <= rango[1]
-            else ""
-        )
+        motivo = _motivo_de_fecha(fecha, vistas, fecha_descarga, rango)
         if motivo:
             rechazos.append(Rechazo(hoja.nombre, motivo))
             continue
-        fila_usd = next(
-            (
-                (n, f)
-                for n, f in enumerate(hoja.filas)
-                if any(isinstance(c, str) and c.strip().upper() == CODIGO_USD for c in f)
-            ),
-            None,
-        )
+        fila_usd = _fila_usd(hoja)
         if fila_usd is None:
             rechazos.append(
                 Rechazo(hoja.nombre, "la hoja no trae la fila USD (hoja de otra moneda)")
             )
             continue
         n, fila = fila_usd
-        # Tras el codigo vienen el pais, la cotizacion M.E./US$ (compra y venta: 1.0 y 1.0 para el
-        # USD) y los Bs por moneda (compra y venta). Las cuatro cifras se leen por su posicion: si
-        # falta una, tomar «las dos ultimas» metia la cotizacion M.E./US$ como tasa en Bs.
-        inicio = [i for i, c in enumerate(fila) if _es_usd(c)][0] + 2
-        cifras = fila[inicio : inicio + CIFRAS_TRAS_EL_PAIS]
-        if len(cifras) < CIFRAS_TRAS_EL_PAIS or any(x is None for x in cifras):
-            rechazos.append(
-                Rechazo(
-                    f"{hoja.nombre}!{n + 1}",
-                    "falta una cifra de la fila USD (M.E./US$ y Bs, compra y venta)",
-                )
-            )
+        cotizacion = _cotizacion_usd(hoja, n, fila)
+        if isinstance(cotizacion, Rechazo):
+            rechazos.append(cotizacion)
             continue
-        if not all(isinstance(x, Decimal) for x in cifras):
-            rechazos.append(
-                Rechazo(f"{hoja.nombre}!{n + 1}", "valor no numerico en compra o venta")
-            )
-            continue
-        c, v = cifras[2:]
-        if not (c.is_finite() and v.is_finite()):  # antes de comparar: un NaN lanza al comparar
-            rechazos.append(Rechazo(f"{hoja.nombre}!{n + 1}", "valor no finito en compra o venta"))
-            continue
-        if c <= 0 or v <= 0:
-            rechazos.append(Rechazo(f"{hoja.nombre}!{n + 1}", "el valor debe ser mayor que cero"))
-            continue
+        c, v = cotizacion
         if c > v:
             advertencias.append(
                 f"{hoja.nombre}: compra {c} mayor que venta {v} (expectativa, no regla)"
@@ -146,14 +163,7 @@ def leer_tasa(
         vistas.add(fecha)
         compra.append(ValorLeido(fecha, c, lugar=f"{hoja.nombre}!{n + 1}"))
         venta.append(ValorLeido(fecha, v, lugar=f"{hoja.nombre}!{n + 1}"))
-        otras += sum(
-            1
-            for f in hoja.filas
-            for x in f[:1]
-            if isinstance(x, str)
-            and re.fullmatch(r"[A-Z]{3}", x.strip())
-            and x.strip() != CODIGO_USD
-        )
+        otras += _filas_de_otras_monedas(hoja)
     if con_etiqueta == 0:
         raise FormatoNoReconocido(f"{libro.archivo}: ninguna hoja trae la etiqueta «Fecha Valor»")
     if otras:
