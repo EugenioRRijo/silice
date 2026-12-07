@@ -268,7 +268,7 @@ def test_la_clausula_calculada_toma_el_responsable_de_la_sesion() -> None:
 # --- guardar --------------------------------------------------------------------------------
 
 
-def test_guardar_confirma_el_estudio_con_su_fuente_y_la_persona_de_la_sesion(_entorno: Path) -> None:
+def test_guardar_confirma_el_estudio_con_la_persona_de_la_sesion(_entorno: Path) -> None:
     r = _post("guardar", fuente="memoria del estudio", responsable="Ing. Impostor")
     assert r.status_code == 200, r.text
     cuerpo = r.json()
@@ -319,7 +319,8 @@ def test_con_clave_de_api_el_responsable_es_la_api_no_lo_escrito(_entorno: Path)
     motor = crear_motor(f"sqlite:///{_entorno.as_posix()}")
     try:
         with abrir_sesion(motor) as sesion:
-            assert sesion.scalars(select(models.EstudioReajuste.responsable)).one() == "api (clave de API)"
+            quien = sesion.scalars(select(models.EstudioReajuste.responsable)).one()
+            assert quien == "api (clave de API)"
     finally:
         motor.dispose()
 
