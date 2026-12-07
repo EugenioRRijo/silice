@@ -23,7 +23,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from core import models
+from core import models, reloj
 from core.budget._modelo import _buscar, _parametros_de
 from core.budget.curva import PeriodoPlan
 from core.catalog import Catalogo
@@ -504,7 +504,7 @@ def asegurar_instantanea(
                     "catalogo vigente (UC-15e)"
                 ),
                 responsable=responsable,
-                fecha_hora=ahora or datetime.now(),
+                fecha_hora=ahora or reloj.ahora_sin_zona(),
             )
         )
     session.flush()

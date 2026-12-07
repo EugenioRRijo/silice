@@ -136,9 +136,19 @@ def _comparar(nombre: str, esperado: dict[str, Any], hallado: dict[str, Any]) ->
     diferencias += [
         f"{nombre}: {clave} distintos"
         for clave in ("clave_primaria", "indices", "unicas", "foraneas", "checks")
-        if esperado[clave] != hallado[clave]
+        if _distintos(clave, esperado[clave], hallado[clave])
     ]
     return diferencias
+
+
+def _distintos(clave: str, esperado: Any, hallado: Any) -> bool:
+    """Si la base difiere en `clave`. En los índices tolera uno de más que no sea único: no cambia
+    qué filas caben en la tabla, y una base creada con un modelo más nuevo trae los que crea una
+    revisión posterior, que los adopta (AUD-E2). Uno que falta o uno único de más sí difieren."""
+    if clave != "indices":
+        return esperado != hallado
+    de_mas = set(hallado) - set(esperado)
+    return not set(esperado) <= set(hallado) or any(unico for _, _, unico in de_mas)
 
 
 def crear_o_verificar(conexion: Connection, tablas: Sequence[TablaCongelada]) -> None:

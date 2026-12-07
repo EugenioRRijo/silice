@@ -54,6 +54,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from adapters.hoja_empresa.guardia import ArchivoRechazado, verificar_archivo
+from api import sesion_web
 from api.acceso_modulos import requiere_modulo
 from api.dependencias import USUARIO_API, SesionInstalacionDep, SesionInstalacionEscrituraDep
 from api.presentacion import exacto, exacto_o_nada
@@ -661,4 +662,4 @@ def _ahora() -> datetime:
     """La hora del servidor: `registrado` de un costo, una receta, una producción o un cálculo no
     la decide el cliente. Las rutas de `api.rutas.produccion_planta` la buscan aquí en cada
     llamada."""
-    return datetime.now().replace(microsecond=0)
+    return sesion_web.ahora().replace(microsecond=0)

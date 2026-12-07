@@ -39,7 +39,7 @@ from aplicacion.tablas_importaciones import (
     crear_esquema_importaciones,
     hay_tabla_de_importaciones,
 )
-from core import models
+from core import models, reloj
 
 if TYPE_CHECKING:
     from aplicacion.hoja_borradores import BorradorVivo
@@ -141,7 +141,7 @@ def nueva(
     return ImportacionDeObra(
         tipo=tipo,
         archivo=nombre_de_archivo(archivo),
-        fecha_hora=ahora or datetime.now(),
+        fecha_hora=ahora or reloj.ahora_sin_zona(),
         usuario=usuario,
         resumen=resumen,
         version=None,

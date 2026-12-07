@@ -80,6 +80,7 @@ from aplicacion.hoja_edicion import BorradorYaGuardado, SinListaDeLaObra
 from aplicacion.listas_para_armar import SinListaParaArmar, lista_para_el_proyecto
 from aplicacion.plan_rendimientos import PlanDemasiadoLargo, plan_que_cabe
 from aplicacion.plural import plural
+from core import reloj
 from core.catalog import Catalogo
 
 __all__ = [
@@ -162,7 +163,7 @@ class Guardado:
 
 def _ahora() -> datetime:
     """La hora del guardado de las trazas del desperdicio, sin microsegundos (como Componer)."""
-    return datetime.now().replace(microsecond=0)
+    return reloj.ahora_sin_zona().replace(microsecond=0)
 
 
 def _mensaje(codigo: str, cambios: int, total: hoja_vista.Monto, proyecto: str, primera: bool):

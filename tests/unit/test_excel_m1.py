@@ -181,30 +181,22 @@ def test_un_texto_sin_prefijo_peligroso_no_cambia(tmp_path):
 
 @pytest.mark.parametrize("prefijo", PREFIJOS)
 def test_agregar_y_poner_escapan_cada_prefijo_en_cualquier_hoja(prefijo):
-    from openpyxl import Workbook
+    """El escape es del nucleo (`texto_literal`); que el archivo lo guarde como cadena con
+    `quotePrefix` lo prueban las pruebas de `exportar_*` y `test_libro_puerto.py`."""
+    from core.budget.excel import _agregar, _Formula, _Hoja, _poner
 
-    from core.budget.excel import _agregar, _Formula, _poner
-
-    hoja = Workbook().active
+    hoja = _Hoja("Prueba")
     texto = prefijo + "dato"
 
     _agregar(hoja, [texto, 5, _Formula("=A1")])
     celda_poner = _poner(hoja, 5, 1, texto)
 
-    texto_agregado, numero, formula = hoja[1]
-    assert (texto_agregado.value, texto_agregado.data_type, texto_agregado.quotePrefix) == (
-        texto,
-        "s",
-        True,
-    )
-    assert (numero.value, numero.data_type) == (5, "n")
+    texto_agregado, numero, formula = (hoja.celda(1, columna) for columna in (1, 2, 3))
+    assert (texto_agregado.valor, texto_agregado.texto_literal) == (texto, True)
+    assert (numero.valor, numero.texto_literal, numero.es_formula) == (5, False, False)
     # la formula propia del sistema NO se escapa: sigue siendo formula
-    assert (formula.value, formula.data_type, formula.quotePrefix) == ("=A1", "f", False)
-    assert (celda_poner.value, celda_poner.data_type, celda_poner.quotePrefix) == (
-        texto,
-        "s",
-        True,
-    )
+    assert (formula.valor, formula.es_formula, formula.texto_literal) == ("=A1", True, False)
+    assert (celda_poner.valor, celda_poner.texto_literal) == (texto, True)
 
 
 @pytest.mark.parametrize("prefijo", PREFIJOS)

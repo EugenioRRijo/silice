@@ -32,7 +32,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from core import models
+from core import models, reloj
 from core.budget._modelo import _buscar, _parametros_de
 from core.budget.calendario import dias_habiles, numero_de_dia
 from core.budget.curva import PeriodoPlan
@@ -258,7 +258,7 @@ def registrar_linea_base(
         perspectiva=perspectiva,
         fuente=fuente,
         responsable=responsable,
-        fecha_hora=ahora or datetime.now(),
+        fecha_hora=ahora or reloj.ahora_sin_zona(),
     )
     fila.calendario = models.CalendarioObra(
         fecha_inicio=calendario.fecha_inicio,
@@ -313,7 +313,7 @@ def registrar_valuacion(
         origen=origen,
         fuente=fuente,
         responsable=responsable,
-        fecha_hora=ahora or datetime.now(),
+        fecha_hora=ahora or reloj.ahora_sin_zona(),
     )
     fila.lineas = [
         models.LineaValuacion(
@@ -349,7 +349,7 @@ def anular_valuacion(
         valuacion_id=valuacion_id,
         motivo=motivo,
         responsable=responsable,
-        fecha_hora=ahora or datetime.now(),
+        fecha_hora=ahora or reloj.ahora_sin_zona(),
     )
     session.add(anulacion)
     session.flush()

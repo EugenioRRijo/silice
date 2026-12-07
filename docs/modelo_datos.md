@@ -346,7 +346,7 @@ reproduce su PU.
 | Entidad (tabla) | Atributos | Notas |
 |---|---|---|
 | `VersionOrigen` (`version_origen`) | `presupuesto_id` (PK), `origen_id` (anulable), `motivo` | de qué versión salió otra; `motivo` ∈ `edicion`, `restauracion`, `cotizacion`, `revaloracion` (`models.MOTIVOS_VERSION`). La guarda **toda** versión nueva que no se elabora de cero. Cierra la limitación C3.2 de `DescarteVersion` (§2.2): la **versión vigente** es la de mayor `id` no descartada (`core.budget.version_vigente`) |
-| `RegistroCambio` (`registro_cambio`) | `id`, `proyecto_id`, `version_origen_id`, `version_resultante_id`, `objeto`, `clave`, `campo`, `valor_anterior`, `valor_nuevo`, `fuente`, `responsable`, `fecha_hora` | una fila por celda cambiada; valores como texto; `objeto` ∈ `metraje`, `apu`, `cantidad`, `precio`, `plan`, `parametro`, `version`. **Fuente del cambio y responsable obligatorios** |
+| `RegistroCambio` (`registro_cambio`) | `id`, `proyecto_id`, `version_origen_id`, `version_resultante_id`, `objeto`, `clave`, `campo`, `valor_anterior`, `valor_nuevo`, `fuente`, `responsable`, `fecha_hora` | una fila por celda cambiada; valores como texto; `objeto` ∈ `metraje`, `apu`, `cantidad`, `precio`, `plan`, `parametro`, `version`. **Fuente del cambio y responsable obligatorios**. Es evidencia (AUD‑E1, §17): `proyecto_id` y `version_resultante_id` con `ondelete="RESTRICT"`; `version_origen_id` con `SET NULL` |
 
 **Restaurar** la versión N crea una versión nueva copia de N (renglones, ítems, pendientes, curva,
 plan, instantánea, hallazgos), con `VersionOrigen` (motivo `restauracion`, origen N) y su
@@ -861,8 +861,8 @@ aplica a los `Decimal` dentro de las columnas JSON‑texto (§4.3).
 | `ix_composicion_partida_orden` | `ComposicionAPU` | (`partida_id`, `orden`) | reconstrucción del desglose en el orden del documento original |
 
 Los índices de las claves foráneas restantes (`presupuesto_id` en `PartidaPresupuestada`,
-`PuntoCurva`, `ItemComputo` y `Hallazgo`) los crea SQLite implícitamente al resolver las restricciones;
-se añadirán explícitamente si el perfilado de I1 los reclama.
+`PuntoCurva`, `ItemComputo` y `Hallazgo`, entre otras) no los crea SQLite solo, como se creía al
+redactar esta sección: desde AUD‑E2 cada clave foránea del núcleo tiene el suyo (§18.2).
 
 ## 8. Decisiones ya tomadas
 
@@ -1074,3 +1074,66 @@ una base nueva y una migrada queden iguales; la revisión adopta el que ya exist
 
 Bajar quita solo esos tres, salta el que falte y no toca datos. El equivalente de las bases de caso fuera de `core/` es
 `caso_0026_indices_fk`.
+
+## 18. Auditoría técnica del tutor en el núcleo (AUD-E1 y AUD-E2, 2026-12-06)
+
+Expedientes en `docs/expedientes/2026-12-03-expedientes-auditoria.md`, con el aval del tutor que comunicó Eugenio el 2026-12-06;
+rama `feature/auditoria-nucleo`, que no se fusiona antes de `medicion-v1`.
+
+### 18.1 La evidencia forense no se borra en cascada (AUD-E1, H06; revisión `caso_0028_evidencia_sin_cascada`)
+
+| Modelo | Clave | Antes | Ahora |
+|---|---|---|---|
+| `RegistroCambio` | `proyecto_id` → `proyecto.id` | `CASCADE` | `RESTRICT` |
+| `RegistroCambio` | `version_resultante_id` → `presupuesto.id` | `CASCADE` | `RESTRICT` |
+| `RegistroCambio` | `version_origen_id` → `presupuesto.id` | `SET NULL` | `SET NULL` (sin cambio) |
+| `EslabonVersion` | `presupuesto_id` (PK) → `presupuesto.id` | `CASCADE` | `RESTRICT` |
+| `EslabonVersion` | `proyecto_id` → `proyecto.id` | `CASCADE` | `RESTRICT` |
+
+- **Qué cambia:** borrar un proyecto o una versión con historia falla en la base (`FOREIGN KEY constraint failed`) en
+  vez de llevarse la bitácora de cambios y la cadena de sellos. Ningún código de producción borra proyectos ni
+  versiones, así que ningún flujo cambia; una función futura de «borrar proyecto» tendrá que decidir qué hace con la
+  evidencia (archivarla o exportarla antes).
+- **La revisión** reconstruye las dos tablas con el modo batch de Alembic (las claves foráneas apagadas durante la
+  copia; con ellas activas no se intenta) y comprueba `PRAGMA foreign_key_check` de cada una al terminar. Las filas,
+  los índices y las huellas no cambian, y la cadena verifica igual. Es idempotente: una tabla que ya restringe no se
+  reconstruye. Bajar la reconstruye con `CASCADE`.
+
+### 18.2 Índices de las claves foráneas del núcleo (AUD-E2 parte 1, H07; revisión `caso_0029_indices_fk_nucleo`)
+
+- **Regla:** toda clave foránea de `core/models` tiene un índice que empieza por ella (la misma de R12 para las tablas de
+  caso fuera del núcleo; la vigila `tests/unit/test_indices_fuera_del_nucleo.py`). Las 42 que no lo tenían lo ganan con
+  `index=True`, de un solo campo, con el nombre `ix_<tabla>_<columna>`. Completa la nota de §7.2: los índices de las
+  claves foráneas restantes ya no quedan a cargo del perfilado.
+- **La revisión** los crea con su nombre, adopta el que ya exista (una base creada con el modelo los trae) y no toca
+  filas; bajar quita solo los de su lista y salta el que falte.
+- **Adopción de una base creada con el modelo** (`migraciones/comun.py`): la revisión base de la 0.5.0 tolera un índice
+  de más que no sea único (no cambia qué filas caben en la tabla). Uno que falte, o uno único de más, siguen haciendo la
+  base no adoptable.
+
+### 18.3 Un solo reloj con zona y las fechas del núcleo en hora de Caracas (AUD-E2 parte 2, H07; sin migración)
+
+- **Un solo reloj:** `core/reloj.py`. `ahora()` da la hora de Caracas (UTC−4 fijo, sin horario de verano) con su
+  zona, sea cual sea la zona del equipo; `ahora_sin_zona()` es esa misma hora sin la zona, la que se guarda y la que
+  circula hoy por el programa. `en_caracas()` es el único lugar donde una fecha sin zona se interpreta: como hora de
+  Caracas, que es la hora con la que se escribieron. Ningún archivo de `core/` lee el reloj de otra forma, y fuera del
+  núcleo solo los pendientes de abajo (`tests/unit/test_reloj.py`, que no deja crecer la lista).
+- **Las fechas del núcleo** (las nueve columnas de fecha y hora de `core/models`) usan el tipo `FechaHora`
+  (`core/models/tipos.py`): en la base queda la hora de Caracas con el texto de siempre (`DATETIME` de SQLite) y la
+  zona la declara el tipo, no cada valor. Al guardar, una fecha con zona pasa a Caracas sin cambiar el instante; una
+  sin zona se toma como hora de Caracas. No hay migración y las consultas por fecha comparan igual.
+- **La cadena de sellos** pone en sus huellas `cadena.texto_de_fecha`: la hora de Caracas sin la zona, el mismo texto
+  con el que se selló siempre. Un eslabón ya sellado verifica igual y `version_formato` no sube, porque el texto no
+  cambia de forma; `cadena.json` del paquete lleva ese mismo texto. Antes, un cambio fechado con zona rompía la cadena
+  al recargarla (la base perdía la zona y la huella se había calculado con ella).
+- **Fuera del núcleo** las tablas guardan la hora de Caracas sin zona, tomada del mismo reloj (`ahora_sin_zona()`).
+  `seguridad/` no puede importar `core` (`tests/unit/test_arquitectura_s3.py`) y recibe la hora de quien la llama.
+- **Lo que falta del expediente:** leer las fechas con su zona. Ese paso cambia lo que comparan dos pruebas de
+  aceptación (`tests/integration/test_aceptacion_sf.py`) y el texto de fecha que la API de la Hoja manda a la
+  interfaz (gana `-04:00`); ningún monto cambia. Espera la decisión de Eugenio.
+- **Pendientes** (siguen con el reloj del equipo, sin zona): `aplicacion/hoja.py` y `api/rutas/libros.py` (sellados),
+  `asistente/registro.py` (congelado), hasta `medicion-v1`; `produccion/inventario.py` (`produccion/` solo importa
+  `core.contracts`, RT-7), los cuatro de `operacion/` que leen la hora (`eventos_perdidos.py`, `lanzador.py`,
+  `primer_arranque.py` y `respaldo.py`: la arista `operacion -> core` no está en la matriz de dependencias de
+  `tests/unit/test_arquitectura.py`) y `scripts/respaldo_local.py` (autónomo: corre sin el paquete del proyecto). Lo
+  que los primeros escriben en tablas del núcleo se toma como hora de Caracas.

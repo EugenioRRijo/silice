@@ -35,7 +35,6 @@ import shutil
 import sys
 import tempfile
 from collections.abc import Callable, Sequence
-from datetime import datetime
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -44,6 +43,7 @@ if str(RAIZ) not in sys.path:
 
 from aplicacion import control  # noqa: E402
 from core.catalog import Catalogo, abrir_sesion, crear_esquema, crear_motor  # noqa: E402
+from core.reloj import ahora_sin_zona  # noqa: E402
 from scripts import generar_obra_control as generador  # noqa: E402
 from scripts.medir_rnf11 import medir  # noqa: E402
 
@@ -180,7 +180,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "cumple_registro": cumple_registro,
         "cumple_opciones": cumple_opciones,
         "equipo": _equipo(),
-        "fecha": datetime.now().isoformat(timespec="seconds"),
+        "fecha": ahora_sin_zona().isoformat(timespec="seconds"),
     }
     args.salida.write_text(json.dumps(datos, indent=2, ensure_ascii=False), encoding="utf-8")
     print(

@@ -32,12 +32,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from api import sesion_web
 from api.acceso import EDITAR
 from api.dependencias import SesionDeEscrituraDep, SesionDep
 from api.presentacion import exacto
@@ -543,7 +544,7 @@ def guardar(
             mensaje=mensaje_con_precio(resultado.mensaje, resultado.precio_unitario, precio),
         )
     # la hora solo fecha el rastro de la traza; no entra en ninguna cifra
-    ahora = datetime.now().replace(microsecond=0)
+    ahora = sesion_web.ahora().replace(microsecond=0)
     responsable = activa.usuario if activa is not None else None
     guardar_trazas(sesion, peticion.codigo.strip(), trazas, ahora=ahora, responsable=responsable)
     sesion.commit()

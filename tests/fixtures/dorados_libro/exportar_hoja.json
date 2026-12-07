@@ -1,0 +1,1519 @@
+[
+ {
+  "hoja": "Espacio y metrajes",
+  "celdas": [
+   {
+    "celda": "A1",
+    "valor": "Concepto",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B1",
+    "valor": "Cantidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C1",
+    "valor": "Dia",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D1",
+    "valor": "Entero",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E1",
+    "valor": "Nota",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A2",
+    "valor": "-menos",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": true
+   },
+   {
+    "celda": "B2",
+    "valor": "1234.5",
+    "tipo": "n",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C2",
+    "valor": "2026-10-05 00:00:00",
+    "tipo": "d",
+    "formato": "yyyy-mm-dd",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D2",
+    "valor": "-7",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E2",
+    "valor": "@arroba",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": true
+   },
+   {
+    "celda": "A3",
+    "valor": "normal",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B3",
+    "valor": "0.001",
+    "tipo": "n",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D3",
+    "valor": "3",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E3",
+    "valor": "+mas\ty tab",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": true
+   }
+  ]
+ },
+ {
+  "hoja": "APU",
+  "celdas": [
+   {
+    "celda": "A1",
+    "valor": "S-01 · =cmd|' /C calc'!A0",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A2",
+    "valor": "Unidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B2",
+    "valor": "m2",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C2",
+    "valor": "Rendimiento",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D2",
+    "valor": "12.5",
+    "tipo": "n",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A3",
+    "valor": "Materiales",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B3",
+    "valor": "Unidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C3",
+    "valor": "Cantidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D3",
+    "valor": "Precio",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E3",
+    "valor": "Total",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A4",
+    "valor": "Tornillo",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B4",
+    "valor": "pieza",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C4",
+    "valor": "3.25",
+    "tipo": "n",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D4",
+    "valor": "0.4075",
+    "tipo": "n",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E4",
+    "valor": "=C4*D4",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A5",
+    "valor": "Equipos",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B5",
+    "valor": "Cantidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C5",
+    "valor": "Precio",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D5",
+    "valor": "Depreciación",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E5",
+    "valor": "Total",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A6",
+    "valor": "Taladro",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B6",
+    "valor": "2",
+    "tipo": "n",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C6",
+    "valor": "85.5",
+    "tipo": "n",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D6",
+    "valor": "0.03",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E6",
+    "valor": "=B6*C6*D6",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A7",
+    "valor": "Mano de obra",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B7",
+    "valor": "Obreros",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C7",
+    "valor": "Sueldo",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D7",
+    "valor": "Modalidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E7",
+    "valor": "Total",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A8",
+    "valor": "Ayudante a jornal",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B8",
+    "valor": "2",
+    "tipo": "n",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C8",
+    "valor": "11.3",
+    "tipo": "n",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D8",
+    "valor": "jornal",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E8",
+    "valor": "=B8*C8",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A9",
+    "valor": "Instalador a destajo",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B9",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C9",
+    "valor": "1.15",
+    "tipo": "n",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D9",
+    "valor": "destajo",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E9",
+    "valor": "=B9*C9",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A10",
+    "valor": "Materiales",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B10",
+    "valor": "=SUM(E4:E4)",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A11",
+    "valor": "Equipos",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B11",
+    "valor": "=SUM(E6:E6)/D2",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A12",
+    "valor": "Mano de obra",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B12",
+    "valor": "=(SUMIF(D8:D9,\"jornal\",E8:E9)*(1+'Parametros'!$B$2)+'Parametros'!$B$3*SUMIF(D8:D9,\"jornal\",B8:B9))/D2+SUMIF(D8:D9,\"destajo\",E8:E9)",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A13",
+    "valor": "Costo directo",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B13",
+    "valor": "=B10+B11+B12",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A14",
+    "valor": "Con administración",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B14",
+    "valor": "=B13*(1+'Parametros'!$B$4)",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A15",
+    "valor": "Precio unitario",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B15",
+    "valor": "=B14*(1+'Parametros'!$B$5)",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   }
+  ]
+ },
+ {
+  "hoja": "Presupuesto",
+  "celdas": [
+   {
+    "celda": "A1",
+    "valor": "N.º",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B1",
+    "valor": "Código",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C1",
+    "valor": "Descripción",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D1",
+    "valor": "Unidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E1",
+    "valor": "Cantidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "F1",
+    "valor": "Precio unitario",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G1",
+    "valor": "Total",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "H1",
+    "valor": "Costo directo",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A2",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B2",
+    "valor": "S-01",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C2",
+    "valor": "Partida sintetica",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D2",
+    "valor": "m2",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E2",
+    "valor": "7.333",
+    "tipo": "n",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "F2",
+    "valor": "='APU'!B15",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G2",
+    "valor": "=E2*F2",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "H2",
+    "valor": "='APU'!B13",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A3",
+    "valor": "TOTAL",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B3",
+    "valor": null,
+    "tipo": "n",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C3",
+    "valor": null,
+    "tipo": "n",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D3",
+    "valor": null,
+    "tipo": "n",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E3",
+    "valor": null,
+    "tipo": "n",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "F3",
+    "valor": null,
+    "tipo": "n",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G3",
+    "valor": "=SUM(G2:G2)",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "H3",
+    "valor": null,
+    "tipo": "n",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A4",
+    "valor": "Nota",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B4",
+    "valor": "El total exacto es el contractual. Las filas se muestran redondeadas a 2 decimales: la suma de las filas mostradas puede diferir del total mostrado por redondeo de presentación.",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A5",
+    "valor": "Suma de filas mostradas",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G5",
+    "valor": "=SUMPRODUCT(ROUND(G2:G2,2))",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A6",
+    "valor": "Total mostrado",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G6",
+    "valor": "=ROUND(G3,2)",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A7",
+    "valor": "Diferencia de redondeo",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G7",
+    "valor": "=G6-G5",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   }
+  ]
+ },
+ {
+  "hoja": "Plan y curva",
+  "celdas": [
+   {
+    "celda": "A1",
+    "valor": "Período",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B1",
+    "valor": "Monto",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C1",
+    "valor": "Acumulado",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D1",
+    "valor": "% acumulado",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A2",
+    "valor": "Dia 1 [S-01]",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B2",
+    "valor": "117.69399178992",
+    "tipo": "n",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C2",
+    "valor": "=SUM(B$2:B2)",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D2",
+    "valor": "=IF('Presupuesto'!$G$3=0,0,C2/'Presupuesto'!$G$3*100)",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   }
+  ]
+ },
+ {
+  "hoja": "Punto de equilibrio",
+  "celdas": [
+   {
+    "celda": "A1",
+    "valor": "Concepto",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B1",
+    "valor": "Valor",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A2",
+    "valor": "Ventas (V)",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B2",
+    "valor": "='Presupuesto'!G3",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A3",
+    "valor": "Costo variable (CV)",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B3",
+    "valor": "=SUMPRODUCT('Presupuesto'!E2:E2,'Presupuesto'!H2:H2)",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A4",
+    "valor": "Costo fijo (CF)",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B4",
+    "valor": "=B3*'Parametros'!$B$4",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A5",
+    "valor": "Utilidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B5",
+    "valor": "=B2-B3-B4",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A6",
+    "valor": "Margen de contribución (m)",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B6",
+    "valor": "=(B2-B3)/B2",
+    "tipo": "f",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A7",
+    "valor": "Punto de equilibrio (PE)",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B7",
+    "valor": "=B4*B2/(B2-B3)",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A8",
+    "valor": "PE como % de las ventas",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B8",
+    "valor": "=B7/B2*100",
+    "tipo": "f",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A9",
+    "valor": "Período en que se alcanza",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B9",
+    "valor": "Dia 1 [S-01]",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A10",
+    "valor": "Fracción del período",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B10",
+    "valor": "0.5725190839694656",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A11",
+    "valor": "Estado",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B11",
+    "valor": "calculado",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A12",
+    "valor": "Mensaje",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B12",
+    "valor": "se alcanza en Dia 1 [S-01]",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   }
+  ]
+ },
+ {
+  "hoja": "Parametros",
+  "celdas": [
+   {
+    "celda": "A1",
+    "valor": "Parámetro",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B1",
+    "valor": "Valor",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A2",
+    "valor": "FCAS",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B2",
+    "valor": "4.5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A3",
+    "valor": "Bono de alimentación",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B3",
+    "valor": "2.75",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A4",
+    "valor": "Administración",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B4",
+    "valor": "0.12",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A5",
+    "valor": "Utilidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B5",
+    "valor": "0.08",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   }
+  ]
+ },
+ {
+  "hoja": "Auditoria",
+  "celdas": [
+   {
+    "celda": "A1",
+    "valor": "Regla",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B1",
+    "valor": "Severidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C1",
+    "valor": "Descripción",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D1",
+    "valor": "Impacto",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E1",
+    "valor": "Orígenes",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G1",
+    "valor": "Regla evaluada",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "H1",
+    "valor": "Nombre",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "I1",
+    "valor": "Hallazgos",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A2",
+    "valor": "R1",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B2",
+    "valor": "ADVERTENCIA",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C2",
+    "valor": "la cantidad de S-01 (7.333 m2) es manual y no declara la regla que la produjo: no es derivable ni reproducible",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E2",
+    "valor": "S-01-1",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G2",
+    "valor": "R1",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "H2",
+    "valor": "Trazabilidad geometrica",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "I2",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G3",
+    "valor": "R2",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "H3",
+    "valor": "Cierre de la curva de inversion",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "I3",
+    "valor": "0",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G4",
+    "valor": "R3",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "H4",
+    "valor": "Coherencia dimensional",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "I4",
+    "valor": "0",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G5",
+    "valor": "R4",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "H5",
+    "valor": "Correspondencia de especificaciones",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "I5",
+    "valor": "0",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G6",
+    "valor": "R5",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "H6",
+    "valor": "Balance volumetrico",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "I6",
+    "valor": "0",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G7",
+    "valor": "R6",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "H7",
+    "valor": "Criterio de depreciacion",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "I7",
+    "valor": "0",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G8",
+    "valor": "R7",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "H8",
+    "valor": "Conciliacion presupuesto-plan",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "I8",
+    "valor": "0",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   }
+  ]
+ },
+ {
+  "hoja": "Trazabilidad",
+  "celdas": [
+   {
+    "celda": "A1",
+    "valor": "Version",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B1",
+    "valor": "Objeto",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C1",
+    "valor": "Fecha y hora",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D1",
+    "valor": "Valor",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A2",
+    "valor": "002",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B2",
+    "valor": "=cmd",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": true
+   },
+   {
+    "celda": "C2",
+    "valor": "2026-10-05 09:30:15",
+    "tipo": "d",
+    "formato": "yyyy-mm-dd h:mm:ss",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D2",
+    "valor": "-12.345",
+    "tipo": "n",
+    "formato": "#,##0.00",
+    "negrita": false,
+    "quote_prefix": false
+   }
+  ]
+ },
+ {
+  "hoja": "Origen de precios",
+  "celdas": [
+   {
+    "celda": "A1",
+    "valor": "Insumo",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A2",
+    "valor": "\nretorno",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": true
+   },
+   {
+    "celda": "A3",
+    "valor": "sin riesgo",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   }
+  ]
+ }
+]

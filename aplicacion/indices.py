@@ -7,7 +7,7 @@ dejar escapar un `ModuleNotFoundError`."""
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
 from adapters.bcv.csv_canonico import leer_csv_canonico
@@ -16,6 +16,7 @@ from adapters.bcv.informe import InformeImportacion
 from adapters.bcv.inpc import leer_inpc
 from adapters.bcv.libro import abrir_libro
 from adapters.bcv.tasa import leer_tasa
+from core import reloj
 from core.catalog.indices import (
     PERIODICIDADES,
     UNIDAD_INDICE_BS,
@@ -163,7 +164,7 @@ def confirmar(sesion, informe, *, responsable, definiciones_csv=None, ahora=None
                 filas_leidas=informe.filas_leidas,
                 filas_rechazadas=informe.filas_rechazadas,
                 informe=texto_del_informe(informe),
-                ahora=ahora or datetime.now(),
+                ahora=ahora or reloj.ahora_sin_zona(),
             )
             mensajes.append(
                 f"{serie.clave}: "

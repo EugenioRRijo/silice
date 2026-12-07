@@ -35,6 +35,7 @@ from api import caso_web
 from api.origen import origen_propio
 from api.proteccion import exigir_clave
 from aplicacion import equipo
+from core import reloj
 from operacion.base_datos import ErrorDeBase
 from operacion.instalacion import sesion_de_instalacion
 from seguridad import claves_api, sesiones
@@ -64,8 +65,8 @@ def borrar_cookie(respuesta: Response) -> None:
 
 
 def ahora() -> datetime:
-    """El reloj de la sesión (el mismo reloj local que usa la interfaz clásica)."""
-    return datetime.now()
+    """El reloj de la sesión: la hora de Caracas sin zona, como la guarda `seguridad` (AUD-E2)."""
+    return reloj.ahora_sin_zona()
 
 
 #: Dónde guarda `sesion_vigente` lo que validó en esta petición (`request.state`, por petición).

@@ -169,7 +169,7 @@ def _cadena_json(session: Session, version: models.Presupuesto) -> bytes:
                 "huella_anexos": e.huella_anexos,
                 "huella_eslabon": e.huella_eslabon,
                 "usuario": e.usuario,
-                "fecha_hora": e.fecha_hora.isoformat(),
+                "fecha_hora": cadena.texto_de_fecha(e.fecha_hora),
                 "tipo": e.tipo,
                 "version_formato": e.version_formato,
             }
