@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import Counter
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
@@ -20,6 +20,7 @@ from aplicacion.huella_hallazgo import huella_de
 from core import models
 from core.budget.edicion import guardar_edicion
 from core.catalog import Catalogo
+from core.verification.precios import InstantaneaPrecios, PrecioAuditado, reglas_precios
 from scripts.seed import NOMBRE_PROYECTO, sembrar
 from tests.fixtures import apu_linea_base as linea_base
 from tests.fixtures.versiones import (
@@ -132,3 +133,23 @@ def test_limitacion_conocida_r12_dos_insumos_mismas_partidas_comparten_huella() 
 
     assert arena.descripcion != cemento.descripcion
     assert huella_de(arena) == huella_de(cemento)
+
+
+def test_limitacion_conocida_un_insumo_da_varios_r12_en_una_version_con_la_misma_huella() -> None:
+    """Segunda limitacion: dentro de UNA version, un insumo vencido y con tasa sin fecha da dos R12
+    con igual regla y origen (aqui, sin partidas que lo usen: origen vacio). Caso construido; es
+    una prueba de caracterizacion: si la huella algun dia los distingue, se reescribe.
+    """
+    precio = PrecioAuditado(
+        1, "MAT-1", "CODO", Decimal("4530"), "Bs", "Bs", Decimal("4530"),
+        date(2026, 1, 1), Decimal("633.3644"), None, "", None,
+        Decimal("4530"), "Bs", Decimal("633.3644"), "PLO035", Decimal(0), None,
+    )  # fmt: skip
+    inst = InstantaneaPrecios(
+        date(2026, 10, 1), "Bs", (precio,), Decimal("860.18"), Decimal("-0.20"), Decimal("0.30"), 30
+    )
+    hallazgos = [h for r in reglas_precios(inst) for h in r.evaluar(None) if h.regla == "R12"]
+
+    assert len(hallazgos) >= 2
+    assert len({h.descripcion for h in hallazgos}) == len(hallazgos)
+    assert len({huella_de(h) for h in hallazgos}) == 1
