@@ -23,10 +23,11 @@ from collections.abc import Iterable
 from datetime import datetime, timedelta
 from functools import cache
 from pathlib import Path
+from typing import Any, NoReturn, cast
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from sqlalchemy import func, select, update
+from sqlalchemy import CursorResult, func, select, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
@@ -119,7 +120,9 @@ def _tomar_escritura(session: Session) -> None:
     que el primero confirma y entonces ve su resultado. Si la sesión ya escribió, su
     transacción ya tiene el bloqueo y no se repite."""
     conexion = session.connection()
-    if not conexion.connection.dbapi_connection.in_transaction:
+    dbapi = conexion.connection.dbapi_connection
+    assert dbapi is not None  # la conexión del grupo siempre trae su conexión DBAPI
+    if not dbapi.in_transaction:
         try:
             conexion.exec_driver_sql("BEGIN IMMEDIATE")
         except OperationalError as error:  # venció `busy_timeout`: otra escritura no termina
@@ -261,7 +264,11 @@ def autenticar(
         session.rollback()
     usuario_previo = session.scalar(select(Usuario).where(Usuario.login == clave))
     existe_previo = usuario_previo is not None and usuario_previo.activo
-    huella = usuario_previo.huella_clave if existe_previo else _huella_de_relleno()
+    huella = (
+        usuario_previo.huella_clave
+        if usuario_previo is not None and existe_previo
+        else _huella_de_relleno()
+    )
     session.rollback()
     correcta = _coincide(huella, contrasena)
     recalculada = (
@@ -279,7 +286,7 @@ def autenticar(
         select(Usuario).where(Usuario.login == clave).execution_options(populate_existing=True)
     )
     existe = usuario is not None and usuario.activo and usuario.huella_clave == huella
-    if existe and correcta:
+    if usuario is not None and existe and correcta:
         fila.fallos_seguidos, fila.bloqueado_hasta = 0, None
         eventos.registrar(session, "entrada", ahora, login=clave, usuario_id=usuario.id, ip=ip)
         if recalculada is not None:
@@ -392,8 +399,11 @@ def emitir_codigo(
     if motivo not in {"primera vez", "restablecimiento"}:
         raise ValueError("motivo de codigo desconocido")
     _tomar_escritura(session)
-    reemplazados = session.execute(
-        update(CodigoInstalacion).where(CodigoInstalacion.usado.is_(None)).values(usado=ahora)
+    reemplazados = cast(
+        "CursorResult[Any]",
+        session.execute(
+            update(CodigoInstalacion).where(CodigoInstalacion.usado.is_(None)).values(usado=ahora)
+        ),
     ).rowcount
     codigo = codigo_nuevo()
     session.add(CodigoInstalacion(huella=_huella_codigo(codigo), creado=ahora, motivo=motivo))
@@ -468,7 +478,7 @@ def preparar_primera_vez(session: Session, carpeta: Path, ahora: datetime) -> st
     return emitir_codigo(session, carpeta, ahora)
 
 
-def _rechazar_codigo(session: Session, ahora: datetime, ip: str) -> None:
+def _rechazar_codigo(session: Session, ahora: datetime, ip: str) -> NoReturn:
     """Un código inválido, usado, caducado o perdido en una carrera: cuenta el fallo (contador
     global del código), lo registra sin el código y lanza el error de siempre."""
     fila = _intento(session, CLAVE_INTENTOS_CODIGO)
@@ -508,13 +518,14 @@ def reclamar_instalacion(
         raise CuentaBloqueada(MENSAJE_BLOQUEO)
     pendiente = session.get(CodigoInstalacion, _huella_codigo(codigo))
     vigente = pendiente is not None and pendiente.usado is None
-    caducado = vigente and _caducado(pendiente, ahora)
+    caducado = pendiente is not None and vigente and _caducado(pendiente, ahora)
     aceptable = (
-        vigente
+        pendiente is not None
+        and vigente
         and not caducado
         and (not hay_usuarios(session) or pendiente.motivo == "restablecimiento")
     )
-    if not aceptable:
+    if pendiente is None or not aceptable:
         _rechazar_codigo(session, ahora, ip)
     try:
         login_normal = validar_login(login)
@@ -525,10 +536,13 @@ def reclamar_instalacion(
     huella = _huella(contrasena)
     # Defensa extra: el uso del código es atómico. Si otra transacción lo gastó entre la lectura
     # y aquí (el bloqueo de arriba no debería permitirlo), se rechaza como un código usado.
-    gastado = session.execute(
-        update(CodigoInstalacion)
-        .where(CodigoInstalacion.huella == pendiente.huella, CodigoInstalacion.usado.is_(None))
-        .values(usado=ahora)
+    gastado = cast(
+        "CursorResult[Any]",
+        session.execute(
+            update(CodigoInstalacion)
+            .where(CodigoInstalacion.huella == pendiente.huella, CodigoInstalacion.usado.is_(None))
+            .values(usado=ahora)
+        ),
     )
     if gastado.rowcount != 1:
         session.rollback()

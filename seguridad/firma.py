@@ -119,7 +119,7 @@ def verificar(publica: bytes, dominio: bytes, mensaje: bytes, firma: bytes) -> b
     return True
 
 
-def _canonico(objeto: dict) -> bytes:
+def _canonico(objeto: dict[str, object]) -> bytes:
     return json.dumps(objeto, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
 
 

@@ -231,7 +231,7 @@ def _exigir_cupo(session: Session, ip: str, ahora: datetime) -> None:
         .select_from(SolicitudCuenta)
         .where(SolicitudCuenta.estado == "pendiente")
     )
-    if del_equipo >= limites.TOPE_SOLICITUDES_DE_CUENTA or pendientes >= MAXIMO_PENDIENTES:
+    if del_equipo >= limites.TOPE_SOLICITUDES_DE_CUENTA or (pendientes or 0) >= MAXIMO_PENDIENTES:
         raise DemasiadasSolicitudes(MENSAJE_LIMITE)
 
 
@@ -518,7 +518,7 @@ def canjear(
         and ahora < fila_previa.bloqueado_hasta
     )
     pasa = not bloqueado_antes and _motivo_sin_contrasena(session, previa, codigo, ahora) is None
-    huella = previa.huella_clave if pasa else ""
+    huella = previa.huella_clave if pasa and previa is not None else ""
     session.rollback()  # Argon2 corre sin el bloqueo de escritura
     correcta = pasa and _coincide(huella, contrasena)
     _tomar_escritura(session)
@@ -529,7 +529,11 @@ def canjear(
         raise CuentaBloqueada(MENSAJE_BLOQUEO)
     solicitud = por_login(session, clave, releer=True)
     motivo = _motivo_sin_contrasena(session, solicitud, codigo, ahora)
-    if motivo is None and not (correcta and solicitud.huella_clave == huella):
+    if (
+        motivo is None
+        and solicitud is not None
+        and not (correcta and solicitud.huella_clave == huella)
+    ):
         motivo = "contrasena"
     existe = session.scalar(select(Usuario.id).where(Usuario.login == clave)) is not None
     if motivo is None and existe:
@@ -542,6 +546,8 @@ def canjear(
             eventos.registrar(session, "bloqueo", ahora, login=clave, ip=ip, detalle="5 fallos")
         session.commit()
         raise CuentaBloqueada(MENSAJE_BLOQUEO) if bloquea else ErrorDeAcceso(MENSAJE_CANJE)
+    assert solicitud is not None  # sin solicitud el motivo ya no es None
+    assert solicitud.papel is not None  # una solicitud aprobada siempre trae su papel
     usuario = Usuario(
         login=solicitud.login,
         nombre=solicitud.nombre,
