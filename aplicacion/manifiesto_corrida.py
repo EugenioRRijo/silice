@@ -22,7 +22,16 @@ RAIZ = Path(__file__).resolve().parents[1]
 
 ARCHIVOS_REGLAS: tuple[Path, ...] = (
     RAIZ / "core" / "verification" / "reglas.py",
-    RAIZ / "adapters" / "hoja_empresa" / "reglas.py",
+    RAIZ / "adapters" / "hoja_empresa" / "reglas" / "__init__.py",
+    RAIZ / "adapters" / "hoja_empresa" / "reglas" / "entrada.py",
+    RAIZ / "adapters" / "hoja_empresa" / "reglas" / "l1.py",
+    RAIZ / "adapters" / "hoja_empresa" / "reglas" / "l2.py",
+    RAIZ / "adapters" / "hoja_empresa" / "reglas" / "l3.py",
+    RAIZ / "adapters" / "hoja_empresa" / "reglas" / "l5.py",
+    RAIZ / "adapters" / "hoja_empresa" / "reglas" / "l6.py",
+    RAIZ / "adapters" / "hoja_empresa" / "reglas" / "l7.py",
+    RAIZ / "adapters" / "hoja_empresa" / "reglas" / "l8.py",
+    RAIZ / "adapters" / "hoja_empresa" / "reglas" / "l9.py",
     RAIZ / "adapters" / "hoja_empresa" / "reglas_calculo.py",
     RAIZ / "adapters" / "hoja_empresa" / "reglas_contexto.py",
     RAIZ / "adapters" / "hoja_empresa" / "umbrales.py",

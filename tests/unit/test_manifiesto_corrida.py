@@ -12,7 +12,16 @@ from operacion.version import version
 
 REGLAS_ESPERADAS = {
     "core/verification/reglas.py",
-    "adapters/hoja_empresa/reglas.py",
+    "adapters/hoja_empresa/reglas/__init__.py",
+    "adapters/hoja_empresa/reglas/entrada.py",
+    "adapters/hoja_empresa/reglas/l1.py",
+    "adapters/hoja_empresa/reglas/l2.py",
+    "adapters/hoja_empresa/reglas/l3.py",
+    "adapters/hoja_empresa/reglas/l5.py",
+    "adapters/hoja_empresa/reglas/l6.py",
+    "adapters/hoja_empresa/reglas/l7.py",
+    "adapters/hoja_empresa/reglas/l8.py",
+    "adapters/hoja_empresa/reglas/l9.py",
     "adapters/hoja_empresa/reglas_calculo.py",
     "adapters/hoja_empresa/reglas_contexto.py",
     "adapters/hoja_empresa/umbrales.py",
