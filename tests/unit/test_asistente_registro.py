@@ -7,11 +7,11 @@ anexo lleva y lo que NUNCA lleva (uso de fichas, costo, topes, la clave de IA de
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import create_engine, inspect, select
 
 from asistente.registro import (
     METADATA_IA,
@@ -19,8 +19,10 @@ from asistente.registro import (
     RegistroIA,
     anexo_ia,
     crear_esquema_ia,
+    ia_sesiones,
     volcado,
 )
+from core import reloj
 
 AHORA = datetime(2026, 10, 11, 9, 0, 0)
 CLAVE_DE_PRUEBA = "sk-ant-api03-NO-DEBE-APARECER"
@@ -140,3 +142,24 @@ def test_el_volcado_de_la_base_no_contiene_la_clave_de_ia(conexion):
     assert CLAVE_DE_PRUEBA not in volcado_completo
     nombres = set(inspect(conexion).get_table_names())
     assert set(TABLAS) <= nombres
+
+
+def test_sin_reloj_inyectado_la_sesion_lleva_la_hora_de_caracas_del_reloj_unico(
+    conexion, monkeypatch
+):
+    """AUD-E2: por omisión, `RegistroIA` fecha con `core.reloj` y no con el reloj del equipo.
+
+    Las 02:00 UTC del 7 son las 22:00 del 6 en Caracas (UTC−4), la hora que se guarda sin zona."""
+    monkeypatch.setattr(reloj, "ahora", lambda: datetime(2026, 12, 7, 2, 0, tzinfo=UTC))
+    sesion = RegistroIA(conexion).iniciar(
+        proyecto="OF",
+        version_partida="001",
+        proveedor="claude",
+        modelo="claude-opus-5-5",
+        pedido="Bano de 2,4 x 1,5 m",
+        topes={"turnos": 12},
+    )
+    inicio = conexion.execute(
+        select(ia_sesiones.c.inicio).where(ia_sesiones.c.id == sesion)
+    ).scalar_one()
+    assert inicio == datetime(2026, 12, 6, 22, 0)
