@@ -244,14 +244,14 @@ ERRORES = [
     # destino en un tramo y a otro en el siguiente se quedaba con el primero sin avisar.
     pytest.param(
         _dos_tramos(punto_id="P2"),
-        "vertices de recorridos: el recorrido 'R9' va al punto 'P1' en un tramo y al punto 'P2' "
-        "en otro; todos sus tramos van al mismo punto o circuito",
+        "vertices de recorridos: el tramo 2 del recorrido 'R9' va al punto 'P2' y su primer tramo "
+        "al punto 'P1'; escriba en todos sus tramos el mismo punto o circuito",
         id="recorrido-a-dos-puntos",
     ),
     pytest.param(
         _dos_tramos(punto_id="", circuito_id="C1"),
-        "vertices de recorridos: el recorrido 'R9' va al punto 'P1' en un tramo y al circuito "
-        "'C1' en otro; todos sus tramos van al mismo punto o circuito",
+        "vertices de recorridos: el tramo 2 del recorrido 'R9' va al circuito 'C1' y su primer "
+        "tramo al punto 'P1'; escriba en todos sus tramos el mismo punto o circuito",
         id="recorrido-a-punto-y-circuito",
     ),
     pytest.param(
@@ -274,6 +274,23 @@ def test_el_texto_de_cada_error_es_el_escrito_a_mano(romper, mensaje) -> None:
     with pytest.raises(HojaInvalida) as error:
         hoja.espacio_desde_filas(filas, base=espacio_of001())
     assert str(error.value) == mensaje
+
+
+def test_un_primer_tramo_en_blanco_y_otro_con_punto_es_hoja_invalida() -> None:
+    """L7, revision de la rama sellada (2026-12-06): el destino de un recorrido es el de su primer
+    tramo; si ese viene en blanco y otro nombra un punto, antes se ignoraba ese punto (y fallaba el
+    `Recorrido` con otro texto). Ahora se dice que tramo y como corregirlo."""
+    filas = _filas()
+    _tramo_suelto(punto_id="")(filas)
+    filas["tramos"].append(
+        {**filas["tramos"][0], "orden": "2", "punto_id": "P1", "vertices": "0,0,2; 1,0,2"}
+    )
+    with pytest.raises(HojaInvalida) as error:
+        hoja.espacio_desde_filas(filas, base=espacio_of001())
+    assert str(error.value) == (
+        "vertices de recorridos: el tramo 2 del recorrido 'R9' va al punto 'P1' y su primer tramo "
+        "a ningún punto ni circuito; escriba en todos sus tramos el mismo punto o circuito"
+    )
 
 
 def test_un_tramo_que_no_nombra_destino_sigue_el_de_su_recorrido() -> None:
