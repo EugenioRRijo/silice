@@ -14,8 +14,9 @@ import hashlib
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Any, cast
 
-from sqlalchemy import select, update
+from sqlalchemy import CursorResult, select, update
 from sqlalchemy.orm import Session
 
 from seguridad import eventos
@@ -81,10 +82,13 @@ def cerrar(session: Session, ficha: str, motivo: str, ahora: datetime) -> bool:
 def cerrar_todas(session: Session, usuario_id: int, motivo: str) -> int:
     """Cierra todas las fichas abiertas de una cuenta (restablecer, desactivar, cambiar roles o
     contraseña). Hace `flush`, no `commit`: lo confirma quien llama junto con su cambio."""
-    resultado = session.execute(
-        update(Sesion)
-        .where(Sesion.usuario_id == usuario_id, Sesion.cerrada.is_(False))
-        .values(cerrada=True, motivo_cierre=motivo)
+    resultado = cast(
+        "CursorResult[Any]",
+        session.execute(
+            update(Sesion)
+            .where(Sesion.usuario_id == usuario_id, Sesion.cerrada.is_(False))
+            .values(cerrada=True, motivo_cierre=motivo)
+        ),
     )
     session.flush()
     return resultado.rowcount or 0
