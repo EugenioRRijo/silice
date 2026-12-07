@@ -2203,7 +2203,6 @@ def _rangos_de_rf(*rangos: tuple[int, int]) -> frozenset[str]:
 #: RF del ERS sin fila en `docs/plan_pruebas.md` §8 (2026-11-17, a802d728): 80 de 191. Rangos
 #: cerrados en los dos extremos.
 RF_SIN_PRUEBA: frozenset[str] = _rangos_de_rf(
-    (80, 89),
     (101, 110),
     (119, 119),
     (126, 126),
