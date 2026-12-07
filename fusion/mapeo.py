@@ -293,6 +293,37 @@ def _precio_transporte(libro: LibroLeido) -> Decimal:
     return flete + p.tarifa_vertedero
 
 
+def _agregar_transporte(
+    apu: ApuLeido, precio_transporte: Decimal, materiales: list[LineaMaterial]
+) -> Decimal:
+    """Agrega el escombro como material de transporte y devuelve su monto (0 si no hay)."""
+    if apu.escombro <= 0:
+        return _CERO
+    materiales.append(LineaMaterial(DESCRIPCION_TRANSPORTE, "m3", apu.escombro, precio_transporte))
+    return apu.escombro * precio_transporte
+
+
+def _agregar_herramientas(
+    apu: ApuLeido,
+    libro: LibroLeido,
+    base_mo_dia: Decimal,
+    destajo: Decimal,
+    equipos: list[LineaEquipo],
+) -> Decimal:
+    """Agrega las herramientas como equipo de cantidad 1 y devuelve su monto por unidad (0 si no
+    hay)."""
+    if apu.herramientas <= 0:
+        return _CERO
+    # herramientas × MO por unidad × rendimiento, con MO por unidad = base × FCAS ÷ rend +
+    # destajo; se escribe sin dividir y volver a multiplicar por el rendimiento, para no
+    # introducir redondeos.
+    precio_herr = apu.herramientas * (
+        base_mo_dia * (1 + fcas_nucleo(libro)) + destajo * apu.rendimiento
+    )
+    equipos.append(LineaEquipo(DESCRIPCION_HERRAMIENTAS, _UNO, precio_herr, _UNO))
+    return precio_herr / apu.rendimiento
+
+
 def _partes(apu: ApuLeido, libro: LibroLeido, perfil: Perfil) -> _Partes:
     avisos: list[Aviso] = []
     materiales: list[LineaMaterial] = []
@@ -334,23 +365,8 @@ def _partes(apu: ApuLeido, libro: LibroLeido, perfil: Perfil) -> _Partes:
             equipos.append(LineaEquipo(linea.descripcion, cantidad * escala_eq, precio, _UNO))
 
     precio_transporte = _precio_transporte(libro)
-    transporte = _CERO
-    if apu.escombro > 0:
-        materiales.append(
-            LineaMaterial(DESCRIPCION_TRANSPORTE, "m3", apu.escombro, precio_transporte)
-        )
-        transporte = apu.escombro * precio_transporte
-
-    herramientas = _CERO
-    if apu.herramientas > 0:
-        # herramientas × MO por unidad × rendimiento, con MO por unidad = base × FCAS ÷ rend +
-        # destajo; se escribe sin dividir y volver a multiplicar por el rendimiento, para no
-        # introducir redondeos.
-        precio_herr = apu.herramientas * (
-            base_mo_dia * (1 + fcas_nucleo(libro)) + destajo * apu.rendimiento
-        )
-        equipos.append(LineaEquipo(DESCRIPCION_HERRAMIENTAS, _UNO, precio_herr, _UNO))
-        herramientas = precio_herr / apu.rendimiento
+    transporte = _agregar_transporte(apu, precio_transporte, materiales)
+    herramientas = _agregar_herramientas(apu, libro, base_mo_dia, destajo, equipos)
 
     partida = next((p for p in libro.partidas if p.hoja_apu == apu.hoja), None)
     unidad = _unidad((apu.unidad, partida.unidad if partida else ""), f"{apu.hoja}!unidad", avisos)
