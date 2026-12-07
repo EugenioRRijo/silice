@@ -139,6 +139,52 @@ def _area(ref: str) -> int | None:
     return (abs(f2 - f1) + 1) * (abs(c2 - c1) + 1)
 
 
+def _bloques(pieza: io.BufferedIOBase):
+    """Bloques de una pieza con su corte: `(datos, corte)`; solo cuentan las etiquetas que
+    empiezan antes del corte, y el resto pasa al bloque siguiente como solape."""
+    pendiente = b""
+    while True:
+        bloque = pieza.read(_BLOQUE)
+        datos = pendiente + bloque
+        corte = max(0, len(datos) - _SOLAPE) if bloque else len(datos)
+        yield datos, corte
+        if not bloque:
+            return
+        pendiente = datos[corte:]
+
+
+def _etiquetas(datos: bytes, corte: int):
+    """`(tipo, ref, área)` de cada etiqueta de celdas que empieza antes del corte."""
+    if b"mergeCell" not in datos and b"dimension" not in datos:
+        return
+    for m in _RE_ETIQUETA.finditer(datos, 0, len(datos)):
+        if m.start() >= corte:
+            return
+        ref = m[2].decode("ascii", "replace")
+        area = _area(ref)
+        if area is not None:
+            yield m[1], ref, area
+
+
+def _rechazo_combinadas(nombre: str) -> ArchivoRechazado:
+    return ArchivoRechazado(
+        f"El archivo «{nombre}» combina más de "
+        f"{miles(MAX_COMBINADAS)} celdas (celdas combinadas); un "
+        "libro así bloquea la lectura. Se rechaza por seguridad: "
+        "deshaga las combinaciones innecesarias y guárdelo de nuevo."
+    )
+
+
+def _rechazo_dimension(nombre: str, area: int, ref: str) -> ArchivoRechazado:
+    return ArchivoRechazado(
+        f"El archivo «{nombre}» tiene una hoja que declara "
+        f"{miles(area)} celdas (rango {ref}); "
+        f"el máximo es {miles(MAX_AREA_HOJA)} por hoja. Se rechaza por "
+        "seguridad: borre las filas y columnas vacías del final y "
+        "guárdelo de nuevo."
+    )
+
+
 def _barrer(zf: zipfile.ZipFile, entradas: list[zipfile.ZipInfo], nombre: str) -> None:
     """Barre cada pieza por bloques buscando `<mergeCell ref>` y `<dimension ref>`.
 
@@ -151,39 +197,15 @@ def _barrer(zf: zipfile.ZipFile, entradas: list[zipfile.ZipInfo], nombre: str) -
     for e in entradas:
         if e.is_dir() or not e.file_size:
             continue
-        pendiente = b""
         with zf.open(e) as pieza:
-            while True:
-                bloque = pieza.read(_BLOQUE)
-                datos = pendiente + bloque
-                corte = max(0, len(datos) - _SOLAPE) if bloque else len(datos)
-                if b"mergeCell" in datos or b"dimension" in datos:
-                    for m in _RE_ETIQUETA.finditer(datos, 0, len(datos)):
-                        if m.start() >= corte:
-                            break
-                        area = _area(m[2].decode("ascii", "replace"))
-                        if area is None:
-                            continue
-                        if m[1] == b"mergeCell":
-                            combinadas += area
-                            if combinadas > MAX_COMBINADAS:
-                                raise ArchivoRechazado(
-                                    f"El archivo «{nombre}» combina más de "
-                                    f"{miles(MAX_COMBINADAS)} celdas (celdas combinadas); un "
-                                    "libro así bloquea la lectura. Se rechaza por seguridad: "
-                                    "deshaga las combinaciones innecesarias y guárdelo de nuevo."
-                                )
-                        elif area > MAX_AREA_HOJA:
-                            raise ArchivoRechazado(
-                                f"El archivo «{nombre}» tiene una hoja que declara "
-                                f"{miles(area)} celdas (rango {m[2].decode('ascii', 'replace')}); "
-                                f"el máximo es {miles(MAX_AREA_HOJA)} por hoja. Se rechaza por "
-                                "seguridad: borre las filas y columnas vacías del final y "
-                                "guárdelo de nuevo."
-                            )
-                if not bloque:
-                    break
-                pendiente = datos[corte:]
+            for datos, corte in _bloques(pieza):
+                for tipo, ref, area in _etiquetas(datos, corte):
+                    if tipo == b"mergeCell":
+                        combinadas += area
+                        if combinadas > MAX_COMBINADAS:
+                            raise _rechazo_combinadas(nombre)
+                    elif area > MAX_AREA_HOJA:
+                        raise _rechazo_dimension(nombre, area, ref)
 
 
 def verificar_archivo(datos: bytes, nombre: str) -> None:
