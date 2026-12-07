@@ -1,0 +1,55 @@
+{
+  "id": "COT-044",
+  "formato": "pdf",
+  "archivo": "COT-044.pdf",
+  "lineas": [
+    {
+      "insumo": "Cabilla de 1/2\"",
+      "unidad": "kg",
+      "precio": "1,57",
+      "moneda": "USD",
+      "tasa_declarada": "36,5",
+      "fecha": "2026-11-08",
+      "validez_dias": 2,
+      "proveedor": "Distribuidora Calderal",
+      "iva_incluido": false,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Geotextil no tejido",
+      "unidad": "m2",
+      "precio": "1,63",
+      "moneda": "USD",
+      "tasa_declarada": "36,5",
+      "fecha": "2026-11-08",
+      "validez_dias": 2,
+      "proveedor": "Distribuidora Calderal",
+      "iva_incluido": false,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Alquiler de vibrocompactador",
+      "unidad": "día",
+      "precio": "206,46",
+      "moneda": "USD",
+      "tasa_declarada": "36,5",
+      "fecha": "2026-11-08",
+      "validez_dias": 2,
+      "proveedor": "Distribuidora Calderal",
+      "iva_incluido": false,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Emulsión asfáltica RC-250",
+      "unidad": "l",
+      "precio": "0,99",
+      "moneda": "USD",
+      "tasa_declarada": "36,5",
+      "fecha": "2026-11-08",
+      "validez_dias": 2,
+      "proveedor": "Distribuidora Calderal",
+      "iva_incluido": false,
+      "flete_aparte": false
+    }
+  ]
+}

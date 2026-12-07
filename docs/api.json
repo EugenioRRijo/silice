@@ -18332,12 +18332,6 @@
             "maxLength": 500,
             "title": "Fuente",
             "default": ""
-          },
-          "responsable": {
-            "type": "string",
-            "maxLength": 500,
-            "title": "Responsable",
-            "default": ""
           }
         },
         "type": "object",
@@ -23192,12 +23186,6 @@
             "type": "string",
             "maxLength": 500,
             "title": "Fuente",
-            "default": ""
-          },
-          "responsable": {
-            "type": "string",
-            "maxLength": 500,
-            "title": "Responsable",
             "default": ""
           },
           "reemplaza_a": {

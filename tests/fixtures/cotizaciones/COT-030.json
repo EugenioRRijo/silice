@@ -1,0 +1,43 @@
+{
+  "id": "COT-030",
+  "formato": "texto",
+  "archivo": "COT-030.txt",
+  "lineas": [
+    {
+      "insumo": "Brocal prefabricado de concreto",
+      "unidad": "ml",
+      "precio": "673,06",
+      "moneda": "Bs",
+      "tasa_declarada": "36,5",
+      "fecha": "2026-10-04",
+      "validez_dias": 7,
+      "proveedor": "Ferrevial Quenaro",
+      "iva_incluido": false,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Mezcla asfáltica en caliente",
+      "unidad": "t",
+      "precio": "94,68",
+      "moneda": "USD",
+      "tasa_declarada": "36,5",
+      "fecha": "2026-10-04",
+      "validez_dias": 7,
+      "proveedor": "Ferrevial Quenaro",
+      "iva_incluido": false,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Cemento asfáltico AC-20",
+      "unidad": "kg",
+      "precio": "1,08",
+      "moneda": "USD",
+      "tasa_declarada": "36,5",
+      "fecha": "2026-10-04",
+      "validez_dias": 7,
+      "proveedor": "Ferrevial Quenaro",
+      "iva_incluido": false,
+      "flete_aparte": false
+    }
+  ]
+}

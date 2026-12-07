@@ -1,0 +1,55 @@
+{
+  "id": "COT-018",
+  "formato": "texto",
+  "archivo": "COT-018.txt",
+  "lineas": [
+    {
+      "insumo": "Cemento asfáltico AC-20",
+      "unidad": "kg",
+      "precio": "1,07",
+      "moneda": "USD",
+      "tasa_declarada": null,
+      "fecha": "2026-11-23",
+      "validez_dias": null,
+      "proveedor": "Agregados Turbián C.A.",
+      "iva_incluido": false,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Cabilla de 1/2\"",
+      "unidad": "kg",
+      "precio": "1,59",
+      "moneda": "USD",
+      "tasa_declarada": null,
+      "fecha": "2026-11-23",
+      "validez_dias": null,
+      "proveedor": "Agregados Turbián C.A.",
+      "iva_incluido": false,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Mezcla asfáltica en caliente",
+      "unidad": "t",
+      "precio": "110,35",
+      "moneda": "USD",
+      "tasa_declarada": null,
+      "fecha": "2026-11-23",
+      "validez_dias": null,
+      "proveedor": "Agregados Turbián C.A.",
+      "iva_incluido": false,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Imprimación asfáltica MC-30",
+      "unidad": "l",
+      "precio": "1,22",
+      "moneda": "USD",
+      "tasa_declarada": null,
+      "fecha": "2026-11-23",
+      "validez_dias": null,
+      "proveedor": "Agregados Turbián C.A.",
+      "iva_incluido": false,
+      "flete_aparte": true
+    }
+  ]
+}

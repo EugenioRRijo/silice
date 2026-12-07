@@ -30,7 +30,8 @@ No se mueven porque los scripts de metas (`scripts/meta_*.py`) y algunas pruebas
   Uvicorn (`api.main:app`). La lógica que vivía en `ui/` está en `aplicacion/`. Una carpeta `ui/` en
   disco con solo `__pycache__` es residuo local, no un defecto del repositorio.
 - **`main` es el programa completo** desde el 2026-11-02 (PR #98). El trabajo nuevo vive en ramas
-  `feature/*` con su PR; Eugenio fusiona en GitHub.
+  `feature/*` con su PR. Desde el 2026-12-06 el orquestador (Claude) fusiona en GitHub con la aprobación de
+  Eugenio («fusiona las PR necesarias, lo apruebo»), solo con la CI en verde y avisándole antes de cada fusión.
 - **Coma decimal y punto de miles** en toda entrada y salida numérica.
 
 ## Reglas que no se negocian

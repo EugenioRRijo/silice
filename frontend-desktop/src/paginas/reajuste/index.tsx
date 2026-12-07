@@ -211,7 +211,6 @@ function Formulario({
   // Tras un intento de calcular con cifras mal escritas, cada una se marca en su campo (regla de la coma decimal).
   const [revisar, setRevisar] = useState(false);
   const [fuente, setFuente] = useState("");
-  const [responsable, setResponsable] = useState("");
   const [reemplaza, setReemplaza] = useState("");
   // Cuenta las ediciones: una respuesta que llega despues de editar corresponde a datos viejos y se descarta.
   const edicion = useRef(0);
@@ -292,7 +291,6 @@ function Formulario({
     const respuesta = await enviar<{ estudio: number; estado: string }>("/v1/reajuste/guardar", {
       ...armarCuerpo(proyecto, form),
       fuente,
-      responsable,
       reemplaza_a: reemplaza === "" ? null : Number(reemplaza),
     });
     if (respuesta && marca === edicion.current) setGuardado(`Estudio ${respuesta.estudio} guardado (${respuesta.estado}).`);
@@ -376,7 +374,6 @@ function Formulario({
                     />
                     <CampoTexto id="rj-fuente-r" labelText="Cláusula o documento que fija la parte que no se reajusta (R)" helperText="Si el contrato no la trae, escriba 0 y declárelo." value={form.clausula.fuente_r} onChange={(e) => campo("fuente_r", e.target.value)} />
                     <CampoTexto id="rj-fuente" labelText="Fuente de la cláusula" helperText="Contrato, número, fecha." value={form.clausula.fuente} onChange={(e) => campo("fuente", e.target.value)} />
-                    <CampoTexto id="rj-responsable" labelText="Responsable" helperText="En blanco, su nombre de usuario." value={form.clausula.responsable} onChange={(e) => campo("responsable", e.target.value)} />
                   </div>
                   <Checkbox
                     id="rj-r-comprobacion"
@@ -500,7 +497,6 @@ function Formulario({
           <h2 className="cds--type-heading-compact-02">Guardar el estudio</h2>
           <div className="silice-reajuste__rejilla">
             <CampoTexto id="rj-estudio-fuente" labelText="Fuente del estudio" value={fuente} onChange={(e) => setFuente(e.target.value)} />
-            <CampoTexto id="rj-estudio-responsable" labelText="Responsable del estudio" helperText="En blanco, su nombre de usuario." value={responsable} onChange={(e) => setResponsable(e.target.value)} />
             {calculo.estado === "cerrado" && calculo.parciales.length > 0 && (
               <Select id="rj-reemplaza" labelText="Estudio preliminar que este cálculo reemplaza (opcional)" value={reemplaza} onChange={(e) => setReemplaza(e.target.value)}>
                 <SelectItem value="" text="Ninguno" />

@@ -1,0 +1,79 @@
+{
+  "id": "COT-025",
+  "formato": "texto",
+  "archivo": "COT-025.txt",
+  "lineas": [
+    {
+      "insumo": "Brocal prefabricado de concreto",
+      "unidad": "ml",
+      "precio": "908,47",
+      "moneda": "Bs",
+      "tasa_declarada": null,
+      "fecha": "2026-11-01",
+      "validez_dias": null,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": true,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Base granular",
+      "unidad": "m3",
+      "precio": "820,17",
+      "moneda": "Bs",
+      "tasa_declarada": null,
+      "fecha": "2026-11-01",
+      "validez_dias": null,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": true,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Tubo de concreto de 48\"",
+      "unidad": "ml",
+      "precio": "11.959,06",
+      "moneda": "Bs",
+      "tasa_declarada": null,
+      "fecha": "2026-11-01",
+      "validez_dias": null,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": true,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Arena lavada",
+      "unidad": "m3",
+      "precio": "907,15",
+      "moneda": "Bs",
+      "tasa_declarada": null,
+      "fecha": "2026-11-01",
+      "validez_dias": null,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": true,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Mezcla asfáltica en caliente",
+      "unidad": "t",
+      "precio": "5.304,99",
+      "moneda": "Bs",
+      "tasa_declarada": null,
+      "fecha": "2026-11-01",
+      "validez_dias": null,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": true,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Piedra picada 3/4\"",
+      "unidad": "m3",
+      "precio": "1.319,66",
+      "moneda": "Bs",
+      "tasa_declarada": null,
+      "fecha": "2026-11-01",
+      "validez_dias": null,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": true,
+      "flete_aparte": true
+    }
+  ]
+}

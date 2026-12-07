@@ -1,0 +1,43 @@
+{
+  "id": "COT-035",
+  "formato": "texto",
+  "archivo": "COT-035.txt",
+  "lineas": [
+    {
+      "insumo": "Brocal prefabricado de concreto",
+      "unidad": "ml",
+      "precio": "15,14",
+      "moneda": "USD",
+      "tasa_declarada": null,
+      "fecha": "2026-09-10",
+      "validez_dias": 2,
+      "proveedor": "Suministros Pirindó",
+      "iva_incluido": null,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Mezcla asfáltica en caliente",
+      "unidad": "t",
+      "precio": "83,77",
+      "moneda": "USD",
+      "tasa_declarada": null,
+      "fecha": "2026-09-10",
+      "validez_dias": 2,
+      "proveedor": "Suministros Pirindó",
+      "iva_incluido": null,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Imprimación asfáltica MC-30",
+      "unidad": "l",
+      "precio": "1,15",
+      "moneda": "USD",
+      "tasa_declarada": null,
+      "fecha": "2026-09-10",
+      "validez_dias": 2,
+      "proveedor": "Suministros Pirindó",
+      "iva_incluido": null,
+      "flete_aparte": null
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "id": "COT-022",
+  "formato": "texto",
+  "archivo": "COT-022.txt",
+  "lineas": [
+    {
+      "insumo": "Gasoil",
+      "unidad": "l",
+      "precio": "0,53",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-11-11",
+      "validez_dias": null,
+      "proveedor": "Suministros Pirindó",
+      "iva_incluido": false,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Sub-base granular",
+      "unidad": "m3",
+      "precio": "14,29",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-11-11",
+      "validez_dias": null,
+      "proveedor": "Suministros Pirindó",
+      "iva_incluido": false,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Cemento asfáltico AC-20",
+      "unidad": "kg",
+      "precio": "0,94",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-11-11",
+      "validez_dias": null,
+      "proveedor": "Suministros Pirindó",
+      "iva_incluido": false,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Tubo de concreto de 36\"",
+      "unidad": "ml",
+      "precio": "160,63",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-11-11",
+      "validez_dias": null,
+      "proveedor": "Suministros Pirindó",
+      "iva_incluido": false,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Emulsión asfáltica RC-250",
+      "unidad": "l",
+      "precio": "1,47",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-11-11",
+      "validez_dias": null,
+      "proveedor": "Suministros Pirindó",
+      "iva_incluido": false,
+      "flete_aparte": true
+    }
+  ]
+}

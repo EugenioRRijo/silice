@@ -1,0 +1,31 @@
+{
+  "id": "COT-045",
+  "formato": "texto",
+  "archivo": "COT-045.txt",
+  "lineas": [
+    {
+      "insumo": "Arena lavada",
+      "unidad": "m3",
+      "precio": "20,63",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-11-19",
+      "validez_dias": null,
+      "proveedor": "Ferrevial Quenaro",
+      "iva_incluido": true,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Brocal prefabricado de concreto",
+      "unidad": "ml",
+      "precio": "19,83",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-11-19",
+      "validez_dias": null,
+      "proveedor": "Ferrevial Quenaro",
+      "iva_incluido": true,
+      "flete_aparte": null
+    }
+  ]
+}

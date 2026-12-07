@@ -87,13 +87,16 @@ def test_copiar_codigo_sin_dist_falla(tmp_path: Path, monkeypatch) -> None:
 
 
 def test_el_flujo_compila_la_interfaz_con_node_22_antes_de_construir() -> None:
-    flujo = yaml.safe_load((RAIZ / ".github" / "workflows" / "instalador.yml").read_text("utf-8"))
+    texto = (RAIZ / ".github" / "workflows" / "instalador.yml").read_text("utf-8")
+    flujo = yaml.safe_load(texto)
     pasos = flujo["jobs"]["construir"]["steps"]
     nodos = [
         i for i, p in enumerate(pasos) if str(p.get("uses", "")).startswith("actions/setup-node")
     ]
     assert len(nodos) == 1
-    assert pasos[nodos[0]]["uses"] == "actions/setup-node@v6.5.0"
+    # Fijada por SHA con su versión en un comentario (auditoría del tutor, 2026-12-03, R8).
+    assert re.fullmatch(r"actions/setup-node@[0-9a-f]{40}", pasos[nodos[0]]["uses"])
+    assert re.search(r"actions/setup-node@[0-9a-f]{40} # v6\.5\.0", texto)
     assert str(pasos[nodos[0]]["with"]["node-version"]) == "22"
     ordenes = [str(p.get("run", "")) for p in pasos]
     ci = next(i for i, o in enumerate(ordenes) if "npm ci" in o)

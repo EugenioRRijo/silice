@@ -1,0 +1,432 @@
+{
+  "id": "LIB-05",
+  "partidas": [
+    {
+      "fila": 5,
+      "descripcion": "Acero de refuerzo fy 4200 en losa",
+      "unidad": "kg",
+      "hoja": "APU-01",
+      "rendimiento": "312,5",
+      "componentes": [
+        {
+          "codigo": "MT-05",
+          "descripcion": "Cabilla corrugada 3/8 (ficticia)",
+          "unidad": "kg",
+          "cantidad": "1,05",
+          "celda": "APU-01!E10"
+        },
+        {
+          "codigo": "MT-06",
+          "descripcion": "Alambre dulce N.° 18 (ficticio)",
+          "unidad": "kg",
+          "cantidad": "0,02",
+          "celda": "APU-01!E11"
+        },
+        {
+          "codigo": "MO-05",
+          "descripcion": "Cabillero (ficticio)",
+          "unidad": "día",
+          "cantidad": "1",
+          "celda": "APU-01!E16"
+        },
+        {
+          "codigo": "MO-02",
+          "descripcion": "Ayudante (ficticio)",
+          "unidad": "día",
+          "cantidad": "1",
+          "celda": "APU-01!E17"
+        },
+        {
+          "codigo": "EQ-05",
+          "descripcion": "Cortadora de cabilla (ficticia)",
+          "unidad": "día",
+          "cantidad": "1",
+          "celda": "APU-01!E25"
+        }
+      ],
+      "celdas": {
+        "descripcion": "PRESUPUESTO!D5",
+        "unidad": "PRESUPUESTO!E5",
+        "rendimiento": "APU-01!F19"
+      }
+    },
+    {
+      "fila": 6,
+      "descripcion": "Revoque liso de paredes",
+      "unidad": "m2",
+      "hoja": "APU-02",
+      "rendimiento": "12,5",
+      "componentes": [
+        {
+          "codigo": "MT-01",
+          "descripcion": "Cemento gris tipo I (ficticio)",
+          "unidad": "saco",
+          "cantidad": "0,2",
+          "celda": "APU-02!E10"
+        },
+        {
+          "codigo": "MT-02",
+          "descripcion": "Arena lavada (ficticia)",
+          "unidad": "m3",
+          "cantidad": "0,05",
+          "celda": "APU-02!E11"
+        },
+        {
+          "codigo": "MO-01",
+          "descripcion": "Albañil de primera (ficticio)",
+          "unidad": "día",
+          "cantidad": "1",
+          "celda": "APU-02!E16"
+        },
+        {
+          "codigo": "MO-02",
+          "descripcion": "Ayudante (ficticio)",
+          "unidad": "día",
+          "cantidad": "1",
+          "celda": "APU-02!E17"
+        },
+        {
+          "codigo": "EQ-01",
+          "descripcion": "Mezcladora de 1 saco (ficticia)",
+          "unidad": "día",
+          "cantidad": "0,5",
+          "celda": "APU-02!E25"
+        }
+      ],
+      "celdas": {
+        "descripcion": "PRESUPUESTO!D6",
+        "unidad": "PRESUPUESTO!E6",
+        "rendimiento": "APU-02!F19"
+      }
+    },
+    {
+      "fila": 7,
+      "descripcion": "Concreto f'c 250 kgf/cm2 en losa",
+      "unidad": "m3",
+      "hoja": "APU-03",
+      "rendimiento": "7,5",
+      "componentes": [
+        {
+          "codigo": "MT-02",
+          "descripcion": "Arena lavada (ficticia)",
+          "unidad": "m3",
+          "cantidad": "0,55",
+          "celda": "APU-03!E10"
+        },
+        {
+          "codigo": "MT-04",
+          "descripcion": "Piedra picada 3/4 (ficticia)",
+          "unidad": "m3",
+          "cantidad": "0,75",
+          "celda": "APU-03!E11"
+        },
+        {
+          "codigo": "MO-01",
+          "descripcion": "Albañil de primera (ficticio)",
+          "unidad": "día",
+          "cantidad": "1",
+          "celda": "APU-03!E16"
+        },
+        {
+          "codigo": "MO-02",
+          "descripcion": "Ayudante (ficticio)",
+          "unidad": "día",
+          "cantidad": "4",
+          "celda": "APU-03!E17"
+        },
+        {
+          "codigo": "EQ-01",
+          "descripcion": "Mezcladora de 1 saco (ficticia)",
+          "unidad": "día",
+          "cantidad": "1",
+          "celda": "APU-03!E25"
+        },
+        {
+          "codigo": "EQ-03",
+          "descripcion": "Vibrador de concreto (ficticio)",
+          "unidad": "día",
+          "cantidad": "1",
+          "celda": "APU-03!E26"
+        }
+      ],
+      "celdas": {
+        "descripcion": "PRESUPUESTO!D7",
+        "unidad": "PRESUPUESTO!E7",
+        "rendimiento": "APU-03!F19"
+      }
+    },
+    {
+      "fila": 8,
+      "descripcion": "Pintura de caucho en techos",
+      "unidad": "m2",
+      "hoja": "APU-04",
+      "rendimiento": "200",
+      "componentes": [
+        {
+          "codigo": "MT-07",
+          "descripcion": "Pintura de caucho tipo A (ficticia)",
+          "unidad": "galón",
+          "cantidad": "0,08",
+          "celda": "APU-04!E10"
+        },
+        {
+          "codigo": "MT-10",
+          "descripcion": "Sellador de fondo (ficticio)",
+          "unidad": "galón",
+          "cantidad": "0,03",
+          "celda": "APU-04!E11"
+        },
+        {
+          "codigo": "MO-04",
+          "descripcion": "Pintor (ficticio)",
+          "unidad": "día",
+          "cantidad": "1",
+          "celda": "APU-04!E16"
+        },
+        {
+          "codigo": "MO-02",
+          "descripcion": "Ayudante (ficticio)",
+          "unidad": "día",
+          "cantidad": "1",
+          "celda": "APU-04!E17"
+        }
+      ],
+      "celdas": {
+        "descripcion": "PRESUPUESTO!D8",
+        "unidad": "PRESUPUESTO!E8",
+        "rendimiento": "APU-04!F19"
+      }
+    },
+    {
+      "fila": 9,
+      "descripcion": "Picado de friso existente",
+      "unidad": "m2",
+      "hoja": "APU-05",
+      "rendimiento": "14",
+      "componentes": [
+        {
+          "codigo": "MO-02",
+          "descripcion": "Ayudante (ficticio)",
+          "unidad": "día",
+          "cantidad": "2",
+          "celda": "APU-05!E14"
+        },
+        {
+          "codigo": "EQ-06",
+          "descripcion": "Martillo demoledor (ficticio)",
+          "unidad": "día",
+          "cantidad": "1",
+          "celda": "APU-05!E22"
+        }
+      ],
+      "celdas": {
+        "descripcion": "PRESUPUESTO!D9",
+        "unidad": "PRESUPUESTO!E9",
+        "rendimiento": "APU-05!F16"
+      }
+    },
+    {
+      "fila": 10,
+      "descripcion": "Formaleta de madera para columnas",
+      "unidad": "m2",
+      "hoja": "APU-06",
+      "rendimiento": "9,6",
+      "componentes": [
+        {
+          "codigo": "MT-08",
+          "descripcion": "Tabla de madera para encofrado (ficticia)",
+          "unidad": "m2",
+          "cantidad": "1,1",
+          "celda": "APU-06!E10"
+        },
+        {
+          "codigo": "MT-09",
+          "descripcion": "Clavos de 2 1/2 (ficticios)",
+          "unidad": "kg",
+          "cantidad": "0,15",
+          "celda": "APU-06!E11"
+        },
+        {
+          "codigo": "MO-06",
+          "descripcion": "Carpintero de encofrado (ficticio)",
+          "unidad": "día",
+          "cantidad": "1",
+          "celda": "APU-06!E16"
+        },
+        {
+          "codigo": "MO-02",
+          "descripcion": "Ayudante (ficticio)",
+          "unidad": "día",
+          "cantidad": "1",
+          "celda": "APU-06!E17"
+        }
+      ],
+      "celdas": {
+        "descripcion": "PRESUPUESTO!D10",
+        "unidad": "PRESUPUESTO!E10",
+        "rendimiento": "APU-06!F19"
+      }
+    },
+    {
+      "fila": 11,
+      "descripcion": "Revestimiento de cerámica en paredes",
+      "unidad": "m2",
+      "hoja": "APU-07",
+      "rendimiento": "6,4",
+      "componentes": [
+        {
+          "codigo": "MT-12",
+          "descripcion": "Cerámica 30x30 (ficticia)",
+          "unidad": "m2",
+          "cantidad": "1,05",
+          "celda": "APU-07!E10"
+        },
+        {
+          "codigo": "MT-13",
+          "descripcion": "Pego para cerámica (ficticio)",
+          "unidad": "saco",
+          "cantidad": "0,25",
+          "celda": "APU-07!E11"
+        },
+        {
+          "codigo": "MO-01",
+          "descripcion": "Albañil de primera (ficticio)",
+          "unidad": "día",
+          "cantidad": "1",
+          "celda": "APU-07!E16"
+        },
+        {
+          "codigo": "MO-02",
+          "descripcion": "Ayudante (ficticio)",
+          "unidad": "día",
+          "cantidad": "1",
+          "celda": "APU-07!E17"
+        }
+      ],
+      "celdas": {
+        "descripcion": "PRESUPUESTO!D11",
+        "unidad": "PRESUPUESTO!E11",
+        "rendimiento": "APU-07!F19"
+      }
+    },
+    {
+      "fila": 12,
+      "descripcion": "Excavación mecánica para fundaciones",
+      "unidad": "m2",
+      "hoja": "APU-08",
+      "rendimiento": "96",
+      "componentes": [
+        {
+          "codigo": "MO-07",
+          "descripcion": "Operador de equipo pesado (ficticio)",
+          "unidad": "día",
+          "cantidad": "1",
+          "celda": "APU-08!E14"
+        },
+        {
+          "codigo": "MO-02",
+          "descripcion": "Ayudante (ficticio)",
+          "unidad": "día",
+          "cantidad": "1",
+          "celda": "APU-08!E15"
+        },
+        {
+          "codigo": "EQ-04",
+          "descripcion": "Retroexcavadora (ficticia)",
+          "unidad": "día",
+          "cantidad": "1",
+          "celda": "APU-08!E23"
+        }
+      ],
+      "celdas": {
+        "descripcion": "PRESUPUESTO!D12",
+        "unidad": "PRESUPUESTO!E12",
+        "rendimiento": "APU-08!F17"
+      }
+    },
+    {
+      "fila": 13,
+      "descripcion": "Levantamiento de bloques de arcilla e=15 cm",
+      "unidad": "m2",
+      "hoja": "APU-09",
+      "rendimiento": "2",
+      "componentes": [
+        {
+          "codigo": "MT-01",
+          "descripcion": "Cemento gris tipo I (ficticio)",
+          "unidad": "saco",
+          "cantidad": "0,1",
+          "celda": "APU-09!E10"
+        },
+        {
+          "codigo": "MT-02",
+          "descripcion": "Arena lavada (ficticia)",
+          "unidad": "m3",
+          "cantidad": "0,02",
+          "celda": "APU-09!E11"
+        },
+        {
+          "codigo": "MT-03",
+          "descripcion": "Bloque de arcilla 15 cm (ficticio)",
+          "unidad": "und",
+          "cantidad": "12,5",
+          "celda": "APU-09!E12"
+        },
+        {
+          "codigo": "MO-01",
+          "descripcion": "Albañil de primera (ficticio)",
+          "unidad": "día",
+          "cantidad": "1",
+          "celda": "APU-09!E17"
+        },
+        {
+          "codigo": "MO-02",
+          "descripcion": "Ayudante (ficticio)",
+          "unidad": "día",
+          "cantidad": "2",
+          "celda": "APU-09!E18"
+        },
+        {
+          "codigo": "EQ-02",
+          "descripcion": "Andamio tubular (ficticio)",
+          "unidad": "día",
+          "cantidad": "2",
+          "celda": "APU-09!E26"
+        }
+      ],
+      "celdas": {
+        "descripcion": "PRESUPUESTO!D13",
+        "unidad": "PRESUPUESTO!E13",
+        "rendimiento": "APU-09!F20"
+      }
+    },
+    {
+      "fila": 14,
+      "descripcion": "Demoler friso en paredes",
+      "unidad": "m2",
+      "hoja": "APU-10",
+      "rendimiento": "25",
+      "componentes": [
+        {
+          "codigo": "MO-02",
+          "descripcion": "Ayudante (ficticio)",
+          "unidad": "día",
+          "cantidad": "2",
+          "celda": "APU-10!E14"
+        },
+        {
+          "codigo": "EQ-06",
+          "descripcion": "Martillo demoledor (ficticio)",
+          "unidad": "día",
+          "cantidad": "1",
+          "celda": "APU-10!E22"
+        }
+      ],
+      "celdas": {
+        "descripcion": "PRESUPUESTO!D14",
+        "unidad": "PRESUPUESTO!E14",
+        "rendimiento": "APU-10!F16"
+      }
+    }
+  ]
+}

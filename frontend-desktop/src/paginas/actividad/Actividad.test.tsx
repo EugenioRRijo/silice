@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { fijarCsrf } from "../../api/cliente";
@@ -299,7 +299,8 @@ describe("Actividad: el calendario cabe en su caja", () => {
     try {
       montar();
       await calendario();
-      expect(asignados).toContain(900);
+      // El desplazamiento lo asigna un useEffect que corre después de pintar: se espera a que ocurra.
+      await waitFor(() => expect(asignados).toContain(900));
     } finally {
       ancho.mockRestore();
       izquierda.mockRestore();

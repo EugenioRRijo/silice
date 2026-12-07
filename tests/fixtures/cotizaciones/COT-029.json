@@ -1,0 +1,31 @@
+{
+  "id": "COT-029",
+  "formato": "texto",
+  "archivo": "COT-029.txt",
+  "lineas": [
+    {
+      "insumo": "Cemento Portland tipo I",
+      "unidad": "saco",
+      "precio": "362,12",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-08",
+      "validez_dias": null,
+      "proveedor": "Ferrevial Quenaro",
+      "iva_incluido": true,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Base granular",
+      "unidad": "m3",
+      "precio": "968,59",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-08",
+      "validez_dias": null,
+      "proveedor": "Ferrevial Quenaro",
+      "iva_incluido": true,
+      "flete_aparte": true
+    }
+  ]
+}

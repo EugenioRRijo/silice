@@ -1,0 +1,55 @@
+{
+  "id": "COT-014",
+  "formato": "texto",
+  "archivo": "COT-014.txt",
+  "lineas": [
+    {
+      "insumo": "Piedra picada 3/4\"",
+      "unidad": "m3",
+      "precio": "1.222,00",
+      "moneda": "Bs",
+      "tasa_declarada": null,
+      "fecha": "2026-10-21",
+      "validez_dias": 7,
+      "proveedor": "Asfaltos Miravel C.A.",
+      "iva_incluido": false,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Cemento Portland tipo I",
+      "unidad": "saco",
+      "precio": "489,11",
+      "moneda": "Bs",
+      "tasa_declarada": null,
+      "fecha": "2026-10-21",
+      "validez_dias": 7,
+      "proveedor": "Asfaltos Miravel C.A.",
+      "iva_incluido": false,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Alquiler de vibrocompactador",
+      "unidad": "día",
+      "precio": "8.248,78",
+      "moneda": "Bs",
+      "tasa_declarada": null,
+      "fecha": "2026-10-21",
+      "validez_dias": 7,
+      "proveedor": "Asfaltos Miravel C.A.",
+      "iva_incluido": false,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Mezcla asfáltica en caliente",
+      "unidad": "t",
+      "precio": "4.256,58",
+      "moneda": "Bs",
+      "tasa_declarada": null,
+      "fecha": "2026-10-21",
+      "validez_dias": 7,
+      "proveedor": "Asfaltos Miravel C.A.",
+      "iva_incluido": false,
+      "flete_aparte": null
+    }
+  ]
+}

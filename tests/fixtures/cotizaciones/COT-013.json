@@ -1,0 +1,31 @@
+{
+  "id": "COT-013",
+  "formato": "texto",
+  "archivo": "COT-013.txt",
+  "lineas": [
+    {
+      "insumo": "Arena lavada",
+      "unidad": "m3",
+      "precio": "966,55",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-11-08",
+      "validez_dias": 15,
+      "proveedor": "Asfaltos Miravel C.A.",
+      "iva_incluido": true,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Piedra picada 3/4\"",
+      "unidad": "m3",
+      "precio": "1.463,00",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-11-08",
+      "validez_dias": 15,
+      "proveedor": "Asfaltos Miravel C.A.",
+      "iva_incluido": true,
+      "flete_aparte": true
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "id": "COT-006",
+  "formato": "texto",
+  "archivo": "COT-006.txt",
+  "lineas": [
+    {
+      "insumo": "Alquiler de motoniveladora",
+      "unidad": "día",
+      "precio": "32.593,10",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-23",
+      "validez_dias": null,
+      "proveedor": "Agregados Turbián C.A.",
+      "iva_incluido": false,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Piedra picada 3/4\"",
+      "unidad": "m3",
+      "precio": "1.574,64",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-23",
+      "validez_dias": null,
+      "proveedor": "Agregados Turbián C.A.",
+      "iva_incluido": false,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Gasoil",
+      "unidad": "l",
+      "precio": "23,76",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-23",
+      "validez_dias": null,
+      "proveedor": "Agregados Turbián C.A.",
+      "iva_incluido": false,
+      "flete_aparte": true
+    }
+  ]
+}

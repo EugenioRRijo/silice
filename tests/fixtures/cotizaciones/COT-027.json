@@ -1,0 +1,43 @@
+{
+  "id": "COT-027",
+  "formato": "texto",
+  "archivo": "COT-027.txt",
+  "lineas": [
+    {
+      "insumo": "Cemento Portland tipo I",
+      "unidad": "saco",
+      "precio": "437,38",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-06",
+      "validez_dias": 2,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": null,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Brocal prefabricado de concreto",
+      "unidad": "ml",
+      "precio": "843,34",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-06",
+      "validez_dias": 2,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": null,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Pintura de tráfico blanca",
+      "unidad": "galón",
+      "precio": "1.031,02",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-10-06",
+      "validez_dias": 2,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": null,
+      "flete_aparte": true
+    }
+  ]
+}

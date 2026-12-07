@@ -1,0 +1,31 @@
+{
+  "id": "COT-004",
+  "formato": "pdf",
+  "archivo": "COT-004.pdf",
+  "lineas": [
+    {
+      "insumo": "Imprimación asfáltica MC-30",
+      "unidad": "l",
+      "precio": "1,27",
+      "moneda": "USD",
+      "tasa_declarada": null,
+      "fecha": "2026-10-21",
+      "validez_dias": 2,
+      "proveedor": "Asfaltos Miravel C.A.",
+      "iva_incluido": false,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Tubo de concreto de 36\"",
+      "unidad": "ml",
+      "precio": "121,05",
+      "moneda": "USD",
+      "tasa_declarada": null,
+      "fecha": "2026-10-21",
+      "validez_dias": 2,
+      "proveedor": "Asfaltos Miravel C.A.",
+      "iva_incluido": false,
+      "flete_aparte": true
+    }
+  ]
+}

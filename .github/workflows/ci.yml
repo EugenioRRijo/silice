@@ -32,12 +32,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout con historia completa
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Instalar uv
-        uses: astral-sh/setup-uv@v10.1.0 # sin etiqueta flotante v10: version exacta
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
         with:
           version: "0.11.9"
           enable-cache: true
@@ -79,6 +79,28 @@ jobs:
       - name: Meta de datos (naturaleza de los datos, NORMAS.md seccion 1)
         run: uv run --no-sync python scripts/meta_datos.py
 
+      # R8 de la auditoría del tutor (2026-12-03): vigilancia de dependencias en cada corrida.
+      # La auditoría y sus excepciones viven en un solo lugar, el del instalador:
+      # instalador/auditar.py (pip-audit fijado) y docs/pip-audit-aceptadas.toml (rulings).
+      # Aquí se audita el candado entero (todos los extras y grupos), no solo lo que viaja.
+      # NO BLOQUEANTES por ahora: el 2026-12-03, en local, pip-audit halló 13 abiertas (filelock
+      # 3.32.4, por torch y huggingface-hub, una alta; setuptools 84.0.0, una baja) y npm audit,
+      # 1 crítica y 2 altas (cross-spawn, react-router, vite). Quitar `continue-on-error` cuando
+      # Eugenio actualice los candados o anote cada ruling.
+      - name: pip-audit del candado (no bloqueante; ver comentario)
+        continue-on-error: true
+        run: |
+          uv export --frozen --no-emit-project --no-hashes --all-extras --all-groups \
+            --output-file "$RUNNER_TEMP/req-todas.txt"
+          uv run --no-sync python instalador/auditar.py \
+            --capa todas="$RUNNER_TEMP/req-todas.txt" --salida "$RUNNER_TEMP/pip-audit.json" \
+            || { cat "$RUNNER_TEMP/pip-audit.json"; exit 1; }
+
+      - name: npm audit de la interfaz, umbral alto (no bloqueante; ver comentario)
+        continue-on-error: true
+        working-directory: frontend-desktop
+        run: npm audit --audit-level=high
+
   pruebas:
     name: pruebas (${{ matrix.etiqueta }})
     runs-on: ${{ matrix.os }}
@@ -98,25 +120,26 @@ jobs:
             trozo: ""
             cobertura: >-
               --cov=core --cov=ml --cov=api --cov=adapters --cov=seguridad --cov=paquete
-              --cov=asistente --cov=operacion --cov-report=term
+              --cov=asistente --cov=operacion --cov=aplicacion --cov=produccion --cov=fusion
+              --cov-report=term
           - { os: windows-latest, etiqueta: "windows-latest 1/4", trozo: "1/4", cobertura: "" }
           - { os: windows-latest, etiqueta: "windows-latest 2/4", trozo: "2/4", cobertura: "" }
           - { os: windows-latest, etiqueta: "windows-latest 3/4", trozo: "3/4", cobertura: "" }
           - { os: windows-latest, etiqueta: "windows-latest 4/4", trozo: "4/4", cobertura: "" }
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # C3 y C5 de la meta leen el historial y la etiqueta v0.5.0
 
       - name: Instalar uv
-        uses: astral-sh/setup-uv@v10.1.0 # sin etiqueta flotante v10: version exacta
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
         with:
           version: "0.11.9"
           enable-cache: true
 
       - name: Cache del modelo de similitud
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/huggingface
           key: hf-${{ runner.os }}-paraphrase-multilingual-MiniLM-L12-v2
@@ -163,6 +186,10 @@ jobs:
           uv run --no-sync python scripts/meta_silice.py
           --version 0.7.0 --hasta S2-2 --junit reporte-pruebas.xml
 
+      - name: Cobertura global >= 90 % (auditoría del tutor 2026-12-03, H19 y R13)
+        if: runner.os == 'Linux'
+        run: uv run --no-sync coverage report --fail-under=90
+
       - name: Cobertura de core >= 80 % (RNF-06)
         if: runner.os == 'Linux'
         run: uv run --no-sync coverage report --include="core/*" --fail-under=80
@@ -191,10 +218,10 @@ jobs:
         working-directory: frontend-desktop
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Instalar Node 22
-        uses: actions/setup-node@v6.5.0 # etiqueta exacta, sin v6 flotante
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
           cache: npm

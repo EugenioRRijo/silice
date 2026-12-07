@@ -1,0 +1,31 @@
+{
+  "id": "COT-023",
+  "formato": "texto",
+  "archivo": "COT-023.txt",
+  "lineas": [
+    {
+      "insumo": "Sub-base granular",
+      "unidad": "m3",
+      "precio": "705,18",
+      "moneda": "Bs",
+      "tasa_declarada": "36,5",
+      "fecha": "2026-09-29",
+      "validez_dias": 3,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": null,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Imprimación asfáltica MC-30",
+      "unidad": "l",
+      "precio": "37,96",
+      "moneda": "Bs",
+      "tasa_declarada": "36,5",
+      "fecha": "2026-09-29",
+      "validez_dias": 3,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": null,
+      "flete_aparte": false
+    }
+  ]
+}
