@@ -27,7 +27,7 @@ from aplicacion.hoja.plan import con_plan_por_rendimientos
 from aplicacion.hoja.versiones import VersionAbierta, _modelo, completar_composiciones
 from aplicacion.proyectos import proyecto_por_nombre
 from aplicacion.tablas_medicion import guardar_notas
-from core import models
+from core import models, reloj
 from core.budget import (
     cotizar_insumo,
     guardar_edicion,
@@ -294,7 +294,7 @@ def crear_primera_version(
                 valor_nuevo=nuevo_codigo,
                 fuente=fuente,
                 responsable=responsable,
-                fecha_hora=ahora or datetime.now(),
+                fecha_hora=ahora or reloj.ahora_sin_zona(),
             )
         )
         sesion.flush()

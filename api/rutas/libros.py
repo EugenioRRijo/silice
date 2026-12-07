@@ -101,6 +101,7 @@ from adapters.hoja_empresa.perfil_apu_por_hoja import (
     perfiles_apu_por_hoja,
 )
 from adapters.hoja_empresa.visual import LibroVisual, replicar_libro
+from api import sesion_web
 from api.dependencias import USUARIO_API, SesionDep
 from api.errores import rechazo
 from api.presentacion import exacto, exacto_o_nada, exacto_sin_ceros, monto, porcentaje
@@ -570,7 +571,7 @@ UsuarioDep = Annotated[str, Depends(_usuario)]
 def _ahora() -> datetime:
     """La hora en que queda la fila del historial y la fecha de emisión del PDF de hallazgos. La
     auditoría nunca depende del reloj (misma petición, misma respuesta)."""
-    return datetime.now().replace(microsecond=0)
+    return sesion_web.ahora().replace(microsecond=0)
 
 
 def _guardar(registrar: Callable[[Session], object]) -> str | None:
