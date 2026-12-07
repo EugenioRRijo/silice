@@ -494,16 +494,29 @@ def _incorpora_dominio(padres_de_referencia: Sequence[str], rango: str) -> bool:
     return False
 
 
+def _partida_de_la_rama(primer_padre: str, padre: str) -> list[str]:
+    """Punto de partida original de la rama: `V^1`, con V el primer commit propio de la rama en
+    su linea de primer padre (el ultimo de `git rev-list --first-parent primer_padre..padre`).
+    Sirve cuando la rama trajo `main` adentro y la base comun ya no lo refleja. Vacia si no hay.
+    """
+    propios = _git("rev-list", "--first-parent", f"{primer_padre}..{padre}")
+    if not propios:
+        return []
+    return _git("rev-parse", "--verify", "--quiet", f"{propios[-1]}^")
+
+
 def _ramas_adaptador(base: str) -> list[tuple[str, list[str]]]:
     """Ramas fusionadas que **incorporan** un dominio, con los archivos de `core/` que cambian.
 
     Una rama cuenta como incorporacion de un dominio si su rango (`primer_padre...tope`, es decir
     lo que la rama introdujo respecto de su punto de partida) **crea un directorio de primer
     nivel nuevo** bajo `adapters/` o `ml/` (`adapters/<X>/` o `ml/<X>/`), sin ningun archivo en el
-    primer padre **o** en la base comun de ambos padres (`git merge-base`): asi un dominio que
-    entra en dos PR, o que `main` crea en paralelo, cuenta en el segundo. Un archivo suelto nuevo
-    directamente en `adapters/` o `ml/` tambien cuenta, y los renombres se miran como altas
-    (`--no-renames`): crear un dominio moviendo archivos es crearlo. Todo en la duda cuenta. Es
+    primer padre, en la base comun de ambos padres (`git merge-base`) **o** en el punto de partida
+    original de la rama (`V^1`, ver `_partida_de_la_rama`): asi un dominio que entra en dos PR, o
+    que `main` crea en paralelo, cuenta en el segundo aunque la rama haya traido `main` adentro.
+    Un archivo suelto nuevo directamente en `adapters/` o `ml/` tambien cuenta, y los renombres
+    se miran como altas (`--no-renames`): crear un dominio moviendo archivos es crearlo. Todo en
+    la duda cuenta. Es
     la lectura de NORMAS.md:44 («el nucleo no cambia cuando se agrega un dominio») y de
     NORMAS.md:168 («escribir un adaptador nuevo consiste en crear `adapters/<dominio>/`»), por
     decision de Eugenio del 2026-12-07; la unidad de la que habla la evidencia es
@@ -514,10 +527,12 @@ def _ramas_adaptador(base: str) -> list[tuple[str, list[str]]]:
     ajenas al dominio) no es incorporar un dominio: sus commits los cubre la regla por commit de
     `estado_nucleo_intacto`, que no cambia.
 
-    Limites que quedan: la regla mira cada PR por separado (un dominio troceado en varios PR
-    lo atrapa el segundo por la base comun, no el primero si este no toca `core/`); un dominio
-    anidado `adapters/<dom>/<sub>/` no cuenta como nuevo porque NORMAS.md:168 ya exige
-    `adapters/<dominio>/`; y en `ml/` «dominio» es la carpeta de tecnica de primer nivel.
+    Limites que quedan: la regla mira cada PR por separado. Un dominio troceado en PR sucesivos
+    donde el segundo NACE DESPUES de fusionar el primero no se atrapa por PR (escenario 2a): lo
+    cubren la revision humana y NORMAS.md:168; el primer PR de un dominio que no toca `core/`
+    tampoco falla; un dominio anidado `adapters/<dom>/<sub>/` no cuenta como nuevo porque
+    NORMAS.md:168 ya exige `adapters/<dominio>/`; y en `ml/` «dominio» es la
+    carpeta de tecnica de primer nivel.
 
     Solo se miran las fusiones de la **linea principal** (las de `--first-parent`): una fusion de
     `main` *hacia dentro* de una rama en curso tiene los papeles invertidos (su segundo padre es la
@@ -538,7 +553,9 @@ def _ramas_adaptador(base: str) -> list[tuple[str, list[str]]]:
                 continue  # main traida a la rama: este padre ya esta en la base
             rango = f"{padres[0]}...{padre}"
             comun = _git("merge-base", padres[0], padre)
-            if not _incorpora_dominio([padres[0], *comun], rango):
+            if not _incorpora_dominio(
+                [padres[0], *comun, *_partida_de_la_rama(padres[0], padre)], rango
+            ):
                 continue
             archivos = _git("diff", "--no-renames", "--name-only", rango, "--", "core")
             ramas.append((f"{sha[:8]} {asunto}", archivos))
