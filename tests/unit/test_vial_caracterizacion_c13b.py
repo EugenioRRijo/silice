@@ -271,7 +271,8 @@ def test_capa_suministro_exime_la_dosis_y_limpieza_valida_en_riego() -> None:
     [
         (
             ValueError,
-            "demarcación desconocida: 'x' (se esperaba continua, discontinua, superficie, captafaros)",
+            "demarcación desconocida: 'x' (se esperaba continua, discontinua, superficie, "
+            "captafaros)",
             ("x", 1),
         ),
         (ValueError, "las lineas de demarcación deben ser un entero ≥ 1: 0", ("continua", 0)),
