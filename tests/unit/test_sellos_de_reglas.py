@@ -26,8 +26,9 @@ RAIZ = Path(__file__).resolve().parents[2]
 ETIQUETA = "reglas-congeladas-2026-12-07"
 
 #: Los de la etiqueta: las reglas (con los diez módulos de `adapters/hoja_empresa/reglas/`),
-#: los umbrales, `causas_raiz.py`, el plan no circular, la taxonomía, `libros.py` y los catorce
-#: módulos de `aplicacion/hoja/`. Qué commit explica cada huella: el acta del 2026-12-07.
+#: los umbrales, `causas_raiz.py`, el plan no circular, la taxonomía, `libros.py`, los catorce
+#: módulos de `aplicacion/hoja/` y lo que calcula la cifra de detección. Qué commit explica cada
+#: huella: el acta del 2026-12-07.
 SELLOS: dict[str, str] = {
     "core/verification/reglas.py": (
         "e4fb1579d25e38dcdb3348a4f4b01fd253ca404dc5b24f0a5f0586341ba8f8c2"
@@ -124,6 +125,27 @@ SELLOS: dict[str, str] = {
     ),
     "aplicacion/hoja/versiones.py": (
         "e3ccbb527441f4400ba1e4244b26ac30fc5ceff199ce8c923ad485596240a6c8"
+    ),
+    # Lo que calcula la cifra de detección (acta del 2026-12-07, «El cálculo de la cifra»): el
+    # conteo, el modo oficial, el criterio de fracaso, el descuento de hallazgos previos, el
+    # kappa por partida, la siembra de la taxonomía y el intervalo de Wilson.
+    "asistente/experimento/metricas.py": (
+        "0000000000000000000000000000000000000000000000000000000000000000"
+    ),
+    "scripts/hallazgos_previos.py": (
+        "0000000000000000000000000000000000000000000000000000000000000000"
+    ),
+    "scripts/inyector_fallas.py": (
+        "0000000000000000000000000000000000000000000000000000000000000000"
+    ),
+    "scripts/medir_auditoria_libro.py": (
+        "0000000000000000000000000000000000000000000000000000000000000000"
+    ),
+    "scripts/medir_inyeccion.py": (
+        "0000000000000000000000000000000000000000000000000000000000000000"
+    ),
+    "scripts/medir_partidas.py": (
+        "0000000000000000000000000000000000000000000000000000000000000000"
     ),
 }
 
