@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Callable
+from dataclasses import dataclass
 from decimal import Decimal
 
 from openpyxl.formula.translate import Translator
@@ -59,70 +61,89 @@ def _columna_fin(h: HojaSalida, fila_enc: int) -> int | None:
     return None
 
 
-def extender_semanas(ctx: Contexto, ev: Evaluador) -> int:
-    """Extiende el bloque de semanas si la obra lo necesita; devuelve las semanas añadidas."""
+@dataclass(frozen=True, slots=True)
+class _Bloque:
+    """Dónde está el bloque de semanas del CRONOGRAMA."""
+
+    hoja: HojaSalida
+    fila: int
+    c_ini: int
+    c_fin: int
+    n: int
+    col_fin: int  # columna "Fin" de la tabla de partidas
+
+
+def _localizar(ctx: Contexto) -> _Bloque | None:
     h = next((x for x in ctx.salida.hojas.values() if ctx.es(x.nombre, "CRONOGRAMA")), None)
     if h is None:
-        return 0
+        return None
     bloque = _bloque_semanas(h)
     if bloque is None:
-        return 0
+        return None
     fila_enc, c_ini, c_fin, n = bloque
     col_fin = _columna_fin(h, fila_enc)
     if col_fin is None:
-        return 0
+        return None
+    return _Bloque(h, fila_enc, c_ini, c_fin, n, col_fin)
+
+
+def _duracion_semana(ctx: Contexto, ev: Evaluador, h: HojaSalida) -> Decimal | None:
+    """Días de una semana (nombre DSEM), o None si falta o no es positivo."""
     dsem_txt = ctx.nombres.get("DSEM")
-    dsem = None
-    if dsem_txt:
-        try:
-            v = ev.formula(dsem_txt, h.nombre)
-        except NoSoportado:  # función desconocida o presupuesto agotado: no se extiende
-            v = None
-        dsem = v if isinstance(v, Decimal) and v > 0 else None
-    if dsem is None:
-        return 0
+    if not dsem_txt:
+        return None
+    try:
+        v = ev.formula(dsem_txt, h.nombre)
+    except NoSoportado:  # función desconocida o presupuesto agotado: no se extiende
+        return None
+    return v if isinstance(v, Decimal) and v > 0 else None
+
+
+def _fin_de_obra(ev: Evaluador, b: _Bloque) -> Decimal:
+    """Mayor valor de la columna "Fin" bajo el encabezado."""
     fin = Decimal(0)
-    for (f, c), _cel in h.celdas.items():
-        if c == col_fin and f > fila_enc:
-            v = ev.celda(h.nombre, f, c)
+    for f, c in b.hoja.celdas:
+        if c == b.col_fin and f > b.fila:
+            v = ev.celda(b.hoja.nombre, f, c)
             if isinstance(v, Decimal) and v > fin:
                 fin = v
+    return fin
+
+
+def _semanas_necesarias(fin: Decimal, dsem: Decimal) -> int | None:
+    """Semanas que pide la obra, o None si no caben en ninguna hoja."""
     try:
         cociente = fin / dsem
     except ArithmeticError:  # desborde del contexto decimal: no cabe en ninguna hoja
-        cociente = None
-    if cociente is None or not cociente.is_finite() or cociente > _MAX_COLUMNA:
-        semanas = None
-    else:
-        semanas = max(_MINIMO, math.ceil(cociente))
-    if semanas is not None and semanas - n <= 0:
-        return 0
-    if semanas is None or c_fin + (semanas - n) > _MAX_COLUMNA:
-        ctx.salida.anotar(
-            "Semanas del cronograma no añadidas",
-            None,
-            f"{h.nombre}!{letra(c_ini)}{fila_enc}",
-            f"la obra necesitaría más semanas de las que caben hasta la columna XFD (la última de "
-            f"Excel); el bloque se dejó con sus {n} semanas",
-        )
-        return 0
-    extra = semanas - n
+        return None
+    if not cociente.is_finite() or cociente > _MAX_COLUMNA:
+        return None
+    return max(_MINIMO, math.ceil(cociente))
 
-    ultima = letra(c_fin)
+
+def _copiar_ultima_columna(b: _Bloque, extra: int) -> None:
+    """Copia la última columna de semanas `extra` veces, con fórmulas trasladadas y su estilo."""
+    h = b.hoja
+    ultima = letra(b.c_fin)
     for (f, c), cel in sorted(h.celdas.items()):
-        if c != c_fin:
+        if c != b.c_fin:
             continue
         for i in range(1, extra + 1):
             nueva = CeldaSalida(estilo=cel.estilo, respaldo=None)
-            if f == fila_enc:
-                nueva.valor = Decimal(n + i)
+            if f == b.fila:
+                nueva.valor = Decimal(b.n + i)
             elif cel.formula:
                 nueva.formula = Translator(cel.formula, origin=f"{ultima}{f}").translate_formula(
-                    f"{letra(c_fin + i)}{f}"
+                    f"{letra(b.c_fin + i)}{f}"
                 )
             else:
                 nueva.valor = cel.valor
-            h.celdas[(f, c_fin + i)] = nueva
+            h.celdas[(f, b.c_fin + i)] = nueva
+
+
+def _ampliar_geometria(b: _Bloque, extra: int) -> None:
+    """Anchos, combinadas, formato condicional y área de impresión de la hoja del cronograma."""
+    h, c_fin = b.hoja, b.c_fin
     if c_fin in h.anchos:
         for i in range(1, extra + 1):
             h.anchos[c_fin + i] = h.anchos[c_fin]
@@ -133,28 +154,66 @@ def extender_semanas(ctx: Contexto, ev: Evaluador) -> int:
     if "area" in h.impresion:
         h.impresion["area"] = _ampliar_texto(h.impresion["area"], c_fin, extra)
 
-    # Rangos que leen el bloque de semanas, en esta hoja y en las demás.
+
+def _reescribir_lectores(ctx: Contexto, b: _Bloque, extra: int) -> None:
+    """Amplía los rangos que leen el bloque de semanas, en esta hoja y en las demás."""
+
+    def ampliar(formula: str, hoja: HojaSalida) -> str | None:
+        return _ampliar_formula(formula, hoja.nombre, b.hoja.nombre, b.c_ini, b.c_fin, extra, b.n)
+
     for hoja in ctx.salida.hojas.values():
         for cel in hoja.celdas.values():
-            if not cel.formula:
-                continue
-            nueva = _ampliar_formula(cel.formula, hoja.nombre, h.nombre, c_ini, c_fin, extra, n)
+            nueva = ampliar(cel.formula, hoja) if cel.formula else None
             if nueva is not None:
                 cel.formula = nueva
     for hoja in ctx.salida.hojas.values():
         for g in hoja.graficos:
             for serie in g.series:
-                for k in ("name", "categories", "values"):
-                    v = serie.get(k)
-                    if isinstance(v, str) and v.startswith("="):
-                        nueva = _ampliar_formula(v, hoja.nombre, h.nombre, c_ini, c_fin, extra, n)
-                        if nueva is not None:
-                            serie[k] = nueva
+                _reescribir_serie(serie, lambda v, hoja=hoja: ampliar(v, hoja))
+
+
+def _reescribir_serie(serie: dict, ampliar: Callable[[str], str | None]) -> None:
+    for k in ("name", "categories", "values"):
+        v = serie.get(k)
+        if isinstance(v, str) and v.startswith("="):
+            nueva = ampliar(v)
+            if nueva is not None:
+                serie[k] = nueva
+
+
+def _anotar_no_anadidas(ctx: Contexto, b: _Bloque) -> None:
+    ctx.salida.anotar(
+        "Semanas del cronograma no añadidas",
+        None,
+        f"{b.hoja.nombre}!{letra(b.c_ini)}{b.fila}",
+        f"la obra necesitaría más semanas de las que caben hasta la columna XFD (la última de "
+        f"Excel); el bloque se dejó con sus {b.n} semanas",
+    )
+
+
+def extender_semanas(ctx: Contexto, ev: Evaluador) -> int:
+    """Extiende el bloque de semanas si la obra lo necesita; devuelve las semanas añadidas."""
+    b = _localizar(ctx)
+    if b is None:
+        return 0
+    dsem = _duracion_semana(ctx, ev, b.hoja)
+    if dsem is None:
+        return 0
+    semanas = _semanas_necesarias(_fin_de_obra(ev, b), dsem)
+    if semanas is not None and semanas - b.n <= 0:
+        return 0
+    if semanas is None or b.c_fin + (semanas - b.n) > _MAX_COLUMNA:
+        _anotar_no_anadidas(ctx, b)
+        return 0
+    extra = semanas - b.n
+    _copiar_ultima_columna(b, extra)
+    _ampliar_geometria(b, extra)
+    _reescribir_lectores(ctx, b, extra)
     ctx.salida.anotar(
         "Semanas del cronograma",
         semanas,
-        f"{h.nombre}!{letra(c_ini)}{fila_enc}",
-        f"la obra dura más de {n} semanas: se añadieron {extra} columnas al Gantt y a la curva S",
+        f"{b.hoja.nombre}!{letra(b.c_ini)}{b.fila}",
+        f"la obra dura más de {b.n} semanas: se añadieron {extra} columnas al Gantt y a la curva S",
     )
     return extra
 

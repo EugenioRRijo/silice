@@ -105,54 +105,68 @@ def _nombre_inseguro(nombre: str) -> bool:
     )
 
 
-def abrir_zip(datos: bytes) -> dict[str, bytes]:
-    """Los archivos del paquete por nombre, o `PaqueteRechazado`. No toca el disco."""
+def _abrir_zipfile(datos: bytes) -> zipfile.ZipFile:
     if len(datos) > LIMITE_ARCHIVO:
         raise PaqueteRechazado(
             f"El archivo pesa {len(datos)} bytes y el máximo es {LIMITE_ARCHIVO} (20 MiB). "
             "Pida al emisor un paquete más pequeño."
         )
     try:
-        zip_ = zipfile.ZipFile(io.BytesIO(datos))
+        return zipfile.ZipFile(io.BytesIO(datos))
     # `NotImplementedError`: un byte dañado en la versión del ZIP («zip file version 23.5»).
     except (zipfile.BadZipFile, OSError, ValueError, NotImplementedError):
         raise PaqueteRechazado(
             "El archivo no es un paquete de Silice válido (el ZIP está dañado). Pida uno nuevo."
         ) from None
+
+
+def _validar_entradas(informacion: list[zipfile.ZipInfo]) -> None:
+    """Nombres repetidos, rutas inseguras, no admitidos, cifrados o con otra compresión."""
+    repetidos = [n for n, c in Counter(i.filename for i in informacion).items() if c > 1]
+    if repetidos:
+        raise PaqueteRechazado(f"El paquete repite el archivo {repetidos[0]!r}: es inseguro.")
+    for i in informacion:
+        if _nombre_inseguro(i.filename):
+            raise PaqueteRechazado(f"El paquete trae una ruta insegura: {i.filename!r}.")
+        if i.filename not in ADMITIDOS:
+            raise PaqueteRechazado(f"El paquete trae un archivo no admitido: {i.filename!r}.")
+        if i.flag_bits & 0x1:
+            raise PaqueteRechazado(f"El archivo {i.filename!r} del paquete está cifrado.")
+        if i.compress_type not in METODOS_ADMITIDOS:
+            raise PaqueteRechazado(
+                f"El archivo {i.filename!r} usa un método de compresión no admitido."
+            )
+
+
+def _leer_entrada(zip_: zipfile.ZipFile, i: zipfile.ZipInfo) -> bytes:
+    """Hasta `LIMITE_ENTRADA + 1` octetos de la entrada; un ZIP dañado es `PaqueteRechazado`."""
+    try:
+        with zip_.open(i) as flujo:
+            return flujo.read(LIMITE_ENTRADA + 1)
+    except (
+        zipfile.BadZipFile,
+        EOFError,
+        OSError,
+        RuntimeError,
+        NotImplementedError,
+        ValueError,  # un desplazamiento dañado da «negative seek value» al abrir la entrada
+        zlib.error,  # un flujo DEFLATE dañado no es BadZipFile: tampoco debe escapar
+    ):
+        raise PaqueteRechazado(
+            f"El archivo {i.filename!r} del paquete está dañado. Pida uno nuevo."
+        ) from None
+
+
+def abrir_zip(datos: bytes) -> dict[str, bytes]:
+    """Los archivos del paquete por nombre, o `PaqueteRechazado`. No toca el disco."""
+    zip_ = _abrir_zipfile(datos)
     with zip_:
         informacion = zip_.infolist()
-        repetidos = [n for n, c in Counter(i.filename for i in informacion).items() if c > 1]
-        if repetidos:
-            raise PaqueteRechazado(f"El paquete repite el archivo {repetidos[0]!r}: es inseguro.")
-        for i in informacion:
-            if _nombre_inseguro(i.filename):
-                raise PaqueteRechazado(f"El paquete trae una ruta insegura: {i.filename!r}.")
-            if i.filename not in ADMITIDOS:
-                raise PaqueteRechazado(f"El paquete trae un archivo no admitido: {i.filename!r}.")
-            if i.flag_bits & 0x1:
-                raise PaqueteRechazado(f"El archivo {i.filename!r} del paquete está cifrado.")
-            if i.compress_type not in METODOS_ADMITIDOS:
-                raise PaqueteRechazado(
-                    f"El archivo {i.filename!r} usa un método de compresión no admitido."
-                )
+        _validar_entradas(informacion)
         contenido: dict[str, bytes] = {}
         total = 0
         for i in informacion:
-            try:
-                with zip_.open(i) as flujo:
-                    octetos = flujo.read(LIMITE_ENTRADA + 1)
-            except (
-                zipfile.BadZipFile,
-                EOFError,
-                OSError,
-                RuntimeError,
-                NotImplementedError,
-                ValueError,  # un desplazamiento dañado da «negative seek value» al abrir la entrada
-                zlib.error,  # un flujo DEFLATE dañado no es BadZipFile: tampoco debe escapar
-            ):
-                raise PaqueteRechazado(
-                    f"El archivo {i.filename!r} del paquete está dañado. Pida uno nuevo."
-                ) from None
+            octetos = _leer_entrada(zip_, i)
             if len(octetos) > LIMITE_ENTRADA:
                 raise PaqueteRechazado(
                     f"El archivo {i.filename!r} descomprimido excede {LIMITE_ENTRADA} bytes."
