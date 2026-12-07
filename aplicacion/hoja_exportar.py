@@ -86,28 +86,40 @@ def _sanear(valor: Any) -> Any:
     if isinstance(valor, str):
         return _PROHIBIDOS.sub(SUSTITUTO, valor)
     if is_dataclass(valor) and not isinstance(valor, type):
-        cambios = {}
-        for campo in fields(valor):
-            if campo.init:
-                antes = getattr(valor, campo.name)
-                despues = _sanear(antes)
-                if despues is not antes:
-                    cambios[campo.name] = despues
-        return replace(valor, **cambios) if cambios else valor
+        return _sanear_dataclass(valor)
     if isinstance(valor, Mapping):
-        pares = [(_sanear(k), _sanear(v)) for k, v in valor.items()]
-        if all(k is a and v is b for (k, v), (a, b) in zip(pares, valor.items(), strict=True)):
-            return valor
-        pares = _sin_choques(pares, list(valor))
-        return type(valor)(pares) if isinstance(valor, dict) else dict(pares)
+        return _sanear_mapa(valor)
     if isinstance(valor, (list, tuple, set, frozenset)):
-        elementos = [_sanear(e) for e in valor]
-        if all(a is b for a, b in zip(elementos, valor, strict=True)):
-            return valor
-        if isinstance(valor, tuple) and hasattr(valor, "_fields"):  # una tupla con nombre
-            return type(valor)(*elementos)
-        return type(valor)(elementos)
+        return _sanear_coleccion(valor)
     return valor
+
+
+def _sanear_dataclass(valor: Any) -> Any:
+    cambios = {}
+    for campo in fields(valor):
+        if campo.init:
+            antes = getattr(valor, campo.name)
+            despues = _sanear(antes)
+            if despues is not antes:
+                cambios[campo.name] = despues
+    return replace(valor, **cambios) if cambios else valor
+
+
+def _sanear_mapa(valor: Mapping[Any, Any]) -> Any:
+    pares = [(_sanear(k), _sanear(v)) for k, v in valor.items()]
+    if all(k is a and v is b for (k, v), (a, b) in zip(pares, valor.items(), strict=True)):
+        return valor
+    pares = _sin_choques(pares, list(valor))
+    return type(valor)(pares) if isinstance(valor, dict) else dict(pares)
+
+
+def _sanear_coleccion(valor: Any) -> Any:
+    elementos = [_sanear(e) for e in valor]
+    if all(a is b for a, b in zip(elementos, valor, strict=True)):
+        return valor
+    if isinstance(valor, tuple) and hasattr(valor, "_fields"):  # una tupla con nombre
+        return type(valor)(*elementos)
+    return type(valor)(elementos)
 
 
 def _sin_choques(pares: list[tuple[Any, Any]], originales: list[Any]) -> list[tuple[Any, Any]]:
