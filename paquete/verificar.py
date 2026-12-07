@@ -135,25 +135,8 @@ def filas_de_cambio_legibles(filas: Any) -> bool:
     )
 
 
-def _comprobar_cadena(
-    cadena: Any, manifiesto: Mapping[str, Any], archivos: Mapping[str, bytes]
-) -> str | None:
-    """Motivo si la cadena no cuadra; `None` si sí. Verifica los enlaces y que cada eslabón
-    sea consistente consigo mismo y con sus cambios; del contenido de las versiones anteriores
-    solo hay huellas (DA-S3-4), así que solo el último eslabón se ata al `presupuesto.json`.
-    Un JSON válido con otra forma (una lista, unos cambios que no son un objeto) no cuadra."""
-    forma = "cadena.json no tiene la forma esperada"
-    if not isinstance(cadena, dict):
-        return forma
-    eslabones, todos_los_cambios = cadena.get("eslabones"), cadena.get("cambios", {})
-    if (
-        cadena.get("formato") != FORMATO_CADENA
-        or not isinstance(eslabones, list)
-        or not eslabones
-        or not isinstance(todos_los_cambios, dict)
-        or not all(filas_de_cambio_legibles(f) for f in todos_los_cambios.values())
-    ):
-        return forma
+def _recorrer_eslabones(eslabones: list[Any], todos_los_cambios: Mapping[str, Any]) -> str | None:
+    """Motivo si algún eslabón no enlaza con el anterior o no es consistente; `None` si sí."""
     anterior = GENESIS
     for e in eslabones:
         try:
@@ -176,6 +159,31 @@ def _comprobar_cadena(
         if cambios != e["huella_cambios"]:
             return f"los cambios de la versión {e['codigo']} no coinciden con su huella"
         anterior = e["huella_eslabon"]
+    return None
+
+
+def _comprobar_cadena(
+    cadena: Any, manifiesto: Mapping[str, Any], archivos: Mapping[str, bytes]
+) -> str | None:
+    """Motivo si la cadena no cuadra; `None` si sí. Verifica los enlaces y que cada eslabón
+    sea consistente consigo mismo y con sus cambios; del contenido de las versiones anteriores
+    solo hay huellas (DA-S3-4), así que solo el último eslabón se ata al `presupuesto.json`.
+    Un JSON válido con otra forma (una lista, unos cambios que no son un objeto) no cuadra."""
+    forma = "cadena.json no tiene la forma esperada"
+    if not isinstance(cadena, dict):
+        return forma
+    eslabones, todos_los_cambios = cadena.get("eslabones"), cadena.get("cambios", {})
+    if (
+        cadena.get("formato") != FORMATO_CADENA
+        or not isinstance(eslabones, list)
+        or not eslabones
+        or not isinstance(todos_los_cambios, dict)
+        or not all(filas_de_cambio_legibles(f) for f in todos_los_cambios.values())
+    ):
+        return forma
+    fallo = _recorrer_eslabones(eslabones, todos_los_cambios)
+    if fallo is not None:
+        return fallo
     ultimo = eslabones[-1]
     if ultimo["huella_eslabon"] != manifiesto.get("ultima_huella_eslabon"):
         return "el último eslabón no es el que firma el manifiesto"
@@ -409,15 +417,10 @@ def _marca_incoherente(manifiesto: Mapping[str, Any], archivos: Mapping[str, byt
     return None
 
 
-def _integridad(manifiesto: Mapping[str, Any], archivos: Mapping[str, bytes]) -> str | None:
-    """Texto de lo que no cuadra, o `None`. Falta, sobra o cambió algún archivo."""
-    try:
-        listados = {a["nombre"]: a for a in manifiesto["archivos"]}
-    except (KeyError, TypeError):
-        return "el manifiesto no lista sus archivos"
-    for nombre in OBLIGATORIOS:
-        if nombre != NOMBRE_MANIFIESTO and nombre not in listados:
-            return f"el manifiesto no lista {nombre}"
+def _archivo_listado_alterado(
+    listados: Mapping[str, Any], archivos: Mapping[str, bytes]
+) -> str | None:
+    """Lo que no cuadra entre lo que el manifiesto lista y lo que el paquete trae."""
     for nombre, entrada in listados.items():
         if nombre not in ADMITIDOS or nombre in (NOMBRE_MANIFIESTO, NOMBRE_FIRMA):
             return f"el manifiesto lista un archivo que no es del formato: {nombre!r}"
@@ -427,6 +430,21 @@ def _integridad(manifiesto: Mapping[str, Any], archivos: Mapping[str, bytes]) ->
             "sha256"
         ):
             return f"{nombre} cambió después de firmarse"
+    return None
+
+
+def _integridad(manifiesto: Mapping[str, Any], archivos: Mapping[str, bytes]) -> str | None:
+    """Texto de lo que no cuadra, o `None`. Falta, sobra o cambió algún archivo."""
+    try:
+        listados = {a["nombre"]: a for a in manifiesto["archivos"]}
+    except (KeyError, TypeError):
+        return "el manifiesto no lista sus archivos"
+    for nombre in OBLIGATORIOS:
+        if nombre != NOMBRE_MANIFIESTO and nombre not in listados:
+            return f"el manifiesto no lista {nombre}"
+    alterado = _archivo_listado_alterado(listados, archivos)
+    if alterado is not None:
+        return alterado
     for nombre in archivos:
         if nombre not in listados and nombre not in (NOMBRE_MANIFIESTO, NOMBRE_FIRMA):
             return f"{nombre} está en el paquete y el manifiesto no lo lista"
