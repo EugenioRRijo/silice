@@ -25,8 +25,10 @@ from adapters.espacio import (
 )
 from aplicacion.cifras import cifra_escrita, decimal_de_maquina
 
-#: `^-?\d{1,4}([.,]\d{1,3})?$` (S4 §6). Las dimensiones ademas deben ser positivas (validacion).
-PATRON_NUMERO = r"^-?\d{1,4}([.,]\d{1,3})?$"
+#: `^-?\d{1,4}([.,]\d{1,3})?$` (S4 §6), con las cifras 0-9 de `aplicacion/cifras.py`: `\d` aceptaba
+#: digitos arabigos o de ancho completo que `a_decimal` no lee (revision del 2026-12-06). Las
+#: dimensiones ademas deben ser positivas (validacion).
+PATRON_NUMERO = r"^-?[0-9]{1,4}([.,][0-9]{1,3})?$"
 Numero = Annotated[str, StringConstraints(pattern=PATRON_NUMERO)]
 Identificador = Annotated[str, StringConstraints(min_length=1, max_length=40)]
 Texto = Annotated[str, StringConstraints(min_length=1, max_length=200)]
