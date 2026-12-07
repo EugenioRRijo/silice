@@ -121,8 +121,8 @@ def test_exportar_hoja_da_el_libro_dorado(tmp_path) -> None:
     assert _volcado_hoja(tmp_path / "h.xlsx") == _dorado("exportar_hoja.json")
 
 
-def test_los_dorados_cubren_lo_que_importa(tmp_path) -> None:
-    """Guarda contra un dorado vacio o sin los casos de estilo: negrita, formato, escape y formula."""
+def test_los_dorados_cubren_lo_que_importa() -> None:
+    """Guarda contra un dorado vacio o sin negrita, formato, escape ni formula."""
     celdas = [c for hoja in _dorado("exportar_hoja.json") for c in hoja["celdas"]]
     assert any(c["negrita"] for c in celdas)
     assert any(c["formato"] == "#,##0.00" for c in celdas)
