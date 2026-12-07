@@ -39,7 +39,7 @@ export function partirClave(clave: string): { partida: string | null; origenes: 
 }
 
 // La línea de un APU que no se nombra por su insumo: «{partida}|{rubro}|{posición}» (el desglose del desperdicio y el alta o
-// la baja de una línea, `aplicacion/hoja_desperdicio.py` y `aplicacion/hoja.py`). El rubro es el de `hoja._lineas`.
+// la baja de una línea, `aplicacion/hoja_desperdicio.py` y `aplicacion/hoja/cambios.py`). El rubro es el de `hoja._lineas`.
 const LINEA_DE_APU = /^(.+)\|(material|equipo|mano_obra)\|(\d+)$/;
 const NOMBRE_DE_RUBRO: Record<string, string> = { material: "material", equipo: "equipo", mano_obra: "mano de obra" };
 

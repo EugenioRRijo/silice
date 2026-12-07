@@ -14,7 +14,7 @@ export function presentarClave(objeto: string, clave: string, insumo?: string | 
 }
 
 // El alta o la baja de una fila de metraje lleva el resumen «clave=valor; clave=valor» (`_resumen_de_fila`,
-// aplicacion/hoja.py): las columnas de su tabla, en orden y sin las vacías. Pero un valor puede llevar «; » (los vértices
+// aplicacion/hoja/cambios.py): las columnas de su tabla, en orden y sin las vacías. Pero un valor puede llevar «; » (los vértices
 // «1.5,0,2.5; 1.5,0,0.6», un nombre libre, las especificaciones): solo se corta en «; » seguido de una columna de la
 // tabla que nombra el prefijo de la clave del cambio (`esp_tramos:...`), y de una posterior a la anterior. Como un texto
 // libre puede llevar él mismo «; <columna>=» (un nombre «Toma; x=3»), no gana la primera coincidencia de cada columna: de
@@ -100,7 +100,7 @@ function resumenCompuesto(valor: string, clave: string): string | null {
 }
 
 // Las especificaciones de un renglón («clave=valor; clave=valor», ordenadas: `_cambios_de_especificaciones` de
-// aplicacion/hoja.py). Una clave que empieza por «_» es una directiva de Sílice, no un dato de la persona: las que
+// aplicacion/hoja/cambios.py). Una clave que empieza por «_» es una directiva de Sílice, no un dato de la persona: las que
 // tienen rótulo (`_frente` de `aplicacion/frentes.py`, `_codigo_libro` de `aplicacion/libro_a_la_hoja.py`) salen como
 // «Rótulo: …» y las demás no se muestran (ronda 1 del árbitro de la ola 2, hallazgo 6). Un valor puede llevar «; »
 // (un frente «Estación; 2»): solo se corta antes de otra «clave=».

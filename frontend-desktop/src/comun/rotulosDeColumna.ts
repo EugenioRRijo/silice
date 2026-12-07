@@ -1,5 +1,5 @@
 // Los rótulos en español de las columnas de las tablas del metraje: los MISMOS de `ROTULOS_DE_COLUMNA` en
-// aplicacion/hoja.py (la prueba `rotulosDeColumna.test.ts` lee ese archivo y falla si dejan de coincidir). El orden de
+// aplicacion/hoja/espacio.py (la prueba `rotulosDeColumna.test.ts` lee ese archivo y falla si dejan de coincidir). El orden de
 // las columnas es el del resumen «clave=valor; …» que arma `_resumen_de_fila`.
 
 export const ROTULOS_DE_COLUMNA: Record<string, Record<string, string>> = {
