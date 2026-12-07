@@ -546,8 +546,10 @@ def canjear(
             eventos.registrar(session, "bloqueo", ahora, login=clave, ip=ip, detalle="5 fallos")
         session.commit()
         raise CuentaBloqueada(MENSAJE_BLOQUEO) if bloquea else ErrorDeAcceso(MENSAJE_CANJE)
-    assert solicitud is not None  # sin solicitud el motivo ya no es None
-    assert solicitud.papel is not None  # una solicitud aprobada siempre trae su papel
+    if solicitud is None:  # sin solicitud el motivo ya no es None
+        raise RuntimeError("el canje llego sin solicitud y sin motivo de rechazo")
+    if solicitud.papel is None:
+        raise RuntimeError("una solicitud aprobada debe traer su papel")
     usuario = Usuario(
         login=solicitud.login,
         nombre=solicitud.nombre,

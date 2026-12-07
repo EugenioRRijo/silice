@@ -59,12 +59,8 @@ def abrir(session: Session, usuario: Usuario, ahora: datetime) -> str:
     ficha = secrets.token_urlsafe(32)
     session.add(
         Sesion(
-            huella_ficha=huella_de(ficha),
-            usuario_id=usuario.id,
-            creada=ahora,
-            ultima_actividad=ahora,
-            cerrada=False,
-            motivo_cierre="",
+            huella_ficha=huella_de(ficha), usuario_id=usuario.id, creada=ahora,
+            ultima_actividad=ahora, cerrada=False, motivo_cierre="",
         )
     )
     session.commit()

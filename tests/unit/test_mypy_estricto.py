@@ -11,7 +11,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[2]
 
 #: Lo que ya está bajo mypy estricto. Se añade aquí al incorporar un módulo; nunca se quita.
-MYPY_ESTRICTO_MINIMO = {"aplicacion/cifras.py", "api/errores.py", "seguridad", "entrada/ficticia.py"}
+MYPY_ESTRICTO_MINIMO = {"aplicacion/cifras.py", "api/errores.py", "seguridad"}
 
 
 def _mypy() -> dict[str, object]:

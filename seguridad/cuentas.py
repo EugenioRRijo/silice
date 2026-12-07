@@ -121,7 +121,8 @@ def _tomar_escritura(session: Session) -> None:
     transacción ya tiene el bloqueo y no se repite."""
     conexion = session.connection()
     dbapi = conexion.connection.dbapi_connection
-    assert dbapi is not None  # la conexión del grupo siempre trae su conexión DBAPI
+    if dbapi is None:
+        raise RuntimeError("la conexion del grupo no trae su conexion DBAPI")
     if not dbapi.in_transaction:
         try:
             conexion.exec_driver_sql("BEGIN IMMEDIATE")
