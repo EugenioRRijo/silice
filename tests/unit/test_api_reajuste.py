@@ -269,8 +269,8 @@ def test_la_responsable_en_blanco_es_la_persona_de_la_sesion() -> None:
 # --- guardar --------------------------------------------------------------------------------
 
 
-def test_guardar_confirma_el_estudio_con_su_fuente_y_responsable(_entorno: Path) -> None:
-    r = _post("guardar", fuente="memoria del estudio", responsable="Ing. Prueba")
+def test_guardar_confirma_el_estudio_con_su_fuente_y_la_persona_de_la_sesion(_entorno: Path) -> None:
+    r = _post("guardar", fuente="memoria del estudio", responsable="Ing. Impostor")
     assert r.status_code == 200, r.text
     cuerpo = r.json()
     assert cuerpo["estado"] == "cerrado" and cuerpo["estudio"] > 0
@@ -280,7 +280,8 @@ def test_guardar_confirma_el_estudio_con_su_fuente_y_responsable(_entorno: Path)
             estudio = sesion.scalars(select(models.EstudioReajuste)).one()
             assert estudio.id == cuerpo["estudio"]
             assert estudio.fuente == "memoria del estudio"
-            assert estudio.responsable == "Ing. Prueba"
+            # RF-82: el responsable es la persona de la sesión; lo escrito en el cuerpo no cuenta.
+            assert "ana" in estudio.responsable and "Impostor" not in estudio.responsable
     finally:
         motor.dispose()
 
@@ -291,6 +292,35 @@ def test_guardar_sin_responsable_usa_la_sesion(_entorno: Path) -> None:
     try:
         with abrir_sesion(motor) as sesion:
             assert "ana" in sesion.scalars(select(models.EstudioReajuste.responsable)).one()
+    finally:
+        motor.dispose()
+
+
+def test_la_clausula_guardada_lleva_la_persona_de_la_sesion_no_la_escrita(_entorno: Path) -> None:
+    # RF-82: tampoco el responsable de la cláusula se toma del cuerpo.
+    r = _post("guardar", fuente="f", clausula={**CAMPOS, "responsable": "Ing. Impostor"})
+    assert r.status_code == 200, r.text
+    motor = crear_motor(f"sqlite:///{_entorno.as_posix()}")
+    try:
+        with abrir_sesion(motor) as sesion:
+            quien = sesion.scalars(select(models.ClausulaReajuste.responsable)).one()
+            assert "ana" in quien and "Impostor" not in quien
+    finally:
+        motor.dispose()
+
+
+def test_con_clave_de_api_el_responsable_es_la_api_no_lo_escrito(_entorno: Path) -> None:
+    sin = cliente(app)
+    r = sin.post(
+        "/v1/reajuste/guardar",
+        json=_cuerpo(fuente="f", responsable="Ing. Impostor"),
+        headers={CABECERA: crear_clave_de_prueba()},
+    )
+    assert r.status_code == 200, r.text
+    motor = crear_motor(f"sqlite:///{_entorno.as_posix()}")
+    try:
+        with abrir_sesion(motor) as sesion:
+            assert sesion.scalars(select(models.EstudioReajuste.responsable)).one() == "api (clave de API)"
     finally:
         motor.dispose()
 
