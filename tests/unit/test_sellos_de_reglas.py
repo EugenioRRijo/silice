@@ -130,22 +130,22 @@ SELLOS: dict[str, str] = {
     # conteo, el modo oficial, el criterio de fracaso, el descuento de hallazgos previos, el
     # kappa por partida, la siembra de la taxonomía y el intervalo de Wilson.
     "asistente/experimento/metricas.py": (
-        "0000000000000000000000000000000000000000000000000000000000000000"
+        "b5e4956bd53713b6af7efe05c9b503c2925bafa10e63d8a916e603d72881f11e"
     ),
     "scripts/hallazgos_previos.py": (
-        "0000000000000000000000000000000000000000000000000000000000000000"
+        "63ba6308937243130a621b935ebf22a967b221f91aac4636a07ac06464e94a13"
     ),
     "scripts/inyector_fallas.py": (
-        "0000000000000000000000000000000000000000000000000000000000000000"
+        "953cf9fa892c0ef83f05cf9366948248ee61cac0eeaa37cc9685d546fe7d2f43"
     ),
     "scripts/medir_auditoria_libro.py": (
-        "0000000000000000000000000000000000000000000000000000000000000000"
+        "a121425a8404f3ac6beb7620d2cd3de8c57a52ae6c5e5ccff769e5df2dc45e25"
     ),
     "scripts/medir_inyeccion.py": (
-        "0000000000000000000000000000000000000000000000000000000000000000"
+        "881cddcccb4928d4e86b0ad86f541dc847d05634f0d9cc88d73b634339e73496"
     ),
     "scripts/medir_partidas.py": (
-        "0000000000000000000000000000000000000000000000000000000000000000"
+        "462600e0ee6ca3c02bfd1234a611d349ba759769733970404b9ec53699fe18d2"
     ),
 }
 
