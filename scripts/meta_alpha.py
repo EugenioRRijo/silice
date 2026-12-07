@@ -513,26 +513,32 @@ def _ramas_adaptador(base: str) -> list[tuple[str, list[str]]]:
     nivel nuevo** bajo `adapters/` o `ml/` (`adapters/<X>/` o `ml/<X>/`), sin ningun archivo en el
     primer padre, en la base comun de ambos padres (`git merge-base`) **o** en el punto de partida
     original de la rama (`V^1`, ver `_partida_de_la_rama`): asi un dominio que entra en dos PR, o
-    que `main` crea en paralelo, cuenta en el segundo aunque la rama haya traido `main` adentro.
-    Un archivo suelto nuevo directamente en `adapters/` o `ml/` tambien cuenta, y los renombres
-    se miran como altas (`--no-renames`): crear un dominio moviendo archivos es crearlo. Todo en
-    la duda cuenta. Es
-    la lectura de NORMAS.md:44 («el nucleo no cambia cuando se agrega un dominio») y de
+    que `main` crea en paralelo, cuenta en el segundo si este nacio antes de que el primero
+    estuviera en su punto de partida, aunque la rama haya traido `main` adentro. Un archivo
+    suelto nuevo directamente en `adapters/` o `ml/` tambien cuenta, y los renombres se miran
+    como altas (`--no-renames`): crear un dominio moviendo archivos es crearlo. En la duda,
+    cuenta. Es la lectura de NORMAS.md:44 («el nucleo no cambia cuando se agrega un dominio») y de
     NORMAS.md:168 («escribir un adaptador nuevo consiste en crear `adapters/<dominio>/`»), por
     decision de Eugenio del 2026-12-07; la unidad de la que habla la evidencia es
     `git diff --stat core/` vacio tras implementar los adaptadores.
 
-    Agregar archivos dentro de un dominio que ya existia (partir `adapters/hoja_empresa/reglas.py`
+    Agregar archivos dentro de un dominio que ya existia en el punto de partida original de la
+    rama (partir `adapters/hoja_empresa/reglas.py`
     en un paquete, una correccion, una pasada transversal que ademas toca `core/` por razones
     ajenas al dominio) no es incorporar un dominio: sus commits los cubre la regla por commit de
     `estado_nucleo_intacto`, que no cambia.
 
-    Limites que quedan: la regla mira cada PR por separado. Un dominio troceado en PR sucesivos
-    donde el segundo NACE DESPUES de fusionar el primero no se atrapa por PR (escenario 2a): lo
-    cubren la revision humana y NORMAS.md:168; el primer PR de un dominio que no toca `core/`
-    tampoco falla; un dominio anidado `adapters/<dom>/<sub>/` no cuenta como nuevo porque
-    NORMAS.md:168 ya exige `adapters/<dominio>/`; y en `ml/` «dominio» es la
-    carpeta de tecnica de primer nivel.
+    Al reves, una rama que nacio antes de que `main` creara `adapters/<X>/` y le agrega archivos
+    tocando `core/` si cuenta (falla): es la lectura conservadora, aceptada por el orquestador el
+    2026-12-07 tras la revision de arquitectura.
+
+    Limites que quedan: la regla mira cada PR por separado. Un dominio troceado en PR sucesivos no
+    se atrapa por PR cuando el punto de partida del segundo (`V^1`) ya contiene el primero: porque
+    nacio despues de fusionarlo (escenario 2a), se apilo sobre la rama del primero o se rebaso
+    sobre `main`. Lo cubren la revision humana y NORMAS.md:168. El primer PR de un dominio que no
+    toca `core/` tampoco falla; un dominio anidado `adapters/<dom>/<sub>/` no cuenta como nuevo
+    porque NORMAS.md:168 ya exige `adapters/<dominio>/`; y en `ml/` «dominio» es la carpeta de
+    tecnica de primer nivel.
 
     Solo se miran las fusiones de la **linea principal** (las de `--first-parent`): una fusion de
     `main` *hacia dentro* de una rama en curso tiene los papeles invertidos (su segundo padre es la
