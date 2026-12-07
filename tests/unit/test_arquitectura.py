@@ -2199,22 +2199,22 @@ def _rangos_de_rf(*rangos: tuple[int, int]) -> frozenset[str]:
     return frozenset(f"RF-{n}" for desde, hasta in rangos for n in range(desde, hasta + 1))
 
 
-#: RF del ERS sin fila en `docs/plan_pruebas.md` §8 (2026-11-17, a802d728): 80 de 191. Rangos
-#: cerrados en los dos extremos.
+#: RF del ERS sin fila en `docs/plan_pruebas.md` §8 (2026-12-07, ronda 2): 31 de 191 (antes 87).
+#: Reservados sin definir, RF-168 y RF-189 (una cláusula sin prueba) y la cadena con IA.
 RF_SIN_PRUEBA: frozenset[str] = _rangos_de_rf(
-    (101, 110),
     (119, 119),
     (126, 126),
-    (128, 128),
-    (131, 132),
     (137, 137),
     (140, 140),
     (147, 147),
     (155, 156),
-    (159, 161),
-    (166, 168),
-    (170, 202),
-    (204, 214),
+    (159, 159),
+    (161, 161),
+    (166, 166),
+    (168, 168),
+    (189, 189),
+    (202, 202),
+    (204, 204),
     # Cadena con IA (enmienda del ERS del 2026-12-02, renumerada el 2026-12-03 porque
     # feature/front-b1 tomó RF-215 a RF-225): propuestos, se construyen en la Etapa 3;
     # RF-234 y RF-235 quedan reservados sin usar, pero el ERS los nombra.
