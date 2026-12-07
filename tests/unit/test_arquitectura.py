@@ -2688,3 +2688,77 @@ def test_la_guardia_reconoce_los_routers_sin_cache():
         for nombre in ("entregas", "admin_empresa", "casos", "composicion")
     }
     assert vistos == {"entregas": True, "admin_empresa": True, "casos": True, "composicion": False}
+
+
+# --- AUD-E6 (H15), rebanada 1: el nucleo deja de importar infraestructura ----------------------
+
+#: Archivos de `core/` que importan `openpyxl` o `sqlalchemy` (perezosos incluidos; el detector es
+#: `_imports_con_linea`). Medida sobre ee6dc7b2: eran 30. `core/budget/excel.py` sale con la
+#: rebanada 1 (el nucleo describe el libro y un escritor de `aplicacion` lo guarda). Solo se achica:
+#: una entrada nueva falla; una que ya no importa infraestructura obliga a borrarla.
+NUCLEO_CON_INFRAESTRUCTURA = frozenset(
+    {
+        "core/budget/_modelo.py",
+        "core/budget/actualizacion.py",
+        "core/budget/cadena.py",
+        "core/budget/canonico.py",
+        "core/budget/control.py",
+        "core/budget/cotizacion.py",
+        "core/budget/decision.py",
+        "core/budget/edicion.py",
+        "core/budget/importacion.py",
+        "core/budget/instantanea.py",
+        "core/budget/moneda.py",
+        "core/budget/persistencia.py",
+        "core/budget/puente.py",
+        "core/budget/reajuste.py",
+        "core/budget/valuaciones.py",
+        "core/catalog/empresa.py",
+        "core/catalog/indices.py",
+        "core/catalog/moneda.py",
+        "core/catalog/origen.py",
+        "core/catalog/precios.py",
+        "core/catalog/rendimientos.py",
+        "core/catalog/repositorio.py",
+        "core/catalog/sesion.py",
+        "core/models/base.py",
+        "core/models/cadena.py",
+        "core/models/control.py",
+        "core/models/entidades.py",
+        "core/models/moneda.py",
+        "core/models/tipos.py",
+    }
+)
+_INFRAESTRUCTURA = frozenset({"openpyxl", "sqlalchemy"})
+
+
+def _nucleo_con_infraestructura(raiz: Path = RAIZ) -> set[str]:
+    return {
+        archivo.relative_to(raiz).as_posix()
+        for archivo in sorted((raiz / "core").rglob("*.py"))
+        if any(
+            modulo.split(".")[0] in _INFRAESTRUCTURA
+            for _, modulo in _imports_con_linea(archivo, raiz)
+        )
+    }
+
+
+def test_el_nucleo_no_importa_mas_infraestructura_que_su_linea_base():
+    nuevos = _nucleo_con_infraestructura() - NUCLEO_CON_INFRAESTRUCTURA
+    assert not nuevos, (
+        f"el nucleo importa openpyxl o sqlalchemy fuera de su linea base (AUD-E6): {sorted(nuevos)}"
+    )
+
+
+def test_la_linea_base_de_infraestructura_sin_sobrantes():
+    sobrantes = NUCLEO_CON_INFRAESTRUCTURA - _nucleo_con_infraestructura()
+    assert not sobrantes, (
+        f"ya no importan infraestructura; se borran de la lista: {sorted(sobrantes)}"
+    )
+
+
+def test_la_guardia_de_infraestructura_ve_el_import_perezoso(tmp_path):
+    (tmp_path / "core").mkdir()
+    archivo = tmp_path / "core" / "x.py"
+    archivo.write_text("def f():\n    from openpyxl import Workbook\n    return Workbook\n")
+    assert _nucleo_con_infraestructura(tmp_path) == {"core/x.py"}
