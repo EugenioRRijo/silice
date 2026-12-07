@@ -289,7 +289,8 @@ class VistaPresupuestoRespuesta(BaseModel):
 
 def vista_presupuesto_a_respuesta(vista: VistaPresupuesto) -> VistaPresupuestoRespuesta:
     """La vista de `aplicacion.hoja_vista` más el IVA. Se calcula aquí, en la capa de la API, y no
-    en `aplicacion/hoja.py` (congelado por el experimento): sobre el total EXACTO, no su texto."""
+    en el paquete `aplicacion/hoja/` (congelado por el experimento): sobre el total EXACTO, no su
+    texto."""
     filas = [FilaPresupuestoRespuesta.model_validate(f, from_attributes=True) for f in vista.filas]
     return VistaPresupuestoRespuesta(
         filas=filas,

@@ -36,7 +36,7 @@ REGLAS_LIBRO: tuple[tuple[str, str], ...] = (
 
 def reglas_del_libro(libro: LibroLeido, perfil: Perfil | None = None) -> list[Hallazgo]:
     """Aplica L1-L9 al libro y devuelve los hallazgos en orden de regla; dentro de una regla, cada
-    revisión va completa y en orden de celda (L1 de `reglas.py` y después la del BUSCARV).
+    revisión va completa y en orden de celda (L1 de `l1.py` y después la del BUSCARV).
 
     `perfil` es la plantilla con que se leyó el libro (por defecto `libro.perfil`). Las reglas no
     modifican el libro ni lanzan por una rareza: lo que no se puede juzgar se omite (ver los

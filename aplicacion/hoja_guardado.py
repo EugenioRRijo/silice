@@ -39,8 +39,8 @@ version (`hoja.guardar_version` y `hoja.crear_primera_version`).
 Tarea 10 de F4 (registro de importaciones): las importaciones anotadas en el borrador (plano
 fusionado, cómputo llevado) se escriben con la versión, en esta misma transaccion
 (`importaciones.con_la_version` las engancha al `commit` de `guardar_version` y de
-`crear_primera_version`, sin tocar `aplicacion/hoja.py`): si algo falla no queda ni la version ni
-el registro.
+`crear_primera_version`, sin tocar el paquete `aplicacion/hoja/`): si algo falla no queda ni la
+version ni el registro.
 
 2026-11-13 (desperdicio en la Hoja): las trazas de la neta y el porcentaje que la Hoja dejo en el
 borrador se escriben en esta misma transaccion, antes de la version
@@ -50,7 +50,7 @@ borrador se escriben en esta misma transaccion, antes de la version
 plan por rendimientos en la primera unidad que cabe en la matriz (dias, semanas o meses:
 `plan_rendimientos.plan_que_cabe`), calculado aqui antes de `crear_primera_version` (que, sin plan,
 solo lo arma por dias y con mas de 500 periodos no guardaba); si no es por dias, el mensaje lo dice.
-`aplicacion/hoja.py` (congelado) no cambia.
+El paquete `aplicacion/hoja/` (congelado) no cambia.
 
 2026-11-18 (anexo A.6 del desenredo; acta DS-3, opcion B, y DS-48): si lo unico que cambio son
 desgloses del desperdicio (`hoja_desperdicio.cambios_de_desglose`, sin celdas: la misma cantidad

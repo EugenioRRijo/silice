@@ -7,10 +7,10 @@ miles) y el servidor calcula con ellos el desglose que se ve y el precio del men
 No se guardan con la partida: la composición es del catálogo y sirve a todas las obras; los
 parámetros son de cada obra (bitácora `docs/bitacora/2026-11-13-ola2-front.md` §6, opción C).
 
-`aplicacion/composicion.py` (congelado por el experimento) no cambia: `evaluar_composicion` sigue
-calculando con los de omisión, también el contraste con las reglas (Ayuda 4, AACE), que así
-compara el precio anterior y el construido sobre la misma base de indirectos. Aquí solo se
-recalcula el desglose que se muestra.
+El paquete `aplicacion/composicion/` (congelado por el experimento) no cambia:
+`evaluar_composicion` sigue calculando con los de omisión, también el contraste con las reglas
+(Ayuda 4, AACE), que así compara el precio anterior y el construido sobre la misma base de
+indirectos. Aquí solo se recalcula el desglose que se muestra.
 """
 
 from __future__ import annotations

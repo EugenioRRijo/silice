@@ -20,7 +20,7 @@ concepto en el contrato, opción A, esta traza es exactamente lo que se migrarí
 - Componer manda, por fila de materiales, la cantidad neta en `cantidad` y el porcentaje en
   `desperdicio` (texto con coma decimal, «4» es 4 %, de 0 a menos de 100); `aplicar_desperdicio`
   convierte esas filas en las de siempre (sin la clave, con la cantidad ya multiplicada) antes de
-  pasarlas a `aplicacion.composicion`, que no cambia (archivo congelado del experimento).
+  pasarlas a `aplicacion.composicion`, que no cambia (paquete congelado del experimento).
 
 Sin FastAPI ni Streamlit; `Decimal` siempre.
 """

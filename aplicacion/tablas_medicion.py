@@ -6,10 +6,11 @@ libre que no entra en el cálculo (la medición reproducible es el cálculo, que
 renglón). `MetaData` propia, sin clave foránea a `core.models` (`proyecto_id` es el `id` de la obra,
 sin restricción, como `paquete/modelo.py`).
 
-La escriben y la leen `guardar_notas` y `notas_de_version`, que usan `aplicacion/hoja.py` al guardar
-y al abrir una versión. Una base que todavía no tiene la tabla (creada con `crear_esquema`, sin
-migrar) se lee como sin notas y la tabla se crea al guardar la primera nota, como el espacio
-(`crear_esquema_espacio`). Las filas solo se insertan: cada versión guarda las suyas.
+La escriben y la leen `guardar_notas` y `notas_de_version`, que usa el paquete `aplicacion/hoja/`
+al guardar y al abrir una versión. Una base que todavía no tiene la tabla (creada con
+`crear_esquema`, sin migrar) se lee como sin notas y la tabla se crea al guardar la primera nota,
+como el espacio (`crear_esquema_espacio`). Las filas solo se insertan: cada versión guarda
+las suyas.
 """
 
 from __future__ import annotations

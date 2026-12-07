@@ -99,8 +99,8 @@ def buscar_referencia(texto: str, tipo: str, raiz: Path | None = None) -> list[F
     si nada coincide: nunca `None` ni una excepción.
 
     `raiz` es la raíz del repositorio; por defecto, la que resulta de la ubicación de este
-    archivo (`aplicacion/composicion.py` está a un nivel de la raíz, igual que `scripts/*.py`). Las
-    pruebas pueden pasar otra para apuntar a un directorio distinto.
+    archivo (`aplicacion/composicion/referencia.py` está dos niveles por debajo de la raíz: ver
+    `_RAIZ_REPOSITORIO`). Las pruebas pueden pasar otra para apuntar a un directorio distinto.
     """
     carpeta = (raiz if raiz is not None else _RAIZ_REPOSITORIO) / _CARPETA_REFERENCIA
     objetivo = normalizar_texto(texto)
