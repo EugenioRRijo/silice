@@ -94,3 +94,50 @@ No se tocaron: los cambia el carril del reloj único.
    - cinco de `test_experimento_congelado.py`, que copian la lista del protocolo.
 
    Las huellas del banco y del protocolo siguen iguales.
+
+## Partición de `composicion.py` y de `reglas.py` (añadido el 2026-12-06)
+
+Último paso antes del re-congelado. Los dos módulos protegidos que quedaban pasan a paquetes, sin cambiar conducta;
+cada `__init__` reexporta con `__all__` los nombres públicos de antes y nadie cambia una importación. El guion
+de la Hoja se generalizó (`partir2.py`, en el scratchpad) y `comprobar.py` comparó el `ast.dump` de cada sentencia.
+
+| Commits (rojo → partición) | Archivo | Igualdad sintáctica |
+|---|---|---|
+| `abc3099a` → `5fd4d3cb` | `aplicacion/composicion.py` (1.469) | 76 de 76; faltan 0, sobran 0. Salida del guion: 0 distintas. Después, 1 distinta a propósito: `_RAIZ_REPOSITORIO` pasa de `parents[1]` a `parents[2]`, porque el módulo baja un nivel |
+| `31255a89` → `4abffcc7` | `adapters/hoja_empresa/reglas.py` (1.145) | 27 de 27; faltan 0, sobran 0, distintas 0 |
+
+**`aplicacion/composicion/`:** `__init__` 153, `tablas` 329 (de las tablas de texto a la `ComposicionAPU`),
+`edicion` 107 (UC-11), `referencia` 189 (MaPreX), `ayudas` 177 (las cuatro de `ml/`), `mensajes` 51, `evaluacion`
+234 (`evaluar_composicion`), `guardado` 235, `precarga` 149 (precarga, similares y sugerencias) y `prevision` 142.
+
+**`adapters/hoja_empresa/reglas/`:** `__init__` 66 (la cabecera de siempre), `l1` 283, `l2` 117, `l3` 141, `l5` 122,
+`l6` 159, `l7` 56, `l8` 70, `l9` 222 y `entrada` 50 (`REGLAS_LIBRO` y `reglas_del_libro`). L4 sigue en
+`reglas_calculo.py`.
+
+**Lo que se puso al día por ruta:**
+
+- Sale la fila de cada módulo de `MODULOS_GRANDES`.
+- Los `monkeypatch` de `_RAIZ_REPOSITORIO` y `_importar_normalizacion` van a `referencia` y a `precarga` (DS-39).
+- La guardia de jerga y `SinExtra` recorren todos los módulos del paquete, y P7 de `meta_prototipo.py` lee el paquete.
+- Las tres claves del trinquete se renombran a `reglas/l1.py`, `l2.py` y `l3.py`, con los mismos valores; sigue en 117.
+- `ARCHIVOS_REGLAS` de `aplicacion/manifiesto_corrida.py` nombra los diez módulos del paquete. Sin el cambio,
+  `manifiesto()` lanzaba `FileNotFoundError`.
+
+**Suite final** (`uv run pytest -W error -n 4 --dist loadfile`): «10 failed, 15027 passed in 2338.12s». Todas fallan
+por la ruta o por la huella, y las arregla el re-congelado:
+
+- `test_sellos_de_reglas` falla en tres casos. `[adapters/hoja_empresa/reglas.py]` es nuevo y falla porque el
+  archivo no existe. `[api/rutas/libros.py]` (huella) y `[aplicacion/hoja.py]` (no existe) ya fallaban.
+- `test_manifiesto_corrida::test_huellas_coinciden_con_las_selladas_en_la_etiqueta_de_reglas_congeladas` es nuevo:
+  `SELLOS_ETIQUETA` todavía nombra `reglas.py`.
+- Fallan cinco de `test_experimento_congelado.py` y `test_experimento_congelado_vigente.py`. Antes faltaba
+  `aplicacion/hoja.py`; ahora el mensaje dice «archivos del auditor que no existen: ['aplicacion/composicion.py',
+  'aplicacion/hoja.py']».
+
+`uv run ruff check .`: «All checks passed!».
+
+**Lo que debe hacer además el re-congelado:**
+
+- En `protocolo.json`, sustituir también `aplicacion/composicion.py` por los módulos de su paquete.
+- En `SELLOS` y en `SELLOS_ETIQUETA` (`tests/unit/test_manifiesto_corrida.py`), sustituir
+  `adapters/hoja_empresa/reglas.py` por los diez módulos de `reglas/`.
