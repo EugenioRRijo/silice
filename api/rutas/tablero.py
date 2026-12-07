@@ -255,6 +255,7 @@ def leer_tablero(
     proyecto = encontrado.nombre
     try:
         datos = tablero.leer_tablero(sesion, Catalogo(sesion), proyecto, hoy=ahora().date())
+    # ValueError del núcleo: requiere expediente
     except (SQLAlchemyError, ValueError, LookupError) as error:
         raise HTTPException(status_code=409, detail=f"No se pudo leer la obra: {error}") from error
     if datos is None:

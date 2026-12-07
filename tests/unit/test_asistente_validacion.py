@@ -11,7 +11,7 @@ import pytest
 
 from aplicacion.hoja import Borrador
 from asistente.propuestas import EstadoPropuesta, Propuesta, TipoPropuesta, aplicar
-from asistente.validacion import Causa, Rechazo, numeros_de, validar_llamada
+from asistente.validacion import Causa, Rechazo, normalizar, numeros_de, validar_llamada
 from tests.fixtures.asistente_pedidos import AMBIENTE, FECHA, ORIGEN, catalogo, contexto
 
 
@@ -277,3 +277,24 @@ def test_la_guarda_rechaza_la_cifra_de_la_ia_mil_veces_menor_y_acepta_la_correct
         textos=textos,
     )
     _ok("proponer_partida", {**partida, "cantidad": "1200"}, textos=textos)
+
+
+# Fija lo que la guarda lee, antes y después de usar la regla única de `aplicacion/cifras.py`
+# (tarea 20 del plan D-1). «1,250.00» cambió: antes se partía en pedazos (1.250); la regla única la
+# lee como 1250 (P6 b): lo inequívoco se lee y lo ambiguo se rechaza.
+@pytest.mark.parametrize(
+    ("texto", "normal", "numeros"),
+    [
+        ("1.200 m", "1200 m", {Decimal("1200")}),
+        ("1.234,56 Bs", "1234.56 Bs", {Decimal("1234.56")}),
+        ("7.5 cm", "7.5 cm", {Decimal("7.5"), Decimal("0.075")}),
+        ("1.2345", "1.2345", {Decimal("1.2345")}),
+        ("12 mm", "12 mm", {Decimal("12"), Decimal("0.012")}),
+        ("2,5", "2.5", {Decimal("2.5")}),
+        ("un  ancho de 1,5   m.", "un ancho de 1.5 m.", {Decimal("1.5")}),
+        ("1,250.00", "1250.00", {Decimal("1250.00")}),
+    ],
+)
+def test_la_guarda_lee_las_cifras_citadas_como_hoy(texto, normal, numeros):
+    assert normalizar(texto) == normal
+    assert numeros_de(texto) == numeros

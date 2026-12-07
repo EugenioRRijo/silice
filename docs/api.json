@@ -12,7 +12,7 @@
           "catalogo"
         ],
         "summary": "Listar Partidas",
-        "description": "Partidas del catalogo, ordenadas por codigo; filtradas por dominio si se indica.",
+        "description": "Partidas del catalogo por codigo; filtradas por dominio y paginadas si se indica.",
         "operationId": "listar_partidas_partidas_get",
         "parameters": [
           {
@@ -30,6 +30,44 @@
               ],
               "title": "Dominio"
             }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Cuantas filas devolver; sin dato, todas.",
+              "title": "Limite"
+            },
+            "description": "Cuantas filas devolver; sin dato, todas."
+          },
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Cuantas filas saltar; sin dato, ninguna.",
+              "title": "Desde"
+            },
+            "description": "Cuantas filas saltar; sin dato, ninguna."
           }
         ],
         "responses": {
@@ -66,19 +104,69 @@
           "catalogo"
         ],
         "summary": "Listar Insumos",
-        "description": "Insumos del catalogo con su precio en la lista vigente; `None` si no hay lista vigente.",
+        "description": "Insumos del catalogo con su precio en la lista vigente; `None` si no hay lista vigente.\n\nCon `limite` y `desde` devuelve esa pagina, en el mismo orden (por codigo).",
         "operationId": "listar_insumos_insumos_get",
+        "parameters": [
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Cuantas filas devolver; sin dato, todas.",
+              "title": "Limite"
+            },
+            "description": "Cuantas filas devolver; sin dato, todas."
+          },
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Cuantas filas saltar; sin dato, ninguna.",
+              "title": "Desde"
+            },
+            "description": "Cuantas filas saltar; sin dato, ninguna."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/InsumoRespuesta"
                   },
-                  "type": "array",
                   "title": "Response Listar Insumos Insumos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1977,7 +2065,7 @@
             }
           },
           "429": {
-            "description": "Freno global: reintentar tras `Retry-After`.",
+            "description": "Fallos del equipo: reintentar tras `Retry-After`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2326,7 +2414,7 @@
             }
           },
           "429": {
-            "description": "Freno global: reintentar tras `Retry-After`.",
+            "description": "Fallos del equipo: reintentar tras `Retry-After`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2524,7 +2612,7 @@
           "casos"
         ],
         "summary": "Consultar Casos",
-        "description": "El caso de esta sesión y los de la carpeta de casos, por nombre. No abre ninguna base.",
+        "description": "El caso de esta sesión y los de la carpeta de casos que la cuenta puede abrir (sin las\najenas: R7, H11), por nombre. `actual` y `empresa` se nombran sin comprobar la membresía: la\npersona tiene que poder ver la lista y salir de una carpeta ajena. No abre ninguna base.",
         "operationId": "consultar_casos_v1_casos_get",
         "responses": {
           "200": {
@@ -3531,6 +3619,402 @@
         }
       }
     },
+    "/v1/casos/{caso}/miembros": {
+      "get": {
+        "tags": [
+          "miembros"
+        ],
+        "summary": "Consultar Miembros",
+        "description": "El estado de la carpeta: si está restringida, sus miembros y sus gemelas. No la prepara:\nsin identidad, abierta y sin miembros.",
+        "operationId": "consultar_miembros_v1_casos__caso__miembros_get",
+        "parameters": [
+          {
+            "name": "caso",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "El nombre de `GET /v1/casos`",
+              "title": "Caso"
+            },
+            "description": "El nombre de `GET /v1/casos`"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MiembrosRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión vigente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin sesión de administrador, CSRF u origen.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La carpeta (o la cuenta) no existe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "El nombre lleva rutas, `..` o es reservado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No se pudo leer la identidad de una carpeta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "miembros"
+        ],
+        "summary": "Abrir Carpeta",
+        "description": "Abre la carpeta a todas las cuentas: quita a todos sus miembros (un solo evento).",
+        "operationId": "abrir_carpeta_v1_casos__caso__miembros_delete",
+        "parameters": [
+          {
+            "name": "caso",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "El nombre de `GET /v1/casos`",
+              "title": "Caso"
+            },
+            "description": "El nombre de `GET /v1/casos`"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MiembrosRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión vigente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin sesión de administrador, CSRF u origen.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La carpeta (o la cuenta) no existe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "El nombre lleva rutas, `..` o es reservado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No se pudo leer la identidad de una carpeta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La carpeta comparte su identidad con otra: no se cambian sus miembros.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/casos/{caso}/miembros/{usuario_id}": {
+      "put": {
+        "tags": [
+          "miembros"
+        ],
+        "summary": "Agregar Miembro",
+        "description": "Agrega la cuenta; con el primer miembro, la carpeta queda solo para sus miembros. Antes\nprepara la carpeta para que tenga identidad: sin ella no se dan miembros (503).",
+        "operationId": "agregar_miembro_v1_casos__caso__miembros__usuario_id__put",
+        "parameters": [
+          {
+            "name": "caso",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "El nombre de `GET /v1/casos`",
+              "title": "Caso"
+            },
+            "description": "El nombre de `GET /v1/casos`"
+          },
+          {
+            "name": "usuario_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "description": "El `id` de `GET /v1/cuentas`",
+              "title": "Usuario Id"
+            },
+            "description": "El `id` de `GET /v1/cuentas`"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MiembrosRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión vigente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin sesión de administrador, CSRF u origen.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La carpeta (o la cuenta) no existe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "El nombre lleva rutas, `..` o es reservado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No se pudo leer la identidad de una carpeta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La carpeta comparte su identidad con otra: no se cambian sus miembros.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "miembros"
+        ],
+        "summary": "Quitar Miembro",
+        "description": "Quita la cuenta; si no era miembro (o no existe), 200 sin cambios. Solo reduce el acceso,\nasí que no busca gemelas (§8.3): `gemelas` sale vacía y el estado completo lo da el `GET`.",
+        "operationId": "quitar_miembro_v1_casos__caso__miembros__usuario_id__delete",
+        "parameters": [
+          {
+            "name": "caso",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "El nombre de `GET /v1/casos`",
+              "title": "Caso"
+            },
+            "description": "El nombre de `GET /v1/casos`"
+          },
+          {
+            "name": "usuario_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "description": "El `id` de `GET /v1/cuentas`",
+              "title": "Usuario Id"
+            },
+            "description": "El `id` de `GET /v1/cuentas`"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MiembrosRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión vigente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin sesión de administrador, CSRF u origen.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La carpeta (o la cuenta) no existe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "El nombre lleva rutas, `..` o es reservado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No se pudo leer la identidad de una carpeta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Es el último miembro: para abrir la carpeta a todos, ábrala aparte.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/solicitudes": {
       "get": {
         "tags": [
@@ -3848,7 +4332,7 @@
             }
           },
           "429": {
-            "description": "Freno global: reintentar tras `Retry-After`.",
+            "description": "Fallos del equipo: reintentar tras `Retry-After`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12857,7 +13341,7 @@
           "aprobaciones"
         ],
         "summary": "Por Aprobar",
-        "description": "Lo que espera dictamen en todas las carpetas, lo más antiguo primero.",
+        "description": "Lo que espera dictamen en las carpetas en que la cuenta puede entrar, lo más antiguo\nprimero.",
         "operationId": "por_aprobar_v1_aprobaciones_pendientes_get",
         "responses": {
           "200": {
@@ -12909,7 +13393,7 @@
           "aprobaciones"
         ],
         "summary": "Resumen",
-        "description": "La cifra «Por aprobar»: cuántas versiones esperan dictamen y cuánto lleva la más antigua.",
+        "description": "La cifra «Por aprobar»: cuántas versiones esperan dictamen y cuánto lleva la más antigua,\nsin las de carpetas ajenas.",
         "operationId": "resumen_v1_aprobaciones_resumen_get",
         "responses": {
           "200": {
@@ -17867,13 +18351,21 @@
           "secreto": {
             "type": "string",
             "title": "Secreto"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Roles"
           }
         },
         "type": "object",
         "required": [
           "id",
           "etiqueta",
-          "secreto"
+          "secreto",
+          "roles"
         ],
         "title": "ClaveCreada"
       },
@@ -17941,6 +18433,13 @@
               }
             ],
             "title": "Ultimo Uso"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Roles"
           }
         },
         "type": "object",
@@ -17949,7 +18448,8 @@
           "etiqueta",
           "nombre",
           "estado",
-          "ultimo_uso"
+          "ultimo_uso",
+          "roles"
         ],
         "title": "ClaveRespuesta"
       },
@@ -25143,6 +25643,72 @@
           "calculo"
         ],
         "title": "MezclaRespuesta"
+      },
+      "MiembroRespuesta": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "login": {
+            "type": "string",
+            "title": "Login"
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre"
+          },
+          "activa": {
+            "type": "boolean",
+            "title": "Activa"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "login",
+          "nombre",
+          "activa"
+        ],
+        "title": "MiembroRespuesta"
+      },
+      "MiembrosRespuesta": {
+        "properties": {
+          "caso": {
+            "type": "string",
+            "title": "Caso",
+            "description": "El nombre de la carpeta, con `.db`, como en `GET /v1/casos`"
+          },
+          "restringida": {
+            "type": "boolean",
+            "title": "Restringida",
+            "description": "Si tiene al menos un miembro: queda para ellos y para quien revisa o administra. Una cuenta desactivada sigue contando"
+          },
+          "miembros": {
+            "items": {
+              "$ref": "#/components/schemas/MiembroRespuesta"
+            },
+            "type": "array",
+            "title": "Miembros",
+            "description": "Por `login`"
+          },
+          "gemelas": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Gemelas",
+            "description": "Las otras carpetas con la misma identidad, por nombre; de ordinario, vacía. Quitar a un miembro (`DELETE .../miembros/{usuario_id}`) no las busca y la da siempre vacía: las de verdad las da el `GET`"
+          }
+        },
+        "type": "object",
+        "required": [
+          "caso",
+          "restringida",
+          "miembros",
+          "gemelas"
+        ],
+        "title": "MiembrosRespuesta"
       },
       "ModuloRespuesta": {
         "properties": {
@@ -33205,6 +33771,21 @@
           "nombre": {
             "type": "string",
             "title": "Nombre"
+          },
+          "roles": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Rol"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roles"
           }
         },
         "type": "object",

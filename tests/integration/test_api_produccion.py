@@ -41,7 +41,6 @@ from api.main import app
 from api.proteccion import LIMITE_CUERPO
 from operacion.instalacion import sesion_de_instalacion
 from produccion.modelo import Movimiento, PesajeSospechoso
-from seguridad import cuentas
 from tests.fixtures.bascula import construir
 from tests.fixtures.claves_api import ANFITRION, CABECERA, IP_LOCAL, crear_clave_de_prueba
 from tests.fixtures.produccion_api import Web, cliente_con_clave, contar
@@ -89,7 +88,6 @@ def _instalacion_migrada(tmp_path_factory) -> Path:
 def _instalacion_de_la_prueba(_instalacion_migrada: Path):
     copiar_instalacion(_instalacion_migrada)
     yield
-    cuentas.FRENO.reiniciar()
 
 
 @pytest.fixture
@@ -336,6 +334,27 @@ def test_movimiento_invalido_responde_422_y_no_guarda(http, cuerpo, que) -> None
     completo = {"material_codigo": "ARENA", **cuerpo}
     r = http.post("/v1/produccion/movimientos", json=completo)
     assert r.status_code == 422, (que, r.text)
+    assert contar(Movimiento) == 0
+
+
+@pytest.mark.parametrize("texto", ["1e3", "NaN"])
+def test_un_decimal_con_exponente_o_nan_es_422(http, texto) -> None:
+    """`Decimal` aceptaba «1e3» (mil) y «NaN»: el decimal del contrato es con punto y sin
+    exponente (regla única de `aplicacion/cifras.py`, A1)."""
+    _material(http, "ARENA", "m3", "20", "1.60")
+    r = http.post(
+        "/v1/produccion/movimientos",
+        json={
+            "material_codigo": "ARENA",
+            "tipo": "entrada",
+            "fecha": "2026-10-01",
+            "cantidad": texto,
+        },
+    )
+    assert r.status_code == 422, r.text
+    assert r.json()["detalle"] == (
+        f"'cantidad' debe ser un número decimal con punto (por ejemplo 12.5): «{texto}»."
+    )
     assert contar(Movimiento) == 0
 
 
@@ -1118,3 +1137,17 @@ def test_un_conteo_con_fecha_futura_es_422_y_no_escribe(http) -> None:
     r = _movimiento(http, "ARENA", "ajuste", "2999-01-01", "40")
     assert r.status_code == 422 and "fecha futura" in r.json()["detalle"]
     assert contar(Movimiento) == 0
+
+
+# --- Tarea 9 de D-1: fija estado y detalle de los except ValueError de la ruta ---------------
+
+
+def test_un_mapeo_que_no_es_json_es_422_con_su_mensaje_exacto(http) -> None:
+    r = _importar(http, construir.csv_basico(), "reporte.csv", TIPO_CSV, mapeo="{no es json")
+    assert (r.status_code, r.json()) == (
+        422,
+        {
+            "detalle": "El 'mapeo' debe ser un JSON {\"campo\": número de columna}, con la primera "
+            'columna en 0 (por ejemplo {"material": 4}).'
+        },
+    )

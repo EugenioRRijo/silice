@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from seguridad import cuentas
 from tests.fixtures.produccion_api import Web, cliente_con_clave
 from tests.fixtures.sesion_web import copiar_instalacion, plantilla_con_cuentas
 
@@ -30,7 +29,6 @@ def _instalacion_migrada(tmp_path_factory) -> Path:
 def _instalacion_de_la_prueba(_instalacion_migrada: Path):
     copiar_instalacion(_instalacion_migrada)
     yield
-    cuentas.FRENO.reiniciar()
 
 
 BONIFICACION = {
@@ -140,6 +138,16 @@ def test_texto_no_decimal_422(campo: str, texto: str) -> None:
     assert "detalle" in r.json()
 
 
+@pytest.mark.parametrize("campo", ["dias_calendario", "dias_trabajados", "fcas_version"])
+def test_un_exponente_es_422_con_el_mensaje_de_siempre(campo: str) -> None:
+    """Fija el mensaje antes de que el lector use la regla única de `aplicacion/cifras.py` (A1)."""
+    r = Web("ana").post(CALCULAR, json=_cuerpo(**{campo: "1e3"}))
+    assert r.status_code == 422, r.text
+    assert r.json()["detalle"] == (
+        f"{campo}: escriba un número decimal con punto, por ejemplo 217.28."
+    )
+
+
 def test_valor_de_componente_no_decimal_422() -> None:
     r = Web("ana").post(CALCULAR, json=_cuerpo({**BONIFICACION, "valor": "23,13"}))
     assert r.status_code == 422, r.text
@@ -176,3 +184,12 @@ def test_la_lista_de_componentes_por_defecto() -> None:
     assert por_id["utilidades"]["base"] == "dias"
     assert por_id["utilidades"]["valor"] == "100"
     assert all(c["fuente"] for c in cuerpo["componentes"])
+
+
+def test_un_valueerror_del_nucleo_es_422_con_su_mensaje_exacto() -> None:
+    """Fija lo que responde la ruta cuando `calcular_fcas` (núcleo) rechaza los días (tarea 8 de
+    D-1): 422 con el texto del núcleo, sea el `except` de la ruta o el manejador global."""
+    r = Web("ana").post(CALCULAR, json=_cuerpo(dias_trabajados="0"))
+    detalle = "los días trabajados deben ser mayores que cero."
+    assert (r.status_code, r.json()) == (422, {"detalle": detalle})
+    assert r.headers["cache-control"] == "no-store"  # el router es `RutaSinCache`

@@ -20,7 +20,7 @@ from sqlalchemy import select
 from api import dependencias
 from api.main import app
 from operacion import config
-from seguridad import solicitudes
+from seguridad import limites, solicitudes
 from seguridad.base import abrir_sesion, crear_motor
 from seguridad.modelo import EventoAcceso, SolicitudCuenta, Usuario
 from tests.fixtures.claves_api import CABECERA, crear_clave_de_prueba
@@ -47,12 +47,23 @@ MENSAJE_RECIBIDA = (
     "20 caracteres a su correo. Escríbalo en “Tengo un código”."
 )
 MENSAJE_CANJE = "El usuario, la contraseña o el código no son válidos."
+MENSAJE_FRENO = (
+    "Demasiados intentos fallidos en este equipo. Espere unos segundos y vuelva a probar."
+)
 MENSAJE_LIMITE = (
     "Hay demasiadas solicitudes pendientes. Pida al administrador que revise las que hay."
 )
 FORMATO = re.compile(r"^[A-Z2-7]{4}(-[A-Z2-7]{4}){4}$")
 CAMPOS_SOLICITUD = {
-    "id", "nombre", "login", "correo", "creada", "estado", "papel", "vence", "reutilizada",
+    "id",
+    "nombre",
+    "login",
+    "correo",
+    "creada",
+    "estado",
+    "papel",
+    "vence",
+    "reutilizada",
 }
 AJENO = {"Origin": "http://otro.sitio.example"}
 
@@ -66,9 +77,7 @@ def _plantilla(tmp_path_factory) -> Path:
 def _instalacion(_plantilla: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv(dependencias.VARIABLE_BASE, raising=False)
     copiar_instalacion(_plantilla)
-    solicitudes.CUPO.reiniciar()
     yield
-    solicitudes.CUPO.reiniciar()
     dependencias.cerrar_motores()
 
 
@@ -134,8 +143,14 @@ def test_un_login_en_uso_da_409_sin_decir_donde(login: str) -> None:
 
 @pytest.mark.parametrize(
     "cambios",
-    [{"correo": "sin-arroba"}, {"contrasena": "corta"}, {"login": "x"}, {"nombre": " "},
-     {"contrasena": 123}, {"login": None}],
+    [
+        {"correo": "sin-arroba"},
+        {"contrasena": "corta"},
+        {"login": "x"},
+        {"nombre": " "},
+        {"contrasena": 123},
+        {"login": None},
+    ],
 )
 def test_datos_malos_dan_422_sin_repetir_la_contrasena(cambios) -> None:
     respuesta = _pedir(**cambios)
@@ -186,7 +201,10 @@ def test_el_administrador_ve_las_solicitudes_con_sus_campos(admin) -> None:
     assert [set(f) for f in filas] == [CAMPOS_SOLICITUD]
     fila = filas[0]
     assert (fila["nombre"], fila["login"], fila["correo"], fila["estado"]) == (
-        "Lucía Prueba", "lucia", "lucia@ejemplo.com", "pendiente"
+        "Lucía Prueba",
+        "lucia",
+        "lucia@ejemplo.com",
+        "pendiente",
     )
     assert fila["papel"] is None and fila["vence"] is None and fila["creada"]
     assert fila["reutilizada"] is False
@@ -255,9 +273,12 @@ def test_un_papel_que_no_es_arma_ni_revisa_da_422(admin, cuerpo) -> None:
 def test_una_solicitud_que_no_existe_da_404(admin) -> None:
     assert _aprobar(admin, 999).status_code == 404
     navegador, ficha = admin
-    assert navegador.post(
-        "/v1/solicitudes/999/rechazar", json={}, headers=protegida(ficha)
-    ).status_code == 404
+    assert (
+        navegador.post(
+            "/v1/solicitudes/999/rechazar", json={}, headers=protegida(ficha)
+        ).status_code
+        == 404
+    )
 
 
 def test_rechazar_responde_un_mensaje_y_despues_no_se_aprueba(admin) -> None:
@@ -284,7 +305,9 @@ def test_el_canje_abre_la_sesion_igual_que_entrar(admin) -> None:
     assert set(respuesta.json()) == set(referencia.json())
     cuerpo = respuesta.json()
     assert (cuerpo["login"], cuerpo["nombre"], cuerpo["roles"]) == (
-        "lucia", "Lucía Prueba", ["arma"]
+        "lucia",
+        "Lucía Prueba",
+        ["arma"],
     )
     assert cuerpo["debe_cambiar_clave"] is False and "editar_hoja" in cuerpo["acciones"]
     assert respuesta.cookies.get(COOKIE)
@@ -309,6 +332,22 @@ def test_el_segundo_canje_y_un_codigo_ajeno_dan_401_con_el_mismo_mensaje(admin) 
     assert _canjear(codigo).status_code == 200
     segundo = _canjear(codigo)
     assert segundo.status_code == 401 and segundo.json() == {"detalle": MENSAJE_CANJE}
+
+
+def test_tras_el_tope_de_fallos_del_equipo_el_canje_espera_con_429_y_retry_after(admin) -> None:
+    """R6 (H10): el canje mira `limites.FALLOS` del equipo en su ruta antes de verificar; con el
+    tope alcanzado ni el código bueno entra, y otro equipo sí."""
+    _pedir()
+    codigo = _aprobar(admin, _id()).json()["codigo"]
+    for numero in range(limites.TOPE_FALLOS):  # logins distintos: ninguna cuenta llega a bloquearse
+        assert _canjear(codigo, login=f"nadie{numero}").status_code == 401
+    frenado = _canjear(codigo)
+    assert frenado.status_code == 429
+    # los fallos acaban de ocurrir: falta casi toda la ventana de 10 minutos, no 1 s
+    assert 540 < int(frenado.headers["retry-after"]) <= 600
+    assert frenado.json() == {"detalle": MENSAJE_FRENO}
+    assert COOKIE not in frenado.cookies
+    assert _canjear(codigo, cliente(app, "192.168.1.30")).status_code == 200
 
 
 def test_el_canje_con_un_origen_ajeno_da_403(admin) -> None:
@@ -478,7 +517,11 @@ def test_el_aviso_no_lleva_el_correo_ni_el_codigo_ni_la_contrasena(admin) -> Non
     codigo = _aprobar(admin, _id()).json()["codigo"]
     texto = repr(_avisos())
     for secreto in (
-        PEDIDO["correo"], "ejemplo.com", PEDIDO["contrasena"], codigo, codigo.replace("-", "")
+        PEDIDO["correo"],
+        "ejemplo.com",
+        PEDIDO["contrasena"],
+        codigo,
+        codigo.replace("-", ""),
     ):
         assert secreto not in texto, secreto
 
@@ -504,3 +547,44 @@ def test_un_fallo_al_avisar_no_cambia_el_201(monkeypatch: pytest.MonkeyPatch) ->
     assert respuesta.status_code == 201, respuesta.text
     assert respuesta.json() == {"mensaje": MENSAJE_RECIBIDA}
     assert _id() is not None and _avisos() == []
+
+
+# --- Tarea 10 de D-1: fija estado y detalle de los except ValueError de la ruta --------------
+
+
+@pytest.mark.parametrize(
+    ("error", "estado"),
+    [
+        (ValueError("dato de prueba"), 422),
+        (solicitudes.LoginEnUso("dato de prueba"), 409),
+        (solicitudes.SolicitudResuelta("dato de prueba"), 409),
+        (solicitudes.DemasiadasSolicitudes("dato de prueba"), 429),
+        (LookupError("dato de prueba"), 404),
+        (PermissionError("dato de prueba"), 403),
+    ],
+)
+def test_cada_error_de_la_logica_sale_con_su_estado_y_su_texto(
+    monkeypatch, error: Exception, estado: int
+) -> None:
+    def falla(*_args, **_kwargs):
+        raise error
+
+    monkeypatch.setattr(solicitudes, "solicitar", falla)
+    r = _pedir()
+    assert (r.status_code, r.json()) == (estado, {"detalle": "dato de prueba"})
+    assert r.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize("error", ["ErrorDeBase", "BaseOcupada"])
+def test_una_base_que_no_abre_o_esta_ocupada_es_503(monkeypatch, error: str) -> None:
+    from operacion.base_datos import ErrorDeBase
+    from seguridad.cuentas import BaseOcupada
+
+    clase = {"ErrorDeBase": ErrorDeBase, "BaseOcupada": BaseOcupada}[error]
+
+    def falla(*_args, **_kwargs):
+        raise clase("la base de prueba no responde")
+
+    monkeypatch.setattr(solicitudes, "solicitar", falla)
+    r = _pedir()
+    assert (r.status_code, r.json()) == (503, {"detalle": "la base de prueba no responde"})

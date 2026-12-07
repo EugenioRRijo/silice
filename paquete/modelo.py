@@ -67,7 +67,7 @@ paq_dictamen = Table(
     "paq_dictamen",
     METADATA_PAQUETE,
     Column("id", Integer, primary_key=True),
-    Column("paquete_id", Integer, ForeignKey("paq_recibido.id"), nullable=False),
+    Column("paquete_id", Integer, ForeignKey("paq_recibido.id"), nullable=False, index=True),
     Column("huella_archivo", String(64), nullable=False),
     Column("resultado", String(20), nullable=False),  # conforme | con observaciones | rechazado
     Column("notas", Text, nullable=False),

@@ -2,19 +2,19 @@ import { WarningAltFilled } from "@carbon/icons-react";
 import { Button, Checkbox, Select, SelectItem } from "@carbon/react";
 import { useContext, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { ErrorDeApi, pedir } from "../../api/cliente";
+import { ErrorDeApi } from "../../api/cliente";
+import { afectadosDeCompra, usarPrecioDeCobro, usarPrecioDeCompra } from "../../api/mercado";
+import type { Estudio } from "../../api/mercado";
 import { AvisoError } from "../../comun/AvisoError";
 import { CampoTexto } from "../../comun/CampoTexto";
 import { textoDeEquivalencia, textoDeEquivalenciaExacta } from "../../comun/LineaDeEquivalencia";
-import type { Equivalencia } from "../../comun/LineaDeEquivalencia";
 import { AYUDA_CIFRAS, leerCifra, textoParaEscribir } from "../../indicadores/cifraEscrita";
 import { fechaEsVe, formatoEsVe } from "../../indicadores/formatoEsVe";
 import { ContextoDeLaObra } from "../../marco/obraAbierta";
 import { useAplicacion } from "../../shell/contexto";
 import { useFormularioSucio } from "../../shell/sucio";
 import { Monto } from "./Cifras";
-import { RAZON_POR_DEBAJO, describirError, rutaDeAfectados, rutaDeUsar, textoDeAfectados } from "./logica";
-import type { Estudio } from "./logica";
+import { RAZON_POR_DEBAJO, describirError, textoDeAfectados } from "./logica";
 
 type Paso =
   | { fase: "editando" }
@@ -117,23 +117,14 @@ export function UsarPrecio({ estudio, alCambiarSucio }: Props) {
       if (lado === "compra") {
         const cita = citables.find((o) => String(o.id) === respaldo);
         const cuerpo = { precio, observacion_id: cita ? cita.id : null };
-        const r = await pedir<{ lista: string; corte?: string | null; equivalencia?: Equivalencia | null }>(
-          rutaDeUsar("compra", codigo),
-          {
-            metodo: "POST",
-            cuerpo: declarando ? { ...cuerpo, declarar_en: obra.codigo } : cuerpo,
-          },
-        );
+        const r = await usarPrecioDeCompra(codigo, declarando ? { ...cuerpo, declarar_en: obra.codigo } : cuerpo);
         const guardado = r.corte ? `Precio guardado en «${r.lista}». ${r.corte}` : `Precio guardado en «${r.lista}».`;
         setHecho(
           r.equivalencia ? `${guardado} Se convirtió con la tasa del BCV: ${textoDeEquivalenciaExacta(r.equivalencia)}` : guardado,
         );
         setDeclarar(false);
       } else {
-        const r = await pedir<{ codigo: string; precio: string; moneda: string }>(rutaDeUsar("cobro", codigo), {
-          metodo: "POST",
-          cuerpo: { precio, observaciones: estadisticas.ids },
-        });
+        const r = await usarPrecioDeCobro(codigo, { precio, observaciones: estadisticas.ids });
         setHecho(
           `Precio objetivo guardado: ${formatoEsVe(r.precio)} ${r.moneda}. La Hoja lo mostrará junto al precio del APU.`,
         );
@@ -162,7 +153,7 @@ export function UsarPrecio({ estudio, alCambiarSucio }: Props) {
     }
     setPaso({ fase: "consultando" });
     try {
-      const r = await pedir<{ apus: string[] }>(rutaDeAfectados(codigo));
+      const r = await afectadosDeCompra(codigo);
       setPaso({ fase: "confirmando", apus: r.apus });
     } catch (e) {
       fallo(e);

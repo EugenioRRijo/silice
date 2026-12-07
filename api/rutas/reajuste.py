@@ -371,6 +371,7 @@ def excel(
         contenido = logica.excel_en_bytes(
             sesion, peticion.proyecto, peticion.version, resultado, periodos
         )
+    # ValueError del núcleo: requiere expediente
     except (HojaInvalida, ValueError) as error:
         detalle = logica.con_tildes_de_reajuste(str(error))
         raise HTTPException(422, f"No se pudo preparar el Excel: {detalle}") from None

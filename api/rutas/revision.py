@@ -40,7 +40,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, Upl
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from adapters.hoja_empresa.guardia import MAX_BYTES, ArchivoRechazado, verificar_archivo
+from adapters.hoja_empresa.guardia import MAX_BYTES, verificar_archivo
 from adapters.hoja_empresa.lector import comprobar_topes_del_libro
 from api.archivos import nombre_seguro
 from api.dependencias import (
@@ -548,15 +548,14 @@ def excel(
     datos = _leer(paquete, TOPE_PAQUETE, MENSAJE_TOPE_PAQUETE)
     a = _legible(_analizar(sesion, activa, datos, paquete.filename, servicios))
     r = a.reauditoria
-    try:
-        if tipo == "presupuesto":
-            contenido = logica.excel_de_presupuesto(r)
-        else:
-            contenido = logica.excel_de_revision(
-                a.recibido.verificacion, r, a.diferencia, list(a.cambios)
-            )
-    except ValueError as error:  # la reauditoría no terminó: no hay presupuesto que exportar
-        raise HTTPException(422, str(error)) from None
+    # Una reauditoría que no terminó no tiene presupuesto que exportar: su ValueError es el 422
+    # del manejador global (`api/errores.py`).
+    if tipo == "presupuesto":
+        contenido = logica.excel_de_presupuesto(r)
+    else:
+        contenido = logica.excel_de_revision(
+            a.recibido.verificacion, r, a.diferencia, list(a.cambios)
+        )
     nombre = logica.nombre_de_excel(tipo, a.sha_del_archivo)
     return Response(
         content=contenido,
@@ -595,7 +594,7 @@ def excel_externo(presupuesto: Annotated[UploadFile, File()]) -> ExcelExternoRes
             ruta = Path(carpeta) / nombre_seguro(nombre)  # el error nombra el archivo recibido
             ruta.write_bytes(datos)
             importado, informe = logica.auditar_excel_externo(ruta)
-        except (ArchivoRechazado, ValueError, KeyError) as error:
+        except KeyError as error:  # un ValueError (`ArchivoRechazado` incluido): 422 global
             raise HTTPException(422, str(error)) from None
     total = importado.presupuesto.total
     return ExcelExternoRespuesta(

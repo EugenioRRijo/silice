@@ -375,7 +375,7 @@ def test_la_base_de_la_instalacion_nace_con_las_tablas_de_seguridad() -> None:
     """S3-1 llena el destino de la instalación (hasta la 0.7.0 nacía vacío)."""
     ruta = config.ruta_instalacion()
     primero = preparar_base(ruta, Destino.INSTALACION)
-    assert primero.nueva and primero.revision_destino == "ins_0016_solicitud_resuelta_por"
+    assert primero.nueva and primero.revision_destino == "ins_0019_indices_fk"
     with closing(sqlite3.connect(ruta)) as conexion:
         tablas = {
             n for (n,) in conexion.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
@@ -406,6 +406,7 @@ def test_la_base_de_la_instalacion_nace_con_las_tablas_de_seguridad() -> None:
         "solicitud_cuenta",
         "notificacion",
         "preferencia_notificacion",
+        "caso_miembro",
     }
     segundo = preparar_base(ruta, Destino.INSTALACION)
     assert segundo.juego is None and not segundo.nueva

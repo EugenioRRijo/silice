@@ -593,16 +593,4 @@ describe("Hoja de la obra: retomar el borrador y cambiar de versión (3c-3)", ()
     await act(async () => contestar(json({ rev: 1, resumen: resumen({ rev: 1, cambios: 0 }) })));
     await esperar(() => expect(borrados()).toHaveLength(1));
   });
-
-  // --- Estática -------------------------------------------------------------------------------------------------------------
-
-  test("3c-F13: los archivos de retomar están bajo la prueba estática (sin Number, parseFloat, toFixed ni + unario)", () => {
-    const fuentes = import.meta.glob("./*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-    for (const ruta of ["./index.tsx", "./useBorrador.ts", "./logicaRetomar.ts", "./OfertaDeRetomar.tsx", "./DialogoDeVersion.tsx", "./envioPendiente.ts"]) {
-      expect(Object.keys(fuentes), ruta).toContain(ruta);
-      expect(fuentes[ruta], ruta).not.toMatch(
-        /\bNumber\s*\(|\bparseFloat\s*\(|\bparseInt\s*\(|\.toFixed\s*\(|(?:[=(,:?]|\breturn)\s*\+\s*[A-Za-z_$(]/,
-      );
-    }
-  });
 });

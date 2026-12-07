@@ -47,13 +47,13 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, Upl
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 
-from adapters.bcv.informe import InformeImportacion
+from adapters.bcv.informe import FormatoNoReconocido, InformeImportacion
 from adapters.bcv.libro import LIMITE_BYTES
 from adapters.hoja_empresa.guardia import ArchivoRechazado, verificar_archivo
 from adapters.hoja_empresa.lector import comprobar_topes_del_libro
 from api.acceso_modulos import ModuloRiesgo
 from api.admin_acceso import administrar
-from api.archivos import nombre_seguro
+from api.archivos import NombreInutilizable, nombre_seguro
 from api.dependencias import SesionDeEscrituraDep, SesionDep
 from api.presentacion import cifra_presentada, exacto_sin_ceros
 from api.sesion_web import ahora, exigir_clave_o_sesion
@@ -194,7 +194,7 @@ def _subida(
     admitidas o pesa de más."""
     try:
         nombre = nombre_seguro(archivo.filename)
-    except ValueError:
+    except NombreInutilizable:
         raise HTTPException(422, MENSAJE_SIN_NOMBRE, headers=SIN_CACHE) from None
     if Path(nombre).suffix.lower() not in extensiones:
         raise HTTPException(422, mensaje_extension, headers=SIN_CACHE)
@@ -226,9 +226,7 @@ def _leer_archivo(
             ruta = Path(carpeta) / nombre
             ruta.write_bytes(contenido)
             return logica.leer(ruta, tipo, fuente=fuente, fecha_descarga=fecha_descarga)
-    except ArchivoRechazado as error:
-        raise _no_importa(error) from None
-    except ValueError as error:  # `FormatoNoReconocido` es `ValueError` (UC-17 2a)
+    except (ArchivoRechazado, FormatoNoReconocido, logica.IndiceInvalido) as error:  # UC-17 2a
         raise _no_importa(error) from None
 
 
@@ -237,7 +235,7 @@ def _definiciones(texto: str):
     forma `[{serie, nombre, organismo, unidad, periodicidad}, ...]` (todo texto)."""
     try:
         filas = json.loads(texto)
-    except ValueError:
+    except json.JSONDecodeError:
         raise HTTPException(422, MENSAJE_DEFINICIONES) from None
     if (
         not isinstance(filas, list)
@@ -327,7 +325,7 @@ def confirmar(
         mensajes = logica.confirmar(
             sesion, informe, responsable=quien, definiciones_csv=declaradas, ahora=ahora()
         )
-    except ValueError as error:
+    except ValueError as error:  # ValueError del núcleo: requiere expediente
         raise HTTPException(422, f"No se guardo nada: {_corto(error)}") from None
     # Un `SQLAlchemyError` sigue al manejador común (`api/main.py`): 503 fijo, el motor al
     # registro con su traza (regla C1, DS-113). La sesión de escritura deshace al cerrarse.
@@ -464,7 +462,8 @@ def importar_serie_vial(
         if desde is None or hasta is None:  # una importación sin valores no se guarda
             raise ValueError("el archivo no trae valores de la serie")
         sesion.commit()
-    except (ValueError, csv.Error) as error:  # filas rechazadas, serie ausente, CSV ilegible...
+    # ValueError del núcleo: requiere expediente (filas rechazadas, serie ausente, CSV ilegible...)
+    except (ValueError, csv.Error) as error:
         sesion.rollback()
         raise _no_importo_vial(error) from None
     except SQLAlchemyError:
@@ -540,7 +539,7 @@ def _en_usd(funcion):
         raise HTTPException(404, _corto(error), headers=SIN_CACHE) from None
     except indices_usd.HuellaCambiada as error:
         raise HTTPException(409, _corto(error), headers=SIN_CACHE) from None
-    except ValueError as error:
+    except ValueError as error:  # ValueError del núcleo: requiere expediente
         raise HTTPException(422, _corto(error), headers=SIN_CACHE) from None
 
 

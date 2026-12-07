@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ErrorDeApi, pedir } from "../../api/cliente";
+import { ErrorDeApi } from "../../api/cliente";
+import { auditarLibro } from "../../api/librosAuditoria";
 import { cuerpoDeLibro } from "./logicaDelLibro";
 import type { AuditoriaDelLibro } from "./logicaDelLibro";
 
@@ -11,8 +12,6 @@ export type EstadoDelLibro =
   | { fase: "cargando"; archivo: File }
   | { fase: "error"; archivo: File; error: unknown }
   | { fase: "listo"; archivo: File; fecha: string; auditoria: AuditoriaDelLibro };
-
-export const RUTA_AUDITORIA = "/v1/libros/auditoria";
 
 export interface AuditoriaEnCurso {
   estado: EstadoDelLibro;
@@ -47,10 +46,7 @@ export function useAuditoriaDelLibro(alExpirar: () => void, alGuardar?: () => vo
       const mio = turno.current;
       setEstado({ fase: "cargando", archivo });
       try {
-        const auditoria = await pedir<AuditoriaDelLibro>(RUTA_AUDITORIA, {
-          metodo: "POST",
-          cuerpo: cuerpoDeLibro(archivo, fecha),
-        });
+        const auditoria = await auditarLibro(cuerpoDeLibro(archivo, fecha));
         if (mio === turno.current) {
           setEstado({ fase: "listo", archivo, fecha, auditoria });
           // Si el servidor avisó que no quedó en el historial (`aviso_historial`), no hace falta volver a pedirlo.

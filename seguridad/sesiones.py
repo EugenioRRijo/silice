@@ -22,6 +22,8 @@ from seguridad import eventos
 from seguridad.modelo import Sesion, Usuario
 from seguridad.permisos import Rol, roles_de
 
+#: La cookie del navegador que lleva la ficha (`api.sesion_web`; `SameSite=Strict`).
+COOKIE = "silice_sesion"
 INACTIVIDAD = timedelta(minutes=30)
 ANTIGUEDAD = timedelta(hours=12)
 #: Como mucho una escritura por minuto para renovar la actividad (no cargar SQLite).

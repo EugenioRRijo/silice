@@ -16,14 +16,13 @@ from sqlalchemy import func, select
 
 from api import caso_web, dependencias
 from api.main import app
-from api.rutas import entregas as ruta_entregas
 from operacion import config
 from operacion.base_datos import preparar_base
 from operacion.config import ruta_caso_por_defecto
 from operacion.instalacion import sesion_de_instalacion
 from produccion import inventario
 from produccion.modelo import Movimiento
-from seguridad import cuentas, empresas, firma
+from seguridad import empresas, firma
 from tests.fixtures import costo_propio as cp
 from tests.fixtures.carrera import begins_de_escritura, dos_a_la_vez
 from tests.fixtures.hoja_versiones_api import base
@@ -73,12 +72,8 @@ def _entorno(_instalacion_migrada: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv(dependencias.VARIABLE_BASE, raising=False)
     copiar_instalacion(_instalacion_migrada)
     caso_web.olvidar_todo()
-    ruta_entregas.FRENO_FIRMA.reiniciar()
-    cuentas.FRENO.reiniciar()
     yield
     caso_web.olvidar_todo()
-    ruta_entregas.FRENO_FIRMA.reiniciar()
-    cuentas.FRENO.reiniciar()
     dependencias.cerrar_motores()
 
 

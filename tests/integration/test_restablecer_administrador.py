@@ -108,7 +108,6 @@ def test_con_el_codigo_se_recupera_la_cuenta_aunque_ya_haya_usuarios(
             NUEVA,
             AHORA,
             carpeta,
-            freno=cuentas.FrenoGlobal(),
         )
         assert usuario.login == "admin" and bd.query(Usuario).count() == 2
         assert "administrador" in usuario.roles.split(",")
@@ -124,10 +123,8 @@ def test_con_el_codigo_se_recupera_la_cuenta_aunque_ya_haya_usuarios(
                 NUEVA,
                 AHORA,
                 carpeta,
-                freno=cuentas.FrenoGlobal(),
-                dormir=lambda segundos: None,
             )
-        entra = cuentas.autenticar(bd, "admin", NUEVA, AHORA, freno=cuentas.FrenoGlobal())
+        entra = cuentas.autenticar(bd, "admin", NUEVA, AHORA)
         assert entra.login == "admin"
         with pytest.raises(cuentas.ErrorDeAcceso):  # la contraseña perdida ya no sirve
             cuentas.autenticar(
@@ -135,8 +132,6 @@ def test_con_el_codigo_se_recupera_la_cuenta_aunque_ya_haya_usuarios(
                 "admin",
                 CONTRASENA,
                 AHORA,
-                freno=cuentas.FrenoGlobal(),
-                dormir=lambda segundos: None,
             )
     assert CONTRASENA != NUEVA
 
@@ -148,9 +143,7 @@ def test_el_codigo_de_restablecimiento_no_sirve_para_otra_cosa_que_un_administra
     carpeta, _ = instalacion_con_gente
     codigo, _ = script.restablecer(AHORA)
     with sesion_de_instalacion() as bd:
-        nuevo = cuentas.reclamar_instalacion(
-            bd, codigo, "rosa", "Rosa", NUEVA, AHORA, carpeta, freno=cuentas.FrenoGlobal()
-        )
+        nuevo = cuentas.reclamar_instalacion(bd, codigo, "rosa", "Rosa", NUEVA, AHORA, carpeta)
         assert nuevo.roles == "administrador" and bd.query(Usuario).count() == 3
 
 
@@ -166,8 +159,6 @@ def test_un_codigo_inventado_no_restablece(instalacion_con_gente) -> None:
             NUEVA,
             AHORA,
             carpeta,
-            freno=cuentas.FrenoGlobal(),
-            dormir=lambda segundos: None,
         )
 
 

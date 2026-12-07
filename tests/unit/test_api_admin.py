@@ -35,10 +35,9 @@ from fastapi.testclient import TestClient
 
 from api import caso_web, dependencias
 from api.main import app
-from api.rutas import entregas as ruta_entregas
 from operacion import config, eventos_perdidos
 from operacion.instalacion import sesion_de_instalacion
-from seguridad import cuentas, empresas
+from seguridad import empresas, limites
 from tests.fixtures.claves_api import CABECERA, crear_clave_de_prueba
 from tests.fixtures.instalacion import AHORA
 from tests.fixtures.sesion_web import (
@@ -67,10 +66,8 @@ def _entorno(_plantilla: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None
     monkeypatch.delenv(dependencias.VARIABLE_BASE, raising=False)
     copiar_instalacion(_plantilla)
     caso_web.olvidar_todo()
-    ruta_entregas.FRENO_FIRMA.reiniciar()
     yield
     caso_web.olvidar_todo()
-    ruta_entregas.FRENO_FIRMA.reiniciar()
     dependencias.cerrar_motores()
 
 
@@ -332,6 +329,24 @@ def test_crear_una_clave_de_api_muestra_el_secreto_una_vez() -> None:
     assert secreto not in "".join(str(f) for f in _filas("SELECT * FROM clave_api"))
 
 
+def test_crear_listar_y_revocar_muestran_el_alcance_de_cada_clave() -> None:
+    """R5 (H09): el administrador ve qué puede cada clave. Sin `roles`, los tres (lo de antes);
+    para acotar una clave que ya existe se revoca y se crea otra con `roles`."""
+    navegador, cab = _admin()
+    url = "/v1/admin/claves-api"
+    de_siempre = navegador.post(url, json={"nombre": "plugin ficticio"}, headers=cab)
+    acotada = navegador.post(url, json={"nombre": "lector", "roles": ["revisa"]}, headers=cab)
+    assert de_siempre.json()["roles"] == ["arma", "revisa", "administrador"]
+    assert acotada.json()["roles"] == ["revisa"]
+    listado = navegador.get(url).json()
+    assert [(f["nombre"], f["roles"]) for f in listado] == [
+        ("plugin ficticio", ["arma", "revisa", "administrador"]),
+        ("lector", ["revisa"]),
+    ]
+    revocada = navegador.post(f"{url}/{acotada.json()['id']}/revocar", headers=cab)
+    assert revocada.json()["roles"] == ["revisa"]
+
+
 def test_una_clave_de_api_sin_nombre_se_rechaza() -> None:
     navegador, cab = _admin()
     respuesta = navegador.post("/v1/admin/claves-api", json={"nombre": " "}, headers=cab)
@@ -530,7 +545,7 @@ def test_una_contrasena_comun_se_rechaza() -> None:
 
 
 def test_revocar_con_contrasena_mala_repetida_se_frena(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(cuentas, "FRENO_FALLOS", 2)
+    monkeypatch.setattr(limites, "FALLOS", limites.Limite(2, limites.VENTANA_FALLOS))
     _con_empresa(clave=True)
     navegador, cab = _admin()
     url = "/v1/admin/empresa/clave/revocar"

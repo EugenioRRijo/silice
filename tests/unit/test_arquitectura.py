@@ -1071,7 +1071,6 @@ def _nucleo_profundo(archivo: Path, raiz: Path = RAIZ) -> dict[str, int]:
 #: `core.verification.texto` (2026-11-17, a802d728).
 NUCLEO_PROFUNDO_EN_RUTAS: dict[str, frozenset[str]] = {
     "api/rutas/aprobaciones.py": frozenset({"core.catalog"}),
-    "api/rutas/auditorias.py": frozenset({"core.budget.canonico"}),
     "api/rutas/busqueda.py": frozenset({"core.catalog"}),
     "api/rutas/catalogo.py": frozenset({"core.catalog"}),
     "api/rutas/control.py": frozenset({"core.budget.control", "core.catalog"}),
@@ -1768,7 +1767,7 @@ MODULOS_GRANDES: dict[str, int] = {
     "scripts/recorrido_ux_playwright.py": 2185,
     "scripts/fusion_verificar.py": 2124,
     "adapters/hoja_empresa/reglas.py": 1145,
-    "aplicacion/composicion.py": 1471,
+    "aplicacion/composicion.py": 1469,
     "adapters/hoja_empresa/pdf.py": 1389,
     "adapters/hoja_empresa/escritor/calculos.py": 1317,
     "scripts/probar_precios_maprex.py": 1222,

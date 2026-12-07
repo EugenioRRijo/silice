@@ -21,7 +21,7 @@ Paridad con `_pestana_empresa` de `ui/paginas/administracion.py`, sobre `segurid
 
 Rol: `ADMINISTRAR_EMPRESA`, solo con sesión. Las contraseñas no se guardan, no se registran y no
 vuelven en ningún cuerpo (el 422 no repite lo enviado). Con contraseñas equivocadas se comparte el
-freno de la clave de firma (`entregas.FRENO_FIRMA`).
+límite de fallos de la clave de firma (`seguridad.limites.FALLOS`, en su propia ruta).
 """
 
 from __future__ import annotations
@@ -40,14 +40,15 @@ from adapters.hoja_empresa.perfil_apu_por_hoja import (
     instalar_perfil_apu_por_hoja,
 )
 from api.admin_acceso import RutaDeAdministracion, administrar, administrar_en_el_equipo
-from api.rutas.entregas import FRENO_FIRMA, MENSAJE_FRENO
+from api.limites import exigir_sin_espera, registrar_fallo
+from api.rutas.entregas import MENSAJE_FRENO
 from api.rutas.libros import PerfilApuPorHojaRespuesta, perfil_a_respuesta
 from api.sesion_web import ahora
 from api.sin_eco import sin_eco as _sin_eco
 from aplicacion.equipo import operacion_sensible_permitida
 from operacion.config import carpeta_perfiles_libros
 from operacion.instalacion import sesion_de_instalacion
-from seguridad import cuentas, empresas, eventos, firma
+from seguridad import cuentas, empresas, eventos, firma, limites
 from seguridad.permisos import Accion, Sensible
 from seguridad.sesiones import SesionActiva
 
@@ -223,18 +224,14 @@ def revocar(
         raise HTTPException(status_code=400, detail=MENSAJE_SIN_MOTIVO)
     momento = ahora()
     if datos.contrasena:
-        espera = FRENO_FIRMA.espera(momento)
-        if espera > 0:
-            raise HTTPException(
-                status_code=429, detail=MENSAJE_FRENO, headers={"Retry-After": str(int(espera) + 1)}
-            )
+        exigir_sin_espera(request, limites.FALLOS, momento, MENSAJE_FRENO)
     with sesion_de_instalacion(escritura=True) as bd:
         try:
             aviso = empresas.revocar_clave_propia(
                 bd, activa.login, momento, datos.motivo, datos.contrasena or None
             )
         except empresas.ContrasenaDeClaveIncorrecta as error:
-            FRENO_FIRMA.registrar_fallo(momento)
+            registrar_fallo(request, momento)
             ip = request.client.host if request.client else ""
             eventos.registrar(
                 bd, "fallo", momento, login=activa.login[:60], ip=ip, detalle="clave de firma"

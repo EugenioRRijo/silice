@@ -23,6 +23,7 @@ from operacion.base_datos import (
 )
 
 REVISION = "ins_0016_solicitud_resuelta_por"
+CABEZA = "ins_0019_indices_fk"  # la cabeza (R7)
 ANTERIOR = "ins_0015_notificacion_por_evento"
 TABLA = "solicitud_cuenta"
 COLUMNAS_0015 = [
@@ -68,8 +69,8 @@ def _base_en_0015_con_solicitud(tmp_path: Path) -> Path:
     return base
 
 
-def test_es_la_cabeza_de_la_instalacion() -> None:
-    assert revision_head(Destino.INSTALACION) == REVISION
+def test_la_cabeza_de_la_instalacion() -> None:
+    assert revision_head(Destino.INSTALACION) == CABEZA
 
 
 def test_agrega_resuelta_por_id_con_fk_y_conserva_las_solicitudes(tmp_path: Path) -> None:

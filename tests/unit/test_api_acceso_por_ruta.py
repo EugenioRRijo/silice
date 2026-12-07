@@ -240,6 +240,11 @@ TABLA = {
     ("POST", "/v1/cuentas/{usuario_id}/reactivar"): CUENTAS_ADM,
     ("POST", "/v1/cuentas/{usuario_id}/desbloquear"): CUENTAS_ADM,
     ("POST", "/v1/cuentas/{usuario_id}/restablecer"): CUENTAS_ADM,
+    # R7 (H11): quién entra en cada carpeta lo decide el administrador, como las cuentas
+    ("GET", "/v1/casos/{caso}/miembros"): CUENTAS_ADM,
+    ("DELETE", "/v1/casos/{caso}/miembros"): CUENTAS_ADM,
+    ("PUT", "/v1/casos/{caso}/miembros/{usuario_id}"): CUENTAS_ADM,
+    ("DELETE", "/v1/casos/{caso}/miembros/{usuario_id}"): CUENTAS_ADM,
     # C9a: las solicitudes de cuenta; las resuelve el administrador (spec registro con código)
     ("GET", "/v1/solicitudes"): CUENTAS_ADM,
     ("POST", "/v1/solicitudes/{solicitud_id}/aprobar"): CUENTAS_ADM,

@@ -32,15 +32,15 @@ from datetime import datetime
 from fastapi import HTTPException, Request, Response
 
 from api import caso_web
-from api.proteccion import exigir_clave_api
+from api.origen import origen_propio
+from api.proteccion import exigir_clave
 from aplicacion import equipo
 from operacion.base_datos import ErrorDeBase
 from operacion.instalacion import sesion_de_instalacion
 from seguridad import claves_api, sesiones
 from seguridad.permisos import ROL_DE_LO_SENSIBLE, Accion, PermisoDenegado, Sensible, exigir
-from seguridad.sesiones import SesionActiva
+from seguridad.sesiones import COOKIE, SesionActiva
 
-COOKIE = "silice_sesion"
 CABECERA_CSRF = "X-Silice-CSRF"
 METODOS_SEGUROS = frozenset({"GET", "HEAD"})
 MENSAJE_SIN_SESION = "Sesión ausente o vencida: entre de nuevo con su cuenta."
@@ -68,13 +68,28 @@ def ahora() -> datetime:
     return datetime.now()
 
 
+#: Dónde guarda `sesion_vigente` lo que validó en esta petición (`request.state`, por petición).
+_VIGENTE = "silice_sesion_vigente"
+
+
 def sesion_vigente(request: Request) -> tuple[str, SesionActiva] | None:
     """La ficha de la cookie y su sesión vigente, o `None` (sin cookie, cerrada o expirada:
     `sesiones.validar` cierra la expirada y aquí se olvida su caso). 503 si la base de la
-    instalación no abre."""
+    instalación no abre. Valida una vez por petición (R7, H11; spec de membresía §7.2): la
+    dependencia de acceso y `url_de_la_peticion` comparten el resultado, en cualquier orden. Nada
+    pasa de una petición a otra."""
     ficha = request.cookies.get(COOKIE)
     if not ficha:
         return None
+    guardada = getattr(request.state, _VIGENTE, None)
+    if guardada is not None and guardada[0] == ficha:
+        return guardada[1]
+    vigente = _validar(ficha)
+    setattr(request.state, _VIGENTE, (ficha, vigente))
+    return vigente
+
+
+def _validar(ficha: str) -> tuple[str, SesionActiva] | None:
     try:
         with sesion_de_instalacion() as sesion:
             activa = sesiones.validar(sesion, ficha, ahora())
@@ -96,13 +111,6 @@ def exigir_sesion(request: Request) -> tuple[str, SesionActiva]:
     return vigente
 
 
-def origen_propio(request: Request) -> bool:
-    """True si `Origin` es `http://<Host>` (sin distinguir mayúsculas). Falso si falta."""
-    origen = request.headers.get("origin")
-    anfitrion = request.headers.get("host")
-    return bool(origen and anfitrion) and origen.lower() == f"http://{anfitrion}".lower()
-
-
 def exigir_csrf_y_origen(request: Request, ficha: str) -> None:
     """En todo método que no sea GET ni HEAD: `X-Silice-CSRF` correcto y `Origin` propio (403)."""
     if request.method in METODOS_SEGUROS:
@@ -118,14 +126,15 @@ def exigir_clave_o_sesion(accion: Accion | None) -> Callable[[Request], SesionAc
     """Dependencia de las rutas que usan la interfaz nueva y las integraciones (RS2-5, RM-3).
 
     Con la cabecera `X-Silice-Clave` (aunque venga vacía) se comporta como `exigir_clave_api`
-    y no mira la cookie. Sin ella: cookie vigente (401), contraseña ya cambiada (403), CSRF y
-    `Origin` en métodos que escriben (403) y un rol con `accion` (403; con `None`, cualquier
-    rol). Devuelve la sesión del navegador, o `None` por clave.
+    con el alcance de la clave (403 si su rol no permite `accion`; R5) y no mira la cookie. Sin
+    ella: cookie vigente (401), contraseña ya cambiada (403), CSRF y `Origin` en métodos que
+    escriben (403) y un rol con `accion` (403; con `None`, cualquier rol). Devuelve la sesión del
+    navegador, o `None` por clave.
     """
 
     def dependencia(request: Request) -> SesionActiva | None:
         if claves_api.CABECERA in request.headers:
-            exigir_clave_api(request)
+            exigir_clave(request, accion)
             return None
         ficha, activa = exigir_sesion(request)
         exigir_csrf_y_origen(request, ficha)

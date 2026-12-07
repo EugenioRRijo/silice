@@ -28,7 +28,8 @@ proceso; el `null` de esa lista no cabe aquí porque `null` es «la de la sesió
 con la que ya tiene la sesión, todo sigue como arriba. Con otra: exige `ABRIR_CARPETA` (403; 409 con
 la clave de API, que trabaja en la carpeta del proceso), valida el nombre como
 `POST /v1/casos/actual` (`aplicacion.casos.carpeta_de_la_lista`: 422 con un texto fijo, sin repetir
-lo enviado, si lleva rutas, `..` o no es una carpeta que existe; no se crea ningún archivo) y crea
+lo enviado, si lleva rutas, `..`, no es una carpeta que existe o es ajena, también `"empresa"`: R7
+y H11; no se crea ningún archivo) y crea
 la obra allí, con su ficha y su moneda, en una sola transacción de esa carpeta. **No** cambia la
 carpeta de la sesión ni olvida sus borradores. Un nombre de carpeta real que sea exactamente
 `empresa` (sin `.db`) se manda con su extensión.
@@ -48,6 +49,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from api import caso_web
 from api.acceso import LEER
 from api.dependencias import (
     USUARIO_API,
@@ -138,14 +140,18 @@ class ProyectoNuevo(BaseModel):
     )
 
 
-def _ruta_de_destino(carpeta: str) -> Path:
+def _ruta_de_destino(carpeta: str, accesible: carpetas.Accesible) -> Path:
+    """La carpeta donde se crea la obra. Una ajena (R7, H11), también la de la empresa, es 422 con
+    `MENSAJE_CARPETA`, como una que no está: no se crea nada."""
     if carpeta == CARPETA_DE_LA_EMPRESA:
         empresa = ruta_de_url(url_del_proceso())
         if empresa is None:
             raise HTTPException(503, MENSAJE_SIN_EMPRESA)
+        if not accesible(empresa):
+            raise HTTPException(422, MENSAJE_CARPETA)
         return empresa
     try:
-        return carpetas.carpeta_de_la_lista(carpeta)
+        return carpetas.carpeta_de_la_lista(carpeta, accesible=accesible)
     except (RutaDeCasoRechazada, carpetas.CarpetaFueraDeLaLista):
         raise HTTPException(422, MENSAJE_CARPETA) from None  # sin repetir lo enviado
 
@@ -162,7 +168,7 @@ def _sesion_de_destino(
     if carpeta is None:
         yield de_la_sesion
         return
-    destino = _ruta_de_destino(carpeta)
+    destino = _ruta_de_destino(carpeta, caso_web.puede_entrar(activa))
     propia = ruta_de_url(url_de_la_peticion(request))
     if propia is not None and propia.resolve() == destino.resolve():
         yield de_la_sesion

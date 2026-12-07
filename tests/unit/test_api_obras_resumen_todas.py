@@ -328,14 +328,18 @@ def test_una_sola_moneda_una_sola_fila_sin_fila_en_cero(monkeypatch: pytest.Monk
 
 @pytest.mark.usefixtures("_mesa_falsa_puesta")
 def test_carpeta_ilegible_da_200_y_se_cuenta(_entorno: Path) -> None:
+    """Quien revisa (exenta de la membresía) la intenta leer y se cuenta. A quien solo arma ni se
+    le lista: su identidad no se puede leer y la membresía falla cerrada (R7, H11; spec §7.1 y
+    prueba (i)), así que tampoco se cuenta. Las obras de las demás son las mismas."""
     (_entorno / "Carpeta Rota.db").write_bytes(b"esto no es SQLite, es texto " * 40)
-    navegador, _ = con_cuenta(app, "ana")
-    respuesta = navegador.get(RUTA)
-    assert respuesta.status_code == 200, respuesta.text
-    cuerpo = respuesta.json()
-    assert cuerpo["carpetas_omitidas"] == 1
-    assert cuerpo["por_moneda"] == [BS_TODAS, USD_TODAS]
-    assert cuerpo["obras"] == TODAS
+    for login, omitidas in (("rita", 1), ("ana", 0)):
+        navegador, _ = con_cuenta(app, login)
+        respuesta = navegador.get(RUTA)
+        assert respuesta.status_code == 200, respuesta.text
+        cuerpo = respuesta.json()
+        assert cuerpo["carpetas_omitidas"] == omitidas, login
+        assert cuerpo["por_moneda"] == [BS_TODAS, USD_TODAS]
+        assert cuerpo["obras"] == TODAS
 
 
 @pytest.mark.usefixtures("_mesa_falsa_puesta")

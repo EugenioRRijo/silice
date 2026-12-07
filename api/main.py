@@ -10,12 +10,18 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime
 
-from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
-from sqlalchemy.exc import SQLAlchemyError
+from fastapi import Depends, FastAPI
 from starlette.concurrency import run_in_threadpool
 
 from api import interfaz
+from api.errores import MENSAJE_BASE as MENSAJE_BASE  # reexportados: las pruebas los toman de aquí
+from api.errores import instalar_manejadores
+from api.errores import manejar_catalogo_incompleto as manejar_catalogo_incompleto
+from api.errores import manejar_error_de_base as manejar_error_de_base
+from api.errores import manejar_http_exception as manejar_http_exception
+from api.errores import manejar_lookup_error as manejar_lookup_error
+from api.errores import manejar_value_error as manejar_value_error
+from api.limites import limitar_escrituras
 from api.proteccion import opciones_documentacion, proteger
 from api.rutas import (
     acerca,
@@ -53,6 +59,7 @@ from api.rutas import (
     libros_que_hacer,
     listas,
     mercado,
+    miembros,
     modulos,
     notificaciones,
     obras,
@@ -83,7 +90,6 @@ from api.rutas import (
 )
 from api.sesion_web import exigir_clave_o_sesion
 from aplicacion import casos as casos_aplicacion
-from core.catalog import CatalogoIncompleto
 from operacion import config, primer_arranque
 from operacion.instalacion import sesion_de_instalacion
 from operacion.version import version
@@ -130,6 +136,8 @@ app = FastAPI(
     version=version(),
     description=DESCRIPCION,
     lifespan=_arranque,
+    # R6 (H10): toda ruta que escribe toma un lugar del tope de su equipo, antes que su acceso
+    dependencies=[Depends(limitar_escrituras)],
     **opciones_documentacion(),
 )
 # RF-98: clave (o, desde la ola 0a, sesion) en todas las rutas salvo /salud. El `CON_CLAVE` por
@@ -174,6 +182,8 @@ app.include_router(casos.router)
 app.include_router(proyectos.router)
 # Migracion: Administracion, pestañas Cuentas y Accesos (ADMINISTRAR_CUENTAS, solo sesion)
 app.include_router(cuentas.router)
+# R7 (H11): quién entra en cada carpeta de trabajo (ADMINISTRAR_CUENTAS, solo sesión)
+app.include_router(miembros.router)
 # C9a: el registro con código (pedir una cuenta, aprobarla y canjear el código)
 app.include_router(solicitudes.router)
 # C10: la actividad por persona (solo lectura; la propia cuenta o quien administra las cuentas)
@@ -265,64 +275,7 @@ def salud() -> dict[str, str]:
     return {"estado": "ok"}
 
 
-@app.exception_handler(CatalogoIncompleto)
-def manejar_catalogo_incompleto(_request: Request, exc: CatalogoIncompleto) -> JSONResponse:
-    """Falta un dato imprescindible en el catalogo (precio o rendimiento vigente)."""
-    return JSONResponse(status_code=409, content={"detalle": str(exc)})
-
-
-@app.exception_handler(HTTPException)
-def manejar_http_exception(_request: Request, exc: HTTPException) -> JSONResponse:
-    """Un conflicto o error explicito de una ruta (ej. codigo de presupuesto ambiguo entre
-    proyectos, o UC-02 sin nada que confirmar): mismo formato `{"detalle": ...}` que el resto de
-    la API, en vez del `{"detail": ...}` que usa FastAPI por defecto.
-    """
-    # Las cabeceras de la excepcion (p. ej. `Retry-After` del 429) viajan con la respuesta.
-    return JSONResponse(
-        status_code=exc.status_code, content={"detalle": exc.detail}, headers=exc.headers
-    )
-
-
-@app.exception_handler(LookupError)
-def manejar_lookup_error(_request: Request, exc: LookupError) -> JSONResponse:
-    """El recurso pedido (partida, insumo...) no existe en el catalogo."""
-    return JSONResponse(status_code=404, content={"detalle": str(exc)})
-
-
-@app.exception_handler(ValueError)
-def manejar_value_error(_request: Request, exc: ValueError) -> JSONResponse:
-    """Datos de entrada invalidos segun las reglas del nucleo."""
-    return JSONResponse(status_code=422, content={"detalle": str(exc)})
-
-
-#: El 503 de un fallo de la base que la ruta no tradujo con su propio texto (`MENSAJE_BASE` de cada
-#: router): fijo, sin SQL, tablas ni rutas del servidor.
-MENSAJE_BASE = "No se pudo leer o guardar en la carpeta de trabajo. Intente de nuevo."
-
-
-@app.exception_handler(SQLAlchemyError)
-def manejar_error_de_base(request: Request, exc: SQLAlchemyError) -> JSONResponse:
-    """Un fallo de la base (ocupada, ilegible, una restriccion) en una ruta que no lo traduce: 503
-    con un texto fijo en vez de un 500 con la traza. El detalle va al registro, no al cuerpo, y la
-    respuesta no se guarda en el navegador (la arma este manejador, no la ruta: `RutaSinCache` no
-    la alcanza). Las rutas que ya capturan `SQLAlchemyError` conservan su propio mensaje.
-    `exc_info=exc` porque este manejador corre fuera del `except` (en el threadpool): sin ella el
-    registro decia «NoneType: None» en vez de la traza."""
-    logging.getLogger("silice.api").error("fallo de la base en %s", request.url.path, exc_info=exc)
-    return JSONResponse(
-        status_code=503,
-        content={"detalle": MENSAJE_BASE},
-        headers={"Cache-Control": "no-store"},
-    )
-
-
-@app.exception_handler(ArithmeticError)
-def manejar_error_aritmetico(_request: Request, _exc: ArithmeticError) -> JSONResponse:
-    """Un importe mal formado o fuera de rango (`decimal.InvalidOperation`, `Overflow`)."""
-    return JSONResponse(
-        status_code=422,
-        content={"detalle": "un importe esta mal formado o fuera de rango"},
-    )
-
+# Los seis manejadores globales de errores viven en `api/errores.py` (deuda D-1, tarea 7).
+instalar_manejadores(app)
 
 proteger(app)  # al final: ya están todas las rutas y los filtros envuelven la aplicación

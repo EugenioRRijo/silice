@@ -2,6 +2,8 @@ import { Button } from "@carbon/react";
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { JSX } from "react";
 import { ErrorDeApi, pedir } from "../../../api/cliente";
+import { objetivosDeMercado } from "../../../api/mercado";
+import type { ObjetivoDeMercado } from "../../../api/mercado";
 import { useAnunciar } from "../../../comun/Anunciador";
 import { AvisoError } from "../../../comun/AvisoError";
 import { Dialogo } from "../../../comun/Dialogo";
@@ -14,7 +16,6 @@ import { formatoEsVe } from "../../../indicadores/formatoEsVe";
 import { useAplicacion } from "../../../shell/contexto";
 import { EditorDeApu } from "../EditorDeApu";
 import { AYUDA_OBJETIVO, consultasDeObjetivos, margenEsVe } from "../ObjetivoDeMercado";
-import type { ObjetivoDeMercado } from "../ObjetivoDeMercado";
 import { ContextoDeLaHoja } from "../ProveedorDeLaHoja";
 import type { HojaDeLaObra } from "../ProveedorDeLaHoja";
 import { esperarEnvios } from "../envioPendiente";
@@ -57,10 +58,6 @@ export interface PropiedadesDeInspectorDePartida {
   readonly alAusente?: (() => void) | undefined;
   readonly alRecargarBorrador?: (() => Promise<void>) | undefined;
   readonly alReabrir?: (() => void) | undefined;
-}
-
-interface RespuestaObjetivos {
-  objetivos?: ObjetivoDeMercado[];
 }
 
 const sinAccion = () => {};
@@ -261,10 +258,10 @@ export function InspectorDePartida({
     if (consultaObjetivo === null || consultaObjetivo.ruta === null) return;
     const { ruta, codigo, clave } = consultaObjetivo;
     let vigente = true;
-    pedir<RespuestaObjetivos>(ruta).then(
+    objetivosDeMercado(ruta).then(
       (respuesta) => {
         if (!vigente) return;
-        const hallado = (respuesta?.objetivos ?? []).find((o) => o.codigo === codigo) ?? null;
+        const hallado = respuesta.objetivos.find((o) => o.codigo === codigo) ?? null;
         setObjetivoLeido({ clave, objetivo: hallado });
       },
       (e: unknown) => {

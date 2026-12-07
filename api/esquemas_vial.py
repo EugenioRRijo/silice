@@ -7,7 +7,6 @@ redondear nada.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
 from decimal import Decimal
 from typing import Annotated
@@ -16,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from adapters.vial.modelo import Capa, Demarcacion, Tramo
 from api.presentacion import exacto, exacto_o_nada
+from aplicacion.cifras import CifraInvalida, decimal_de_maquina
 from aplicacion.vial import (
     MAX_CAPAS,
     MAX_LINEAS_DE_DEMARCACION,
@@ -29,9 +29,6 @@ from aplicacion.vial import (
 #: la importación del CSV (Tarea 8b).
 LARGO_CIFRA = 40
 LARGO_FUENTE = 300
-
-#: Solo cifras 0-9 y un punto decimal, con un «-» opcional que el dominio rechaza con su texto.
-_CIFRA = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
 
 Cifra = Annotated[str, Field(max_length=LARGO_CIFRA)]
 
@@ -85,12 +82,13 @@ class TramosEntrada(_Estricto):
 def _cifra(tramo: str, campo: str, texto: str | None) -> Decimal | None:
     if texto is None:
         return None
-    if _CIFRA.fullmatch(texto) is None:
+    try:  # el «-» pasa la regla y lo rechaza el dominio con su texto
+        return decimal_de_maquina(texto)
+    except CifraInvalida:
         raise ValueError(
             f"tramo {tramo}: {campo} debe ser un número con punto decimal (por ejemplo 7.3), "
             f"no {texto[:20]!r}"
-        )
-    return Decimal(texto)
+        ) from None
 
 
 def _obligatoria(tramo: str, campo: str, texto: str) -> Decimal:

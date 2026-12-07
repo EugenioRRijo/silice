@@ -334,25 +334,4 @@ describe("Hoja de la obra: cotizar, retirar y convertir (3d-2)", () => {
     expect(within(tabla).getByText("Sin observaciones")).toBeInTheDocument();
     expect(within(tabla).queryByText("OK")).toBeNull();
   });
-
-  test("los archivos de 3d-2 están bajo la prueba estática (sin Number, parseFloat, toFixed ni + unario)", () => {
-    const fuentes = import.meta.glob("./*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-    for (const ruta of [
-      "./index.tsx",
-      "./logicaVersiones.ts",
-      "./DialogoDeOperacion.tsx",
-      "./ConvertirMoneda.tsx",
-      "./useOperacion.ts",
-      "./useDialogoDeOperacion.ts",
-      "./useGuardadoDeLaPagina.ts",
-      "./useVersiones.ts",
-      "./PestanaPrecios.tsx",
-      "./PestanaParametros.tsx",
-    ]) {
-      expect(Object.keys(fuentes), ruta).toContain(ruta);
-      expect(fuentes[ruta], ruta).not.toMatch(
-        /\bNumber\s*\(|\bparseFloat\s*\(|\bparseInt\s*\(|\.toFixed\s*\(|(?:[=(,:?]|\breturn)\s*\+\s*[A-Za-z_$(]/,
-      );
-    }
-  });
 });

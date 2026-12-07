@@ -281,6 +281,7 @@ def importar_presupuesto_de_tercero(
             resultado = importar_presupuesto(
                 sesion, ruta, destino, usuario=USUARIO_SIN_CLAVE if quien is None else quien.usuario
             )
+        # ValueError del núcleo: requiere expediente
         except ValueError:
             sesion.rollback()
             raise

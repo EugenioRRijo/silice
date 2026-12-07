@@ -126,3 +126,21 @@ def test_partida_desconocida_es_404_y_entradas_invalidas_422(cliente):
     assert _registrar(cliente, "7,5").status_code == 422  # coma decimal: malformado
     assert _registrar(cliente, "-3").status_code == 422  # el contrato exige > 0
     assert _registrar(cliente, "75", tipo="adivinado").status_code == 422  # tipo desconocido
+
+
+def test_un_valor_con_exponente_es_422_y_nombra_el_campo(cliente):
+    """«1e3» no es el decimal del contrato: hoy `Decimal` lo leía como 1000 y lo guardaba (A1)."""
+    r = _registrar(cliente, "1e3")
+    assert r.status_code == 422
+    assert "valor" in r.json()["detalle"]
+
+
+# --- Tarea 9 de D-1: fija estado y detalle de los except ValueError de la ruta ---------------
+
+
+def test_un_tipo_desconocido_es_422_con_su_texto(cliente):
+    r = _registrar(cliente, "75", tipo="adivinado")
+    assert (r.status_code, r.json()) == (
+        422,
+        {"detalle": "tipo de rendimiento desconocido: 'adivinado' (use 'estimado' o 'medido')"},
+    )

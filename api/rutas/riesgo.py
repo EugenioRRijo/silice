@@ -50,7 +50,6 @@ no repite lo enviado (`_RutaRiesgo`, como `_RutaVial`): `MENSAJE_MEJORA` en `/me
 
 from __future__ import annotations
 
-import re
 from datetime import date
 from decimal import Decimal
 from typing import Annotated
@@ -75,6 +74,7 @@ from api.sesion_web import ahora, exigir_clave_o_sesion
 from api.sin_cache import RutaSinCache
 from api.sin_eco import RutaSinEco, sin_eco
 from aplicacion import reportes_viales
+from aplicacion.cifras import CifraInvalida, decimal_de_maquina
 from aplicacion.riesgo import obra
 from aplicacion.riesgo.mapa_guardado import MapaPrecargado
 from aplicacion.riesgo.mejora import mejora_de_estimacion
@@ -124,9 +124,6 @@ __all__ = [
     "router",
 ]
 
-#: Un decimal con punto, sin exponente, NaN ni infinito (lo mismo que el resto de la API).
-_DECIMAL = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
-
 
 class MejoraEntrada(BaseModel):
     costo_final_real: StrictStr  # decimal con punto
@@ -141,12 +138,13 @@ class MejoraRespuesta(BaseModel):
 
 
 def _decimal(nombre: str, texto: str) -> Decimal:
-    if not _DECIMAL.fullmatch(texto.strip()):
+    try:
+        return decimal_de_maquina(texto)
+    except CifraInvalida:
         raise HTTPException(
             status_code=422,
             detail=f"{nombre}: escriba un número decimal con punto, por ejemplo 1250.50.",
-        )
-    return Decimal(texto.strip())
+        ) from None
 
 
 @router.post("/mejora", response_model=MejoraRespuesta, dependencies=[LEER])
@@ -155,10 +153,7 @@ def informe_de_mejora(_modulo: ModuloRiesgo, cuerpo: MejoraEntrada) -> MejoraRes
     real = _decimal("costo_final_real", cuerpo.costo_final_real)
     original = _decimal("presupuesto_original", cuerpo.presupuesto_original)
     silice = _decimal("estimacion_silice", cuerpo.estimacion_silice)
-    try:
-        mejora = mejora_de_estimacion(real, original, silice)
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from None
+    mejora = mejora_de_estimacion(real, original, silice)  # ValueError: 422 global
     return MejoraRespuesta(
         error_original_pct=exacto(mejora.error_original_pct),
         error_silice_pct=exacto(mejora.error_silice_pct),
@@ -483,10 +478,7 @@ def _libro_de_mejora(
     real = _decimal("costo_final_real", costo_final_real)
     original = _decimal("presupuesto_original", presupuesto_original)
     silice = _decimal("estimacion_silice", estimacion_silice)
-    try:
-        mejora = mejora_de_estimacion(real, original, silice)
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from None
+    mejora = mejora_de_estimacion(real, original, silice)  # ValueError: 422 global
     return reportes_viales.informe_de_mejora(
         mejora, costo_final_real=real, presupuesto_original=original, estimacion_silice=silice
     )

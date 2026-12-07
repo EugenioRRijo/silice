@@ -8,6 +8,8 @@ ficha de sesión ni un secreto de API en claro: solo huellas (Argon2 o SHA-256) 
 
 from __future__ import annotations
 
+import re
+import secrets
 from datetime import datetime
 
 from sqlalchemy import (
@@ -23,6 +25,31 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from seguridad.permisos import TODOS_LOS_ROLES
+
+#: La identidad de un caso (R7, H11; spec de membresía §4): 32 cifras hexadecimales en minúscula,
+#: 128 bits al azar. Su forma se escribe solo aquí; las revisiones copian el texto del `CHECK`,
+#: porque una revisión queda fija en el tiempo.
+LARGO_IDENTIFICADOR_CASO = 32
+_CIFRAS_IDENTIFICADOR_CASO = "0-9a-f"
+#: La misma forma en Python, para leer un identificador que no pasó por los `CHECK`.
+PATRON_IDENTIFICADOR_CASO = re.compile(
+    f"[{_CIFRAS_IDENTIFICADOR_CASO}]{{{LARGO_IDENTIFICADOR_CASO}}}"
+)
+
+
+def check_identificador_caso(columna: str) -> str:
+    """El texto del `CHECK` que impide guardar en `columna` algo que no sea un identificador."""
+    return (
+        f"length({columna}) = {LARGO_IDENTIFICADOR_CASO} "
+        f"AND {columna} NOT GLOB '*[^{_CIFRAS_IDENTIFICADOR_CASO}]*'"
+    )
+
+
+def nuevo_identificador_caso() -> str:
+    """Un identificador al azar con esa forma (`token_hex` da dos cifras en minúscula por byte)."""
+    return secrets.token_hex(LARGO_IDENTIFICADOR_CASO // 2)
 
 
 class Base(DeclarativeBase):
@@ -43,9 +70,7 @@ class Usuario(Base):
     creado: Mapped[datetime] = mapped_column(DateTime)
     creado_por: Mapped[str] = mapped_column(String(120), default="")
     #: C9a (`ins_0013`): el correo de quien pidió la cuenta; vacío en las cuentas anteriores.
-    correo: Mapped[str | None] = mapped_column(
-        String(254), default="", server_default=text("''")
-    )
+    correo: Mapped[str | None] = mapped_column(String(254), default="", server_default=text("''"))
 
 
 #: Con nombre: `ins_0016` la agrega recreando la tabla en lote, que lo exige.
@@ -58,6 +83,7 @@ class SolicitudCuenta(Base):
     solo sus huellas (Argon2 y SHA-256)."""
 
     __tablename__ = "solicitud_cuenta"
+    __table_args__ = (Index("ix_solicitud_cuenta_resuelta_por_id", "resuelta_por_id"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     login: Mapped[str] = mapped_column(String(60), unique=True)  # normalizado
@@ -90,6 +116,7 @@ class IntentoAcceso(Base):
 
 class Sesion(Base):
     __tablename__ = "sesion"
+    __table_args__ = (Index("ix_sesion_usuario_id", "usuario_id"),)
 
     huella_ficha: Mapped[str] = mapped_column(String(64), primary_key=True)  # SHA-256 de la ficha
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id"))
@@ -103,6 +130,7 @@ class EventoAcceso(Base):
     """Registro de seguridad solo-agregar. Lo lee `operacion.respaldo` (`id`, `fecha_hora`)."""
 
     __tablename__ = "evento_acceso"
+    __table_args__ = (Index("ix_evento_acceso_usuario_id", "usuario_id"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     fecha_hora: Mapped[datetime] = mapped_column(DateTime)
@@ -185,6 +213,10 @@ class ClaveApi(Base):
     creada_por: Mapped[str] = mapped_column(String(120), default="")
     ultimo_uso: Mapped[datetime | None] = mapped_column(DateTime, default=None)
     revocada: Mapped[bool] = mapped_column(Boolean, default=False)
+    #: El alcance (R5, `ins_0017`): roles como los de una cuenta; por omisión los tres (todo).
+    roles: Mapped[str] = mapped_column(
+        String(60), default=TODOS_LOS_ROLES, server_default=TODOS_LOS_ROLES
+    )
 
 
 class Notificacion(Base):
@@ -224,3 +256,30 @@ class PreferenciaNotificacion(Base):
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id"), primary_key=True)
     categoria: Mapped[str] = mapped_column(String(40), primary_key=True)
     activa: Mapped[bool] = mapped_column(Boolean)
+
+
+#: Con nombre: el modo por lotes de Alembic lo exige (como `FK_SOLICITUD_RESUELTA_POR`).
+FK_CASO_MIEMBRO_USUARIO = "fk_caso_miembro_usuario_id"
+
+
+class MiembroCaso(Base):
+    """Una cuenta es miembro de un caso (R7, H11; `ins_0018`). El caso se nombra por su identidad
+    (`caso_identidad`, dentro de su `.db`), que sobrevive a renombrar el archivo; no hay clave
+    foránea al caso, que vive en otro archivo. Un caso con al menos una fila queda para sus miembros
+    y para quien revisa o administra; sin filas, abierto. Sin `ON DELETE`: las cuentas no se
+    borran, se desactivan."""
+
+    __tablename__ = "caso_miembro"
+    __table_args__ = (
+        CheckConstraint(
+            check_identificador_caso("caso_identificador"), name="ck_caso_miembro_identificador"
+        ),
+        Index("ix_caso_miembro_usuario_id", "usuario_id"),
+    )
+
+    caso_identificador: Mapped[str] = mapped_column(
+        String(LARGO_IDENTIFICADOR_CASO), primary_key=True
+    )
+    usuario_id: Mapped[int] = mapped_column(
+        ForeignKey("usuario.id", name=FK_CASO_MIEMBRO_USUARIO), primary_key=True
+    )

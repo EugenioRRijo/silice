@@ -9,7 +9,9 @@ Rutas finas sobre `aplicacion.aprobaciones` (la regla y el rastro, en la carpeta
   versiones: {código: {estado, por, el, notas, armo}}, eventos: [...], ultima_aprobada}` de la
   obra en la carpeta de la sesión.
 - `GET /pendientes` (`aprobar_version`) → las filas del índice en aprobación, de todas las carpetas,
-  lo más antiguo primero; antes vuelve a reflejar la carpeta abierta (la repone si se perdió).
+  lo más antiguo primero; antes vuelve a reflejar la carpeta abierta (la repone si se perdió). Para
+  quien solo arma, sin las de carpetas ajenas ni las de una carpeta que ya no está (R7, H11); lo
+  mismo en la cifra de `GET /resumen`.
 - `GET /mias` (`editar_hoja`, solo con sesión) → las 20 últimas filas que envió la cuenta.
 - `GET /resumen` (`aprobar_version`) → la cifra «Por aprobar» de la mesa, con la forma de las
   cifras de `GET /v1/obras/resumen`: cuántas esperan dictamen y los días hábiles de la más antigua
@@ -18,8 +20,8 @@ Rutas finas sobre `aplicacion.aprobaciones` (la regla y el rastro, en la carpeta
   carpeta de la sesión a la del envío (`caso_web.fijar`) y la recuerda para la cuenta
   (`aplicacion.eleccion.recordar_caso`, MOD-0); así llegaba quien revisa sin `cambiar_caso`
   (decisión 1 ratificada; desde la enmienda 2026-11-05 tiene además `abrir_carpeta`). 404 «No se
-  encontró ese envío.» si la carpeta no está en la carpeta de casos (o el nombre trae rutas) o no
-  tiene ese envío; la sesión no cambia.
+  encontró ese envío.» si la carpeta no está en la carpeta de casos (o el nombre trae rutas), es
+  ajena para la cuenta (R7, H11) o no tiene ese envío; la sesión no cambia.
 - `GET /{envio_id}` (`aprobar_version`) → lo que se aprueba, en solo lectura: los renglones y los
   hallazgos GUARDADOS de la versión (lo que su sello cubre), el total, el rastro de la obra, quién
   envió y si quien mira la armó. No abre borrador ni registra instantánea.
@@ -425,6 +427,19 @@ def _carpeta(caso: str) -> Path | None:
     return ruta if ruta in {c.resolve() for c in listar_casos()} else None
 
 
+def _de_carpetas_accesibles(
+    filas: list[FilaIndice], activa: SesionActiva | None
+) -> list[FilaIndice]:
+    """Sin las filas de carpetas ajenas (R7, H11; spec de membresía §7.3). Para una cuenta que la
+    membresía restringe, una fila se muestra solo si su carpeta sigue en la lista y la cuenta puede
+    entrar; si el nombre ya no está (renombrada, movida o borrada a mano), se omite: falla cerrada.
+    Con la clave de API o una cuenta exenta, todas, como siempre."""
+    if not caso_web.restringe(activa):
+        return filas
+    accesible = caso_web.puede_entrar(activa)
+    return [fila for fila in filas if (ruta := _carpeta(fila.caso)) is not None and accesible(ruta)]
+
+
 def _es_la_de_la_empresa(ruta: Path) -> bool:
     empresa = ruta_de_url(url_del_proceso())
     return empresa is not None and ruta.resolve() == empresa.resolve()
@@ -522,11 +537,12 @@ def por_aprobar(
     sesion: SesionDep,
     instalacion: SesionInstalacionDep,
 ) -> list[AprobacionFilaRespuesta]:
-    """Lo que espera dictamen en todas las carpetas, lo más antiguo primero."""
-    del activa
+    """Lo que espera dictamen en las carpetas en que la cuenta puede entrar, lo más antiguo
+    primero."""
     _reflejar(_caso(request), sesion)
     try:
-        return [_fila(f) for f in indice_aprobaciones.pendientes(instalacion)]
+        filas = indice_aprobaciones.pendientes(instalacion)
+        return [_fila(f) for f in _de_carpetas_accesibles(filas, activa)]
     except SQLAlchemyError:
         raise _sin_base() from None
 
@@ -554,11 +570,11 @@ def resumen(
     sesion: SesionDep,
     instalacion: SesionInstalacionDep,
 ) -> AprobacionCifraRespuesta:
-    """La cifra «Por aprobar»: cuántas versiones esperan dictamen y cuánto lleva la más antigua."""
-    del activa
+    """La cifra «Por aprobar»: cuántas versiones esperan dictamen y cuánto lleva la más antigua,
+    sin las de carpetas ajenas."""
     _reflejar(_caso(request), sesion)
     try:
-        filas = indice_aprobaciones.pendientes(instalacion)
+        filas = _de_carpetas_accesibles(indice_aprobaciones.pendientes(instalacion), activa)
     except SQLAlchemyError:
         raise _sin_base() from None
     dias = 0 if not filas else dias_habiles_entre(filas[0].enviado_el.date(), ahora().date())
@@ -586,7 +602,7 @@ def abrir(
     """Cambia la carpeta de esta sesión a la del envío y la recuerda para la cuenta."""
     cuenta = _con_cuenta(activa)
     ruta = _carpeta(peticion.caso)
-    if ruta is None:
+    if ruta is None or not caso_web.puede_entrar(cuenta)(ruta):  # ajena (R7, H11): no se distingue
         raise HTTPException(status.HTTP_404_NOT_FOUND, aprobaciones.SIN_ENVIO)
     motor = obtener_motor(url_de_ruta(ruta))  # prepara la carpeta una vez (503 si no se puede)
     try:

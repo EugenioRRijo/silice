@@ -24,12 +24,20 @@ Todo lo demás se rechaza con un mensaje llano, sin adivinar: «2.5» y «1.23»
 espacios entre las cifras (también «1 234»: el espacio de miles NO se acepta, para no confundirlo
 con dos cifras pegadas), «,5», «5,», NaN, Infinity, exponentes («1e3»), «1_000» y las cifras que no
 son 0-9 ASCII. Nunca pasa por coma flotante; el cero negativo se lee como cero.
+
+Hay una segunda regla, la del contrato de la API (`decimal_de_maquina`): el decimal con punto y sin
+separador de miles que escriben el navegador (`leerCifra`) y los clientes de la API. Las dos reglas
+viven aquí, y ningún otro módulo de producción repite ninguna de las dos.
+
+Y una tercera, que se apoya en las dos: `cifra_citada`, la cifra dentro de un texto citado (una
+cotización, la respuesta de la IA), con sus oráculos en `tests/fixtures/cifras_citadas.json`.
 """
 
 from __future__ import annotations
 
 import re
 from decimal import Decimal
+from typing import Final
 
 __all__ = [
     "AYUDA_CIFRAS",
@@ -38,7 +46,12 @@ __all__ = [
     "MENSAJE_CIFRA",
     "MENSAJE_CIFRA_VACIA",
     "CifraInvalida",
+    "MENSAJE_DECIMAL_DE_MAQUINA",
+    "PUNTO_DECIMAL_EN_COTIZACIONES",
+    "cifra_citada",
     "cifra_escrita",
+    "decimal_de_maquina",
+    "entero_con_miles",
     "leer_banda",
     "precision_para",
     "texto_de_cifra",
@@ -58,6 +71,18 @@ AYUDA_CIFRAS = "Escriba los decimales con coma: 2,5; el punto separa los miles: 
 
 # `[0-9]` y no `\d`: en Python `\d` también acepta cifras arábigas o de ancho completo.
 _CIFRA = re.compile(r"(-?)([0-9]+|[1-9][0-9]{0,2}(?:\.[0-9]{3})+)(?:,([0-9]+))?")
+#: El decimal del contrato de la API: punto decimal, sin miles, sin exponente ni signo «+».
+_DECIMAL_DE_MAQUINA = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
+#: Miles con coma y decimales con punto, las dos cosas a la vez: «1,250.00» no tiene otra lectura.
+_ANGLOSAJONA = re.compile(r"-?[0-9]{1,3}(?:,[0-9]{3})+\.[0-9]+")
+#: Falso por la pregunta P6 (a) de la especificación de la capacidad A, decidida el 2026-12-02. Es
+#: el único lugar donde se decide si la capacidad A (cotizaciones) acepta la vía del punto: la
+#: capacidad A pasa siempre esta constante a `cifra_citada`, nunca un literal.
+PUNTO_DECIMAL_EN_COTIZACIONES: Final[bool] = False
+#: Lo que se responde a un decimal de máquina mal escrito.
+MENSAJE_DECIMAL_DE_MAQUINA = (
+    "Escriba un número decimal con punto, sin separador de miles: por ejemplo 1234.5."
+)
 
 
 class CifraInvalida(ValueError):  # noqa: N818 (identificadores en español, NORMAS.md §3)
@@ -82,6 +107,51 @@ def cifra_escrita(texto: str) -> Decimal:
     return valor.copy_abs() if valor.is_zero() else valor
 
 
+def decimal_de_maquina(texto: str) -> Decimal:
+    """El `Decimal` exacto de un decimal del contrato de la API: «1234.5», «-0.5», «12».
+
+    `CifraInvalida` con `MENSAJE_DECIMAL_DE_MAQUINA` si, sin los blancos de los extremos, no es un
+    signo menos opcional, cifras 0-9 y una parte decimal opcional tras un punto: rechaza «1e3»,
+    «1_000», «+5», «1,5», «.5», «5.», NaN e Infinity, que `Decimal(texto)` aceptaría. El cero
+    negativo se lee como cero, igual que en `cifra_escrita`.
+    """
+    limpio = texto.strip(BLANCOS)
+    if _DECIMAL_DE_MAQUINA.fullmatch(limpio) is None:
+        raise CifraInvalida(MENSAJE_DECIMAL_DE_MAQUINA)
+    valor = Decimal(limpio)
+    return valor.copy_abs() if valor.is_zero() else valor
+
+
+def cifra_citada(texto: str, *, con_punto_decimal: bool) -> Decimal:
+    """El `Decimal` de una cifra dentro de un texto citado: la regla única (ADR 16).
+
+    Primero `cifra_escrita` («1.200» es 1200, «1,234» es 1,234); si no cumple, la forma anglosajona
+    inequívoca, miles con coma y decimales con punto («1,250.00» es 1250.00; P6 b de la
+    especificación de la capacidad A); y solo con `con_punto_decimal`, `decimal_de_maquina` («7.5»
+    es 7,5). El parámetro no tiene valor por omisión: cada llamada declara si acepta la vía del
+    punto. `CifraInvalida` si ninguna regla la acepta.
+    """
+    try:
+        return cifra_escrita(texto)
+    except CifraInvalida:
+        pass
+    limpio = texto.strip(BLANCOS)
+    if _ANGLOSAJONA.fullmatch(limpio) is not None:
+        valor = Decimal(limpio.replace(",", ""))
+        return valor.copy_abs() if valor.is_zero() else valor
+    if con_punto_decimal:
+        return decimal_de_maquina(texto)
+    raise CifraInvalida(MENSAJE_CIFRA)
+
+
+def entero_con_miles(entero: int) -> str:
+    """El entero con punto de miles: «1.234.567», «-1.000», «999».
+
+    Es la única regla para escribir los miles en `aplicacion/` (R11, H17): `texto_de_cifra` y los
+    textos que ve la persona (la tasa del BCV en `consulta`, los períodos del plan) la usan."""
+    return f"{entero:,}".replace(",", ".")
+
+
 def texto_de_cifra(valor: Decimal) -> str:
     """El `Decimal` como lo escribiría la persona en un campo: «1.234,5», «0,12», «3,000».
 
@@ -97,8 +167,7 @@ def texto_de_cifra(valor: Decimal) -> str:
     fijo = format(valor, "f")
     signo = "-" if fijo.startswith("-") else ""
     entera, _, decimales = fijo.lstrip("-").partition(".")
-    grupos = f"{int(entera):,}".replace(",", ".")
-    return f"{signo}{grupos}" + (f",{decimales}" if decimales else "")
+    return f"{signo}{entero_con_miles(int(entera))}" + (f",{decimales}" if decimales else "")
 
 
 def precision_para(*valores: Decimal) -> int:

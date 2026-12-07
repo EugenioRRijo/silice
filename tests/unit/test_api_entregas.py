@@ -52,7 +52,7 @@ from core.models.cadena import EslabonVersion
 from operacion import config
 from operacion.base_datos import preparar_base
 from operacion.instalacion import sesion_de_instalacion
-from seguridad import cuentas, empresas
+from seguridad import empresas, limites
 from tests.fixtures.canonico_minimo import guardar_otra, sembrar_minimo
 from tests.fixtures.claves_api import CABECERA, crear_clave_de_prueba
 from tests.fixtures.instalacion import AHORA
@@ -101,7 +101,6 @@ def _entorno(_plantilla: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path
     finally:
         motor.dispose()
     caso_web.olvidar_todo()
-    ruta_entregas.FRENO_FIRMA.reiniciar()
     yield ruta
     caso_web.olvidar_todo()
     dependencias.cerrar_motores()
@@ -444,9 +443,9 @@ def test_el_fallo_de_la_contrasena_deja_evento_con_quien_y_desde_donde() -> None
 def test_tras_demasiados_fallos_la_contrasena_espera_aunque_sea_correcta(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Freno progresivo (como el de las cuentas): con el límite en 2, el tercer intento se frena
-    aun con la contraseña buena, y no registra otro fallo ni entrega."""
-    monkeypatch.setattr(cuentas, "FRENO_FALLOS", 2)
+    """Límite de fallos del equipo (como el de las cuentas): con el tope en 2, el tercer intento se
+    frena aun con la contraseña buena, y no registra otro fallo ni entrega."""
+    monkeypatch.setattr(limites, "FALLOS", limites.Limite(2, limites.VENTANA_FALLOS))
     _con_empresa_y_clave()
     navegador, ficha = _ana()
     for _ in range(2):

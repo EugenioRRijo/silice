@@ -300,7 +300,7 @@ def test_la_carpeta_de_la_empresa_escrita_de_otra_forma_sigue_siendo_la_de_la_em
     rodeo = tmp_path / "x" / ".." / "empresa.db"
     monkeypatch.setattr(rutas_obras, "url_del_proceso", lambda: f"sqlite:///{empresa.as_posix()}")
     monkeypatch.setattr(
-        rutas_obras, "url_de_la_peticion", lambda _r: f"sqlite:///{rodeo.as_posix()}"
+        rutas_obras, "url_sin_comprobar_membresia", lambda _r: f"sqlite:///{rodeo.as_posix()}"
     )
 
     actual, carpetas = rutas_obras._carpetas_visibles(None, None)  # la clave de API: sin cuenta

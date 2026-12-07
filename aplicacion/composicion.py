@@ -28,12 +28,12 @@ import csv
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING
 
-from aplicacion.cifras import CifraInvalida, cifra_escrita, texto_de_cifra
+from aplicacion.cifras import CifraInvalida, cifra_escrita, decimal_de_maquina, texto_de_cifra
 from aplicacion.listas_para_armar import ListaParaArmar, lista_de_hoy, lista_para_armar
 from core.catalog import (
     Catalogo,
@@ -94,14 +94,12 @@ def decimal_desde_texto(texto: str, campo: str) -> Decimal:
 
     Movido de `ui/paginas/escenarios.py` (antes `_decimal`, privado): un nombre privado importado
     desde otro módulo era una contradicción, y P2.2/P2.3 lo necesitan igual que UC-08.
+    Lee con la regla única del contrato (`decimal_de_maquina`): ni exponentes ni «1_000».
     """
     try:
-        valor = Decimal(texto.strip())
-    except InvalidOperation as error:
+        return decimal_de_maquina(texto)
+    except CifraInvalida as error:
         raise ComposicionInvalida(f"{campo}: {texto!r} no es un numero decimal valido") from error
-    if not valor.is_finite():
-        raise ComposicionInvalida(f"{campo}: {texto!r} no es un monto finito")
-    return valor
 
 
 #: El ejemplo de cifra que acompaña al aviso de un campo de Componer que falta.

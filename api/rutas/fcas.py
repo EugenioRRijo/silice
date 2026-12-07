@@ -19,7 +19,6 @@ valor imposible es 422 con `{"detalle": ...}`."""
 
 from __future__ import annotations
 
-import re
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -28,6 +27,7 @@ from pydantic import BaseModel, Field, StrictStr
 from api.presentacion import exacto, redondeado
 from api.sesion_web import exigir_clave_o_sesion
 from api.sin_cache import RutaSinCache
+from aplicacion.cifras import CifraInvalida, decimal_de_maquina
 from aplicacion.fcas import (
     COMPONENTES_FCAS,
     DESGLOSE_DIAS_NO_TRABAJADOS,
@@ -49,7 +49,6 @@ router = APIRouter(
 __all__ = ["CUALQUIER_ROL", "router"]
 
 #: Un decimal con punto, sin exponente, NaN ni infinito (lo mismo que el resto de la API).
-_DECIMAL = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
 _NOMBRE_DEL_PRIMER_RENGLON = "Días pagados sin trabajar (descansos, feriados, permisos)"
 _MAXIMO_DE_COMPONENTES = 50
 
@@ -113,12 +112,13 @@ class CalculoFcasRespuesta(BaseModel):
 
 
 def _decimal(nombre: str, texto: str) -> Decimal:
-    if not _DECIMAL.fullmatch(texto.strip()):
+    try:
+        return decimal_de_maquina(texto)
+    except CifraInvalida:
         raise HTTPException(
             status_code=422,
             detail=f"{nombre}: escriba un número decimal con punto, por ejemplo 217.28.",
-        )
-    return Decimal(texto.strip())
+        ) from None
 
 
 def _de_la_version(texto: str) -> VersionFcas:
@@ -160,14 +160,13 @@ def calcular(cuerpo: CalculoFcasEntrada) -> CalculoFcasRespuesta:
     calendario = _decimal("dias_calendario", cuerpo.dias_calendario)
     trabajados = _decimal("dias_trabajados", cuerpo.dias_trabajados)
     version = None if cuerpo.fcas_version is None else _de_la_version(cuerpo.fcas_version)
-    try:
-        componentes = [
-            ComponenteFCAS(c.id, c.nombre, c.base, _decimal(f"valor de {c.id}", c.valor), c.fuente)
-            for c in cuerpo.componentes
-        ]
-        resultado = calcular_fcas(componentes, calendario, trabajados)
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from None
+    componentes = [
+        ComponenteFCAS(c.id, c.nombre, c.base, _decimal(f"valor de {c.id}", c.valor), c.fuente)
+        for c in cuerpo.componentes
+    ]
+    # Un `ValueError` del núcleo (días imposibles, bono de alimentación) es el 422 con su texto
+    # del manejador global (`api/errores.py`), que además deja la traza.
+    resultado = calcular_fcas(componentes, calendario, trabajados)
     nombres = {c.id: c.nombre for c in componentes} | {
         DESGLOSE_DIAS_NO_TRABAJADOS: _NOMBRE_DEL_PRIMER_RENGLON
     }

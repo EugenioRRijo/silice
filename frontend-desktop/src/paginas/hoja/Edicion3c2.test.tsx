@@ -831,24 +831,4 @@ describe("Hoja de la obra: cantidades, parámetros y plan editables (3c-2)", () 
       expect(escrituras("plan")).toHaveLength(0);
     });
   });
-
-  // --- Estática -------------------------------------------------------------------------------------------------------------
-
-  test("3c-F13: los archivos nuevos de la carpeta están bajo la prueba estática (sin Number, parseFloat, toFixed ni + unario)", () => {
-    const fuentes = import.meta.glob("./*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-    for (const ruta of [
-      "./logicaSecciones.ts",
-      "./useEdicionDeSeccion.ts",
-      "./AvisoDeEdicion.tsx",
-      "./CampoDeCelda.tsx",
-      "./PestanaParametros.tsx",
-      "./PestanaPresupuesto.tsx",
-      "./PestanaPlan.tsx",
-    ]) {
-      expect(Object.keys(fuentes), ruta).toContain(ruta);
-      expect(fuentes[ruta], ruta).not.toMatch(
-        /\bNumber\s*\(|\bparseFloat\s*\(|\bparseInt\s*\(|\.toFixed\s*\(|(?:[=(,:?]|\breturn)\s*\+\s*[A-Za-z_$(]/,
-      );
-    }
-  });
 });

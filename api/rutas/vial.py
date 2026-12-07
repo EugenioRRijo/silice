@@ -150,8 +150,6 @@ def _guardar(sesion, proyecto: str, codigo: str, tramos, activa: SesionActiva, f
         )
     except vial.VersionBloqueada as error:
         raise HTTPException(status_code=409, detail=str(error)) from None
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from None
     assert respuesta is not None  # `guardar_tramos` devuelve lo que arma
     return respuesta
 
@@ -177,10 +175,7 @@ def guardar_los_tramos(
     version: Version,
 ) -> TramosRespuesta:
     """Guarda los tramos como los de la versión (un guardado nuevo; el anterior queda de rastro)."""
-    try:
-        tramos = a_tramos(entrada.tramos)
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from None
+    tramos = a_tramos(entrada.tramos)  # su ValueError es el 422 del manejador global
     try:
         return _guardar(sesion, proyecto, version, tramos, activa, entrada.fuente)
     except SQLAlchemyError:
@@ -222,10 +217,7 @@ async def importar_tramos(
     contenido = await _leer_archivo(archivo)
 
     def operacion() -> TramosRespuesta:
-        try:
-            tramos = vial.tramos_desde_csv(contenido, nombre)
-        except ValueError as error:
-            raise HTTPException(status_code=422, detail=str(error)) from None
+        tramos = vial.tramos_desde_csv(contenido, nombre)  # ValueError: 422 del manejador global
         return _guardar(sesion, proyecto, version, tramos, activa, f"Importado de {nombre[:120]}")
 
     try:

@@ -44,7 +44,7 @@ import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
@@ -60,6 +60,7 @@ from api.presentacion import exacto, exacto_o_nada
 from api.proteccion import LIMITE_CUERPO
 from api.sesion_web import exigir_clave_o_sesion
 from api.sin_cache import RutaSinCache
+from aplicacion.cifras import CifraInvalida, decimal_de_maquina
 from produccion.conectores.bascula import ReporteRechazado, leer
 from produccion.conectores.detector_columnas import MapeoNecesario
 from produccion.importacion import descartar, importar, pendientes, resolver, sospechoso_por_id
@@ -224,8 +225,8 @@ def _decimal(texto: str, campo: str) -> Decimal:
     """`Decimal` exacto del texto; 422 si no es un decimal con punto. Un número JSON ni llega aquí
     (el esquema pide `str`)."""
     try:
-        return Decimal(texto.strip())
-    except InvalidOperation:
+        return decimal_de_maquina(texto)
+    except CifraInvalida:
         raise HTTPException(
             422,
             f"'{campo}' debe ser un número decimal con punto (por ejemplo 12.5): «{texto[:40]}».",
@@ -510,7 +511,7 @@ def _mapeo(texto: str | None) -> dict[str, int] | None:
         return None
     try:
         valor = json.loads(texto)
-    except ValueError:
+    except json.JSONDecodeError:
         valor = None
     forma_valida = isinstance(valor, dict) and all(
         isinstance(campo, str) and isinstance(i, int) and not isinstance(i, bool)

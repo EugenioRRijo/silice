@@ -9,7 +9,6 @@ import {
   familiaDelInsumo,
   familiasDeInsumos,
   insumosPorOmision,
-  rutaDelEstudio,
   sinTasaDelDia,
   textoDeAfectados,
 } from "./logica";
@@ -42,12 +41,6 @@ describe("textos del estudio de mercado", () => {
     for (const malo of ["", "0", "-5", "3651", "9999", "12,5", "090", "abc", " 90"]) {
       expect(diasValidos(malo), malo).toBe(false);
     }
-  });
-
-  test("la ruta del estudio: lado, codigo escapado, dias y la obra abierta solo si la hay", () => {
-    expect(rutaDelEstudio("compra", "CEM-GRIS", "90", null)).toBe("/v1/mercado/compra/CEM-GRIS?dias=90");
-    expect(rutaDelEstudio("cobro", "OBRA-04", "30", "VIV-001")).toBe("/v1/mercado/cobro/OBRA-04?dias=30&proyecto=VIV-001");
-    expect(rutaDelEstudio("compra", "A/B 1", "90", null)).toBe("/v1/mercado/compra/A%2FB%201?dias=90");
   });
 });
 

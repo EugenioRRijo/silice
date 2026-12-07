@@ -1,0 +1,39 @@
+{
+  "_comentario": [
+    "Oraculo de cifra_citada (aplicacion/cifras.py, tarea 20 del plan D-1, ADR 16): una cifra dentro de un",
+    "texto citado (una cotizacion, la respuesta de la IA). Escrito a mano, sin salir del codigo.",
+    "'sin_punto' es lo esperado con con_punto_decimal=False (la capacidad A: P6 a, decidida el 2026-12-02);",
+    "'con_punto' con con_punto_decimal=True (la validacion de citas del asistente). null: se rechaza.",
+    "Los valores se comparan con format(valor, 'f'): la escala cuenta («1.20» no es «1.2»).",
+    "La forma anglosajona inequivoca (miles con coma y decimales con punto, «1,250.00») se lee en los dos",
+    "modos (P6 b, decidida el 2026-12-02)."
+  ],
+  "casos": [
+    {"texto": "1.200", "sin_punto": "1200", "con_punto": "1200"},
+    {"texto": "1.234,56", "sin_punto": "1234.56", "con_punto": "1234.56"},
+    {"texto": "1.234.567,8", "sin_punto": "1234567.8", "con_punto": "1234567.8"},
+    {"texto": "2,5", "sin_punto": "2.5", "con_punto": "2.5"},
+    {"texto": "1,234", "sin_punto": "1.234", "con_punto": "1.234"},
+    {"texto": "-0,5", "sin_punto": "-0.5", "con_punto": "-0.5"},
+    {"texto": "12", "sin_punto": "12", "con_punto": "12"},
+    {"texto": " 3,5 ", "sin_punto": "3.5", "con_punto": "3.5"},
+    {"texto": "7.5", "sin_punto": null, "con_punto": "7.5"},
+    {"texto": "1.2345", "sin_punto": null, "con_punto": "1.2345"},
+    {"texto": "1.20", "sin_punto": null, "con_punto": "1.20"},
+    {"texto": "0.123", "sin_punto": null, "con_punto": "0.123"},
+    {"texto": "1,250.00", "sin_punto": "1250.00", "con_punto": "1250.00"},
+    {"texto": "1,234.5", "sin_punto": "1234.5", "con_punto": "1234.5"},
+    {"texto": "12,345,678.9", "sin_punto": "12345678.9", "con_punto": "12345678.9"},
+    {"texto": "1,25.0", "sin_punto": null, "con_punto": null},
+    {"texto": "1,2,3", "sin_punto": null, "con_punto": null},
+    {"texto": "1e3", "sin_punto": null, "con_punto": null},
+    {"texto": "1_000", "sin_punto": null, "con_punto": null},
+    {"texto": "+5", "sin_punto": null, "con_punto": null},
+    {"texto": "NaN", "sin_punto": null, "con_punto": null},
+    {"texto": "Infinity", "sin_punto": null, "con_punto": null},
+    {"texto": "١٢", "sin_punto": null, "con_punto": null},
+    {"texto": "１２", "sin_punto": null, "con_punto": null},
+    {"texto": "", "sin_punto": null, "con_punto": null},
+    {"texto": "1 000", "sin_punto": null, "con_punto": null}
+  ]
+}

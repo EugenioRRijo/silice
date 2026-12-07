@@ -852,3 +852,41 @@ def test_dictamen_con_paquete_nuevo_funciona_con_sesion_de_escritura() -> None:
     assert r.status_code == 200, r.text
     assert len(_filas("paq_recibido")) == 1
     assert len(_filas("paq_dictamen")) == 1
+
+
+# --- Tarea 9 de D-1: fija estado y detalle de los except ValueError de la ruta ---------------
+
+
+def test_el_excel_de_una_reauditoria_sin_terminar_es_422_con_su_texto(monkeypatch) -> None:
+    def falla(*_args, **_kwargs):
+        raise ValueError("la reauditoría no terminó: no hay presupuesto que exportar")
+
+    monkeypatch.setattr(ruta_revision.logica, "excel_de_presupuesto", falla)
+    navegador, ficha = _rita()
+    r = _subir(navegador, ficha, _firmado(), "/v1/revision/excel", tipo="presupuesto")
+    assert (r.status_code, r.json()) == (
+        422,
+        {"detalle": "la reauditoría no terminó: no hay presupuesto que exportar"},
+    )
+
+
+@pytest.mark.parametrize(
+    ("error", "detalle"),
+    [
+        (ValueError("hoja Presupuesto: falta"), "hoja Presupuesto: falta"),
+        (KeyError("APU"), "'APU'"),
+    ],
+)
+def test_un_error_del_excel_externo_es_422_con_su_texto(monkeypatch, error, detalle) -> None:
+    def falla(_ruta):
+        raise error
+
+    monkeypatch.setattr(ruta_revision.logica, "auditar_excel_externo", falla)
+    navegador, ficha = _rita()
+    plantilla = navegador.get("/v1/revision/plantilla").content
+    r = navegador.post(
+        "/v1/revision/excel-externo",
+        files={"presupuesto": ("externo.xlsx", plantilla, XLSX)},
+        headers=protegida(ficha),
+    )
+    assert (r.status_code, r.json()) == (422, {"detalle": detalle})

@@ -31,6 +31,7 @@ from core.models import Base
 from fusion.historial_modelo import METADATA_HISTORIAL
 from paquete.modelo import METADATA_PAQUETE
 from produccion.modelo import METADATA_PRODUCCION
+from seguridad.membresia import METADATA_IDENTIDAD_CASO
 from seguridad.modelo import Base as BaseSeguridad
 
 METADATAS_CASO: tuple[MetaData, ...] = (
@@ -51,6 +52,7 @@ METADATAS_CASO: tuple[MetaData, ...] = (
     METADATA_IMPORTACIONES,
     METADATA_RIESGO,
     METADATA_ENTREGA,
+    METADATA_IDENTIDAD_CASO,
 )
 METADATAS_INSTALACION: tuple[MetaData, ...] = (
     BaseSeguridad.metadata,

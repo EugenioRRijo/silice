@@ -72,3 +72,40 @@ def test_los_roles_se_guardan_ordenados_y_sin_repetir() -> None:
 def test_armar_y_revisar_a_la_vez_se_informa_sin_impedirlo() -> None:
     assert "ella misma armó" in aviso_de_roles({Rol.ARMA, Rol.REVISA})
     assert aviso_de_roles({Rol.ARMA}) is None
+
+
+# --- la entrada a un caso (R7, H11; spec de membresía §6) ----------------------------------------
+
+YO, OTRA = 7, 8
+#: (roles, sin miembros, con miembros y es miembro, con miembros y no es miembro): la tabla de
+#: verdad de §6, escrita a mano, no derivada de `EXENTOS_DE_MEMBRESIA`.
+ENTRADA = (
+    (frozenset({Rol.ARMA}), True, True, False),
+    (frozenset({Rol.REVISA}), True, True, True),
+    (frozenset({Rol.ADMINISTRADOR}), True, True, True),
+    (frozenset({Rol.ARMA, Rol.REVISA}), True, True, True),  # exenta por revisar (§12, 5)
+    (frozenset({Rol.ARMA, Rol.ADMINISTRADOR}), True, True, True),  # exenta por administrar
+    (frozenset(), True, True, False),  # entra, pero `permitido` no le deja ninguna acción
+)
+
+
+@pytest.mark.parametrize("roles,abierta,miembro,ajena", ENTRADA)
+def test_cada_fila_de_la_entrada_al_caso(
+    roles: frozenset[Rol], abierta: bool, miembro: bool, ajena: bool
+) -> None:
+    from seguridad.permisos import puede_entrar_al_caso
+
+    assert puede_entrar_al_caso(roles, YO, frozenset()) is abierta
+    assert puede_entrar_al_caso(roles, YO, frozenset({YO, OTRA})) is miembro
+    assert puede_entrar_al_caso(roles, YO, frozenset({OTRA})) is ajena
+
+
+def test_la_membresia_no_restringe_a_quien_revisa_ni_a_quien_administra() -> None:
+    """Decisión 2 de Eugenio (2026-12-05): basta un rol exento; la exención se escribe una vez."""
+    from seguridad.permisos import EXENTOS_DE_MEMBRESIA, exento_de_membresia
+
+    assert frozenset({Rol.REVISA, Rol.ADMINISTRADOR}) == EXENTOS_DE_MEMBRESIA
+    assert exento_de_membresia([Rol.ARMA, Rol.REVISA]) is True
+    assert exento_de_membresia(iter([Rol.ADMINISTRADOR])) is True
+    assert exento_de_membresia([Rol.ARMA]) is False
+    assert exento_de_membresia([]) is False

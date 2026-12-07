@@ -123,6 +123,12 @@ def test_decimal_desde_texto_rechaza_lo_que_no_es_finito():
         decimal_desde_texto("Infinity", "cantidad")
 
 
+@pytest.mark.parametrize("texto", ["1e3", "1_000", "+5", "١٢", "Infinity"])
+def test_decimal_desde_texto_solo_acepta_el_punto_del_contrato(texto):
+    with pytest.raises(ComposicionInvalida, match="cantidad"):
+        decimal_desde_texto(texto, "cantidad")
+
+
 # --- Hallazgo 2.1: los errores del contrato deben nombrar la tabla y la fila culpables ---------
 
 

@@ -5,7 +5,9 @@ import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ErrorDeApi, pedir } from "../api/cliente";
 import { tomarArchivoPendiente } from "../paginas/inicio/archivoPendiente";
-import type { LibroAuditadoRespuesta, LibroVisualRespuesta } from "../api/tipos";
+import { auditarLibro } from "../api/librosAuditoria";
+import type { LibroAuditadoRespuesta } from "../api/librosAuditoria";
+import type { LibroVisualRespuesta } from "../api/tipos";
 import { FranjaIndicadores } from "../indicadores/FranjaIndicadores";
 import type { Severidad } from "../indicadores/tipos";
 import { IconoDeSeveridad } from "../severidad/IconoDeSeveridad";
@@ -170,10 +172,7 @@ export function Visor({ crearHoja = crearHojaUniver, alExpirar, almacen, ranuraC
       // Las dos llamadas salen a la vez: la hoja y la auditoria no dependen una de la otra.
       const [r, a] = await Promise.allSettled([
         pedir<LibroVisualRespuesta>("/v1/libros/replica", { metodo: "POST", cuerpo: cuerpoDeLibro(nuevo) }),
-        pedir<LibroAuditadoRespuesta>("/v1/libros/auditoria", {
-          metodo: "POST",
-          cuerpo: cuerpoDeLibro(nuevo, fechaDevolucion),
-        }),
+        auditarLibro(cuerpoDeLibro(nuevo, fechaDevolucion)),
       ]);
       if (mio !== turno.current) return;
       if (r.status === "rejected" || a.status === "rejected") {
@@ -203,10 +202,7 @@ export function Visor({ crearHoja = crearHojaUniver, alExpirar, almacen, ranuraC
     async (actual: File, fechaDevolucion: string) => {
       const mio = ++turno.current;
       try {
-        const nueva = await pedir<LibroAuditadoRespuesta>("/v1/libros/auditoria", {
-          metodo: "POST",
-          cuerpo: cuerpoDeLibro(actual, fechaDevolucion),
-        });
+        const nueva = await auditarLibro(cuerpoDeLibro(actual, fechaDevolucion));
         if (mio !== turno.current) return;
         setError(null);
         setAuditoria(nueva);

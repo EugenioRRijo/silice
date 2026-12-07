@@ -36,6 +36,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from api.dependencias import USUARIO_SIN_CLAVE, SesionDep
+from api.limites import exigir_sin_espera, registrar_fallo
 from api.presentacion import exacto_sin_ceros, monto
 from api.rutas.sesion import Detalle
 from api.sesion_web import ahora, exigir_clave_o_sesion
@@ -49,7 +50,7 @@ from core.budget import canonico
 from operacion.instalacion import sesion_de_instalacion
 from operacion.version import version as version_de_silice
 from paquete.formato import PaqueteRechazado
-from seguridad import cuentas, empresas, eventos
+from seguridad import empresas, eventos, limites
 from seguridad.empresas import ContrasenaDeClaveIncorrecta
 from seguridad.permisos import Accion
 from seguridad.sesiones import SesionActiva
@@ -67,8 +68,6 @@ MENSAJE_FRENO = (
     "Demasiados intentos fallidos con la contraseña de la clave de firma. Espere unos segundos y "
     "vuelva a probar."
 )
-#: Espera progresiva por fallos de la contraseña de la clave (del proceso, como la de las cuentas).
-FRENO_FIRMA = cuentas.FrenoGlobal()
 
 
 class _RutaEntregas(RutaSinCache, RutaSinEco):
@@ -207,11 +206,7 @@ def entregar(
             permitida, motivo = operacion_sensible_permitida(ip)
             if not permitida:
                 raise HTTPException(403, motivo)
-            espera = FRENO_FIRMA.espera(ahora())
-            if espera > 0:
-                raise HTTPException(
-                    429, MENSAJE_FRENO, headers={"Retry-After": str(int(espera) + 1)}
-                )
+            exigir_sin_espera(request, limites.FALLOS, ahora(), MENSAJE_FRENO)
         try:
             generada = logica.entregar(
                 sesion,
@@ -226,7 +221,7 @@ def entregar(
             )
         except ContrasenaDeClaveIncorrecta:
             momento = ahora()
-            FRENO_FIRMA.registrar_fallo(momento)
+            registrar_fallo(request, momento)
             eventos.registrar(
                 bd, "fallo", momento, login=usuario[:60], ip=ip or "", detalle="clave de firma"
             )

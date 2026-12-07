@@ -470,6 +470,41 @@ def test_si_no_se_puede_emitir_el_codigo_el_arranque_sigue(entorno) -> None:
     assert "código de instalación" in texto and "OSError" in texto
 
 
+def test_si_no_se_pudo_emitir_el_codigo_se_avisa_en_la_consola_y_se_registra_con_traza(
+    entorno,
+) -> None:
+    """Deuda D-1, tarea 11 (A3): sin código y sin poder emitirlo, quien arranca lo ve en la consola
+    (no podrá crear el primer administrador) y el registro guarda la traza, no solo el tipo."""
+
+    def falla(_entorno) -> bool:
+        raise RuntimeError("disco lleno")
+
+    escenario = Escenario()
+    assert escenario.correr(entorno, asegurar=falla) == 0
+    avisos = [x for x in escenario.salida if x.startswith("AVISO: No se pudo preparar el código")]
+    assert avisos == [
+        "AVISO: "
+        + lanzador.AVISO_SIN_CODIGO.format(carpeta=config.carpeta_registros(entorno))
+    ]
+    texto = (config.carpeta_registros(entorno) / "silice.log").read_text(encoding="utf-8")
+    assert "RuntimeError: disco lleno" in texto  # la excepción con su mensaje (exc_info)
+    assert "(falla)" in texto  # y el marco donde nació: la traza
+
+
+def test_si_falla_pero_el_codigo_ya_esta_no_avisa(entorno) -> None:
+    codigo = config.ruta_codigo_instalacion(entorno)
+    codigo.parent.mkdir(parents=True, exist_ok=True)
+    codigo.write_text("K7QFM9XRA2PTW4HNC8DV\n", encoding="utf-8")
+
+    def falla(_entorno) -> bool:
+        raise RuntimeError("disco lleno")
+
+    escenario = Escenario()
+    assert escenario.correr(entorno, asegurar=falla) == 0
+    assert any("K7QFM9XRA2PTW4HNC8DV" in linea for linea in escenario.salida)
+    assert not any("No se pudo preparar el código" in linea for linea in escenario.salida)
+
+
 def test_arrancar_sin_cuentas_deja_el_codigo_en_el_archivo_y_en_la_consola(
     entorno, bases_reales
 ) -> None:

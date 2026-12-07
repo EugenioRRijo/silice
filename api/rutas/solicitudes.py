@@ -44,16 +44,16 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from api.avisos import avisar
+from api.origen import origen_ajeno
 from api.rutas.cuentas import MENSAJE_SIN_CUENTA, Administrador
 from api.rutas.sesion import Detalle, SesionRespuesta, abrir_sesion_web
-from api.sesion_web import MENSAJE_ORIGEN, ahora, origen_propio
+from api.sesion_web import MENSAJE_ORIGEN, ahora
 from api.sin_cache import RutaSinCache
 from api.sin_eco import RutaSinEco, sin_eco
 from aplicacion import avisos_por_evento
 from operacion.base_datos import ErrorDeBase
 from operacion.instalacion import sesion_de_instalacion
 from seguridad import cuentas, solicitudes
-from seguridad.cuentas import Dormir
 from seguridad.modelo import Usuario
 from seguridad.sesiones import SesionActiva
 
@@ -81,11 +81,7 @@ class _PuertaPrevia(APIRoute):
             return original
 
         async def manejador(request: Request) -> Response:
-            if (
-                request.method == "POST"
-                and "origin" in request.headers
-                and not origen_propio(request)
-            ):
+            if request.method == "POST" and origen_ajeno(request):
                 raise HTTPException(status_code=403, detail=MENSAJE_ORIGEN)
             return await original(request)
 
@@ -163,16 +159,25 @@ def _fila(solicitud: solicitudes.SolicitudListada) -> SolicitudRespuesta:
     )
 
 
-def _estado(error: ValueError | LookupError | PermissionError) -> int:
+#: Los errores de la lógica que no son un 422. Un `ValueError` de otro tipo lo responde el manejador
+#: global (`api/errores.py`); `ErrorDeBase` y `BaseOcupada`, que también lo son, llegan al 503.
+_CON_SU_ESTADO = (
+    PermissionError,
+    LookupError,
+    solicitudes.LoginEnUso,
+    solicitudes.SolicitudResuelta,
+    solicitudes.DemasiadasSolicitudes,
+)
+
+
+def _estado(error: Exception) -> int:
     if isinstance(error, PermissionError):
         return 403
     if isinstance(error, LookupError):
         return 404
-    if isinstance(error, solicitudes.LoginEnUso | solicitudes.SolicitudResuelta):
-        return 409
     if isinstance(error, solicitudes.DemasiadasSolicitudes):
         return 429
-    return 422
+    return 409  # LoginEnUso y SolicitudResuelta
 
 
 def _en_la_instalacion[Resultado](hacer: Callable[[Session], Resultado]) -> Resultado:
@@ -182,9 +187,7 @@ def _en_la_instalacion[Resultado](hacer: Callable[[Session], Resultado]) -> Resu
         with sesion_de_instalacion() as bd:
             try:
                 return hacer(bd)
-            except (ErrorDeBase, cuentas.BaseOcupada):
-                raise  # heredan de ValueError: 503, no 422
-            except (ValueError, LookupError, PermissionError) as error:
+            except _CON_SU_ESTADO as error:  # otro ValueError: el 422 del manejador global
                 raise HTTPException(status_code=_estado(error), detail=str(error)) from None
     except (ErrorDeBase, cuentas.BaseOcupada) as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
@@ -297,7 +300,7 @@ def rechazar_solicitud(solicitud_id: int, activa: Administrador) -> Mensaje:
         403: {"model": Detalle, "description": "Un `Origin` presente y ajeno."},
         422: {"model": Detalle, "description": "Cuerpo inválido (no repite lo enviado)."},
         423: {"model": Detalle, "description": "Usuario bloqueado por intentos fallidos."},
-        429: {"model": Detalle, "description": "Freno global: reintentar tras `Retry-After`."},
+        429: {"model": Detalle, "description": "Fallos del equipo: reintentar tras `Retry-After`."},
     },
 )
 @sin_eco(MENSAJE_CANJE_INVALIDO)
@@ -306,9 +309,7 @@ def canjear_codigo(
 ) -> SesionRespuesta | JSONResponse:
     """Canjea el código: crea la cuenta con su papel y abre la sesión como `POST /v1/sesion`."""
 
-    def verificar(bd: Session, momento: datetime, ip: str, dormir: Dormir) -> Usuario:
-        return solicitudes.canjear(
-            bd, datos.login, datos.contrasena, datos.codigo, momento, ip=ip, dormir=dormir
-        )
+    def verificar(bd: Session, momento: datetime, ip: str) -> Usuario:
+        return solicitudes.canjear(bd, datos.login, datos.contrasena, datos.codigo, momento, ip=ip)
 
     return abrir_sesion_web(request, response, datos.login, verificar)

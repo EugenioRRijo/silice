@@ -63,10 +63,13 @@ from operacion.base_datos import (
     ErrorDeBase,
     RutaDeCasoRechazada,
     _validar_forma,
+    identidad_de,
     leer_estado,
     listar_casos,
     motor_solo_lectura,
+    nombre_pedido,
     preparar_base,
+    renovar_identidad,
     resolver_caso,
     revision_head,
     revisiones_conocidas,
@@ -92,6 +95,7 @@ __all__ = [
     "demostracion",
     "es_demostracion",
     "estado",
+    "gemelas_de",
     "purgar_cuarentena",
     "subir_seguro",
     "ubicacion",
@@ -229,18 +233,30 @@ def es_demostracion(nombre: str) -> bool:
     return _sin_tildes(base.strip()) == "demostracion"
 
 
+#: Si una cuenta puede entrar en una carpeta (R7, H11): el predicado de `api.caso_web.puede_entrar`.
+Accesible = Callable[[Path], bool]
+
+
 def carpetas_visibles(
-    empresa: Path | None, abierta: Path | None, *, ve_todas: bool
+    empresa: Path | None, abierta: Path | None, *, ve_todas: bool, accesible: Accesible
 ) -> tuple[str | None, list[tuple[str | None, Path]]]:
     """La carpeta abierta (`None` si es la de la empresa) y las que una cuenta puede listar en las
     rutas `/v1/obras/*/todas`: todas con `ve_todas` (quien puede abrir carpetas, tambien quien
     revisa: enmienda 2026-11-05); si no, solo la abierta (la clave de API ve el caso del proceso y
-    no elige otra). Nunca ofrece una obra que al abrirla diera 403.
+    no elige otra). Nunca ofrece una obra que al abrirla diera 403: sin las ajenas (`accesible`,
+    obligatorio), tampoco la de la empresa ni la abierta (spec de membresía §7.3).
 
     `empresa` es la carpeta del proceso y `abierta` la de la peticion (`None`: la de la empresa).
     Se comparan resueltas, como al listar las demas: `datos/x/../empresa.db` es la de la empresa.
     La demostracion (`es_demostracion`) nunca se mezcla con las carpetas de la empresa, como en
     todo sistema con modo de prueba: con ella abierta solo se lista ella; con otra, nunca entra."""
+    actual, candidatas = _candidatas(empresa, abierta, ve_todas=ve_todas)
+    return actual, [(nombre, ruta) for nombre, ruta in candidatas if accesible(ruta)]
+
+
+def _candidatas(
+    empresa: Path | None, abierta: Path | None, *, ve_todas: bool
+) -> tuple[str | None, list[tuple[str | None, Path]]]:
     es_empresa = abierta is None or (empresa is not None and abierta.resolve() == empresa.resolve())
     actual = None if es_empresa or abierta is None else abierta.name
     en_uso = abierta if abierta is not None else empresa
@@ -290,15 +306,45 @@ class CarpetaFueraDeLaLista(LookupError):  # noqa: N818
     """El nombre es válido pero no es el de ninguna carpeta de la carpeta de casos."""
 
 
-def carpeta_de_la_lista(nombre: str) -> Path:
-    """La ruta de la carpeta `nombre` si es una de las que hay: la validación de «elegir carpeta»
-    (`resolver_caso`: sin `..`, rutas, unidades ni reservados; luego, que esté en `listar_casos`).
-    `RutaDeCasoRechazada` antes de tocar el disco; `CarpetaFueraDeLaLista` si no existe. Nunca
-    crea nada ni arma una ruta con la entrada fuera de la carpeta de casos."""
+def carpetas_de_la_lista(*, accesible: Accesible) -> list[Path]:
+    """`listar_casos()` sin las carpetas ajenas: la única lista de lo que una cuenta puede abrir
+    (R7, H11; spec de membresía §7.3)."""
+    return [ruta for ruta in listar_casos() if accesible(ruta)]
+
+
+def carpeta_de_la_lista(nombre: str, *, accesible: Accesible) -> Path:
+    """La ruta de la carpeta `nombre` si es una de las que hay y la cuenta puede entrar: la
+    validación de «elegir carpeta» (`resolver_caso`: sin `..`, rutas, unidades ni reservados;
+    luego, que esté en `listar_casos` y que `accesible` diga sí). `RutaDeCasoRechazada` antes de
+    tocar el disco; `CarpetaFueraDeLaLista` si no existe o es ajena, sin distinguirlas. Nunca
+    crea nada ni arma una ruta con la entrada fuera de la carpeta de casos. El error lleva el
+    nombre como se pidió (`nombre_pedido`), no el del disco: no dice si la carpeta existe."""
     ruta = resolver_caso(nombre)
-    if ruta not in {caso.resolve() for caso in listar_casos()}:
-        raise CarpetaFueraDeLaLista(ruta.name)
+    if ruta not in {caso.resolve() for caso in listar_casos()} or not accesible(ruta):
+        raise CarpetaFueraDeLaLista(nombre_pedido(nombre))
     return ruta
+
+
+#: El 409 de agregar o abrir mientras hay gemelas (spec de membresía §8.3 y §8.4); `{otras}`, los
+#: nombres de `gemelas_de` unidos con «, ».
+MENSAJE_GEMELAS = (
+    "«{caso}» comparte su identidad con {otras}. Saque una de ellas de la carpeta de casos y "
+    "súbala con «Subir carpeta»: tendrá una identidad propia."
+)
+
+
+def gemelas_de(ruta: Path, identificador: str) -> list[str]:
+    """Los nombres de las otras carpetas de la lista con la identidad `identificador`, con `.db` y
+    por nombre: una copia hecha a mano dentro de `casos/`, o un juego restaurado después de
+    renombrar el original. Comparten miembros, así que no se agregan ni se abren hasta separarlas
+    (R7, H11; spec de membresía §8.3). Un `ErrorDeBase` de `identidad_de` sale tal cual: no se
+    cambian miembros sin saber si hay gemelas."""
+    propia = ruta.resolve()
+    return [
+        otra.name
+        for otra in listar_casos()
+        if otra.resolve() != propia and identidad_de(otra) == identificador
+    ]
 
 
 def _nombre_elegido(nombre: str) -> str:
@@ -374,18 +420,21 @@ def _cuarentena() -> Iterator[Path]:
 
 
 def _publicar(origen: Path, destino: Path, plantilla: str = MENSAJE_EXISTE) -> None:
-    """Copia `origen` (consolida el WAL) a un temporal invisible de `casos/` y lo renombra al nombre
-    final. Se llama con el cerrojo tomado y tras `_exigir_libre`."""
+    """Copia `origen` (consolida el WAL) a un temporal invisible de `casos/`, le da una identidad
+    nueva (`renovar_identidad`: «un archivo que entra a `casos/` como caso nuevo recibe una
+    identidad nueva», spec de membresía §5) y lo renombra al nombre final. `origen` ya está en
+    `head` (`_preparar`). Se llama con el cerrojo tomado y tras `_exigir_libre`."""
     destino.parent.mkdir(parents=True, exist_ok=True)
     temporal = destino.parent / f"{PREFIJO_TEMPORAL}{secrets.token_hex(16)}{SUFIJO_TEMPORAL}"
     try:
         respaldo.copiar_sqlite(origen, temporal)
         with closing(sqlite3.connect(temporal)) as copia:  # sin WAL: leerla no deja -wal ni -shm
             copia.execute("PRAGMA journal_mode = DELETE").fetchall()
+        renovar_identidad(temporal)  # entra a `casos/` como caso nuevo: identidad nueva (R7)
         os.rename(temporal, destino)  # en Windows falla si el destino existe: nunca pisa
     except FileExistsError:
         raise CasoYaExiste(plantilla.format(nombre=destino.name)) from None
-    except (OSError, sqlite3.Error) as error:
+    except (OSError, sqlite3.Error, ErrorDeBase) as error:
         _registro.warning("no se pudo publicar una carpeta de trabajo: %s", type(error).__name__)
         raise PreparacionFallida(MENSAJE_PREPARACION) from None
     finally:
@@ -533,6 +582,7 @@ def demostracion(construir: Callable[[Path], None]) -> tuple[Path, bool]:
             try:
                 construir(salida)
                 _validar(salida, NOMBRE_DEMOSTRACION)
+                _preparar(salida)  # como crear y subir: llega a `_publicar` en `head` (N1)
             except (DemostracionFallida, CarpetaRechazada, OSError):
                 raise DemostracionFallida(MENSAJE_DEMOSTRACION) from None
             _publicar(salida, destino)

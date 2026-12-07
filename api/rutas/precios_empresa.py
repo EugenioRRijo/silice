@@ -43,7 +43,7 @@ from pydantic import BaseModel
 from sqlalchemy.exc import SQLAlchemyError
 
 from api.admin_acceso import administrar
-from api.archivos import guardar_subida, nombre_seguro
+from api.archivos import NombreInutilizable, guardar_subida, nombre_seguro
 from api.avisos import avisar
 from api.dependencias import (
     SesionDeEscrituraDep,
@@ -214,7 +214,7 @@ def cargar_referencia(
         except OSError:
             # El texto de un OSError lleva la ruta del servidor.
             raise HTTPException(422, MENSAJE_REFERENCIA_ILEGIBLE) from None
-        except ValueError as error:
+        except ValueError as error:  # ValueError del núcleo: requiere expediente
             raise HTTPException(422, f"No se cargó la referencia: {_motivo(error)}") from None
 
 
@@ -271,7 +271,7 @@ def crear_lista(
                     dar_de_alta=dar_de_alta,
                     antes_de_confirmar=sin_culpar_a_la_entrada(leer_la_moneda),
                 )
-        except ValueError as error:
+        except ValueError as error:  # ValueError del núcleo: requiere expediente
             raise HTTPException(422, f"No se creó la lista: {_motivo(error)}") from None
     assert resumen.lista_id is not None  # `crear_lista` siempre la da
     _avisar_lista(request, quien, resumen.lista_id, resumen.nombre)
@@ -316,7 +316,7 @@ def _archivo_subido(archivo: UploadFile) -> Iterator[Path]:
     es un libro, pasa la guardia; si no, el 422 con el motivo (sin eco de lo enviado)."""
     try:
         sufijo = Path(nombre_seguro(archivo.filename)).suffix.lower()
-    except ValueError:
+    except NombreInutilizable:
         sufijo = ""
     if sufijo not in SUFIJOS:
         raise HTTPException(422, MENSAJE_FORMATO)
@@ -343,7 +343,7 @@ def revisar_archivo(
         try:
             with _archivo_subido(archivo) as ruta:
                 revision = logica.revisar_archivo(sesion, ruta)
-        except ValueError as error:
+        except ValueError as error:  # ValueError del núcleo: requiere expediente
             raise HTTPException(422, f"No se revisó el archivo: {_motivo(error)}") from None
     return RevisionRespuesta(
         reconocidos=revision.reconocidos,

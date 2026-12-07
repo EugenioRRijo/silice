@@ -234,6 +234,16 @@ def test_la_coma_en_la_frontera_no_se_acepta(ana) -> None:
     assert r.status_code == 422, r.text
 
 
+def test_un_exponente_es_422_con_el_mensaje_de_siempre(ana) -> None:
+    """Fija el mensaje antes de que `_cifra` use la regla única de `aplicacion/cifras.py` (A1)."""
+    r = _guardar(ana, [{**TRAMO, "ancho_m": "1e3"}])
+    assert r.status_code == 422, r.text
+    assert r.json()["detalle"] == (
+        "tramo T1: ancho_m debe ser un número con punto decimal (por ejemplo 7.3), no '1e3'"
+    )
+    assert _filas_guardadas() == 0
+
+
 def test_version_o_proyecto_inexistente_es_404(ana) -> None:
     assert _leer(ana, "XXX-001").status_code == 404
     navegador, _ = ana
@@ -404,3 +414,27 @@ def test_si_armar_la_respuesta_falla_no_queda_nada_y_no_culpa_a_la_entrada(ana, 
     r = _guardar(ana, [TRAMO], fuente="plano 3 (ficticio)")
     assert r.status_code == 500, r.text
     assert _tramos_guardados() == 0
+
+
+# --- Tarea 9 de D-1: fija estado y detalle de los except ValueError de la ruta ---------------
+
+
+def test_un_valueerror_al_guardar_es_422_con_su_texto(ana, monkeypatch) -> None:
+    def falla(*_args, **_kwargs):
+        raise ValueError("tramo T1: dato de prueba")
+
+    monkeypatch.setattr(rutas.vial, "guardar_tramos", falla)
+    r = _guardar(ana, [TRAMO])
+    assert (r.status_code, r.json()) == (422, {"detalle": "tramo T1: dato de prueba"})
+
+
+def test_importar_una_fila_mala_es_422_con_el_texto_del_lector(ana) -> None:
+    malo = MUESTRA.read_text(encoding="utf-8").replace("T2;1,2;2,0;6,50", "T2;2,0;1,2;6,50")
+    r = _importar(ana, malo.encode("utf-8"), "via_mala.csv")
+    assert (r.status_code, r.json()) == (
+        422,
+        {
+            "detalle": "el archivo 'via_mala.csv', fila 7: tramo T2: la progresiva final (1.2) "
+            "debe ser mayor que la inicial (2.0)"
+        },
+    )

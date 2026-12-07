@@ -10,6 +10,11 @@ Caso por sesion web (RM-2, sesion 2b): una peticion con la cookie de una ficha q
 del proceso. El motor de SQLAlchemy se guarda **uno por ruta de caso** (`obtener_motor`): la base se
 prepara una sola vez por proceso y caso. Quien llega aqui ya paso la dependencia de acceso de su
 ruta (`api.sesion_web.exigir_clave_o_sesion`), que valido la ficha.
+
+Membresia por caso (R7, H11; spec 2026-12-05 §7.2): `url_de_la_peticion` comprueba, una vez por
+peticion, que la cuenta pueda entrar en el caso (`api.caso_web.puede_entrar`); con una carpeta
+ajena, 403. Por ella pasan las sesiones del caso, el abridor perezoso y el nombre de la carpeta.
+Solo tres modulos nombran la carpeta abierta sin comprobarla (`url_sin_comprobar_membresia`).
 """
 
 from __future__ import annotations
@@ -27,7 +32,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from api import caso_web
-from api.sesion_web import COOKIE
+from api.sesion_web import COOKIE, sesion_vigente
 from core.catalog import abrir_sesion, abrir_sesion_de_escritura, crear_motor
 from operacion.base_datos import ErrorDeBase, preparar_base
 from operacion.config import ruta_caso_por_defecto
@@ -41,6 +46,9 @@ USUARIO_SIN_CLAVE = "api (sin clave)"
 #: El `usuario` de lo que escriben las rutas con clave (RT-S4-4): `exigir_clave_api` no entrega la
 #: identidad de la clave a la ruta, así que la bitácora dice solo que fue por la API.
 USUARIO_API = "api (clave de API)"
+#: El mayor `id` que cabe en el INTEGER de SQLite (64 bits con signo): el tope de un `id` que
+#: llega en una ruta, para que lo que no cabe dé el 422 de la ruta y no llegue a la base.
+MAYOR_ID = 2**63 - 1
 _motores: dict[str, Engine] = {}
 _cerrojo = threading.Lock()
 
@@ -66,9 +74,43 @@ def url_del_proceso() -> str:
     return os.environ.get(VARIABLE_BASE, "").strip() or url_por_defecto()
 
 
+#: Donde guarda `url_de_la_peticion` la URL ya comprobada, o su 403 (`request.state`, por peticion).
+_URL_COMPROBADA = "silice_url_comprobada"
+
+
 def url_de_la_peticion(request: Request) -> str:
-    """El caso de esta peticion: el elegido por su ficha (RM-2) o, con la clave de API o sin
-    eleccion, el del proceso. No abre la base."""
+    """El caso de esta peticion (`url_sin_comprobar_membresia`), comprobado contra la membresia:
+    con una sesion vigente y una carpeta ajena, 403 `MENSAJE_SIN_ENTRADA`. Con la clave de API, el
+    caso del proceso (decision 3; la clave ya la valido `exigir_clave_o_sesion`, que es la
+    dependencia de acceso de toda ruta que llega aqui); sin sesion vigente, como siempre (esa
+    dependencia responde 401). La URL o el 403 quedan en `request.state`: la segunda llamada de la
+    misma peticion no vuelve a leer nada. No abre la base."""
+    guardada = getattr(request.state, _URL_COMPROBADA, None)
+    if guardada is None:
+        try:
+            guardada = _url_comprobada(request)
+        except HTTPException as error:
+            guardada = error
+        setattr(request.state, _URL_COMPROBADA, guardada)
+    if isinstance(guardada, HTTPException):
+        raise guardada
+    return guardada
+
+
+def _url_comprobada(request: Request) -> str:
+    url = url_sin_comprobar_membresia(request)
+    if claves_api.CABECERA not in request.headers:
+        vigente = sesion_vigente(request)
+        if vigente is not None:
+            caso_web.exigir_entrada(vigente[1], ruta_de_url(url))
+    return url
+
+
+def url_sin_comprobar_membresia(request: Request) -> str:
+    """El caso de esta peticion SIN comprobar la membresia: el elegido por su ficha (RM-2) o, con
+    la clave de API o sin eleccion, el del proceso. Solo para nombrar la carpeta abierta o decidir
+    saltarla, nunca para leerla: la usan `GET /v1/casos`, `_carpetas_visibles` de las obras y
+    `GET /v1/notificaciones` (spec de membresia §7.2; una prueba fija esa lista)."""
     if claves_api.CABECERA in request.headers:
         return url_del_proceso()
     ficha = request.cookies.get(COOKIE)

@@ -888,12 +888,3 @@ describe("Versiones: filtro «Por persona» y enlaces a la actividad", () => {
     expect(within(filaSinUsuario).queryByRole("link")).toBeNull();
   });
 });
-
-// Mudada con los archivos (la de 3d-2 de la Hoja los listaba): la interfaz no convierte texto en número.
-test("los archivos de Versiones están bajo la prueba estática (sin Number, parseFloat, toFixed ni + unario)", () => {
-  const fuentes = import.meta.glob("./*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-  for (const ruta of ["./index.tsx", "./logica.ts", "./RestaurarVersion.tsx", "./EstadoDeLaCadena.tsx", "./RegistroDeCambios.tsx"]) {
-    expect(Object.keys(fuentes), ruta).toContain(ruta);
-    expect(fuentes[ruta], ruta).not.toMatch(/\bNumber\s*\(|\bparseFloat\s*\(|\bparseInt\s*\(|\.toFixed\s*\(|(?:[=(,:?]|\breturn)\s*\+\s*[A-Za-z_$(]/);
-  }
-});

@@ -1,11 +1,12 @@
 """`/v1/casos`: el caso de la sesión del navegador (RM-2, ola 0a de la sesión 2b).
 
 - `GET /v1/casos` → `{actual: {nombre, ruta_relativa}, casos: [{nombre, ruta_relativa}]}`: el caso
-  de esta petición (`api.dependencias.url_de_la_peticion`) y los `.db` de la carpeta de casos
-  (`operacion.base_datos.listar_casos`). Lo ve cualquier rol con sesión, y la clave de API (que ve
-  el caso del proceso). **Ninguna ruta absoluta**: `ruta_relativa` es relativa a la carpeta de
-  datos (`casos/obra.db`); un caso del proceso fuera de ella (un `APU_BASE` de otra carpeta) solo
-  muestra su nombre.
+  de esta petición (`api.dependencias.url_sin_comprobar_membresia`, para poder salir de una carpeta
+  ajena) y los `.db` de la carpeta de casos que la cuenta puede abrir
+  (`aplicacion.casos.carpetas_de_la_lista`: sin las ajenas, R7 y H11). Lo ve cualquier rol con
+  sesión, y la clave de API (que ve el caso del proceso). **Ninguna ruta absoluta**:
+  `ruta_relativa` es relativa a la carpeta de datos (`casos/obra.db`); un caso del proceso fuera de
+  ella (un `APU_BASE` de otra carpeta) solo muestra su nombre.
 - `POST /v1/casos/actual` `{nombre}` (CSRF y `Origin`; `ABRIR_CARPETA`, que desde la enmienda
   2026-11-05 tiene también quien revisa; antes `CAMBIAR_CASO`, «Cambiar de caso» del Inicio): el
   nombre pasa por `resolver_caso` (sin `..`, rutas, unidades ni nombres reservados: 422) y debe
@@ -61,6 +62,7 @@ from api.dependencias import (
     url_de_la_peticion,
     url_de_ruta,
     url_del_proceso,
+    url_sin_comprobar_membresia,
 )
 from api.rutas.sesion import Detalle
 from api.sesion_web import ahora, exigir_clave_o_sesion
@@ -73,7 +75,6 @@ from operacion.base_datos import (
     CasoYaExiste,
     ErrorDeBase,
     RutaDeCasoRechazada,
-    listar_casos,
 )
 from seguridad.permisos import Accion
 from seguridad.sesiones import SesionActiva
@@ -124,21 +125,40 @@ class EleccionCaso(BaseModel):
 
 def _describir(ruta: Path) -> CasoRespuesta:
     """El nombre y la ruta relativa a la carpeta de datos; fuera de ella, solo el nombre."""
-    try:
-        relativa = ruta.resolve().relative_to(config.carpeta_datos().resolve()).as_posix()
-    except ValueError:
-        relativa = ruta.name
+    resuelta, datos = ruta.resolve(), config.carpeta_datos().resolve()
+    fuera = not resuelta.is_relative_to(datos)
+    relativa = ruta.name if fuera else resuelta.relative_to(datos).as_posix()
     return CasoRespuesta(nombre=ruta.name, ruta_relativa=relativa)
 
 
-@router.get("", response_model=CasosRespuesta, dependencies=CUALQUIER_ROL)
-def consultar_casos(request: Request) -> CasosRespuesta:
-    """El caso de esta sesión y los de la carpeta de casos, por nombre. No abre ninguna base."""
-    ruta = ruta_de_url(url_de_la_peticion(request))
+def carpeta_pedida(nombre: str, *, accesible: carpetas.Accesible) -> Path:
+    """La carpeta `nombre` de la lista, como la elige la persona: 422 si trae rutas, `..`, `:` o un
+    nombre reservado; 404 (`MENSAJE_NO_ESTA`) si no está o es ajena (`accesible`; R7, H11), sin
+    distinguirlas. La usan elegir carpeta y las rutas de sus miembros (`api.rutas.miembros`)."""
+    try:
+        return carpetas.carpeta_de_la_lista(nombre, accesible=accesible)
+    except RutaDeCasoRechazada as error:
+        raise HTTPException(
+            status_code=422, detail=carpetas.en_lenguaje_de_la_interfaz(str(error))
+        ) from None
+    except carpetas.CarpetaFueraDeLaLista as error:
+        raise HTTPException(status_code=404, detail=MENSAJE_NO_ESTA.format(nombre=error)) from None
+
+
+@router.get("", response_model=CasosRespuesta)
+def consultar_casos(
+    request: Request,
+    activa: Annotated[SesionActiva | None, Depends(exigir_clave_o_sesion(None))],
+) -> CasosRespuesta:
+    """El caso de esta sesión y los de la carpeta de casos que la cuenta puede abrir (sin las
+    ajenas: R7, H11), por nombre. `actual` y `empresa` se nombran sin comprobar la membresía: la
+    persona tiene que poder ver la lista y salir de una carpeta ajena. No abre ninguna base."""
+    ruta = ruta_de_url(url_sin_comprobar_membresia(request))
     empresa = ruta_de_url(url_del_proceso())
+    accesibles = carpetas.carpetas_de_la_lista(accesible=caso_web.puede_entrar(activa))
     return CasosRespuesta(
         actual=None if ruta is None else _describir(ruta),
-        casos=[_describir(caso) for caso in listar_casos()],
+        casos=[_describir(caso) for caso in accesibles],
         empresa=None if empresa is None else _describir(empresa),
         es_demostracion=ruta is not None and carpetas.es_demostracion(ruta.name),
     )
@@ -164,14 +184,7 @@ def elegir_caso(
     cuenta (vuelve al entrar de nuevo)."""
     if activa is None:
         raise HTTPException(status_code=409, detail=MENSAJE_CON_CLAVE)
-    try:
-        ruta = carpetas.carpeta_de_la_lista(datos.nombre)
-    except RutaDeCasoRechazada as error:
-        raise HTTPException(
-            status_code=422, detail=carpetas.en_lenguaje_de_la_interfaz(str(error))
-        ) from None
-    except carpetas.CarpetaFueraDeLaLista as error:
-        raise HTTPException(status_code=404, detail=MENSAJE_NO_ESTA.format(nombre=error)) from None
+    ruta = carpeta_pedida(datos.nombre, accesible=caso_web.puede_entrar(activa))
     obtener_motor(url_de_ruta(ruta))  # prepara la base una vez (503 si no se puede)
     recordar_caso(instalacion, activa.usuario_id, ruta.name, ahora())
     instalacion.commit()  # la ficha cambia solo si la instalación lo confirmó
@@ -191,6 +204,7 @@ def volver_a_la_empresa(
     empresa = ruta_de_url(url)
     if empresa is None:
         raise HTTPException(status_code=503, detail=MENSAJE_SIN_EMPRESA)
+    caso_web.exigir_entrada(activa, empresa)  # 403 si es ajena (R7, H11); la ficha no cambia
     obtener_motor(url)  # prepara la base una vez (503 si no se puede)
     recordar_caso(instalacion, activa.usuario_id, None, ahora())
     instalacion.commit()  # la ficha cambia solo si la instalación lo confirmó

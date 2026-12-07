@@ -113,8 +113,30 @@ def texto_de_roles(roles: Iterable[Rol | str]) -> str:
     return ",".join(r.value for r in Rol if r in pedidos)
 
 
+#: Los tres roles: con ellos toda acción está permitida (el alcance de una clave de API sin
+#: restringir, R5).
+TODOS_LOS_ROLES = texto_de_roles(Rol)
+
+
 def permitido(roles: Iterable[Rol], accion: Accion) -> bool:
     return bool(set(roles) & PERMISOS[accion])
+
+
+#: Los roles a los que la membresía no restringe (Eugenio, 2026-12-05, decisión 2).
+EXENTOS_DE_MEMBRESIA: frozenset[Rol] = frozenset({Rol.REVISA, Rol.ADMINISTRADOR})
+
+
+def exento_de_membresia(roles: Iterable[Rol]) -> bool:
+    """Si la membresía no restringe a la cuenta: basta un rol exento (decisión 2; spec de
+    membresía §12, decisión 5)."""
+    return not EXENTOS_DE_MEMBRESIA.isdisjoint(roles)
+
+
+def puede_entrar_al_caso(roles: Iterable[Rol], usuario_id: int, miembros: frozenset[int]) -> bool:
+    """Si una cuenta puede ver, elegir y trabajar en un caso (R7, H11). Sin miembros, abierto; con
+    miembros, solo para ellos y para los exentos. Lo que hace dentro lo sigue decidiendo
+    `permitido`."""
+    return not miembros or usuario_id in miembros or exento_de_membresia(roles)
 
 
 def exigir(roles: Iterable[Rol], accion: Accion) -> None:
