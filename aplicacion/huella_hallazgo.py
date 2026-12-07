@@ -6,6 +6,8 @@ identificadores de origen, ordenados; nunca la descripcion ni los valores, que c
 Se calcula al leer, con los campos que ya se guardan: no hay columna ni migracion. Un hallazgo sin
 origen (p. ej. R2, que concilia la curva con el total del presupuesto) queda identificado por su
 regla: hay a lo sumo uno por version. Es el unico lugar donde vive la receta.
+Limitacion conocida: R11 y R12 ponen partidas en `origen_ids`, no el insumo, asi que dos insumos
+usados por las mismas partidas comparten huella (expediente nuevo antes de P2).
 """
 
 from __future__ import annotations

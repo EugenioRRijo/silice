@@ -116,3 +116,19 @@ def test_cambiar_el_origen_o_la_regla_cambia_la_huella() -> None:
 
 def test_sin_origen_la_huella_es_la_de_la_regla() -> None:
     assert huella_de(_hallazgo("R2", ())) == _a_mano("R2", [])
+
+
+def test_limitacion_conocida_r12_dos_insumos_mismas_partidas_comparten_huella() -> None:
+    """Limitacion conocida de la forma (a): se corrige con un expediente nuevo antes de P2.
+
+    R11 y R12 ponen en `origen_ids` las partidas que usan el insumo, no el insumo. Dos insumos
+    distintos usados por las mismas partidas dan hallazgos R12 distintos con la misma huella; una
+    decision atada a (proyecto, huella) se veria en los dos. Caso construido; es una prueba de
+    caracterizacion: si la huella algun dia los distingue, esta prueba se reescribe.
+    """
+    partidas = ("P-01", "P-02")
+    arena = _hallazgo("R12", partidas, descripcion="Arena lavada [X1]: precio con 63 dias")
+    cemento = _hallazgo("R12", partidas, descripcion="Cemento gris [X2]: precio con 63 dias")
+
+    assert arena.descripcion != cemento.descripcion
+    assert huella_de(arena) == huella_de(cemento)
