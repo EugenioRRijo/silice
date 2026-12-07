@@ -67,7 +67,7 @@ package = false
 python_version = "3.12"
 strict = true
 follow_imports = "silent"
-files = ["aplicacion/cifras.py", "api/errores.py"]
+files = ["aplicacion/cifras.py", "api/errores.py", "seguridad"]
 
 [tool.ruff]
 line-length = 100
