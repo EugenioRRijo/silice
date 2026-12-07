@@ -263,7 +263,9 @@ def estado_nucleo_intacto(
 
     1. **Por commit** (`commits`): FALLA si algun commit toca a la vez `adapters/`|`ml/` y `core/`.
     2. **Por rama** (`ramas`): FALLA si el `git diff core/` del rango completo de una rama que
-       incorpora un dominio no esta vacio. Cierra el agujero de la regla por commit, que solo ve
+       incorpora un dominio (crea un `adapters/<X>/` o `ml/<X>/` nuevo; NORMAS.md:44 y :168,
+       decision de Eugenio del 2026-12-07) no esta vacio. Cierra el agujero de la regla por
+       commit, que solo ve
        los commits listados por `git log -- adapters ml`: un commit de esa misma rama que tocara
        **solo** `core/` le seria invisible.
 
@@ -473,18 +475,38 @@ def _es_ancestro(antecesor: str, descendiente: str) -> bool:
     )
 
 
+def _incorpora_dominio(primer_padre: str, rango: str) -> bool:
+    """True si `rango` crea `adapters/<X>/` o `ml/<X>/` (que no existia en `primer_padre`) o un
+    archivo suelto directamente en `adapters/` o `ml/` (NORMAS.md:44 y :168; 2026-12-07).
+    """
+    agregados = _git("diff", "--name-only", "--diff-filter=A", rango, "--", "adapters", "ml")
+    for ruta in agregados:
+        partes = ruta.split("/")
+        if len(partes) < 3:  # archivo suelto bajo adapters/ o ml/: en la duda, cuenta
+            return True
+        if not _git(
+            "ls-tree", "-r", "--name-only", primer_padre, "--", f"{partes[0]}/{partes[1]}/"
+        ):
+            return True
+    return False
+
+
 def _ramas_adaptador(base: str) -> list[tuple[str, list[str]]]:
     """Ramas fusionadas que **incorporan** un dominio, con los archivos de `core/` que cambian.
 
     Una rama cuenta como incorporacion de un dominio si su rango (`primer_padre...tope`, es decir
-    lo que la rama introdujo respecto de su punto de partida) **agrega** algun archivo bajo
-    `adapters/` o `ml/`. Es la formulacion literal de la hipotesis de NORMAS.md seccion 1 ("el
-    nucleo no cambia cuando se agrega un dominio") y la unidad de la que habla su evidencia:
-    `git diff --stat core/` vacio tras implementar los adaptadores.
+    lo que la rama introdujo respecto de su punto de partida) **crea un directorio de primer
+    nivel nuevo** bajo `adapters/` o `ml/` (`adapters/<X>/` o `ml/<X>/` sin ningun archivo en el
+    primer padre). Un archivo suelto nuevo directamente en `adapters/` o `ml/` tambien cuenta
+    (criterio conservador: en la duda, cuenta). Es la lectura de NORMAS.md:44 («el nucleo no
+    cambia cuando se agrega un dominio») y de NORMAS.md:168 («escribir un adaptador nuevo consiste
+    en crear `adapters/<dominio>/`»), por decision de Eugenio del 2026-12-07; la unidad de la que
+    habla la evidencia es `git diff --stat core/` vacio tras implementar los adaptadores.
 
-    Una rama que solo *modifica* un adaptador ya existente (una correccion, o una pasada
-    transversal que ademas toca `core/` por razones ajenas al dominio) no es la incorporacion de
-    un dominio: sus commits los cubre la regla por commit de `estado_nucleo_intacto`.
+    Agregar archivos dentro de un dominio que ya existia (partir `adapters/hoja_empresa/reglas.py`
+    en un paquete, una correccion, una pasada transversal que ademas toca `core/` por razones
+    ajenas al dominio) no es incorporar un dominio: sus commits los cubre la regla por commit de
+    `estado_nucleo_intacto`, que no cambia.
 
     Solo se miran las fusiones de la **linea principal** (las de `--first-parent`): una fusion de
     `main` *hacia dentro* de una rama en curso tiene los papeles invertidos (su segundo padre es la
@@ -505,7 +527,7 @@ def _ramas_adaptador(base: str) -> list[tuple[str, list[str]]]:
         if _es_ancestro(padres[1], base):
             continue  # main traida a la rama: su segundo padre ya esta en la base
         rango = f"{padres[0]}...{padres[1]}"
-        if not _git("diff", "--name-only", "--diff-filter=A", rango, "--", "adapters", "ml"):
+        if not _incorpora_dominio(padres[0], rango):
             continue
         ramas.append((f"{sha[:8]} {asunto}", _git("diff", "--name-only", rango, "--", "core")))
     return ramas
