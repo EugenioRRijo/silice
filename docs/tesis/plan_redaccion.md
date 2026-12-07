@@ -6,11 +6,20 @@ este documento añade lo que hace falta para sentarse a redactar: el guión de c
 cifras ya medidas listas para citar con su comando de regeneración, las dependencias con las
 decisiones del [dossier de G0](../dossier_g0.md) y el tablero de avance.
 
-**Dónde se escribe:** un archivo por capítulo en `docs/tesis/capitulos/`
-(`01-el-problema.md`, `02-marco-teorico.md`, `03-marco-metodologico.md`, `04-desarrollo.md`,
-`05-resultados.md`, `06-conclusiones.md`, `00-introduccion.md` — la introducción se escribe de
-última). Cada archivo abre con la tabla `capítulo / estado / última revisión` y se registra en el
-tablero de la sección 6.
+**Título vigente** (lo fijó Eugenio el 2026-12-03; fuente única: [ficha de la v9](2026-12-03-ficha-v9.md) §1):
+**Sistema de auditoría de los presupuestos de obras viales y de anticipación del aumento de sus costos en una empresa
+productora de asfalto y agregados del estado Miranda.**
+
+**Dónde se escribe:** un archivo por capítulo en `docs/tesis/capitulos/`, seis capítulos (DR1): `01-el-problema.md`
+(I), `02-marco-teorico.md` (II), `03-marco-metodologico.md` (III), `04-desarrollo.md` (IV, Desarrollo de la
+propuesta), `05-resultados.md` (V, Resultados) y `06-conclusiones.md` (VI, Conclusiones y recomendaciones), más
+`00-introduccion.md`, que se escribe de última. Cada archivo abre con la tabla `capítulo / estado / última revisión`
+y se registra en el tablero de la sección 6.
+
+**Vigencia (R0-04, 2026-12-03).** De este guion solo se rehicieron el título y el orden de los capítulos (§2). Las
+secciones 1, 3, 4 y 5 son de septiembre de 2026, de la tesis de las Bases: para los capítulos I y II manda la
+[brecha de capítulos](2026-12-02-brecha-capitulos.md) (§1.2 y §1.3). Capítulos III en adelante: se trabajan en clase
+con la vicerrectora (Eugenio, 2026-12-03).
 
 ---
 
@@ -31,23 +40,19 @@ tablero de la sección 6.
 - **DRY documental:** los capítulos citan y resumen; no copian páginas de la ERS ni de los
   manuales — esos van como anexos (esqueleto §1, fila «Anexos»).
 
-## 2. Orden de escritura recomendado
+## 2. Orden de escritura
 
-No se escribe en el orden del índice sino del material más consolidado al menos:
+Los seis capítulos van en este orden (DR1): I El problema, II Marco teórico, III Marco metodológico, IV Desarrollo de
+la propuesta, V Resultados y VI Conclusiones y recomendaciones; la introducción, de última.
 
-| Orden | Capítulo | Por qué |
+| Orden | Capítulo | Cuándo |
 |---|---|---|
-| 1.º | IV. Desarrollo | todo existe: código, docs, bitácoras; cero dependencias externas |
-| 2.º | V. Resultados | cuatro de los cinco indicadores están medidos; el 3 (tiempo) y el juicio de expertos de RNF‑04 se miden en la fase Med con sus protocolos |
-| 3.º | III. Marco metodológico | `docs/metodologia.md` ya es el 80 % del capítulo |
-| 4.º | II. Marco teórico | exige leer `docs/fuentes/Estado_del_Arte_BIM5D_ML_APU.pdf`; D4 puede esperar como nota |
-| 5.º | I. El problema | los objetivos dependen de la decisión D3 (OE7 o complementario) |
-| 6.º | Conclusiones | responden a lo ya escrito |
-| 7.º | Introducción | se escribe cuando el resto existe |
+| 1.º | I. El problema | enero de 2027; al tutor el 2027-01-15 ([brecha](2026-12-02-brecha-capitulos.md) §2.2, R1) |
+| 2.º | II. Marco teórico | febrero de 2027; al tutor el 2027-02-26 (brecha §2.2, R2) |
+| — | III a VI e introducción | Capítulos III en adelante: se trabajan en clase con la vicerrectora (Eugenio, 2026-12-03) |
 
-La única dependencia dura con G0 es la **D3** (redacción de los objetivos): si la reunión se
-atrasa, se escribe todo lo demás y el capítulo I queda con los objetivos en las dos variantes,
-listas para elegir.
+**Retirado por la v9 (2026-12-03):** el orden de septiembre (IV, V, III, II, I, conclusiones, introducción), que
+suponía la tesis de las Bases con el capítulo IV ya escrito y la dependencia de la decisión D3 del G0 (OE7).
 
 ## 3. Guión por capítulo
 
@@ -237,13 +242,13 @@ arquitectura y de la interfaz, a la corrida de CI con que se cruzó GC3.
 | Actualización de precios (UC‑02) sobre la línea base | concreto +30,17025 USD/m³ en el PU y +50,082615 USD en el total; los demás renglones sin cambio (verificado en la CI del 2026‑09‑23, corrida [35950215309](https://github.com/EugenioRRijo/tesis-apu-multidominio/actions/runs/35950215309)) | `tests/fixtures/actualizacion_uc02.py` · `uv run pytest tests/integration/test_actualizacion_precios.py` |
 | Supuestos de la muestra civil | sobreancho de excavación 0,10 m · espesor de fondo 0,10 m (supuestos declarados el 2026‑08‑29) | [data/samples/civil/README.md](../../data/samples/civil/README.md) |
 | Aceptación de RF‑17 | 5 de 5 partidas parafraseadas en el primer puesto (umbral 0,5; criterio ≥ 80 %; corrida de cierre del 2026‑08‑31) | `uv run pytest tests/unit/test_normalizacion.py` · [bitácora I2](../bitacora/2026-08-31-I2-normalizacion.md) |
-| Presupuestos multidominio (didácticos o construidos) | ARENAZA 1 109,29 y 5 410,73 USD · `MNT-001` 18 124,09 USD · `SIS-001` 16 093,89 USD (verificado en la CI del 2026‑09‑23, corrida [35950215309](https://github.com/EugenioRRijo/tesis-apu-multidominio/actions/runs/35950215309)) | `uv run pytest tests/integration/test_presupuesto_arenaza.py tests/integration/test_presupuesto_industrial.py tests/integration/test_presupuesto_sistemas.py` · `tests/fixtures/presupuestos_arenaza.py` |
+| Presupuestos multidominio (ARENAZA, real autorizado; los demás, construidos) | ARENAZA 1 109,29 y 5 410,73 USD · `MNT-001` 18 124,09 USD · `SIS-001` 16 093,89 USD (verificado en la CI del 2026‑09‑23, corrida [35950215309](https://github.com/EugenioRRijo/tesis-apu-multidominio/actions/runs/35950215309)) | `uv run pytest tests/integration/test_presupuesto_arenaza.py tests/integration/test_presupuesto_industrial.py tests/integration/test_presupuesto_sistemas.py` · `tests/fixtures/presupuestos_arenaza.py` |
 | Total del caso | 1 586,61 USD · curva 99,30 % | [linea_base.md](../linea_base.md) · `data/linea_base/APUS_CLINICA.pdf` |
 | Siete inconsistencias del caso didáctico (magnitudes) | encofrado 5,92 vs 4,48 m² (+32 %) · concreto 0,415 vs 0,224 m³ (+85 %) · curva 1 575,50 USD, 11,11 USD sin conciliar · relleno 1,30 vs ≈ 8,6 m³ · depreciación 0,03 vs 1,00 | [linea_base.md §5](../linea_base.md) · `tests/fixtures/apu_linea_base.py` |
 | Dimensiones del caso didáctico | 24 m de PVC de 4" · cuatro tanquillas de 0,80 × 0,80 × 0,80 m con paredes de 0,10 m · cinco partidas | [linea_base.md §1](../linea_base.md) · `tests/fixtures/apu_linea_base.py` |
 | Parámetros de costo del caso didáctico | FCAS 6,00 (600 %) · bono de alimentación 1,00 USD por obrero y día · administración 15 % · utilidad 10 %, en cascada | `core/contracts/apu.py` (`ParametrosCosto`) · [NORMAS.md §4](../../NORMAS.md) |
 | Umbrales de la compuerta G2 (técnica según datos) | más de 200 registros por dominio: XGBoost con bosques aleatorios como contraste · de 50 a 200: razonamiento basado en casos · menos de 50: sistema de reglas con análisis de sensibilidad | [NORMAS.md §8.1](../../NORMAS.md) · `ml/prediction/reglas.py` (`tecnica_para`) |
-| Inconsistencia del ejercicio ARENAZA | tubo corrugado 80 m (cómputo) vs 90 m (presupuesto) | [data/telecom/fuentes/README.md](../../data/telecom/fuentes/README.md) · `uv run pytest tests/integration/test_auditoria_arenaza.py` |
+| Inconsistencia del caso ARENAZA | tubo corrugado 80 m (cómputo) vs 90 m (presupuesto) | [data/telecom/fuentes/README.md](../../data/telecom/fuentes/README.md) · `uv run pytest tests/integration/test_auditoria_arenaza.py` |
 | Metas de sprint | 12/12 | `uv run python scripts/meta_i6.py` |
 | Conteo G2 | civil 5 · telecom 40 · industrial 4 · sistemas 9 (todos < 50; recuento multidominio M4.1) | [resultados_ml.md](../resultados_ml.md) (`uv run python scripts/generar_resultados_ml.py`) |
 | Predicciones del caso | tabla PU base/estimado/rango | [resultados_ml.md](../resultados_ml.md) |
@@ -256,3 +261,21 @@ arquitectura y de la interfaz, a la corrida de CI con que se cruzó GC3.
 El tablero vive en un solo lugar: [capitulos/README.md](capitulos/README.md) (índice y estado de
 los capítulos, con el resumen del proyecto para quien llega de nuevo). Se actualiza al cerrar
 cada sesión de redacción, como la bitácora de un sprint.
+
+**Calendario vigente (enmienda del 2026-12-02: entrega en junio de 2027).** La brecha entre los capítulos de
+septiembre y la v9, con las tareas de 1 a 3 días, quién revisa y quién decide, está en
+[2026-12-02-brecha-capitulos.md](2026-12-02-brecha-capitulos.md). Hitos:
+
+| Hito | Fecha |
+|---|---|
+| Preparación (estructura, ficha de la v9, esqueleto, rúbrica y referencias) | 2026-12-03 → 2026-12-30 |
+| Capítulo I al tutor | 2027-01-15 |
+| Capítulo III al tutor | 2027-02-05 |
+| Capítulo II al tutor | 2027-02-26 |
+| Capítulo IV (la propuesta), a medida que se fusionan A y B; correcciones de I a III | 2027-03-01 → 2027-03-31 |
+| Resultados, después de la evaluación de abril; capítulos IV y V al tutor | 2027-04-05 → 2027-05-11 |
+| Conclusiones, introducción, correcciones y paso a Word | 2027-05-12 → 2027-06-02 |
+| Entrega (fecha supuesta; la real la confirma Eugenio con la escuela) | 2027-06-04 |
+
+R0-03 (la [ficha de la v9](2026-12-03-ficha-v9.md)) y R0-04 (título y orden de los capítulos) se hicieron el 2026-12-03.
+Las secciones 1, 3, 4 y 5 de este guion siguen siendo de septiembre de 2026 (ver «Vigencia», al principio).

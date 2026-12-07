@@ -1,0 +1,79 @@
+{
+  "id": "COT-024",
+  "formato": "png",
+  "archivo": "COT-024.png",
+  "lineas": [
+    {
+      "insumo": "Imprimación asfáltica MC-30",
+      "unidad": "l",
+      "precio": "1,39",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-22",
+      "validez_dias": 3,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": true,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Piedra picada 3/4\"",
+      "unidad": "m3",
+      "precio": "30,73",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-22",
+      "validez_dias": 3,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": true,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Cabilla de 1/2\"",
+      "unidad": "kg",
+      "precio": "1,31",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-22",
+      "validez_dias": 3,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": true,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Base granular",
+      "unidad": "m3",
+      "precio": "17,51",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-22",
+      "validez_dias": 3,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": true,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Cemento asfáltico AC-20",
+      "unidad": "kg",
+      "precio": "0,99",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-22",
+      "validez_dias": 3,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": true,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Gasoil",
+      "unidad": "l",
+      "precio": "0,56",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-22",
+      "validez_dias": 3,
+      "proveedor": "Maquinarias Arévima",
+      "iva_incluido": true,
+      "flete_aparte": null
+    }
+  ]
+}

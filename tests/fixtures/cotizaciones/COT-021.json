@@ -1,0 +1,67 @@
+{
+  "id": "COT-021",
+  "formato": "texto",
+  "archivo": "COT-021.txt",
+  "lineas": [
+    {
+      "insumo": "Sub-base granular",
+      "unidad": "m3",
+      "precio": "17,01",
+      "moneda": "USD",
+      "tasa_declarada": null,
+      "fecha": "2026-09-17",
+      "validez_dias": null,
+      "proveedor": "Ferrevial Quenaro",
+      "iva_incluido": true,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Tubo de concreto de 48\"",
+      "unidad": "ml",
+      "precio": "11.649,19",
+      "moneda": "Bs",
+      "tasa_declarada": null,
+      "fecha": "2026-09-17",
+      "validez_dias": null,
+      "proveedor": "Ferrevial Quenaro",
+      "iva_incluido": true,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Cemento asfáltico AC-20",
+      "unidad": "kg",
+      "precio": "34,74",
+      "moneda": "Bs",
+      "tasa_declarada": null,
+      "fecha": "2026-09-17",
+      "validez_dias": null,
+      "proveedor": "Ferrevial Quenaro",
+      "iva_incluido": true,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Imprimación asfáltica MC-30",
+      "unidad": "l",
+      "precio": "45,25",
+      "moneda": "Bs",
+      "tasa_declarada": null,
+      "fecha": "2026-09-17",
+      "validez_dias": null,
+      "proveedor": "Ferrevial Quenaro",
+      "iva_incluido": true,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Emulsión asfáltica RC-250",
+      "unidad": "l",
+      "precio": "46,62",
+      "moneda": "Bs",
+      "tasa_declarada": null,
+      "fecha": "2026-09-17",
+      "validez_dias": null,
+      "proveedor": "Ferrevial Quenaro",
+      "iva_incluido": true,
+      "flete_aparte": null
+    }
+  ]
+}

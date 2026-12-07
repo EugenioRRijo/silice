@@ -1,0 +1,31 @@
+{
+  "id": "COT-015",
+  "formato": "texto",
+  "archivo": "COT-015.txt",
+  "lineas": [
+    {
+      "insumo": "Emulsión asfáltica RC-250",
+      "unidad": "l",
+      "precio": "1,2",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-11-16",
+      "validez_dias": 7,
+      "proveedor": "Suministros Pirindó",
+      "iva_incluido": null,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Alquiler de vibrocompactador",
+      "unidad": "día",
+      "precio": "172,44",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-11-16",
+      "validez_dias": 7,
+      "proveedor": "Suministros Pirindó",
+      "iva_incluido": null,
+      "flete_aparte": true
+    }
+  ]
+}

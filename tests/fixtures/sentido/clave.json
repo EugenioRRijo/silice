@@ -1,0 +1,365 @@
+{
+  "descripcion": "Clave de la siembra de errores de sentido (tarjeta E0-04)",
+  "errores": [
+    {
+      "libro": "LIB-01",
+      "fila": 5,
+      "tipo": "rendimiento_fuera_de_rango",
+      "cambio": "rendimiento 6 -> 0,6",
+      "original": "6",
+      "celdas": [
+        "APU-01!F20"
+      ],
+      "par": null
+    },
+    {
+      "libro": "LIB-01",
+      "fila": 9,
+      "tipo": "componente_faltante",
+      "cambio": "se quitó MT-05 (Cabilla corrugada 3/8 (ficticia)) del APU",
+      "original": "MT-05 Cabilla corrugada 3/8 (ficticia): 1,05",
+      "celdas": [
+        "PRESUPUESTO!D9"
+      ],
+      "par": null
+    },
+    {
+      "libro": "LIB-01",
+      "fila": 13,
+      "tipo": "rendimiento_fuera_de_rango",
+      "cambio": "rendimiento 150 -> 750",
+      "original": "150",
+      "celdas": [
+        "APU-09!F17"
+      ],
+      "par": null
+    },
+    {
+      "libro": "LIB-01",
+      "fila": 14,
+      "tipo": "unidad_incorrecta",
+      "cambio": "unidad m2 -> m3",
+      "original": "m2",
+      "celdas": [
+        "PRESUPUESTO!E14"
+      ],
+      "par": null
+    },
+    {
+      "libro": "LIB-01",
+      "fila": 15,
+      "tipo": "partida_duplicada",
+      "cambio": "copia de otra partida con la redacción «Encofrado de madera para losa»",
+      "original": "la partida de la fila 11 (Encofrado recto en vigas)",
+      "celdas": [
+        "PRESUPUESTO!D15",
+        "PRESUPUESTO!D11"
+      ],
+      "par": 11
+    },
+    {
+      "libro": "LIB-02",
+      "fila": 5,
+      "tipo": "componente_faltante",
+      "cambio": "se quitó MT-08 (Tabla de madera para encofrado (ficticia)) del APU",
+      "original": "MT-08 Tabla de madera para encofrado (ficticia): 1,1",
+      "celdas": [
+        "PRESUPUESTO!D5"
+      ],
+      "par": null
+    },
+    {
+      "libro": "LIB-02",
+      "fila": 10,
+      "tipo": "unidad_incorrecta",
+      "cambio": "unidad kg -> m3",
+      "original": "kg",
+      "celdas": [
+        "PRESUPUESTO!E10"
+      ],
+      "par": null
+    },
+    {
+      "libro": "LIB-02",
+      "fila": 12,
+      "tipo": "unidad_incorrecta",
+      "cambio": "unidad m2 -> kg",
+      "original": "m2",
+      "celdas": [
+        "PRESUPUESTO!E12"
+      ],
+      "par": null
+    },
+    {
+      "libro": "LIB-02",
+      "fila": 13,
+      "tipo": "partida_duplicada",
+      "cambio": "copia de otra partida con la redacción «Aplicación de caucho en paredes»",
+      "original": "la partida de la fila 6 (Pintura de caucho en paredes interiores)",
+      "celdas": [
+        "PRESUPUESTO!D13",
+        "PRESUPUESTO!D6"
+      ],
+      "par": 6
+    },
+    {
+      "libro": "LIB-02",
+      "fila": 16,
+      "tipo": "partida_duplicada",
+      "cambio": "copia de otra partida con la redacción «Corte de terreno con equipo pesado»",
+      "original": "la partida de la fila 14 (Excavación mecánica para fundaciones)",
+      "celdas": [
+        "PRESUPUESTO!D16",
+        "PRESUPUESTO!D14"
+      ],
+      "par": 14
+    },
+    {
+      "libro": "LIB-03",
+      "fila": 8,
+      "tipo": "partida_duplicada",
+      "cambio": "copia de otra partida con la redacción «Encofrado recto en vigas»",
+      "original": "la partida de la fila 6 (Encofrado de madera para losa)",
+      "celdas": [
+        "PRESUPUESTO!D8",
+        "PRESUPUESTO!D6"
+      ],
+      "par": 6
+    },
+    {
+      "libro": "LIB-03",
+      "fila": 9,
+      "tipo": "componente_faltante",
+      "cambio": "se quitó MT-03 (Bloque de arcilla 15 cm (ficticio)) del APU",
+      "original": "MT-03 Bloque de arcilla 15 cm (ficticio): 12,5",
+      "celdas": [
+        "PRESUPUESTO!D9"
+      ],
+      "par": null
+    },
+    {
+      "libro": "LIB-03",
+      "fila": 10,
+      "tipo": "unidad_incorrecta",
+      "cambio": "unidad m2 -> und",
+      "original": "m2",
+      "celdas": [
+        "PRESUPUESTO!E10"
+      ],
+      "par": null
+    },
+    {
+      "libro": "LIB-03",
+      "fila": 11,
+      "tipo": "rendimiento_fuera_de_rango",
+      "cambio": "rendimiento 120 -> 600",
+      "original": "120",
+      "celdas": [
+        "APU-07!F17"
+      ],
+      "par": null
+    },
+    {
+      "libro": "LIB-03",
+      "fila": 15,
+      "tipo": "partida_duplicada",
+      "cambio": "copia de otra partida con la redacción «Enchape de paredes con baldosa»",
+      "original": "la partida de la fila 13 (Revestimiento de cerámica en paredes)",
+      "celdas": [
+        "PRESUPUESTO!D15",
+        "PRESUPUESTO!D13"
+      ],
+      "par": 13
+    },
+    {
+      "libro": "LIB-04",
+      "fila": 5,
+      "tipo": "componente_faltante",
+      "cambio": "se quitó MT-03 (Bloque de arcilla 15 cm (ficticio)) del APU",
+      "original": "MT-03 Bloque de arcilla 15 cm (ficticio): 12,5",
+      "celdas": [
+        "PRESUPUESTO!D5"
+      ],
+      "par": null
+    },
+    {
+      "libro": "LIB-04",
+      "fila": 6,
+      "tipo": "rendimiento_fuera_de_rango",
+      "cambio": "rendimiento 15 -> 75",
+      "original": "15",
+      "celdas": [
+        "APU-02!F19"
+      ],
+      "par": null
+    },
+    {
+      "libro": "LIB-04",
+      "fila": 13,
+      "tipo": "partida_duplicada",
+      "cambio": "copia de otra partida con la redacción «Pintura de caucho en techos»",
+      "original": "la partida de la fila 9 (Pintura de caucho en paredes interiores)",
+      "celdas": [
+        "PRESUPUESTO!D13",
+        "PRESUPUESTO!D9"
+      ],
+      "par": 9
+    },
+    {
+      "libro": "LIB-04",
+      "fila": 14,
+      "tipo": "componente_faltante",
+      "cambio": "se quitó MT-01 (Cemento gris tipo I (ficticio)) del APU",
+      "original": "MT-01 Cemento gris tipo I (ficticio): 0,2",
+      "celdas": [
+        "PRESUPUESTO!D14"
+      ],
+      "par": null
+    },
+    {
+      "libro": "LIB-04",
+      "fila": 15,
+      "tipo": "unidad_incorrecta",
+      "cambio": "unidad m2 -> m3",
+      "original": "m2",
+      "celdas": [
+        "PRESUPUESTO!E15"
+      ],
+      "par": null
+    },
+    {
+      "libro": "LIB-05",
+      "fila": 7,
+      "tipo": "componente_faltante",
+      "cambio": "se quitó MT-01 (Cemento gris tipo I (ficticio)) del APU",
+      "original": "MT-01 Cemento gris tipo I (ficticio): 7",
+      "celdas": [
+        "PRESUPUESTO!D7"
+      ],
+      "par": null
+    },
+    {
+      "libro": "LIB-05",
+      "fila": 8,
+      "tipo": "rendimiento_fuera_de_rango",
+      "cambio": "rendimiento 40 -> 200",
+      "original": "40",
+      "celdas": [
+        "APU-04!F19"
+      ],
+      "par": null
+    },
+    {
+      "libro": "LIB-05",
+      "fila": 12,
+      "tipo": "unidad_incorrecta",
+      "cambio": "unidad m3 -> m2",
+      "original": "m3",
+      "celdas": [
+        "PRESUPUESTO!E12"
+      ],
+      "par": null
+    },
+    {
+      "libro": "LIB-05",
+      "fila": 13,
+      "tipo": "rendimiento_fuera_de_rango",
+      "cambio": "rendimiento 10 -> 2",
+      "original": "10",
+      "celdas": [
+        "APU-09!F20"
+      ],
+      "par": null
+    },
+    {
+      "libro": "LIB-06",
+      "fila": 7,
+      "tipo": "componente_faltante",
+      "cambio": "se quitó MT-08 (Tabla de madera para encofrado (ficticia)) del APU",
+      "original": "MT-08 Tabla de madera para encofrado (ficticia): 1,1",
+      "celdas": [
+        "PRESUPUESTO!D7"
+      ],
+      "par": null
+    },
+    {
+      "libro": "LIB-06",
+      "fila": 9,
+      "tipo": "componente_faltante",
+      "cambio": "se quitó MT-01 (Cemento gris tipo I (ficticio)) del APU",
+      "original": "MT-01 Cemento gris tipo I (ficticio): 0,2",
+      "celdas": [
+        "PRESUPUESTO!D9"
+      ],
+      "par": null
+    },
+    {
+      "libro": "LIB-06",
+      "fila": 10,
+      "tipo": "partida_duplicada",
+      "cambio": "copia de otra partida con la redacción «Corte de terreno con equipo pesado»",
+      "original": "la partida de la fila 8 (Excavación mecánica para fundaciones)",
+      "celdas": [
+        "PRESUPUESTO!D10",
+        "PRESUPUESTO!D8"
+      ],
+      "par": 8
+    },
+    {
+      "libro": "LIB-06",
+      "fila": 14,
+      "tipo": "rendimiento_fuera_de_rango",
+      "cambio": "rendimiento 7,5 -> 37,5",
+      "original": "7,5",
+      "celdas": [
+        "APU-10!F20"
+      ],
+      "par": null
+    },
+    {
+      "libro": "LIB-07",
+      "fila": 6,
+      "tipo": "unidad_incorrecta",
+      "cambio": "unidad kg -> m3",
+      "original": "kg",
+      "celdas": [
+        "PRESUPUESTO!E6"
+      ],
+      "par": null
+    },
+    {
+      "libro": "LIB-07",
+      "fila": 12,
+      "tipo": "rendimiento_fuera_de_rango",
+      "cambio": "rendimiento 96 -> 9,6",
+      "original": "96",
+      "celdas": [
+        "APU-08!F17"
+      ],
+      "par": null
+    },
+    {
+      "libro": "LIB-07",
+      "fila": 13,
+      "tipo": "unidad_incorrecta",
+      "cambio": "unidad m2 -> kg",
+      "original": "m2",
+      "celdas": [
+        "PRESUPUESTO!E13"
+      ],
+      "par": null
+    },
+    {
+      "libro": "LIB-07",
+      "fila": 14,
+      "tipo": "partida_duplicada",
+      "cambio": "copia de otra partida con la redacción «Pared de bloque de arcilla de 15 cm»",
+      "original": "la partida de la fila 8 (Mampostería de arcilla de 15 cm)",
+      "celdas": [
+        "PRESUPUESTO!D14",
+        "PRESUPUESTO!D8"
+      ],
+      "par": 8
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "id": "COT-040",
+  "formato": "png",
+  "archivo": "COT-040.png",
+  "lineas": [
+    {
+      "insumo": "Geotextil no tejido",
+      "unidad": "m2",
+      "precio": "86",
+      "moneda": "Bs",
+      "tasa_declarada": "46,94",
+      "fecha": "2026-10-11",
+      "validez_dias": 3,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": true,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Cemento asfáltico AC-20",
+      "unidad": "kg",
+      "precio": "40",
+      "moneda": "Bs",
+      "tasa_declarada": "46,94",
+      "fecha": "2026-10-11",
+      "validez_dias": 3,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": true,
+      "flete_aparte": false
+    }
+  ]
+}

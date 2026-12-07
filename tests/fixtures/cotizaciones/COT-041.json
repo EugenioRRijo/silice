@@ -1,0 +1,55 @@
+{
+  "id": "COT-041",
+  "formato": "texto",
+  "archivo": "COT-041.txt",
+  "lineas": [
+    {
+      "insumo": "Tubo de concreto de 36\"",
+      "unidad": "ml",
+      "precio": "152,71",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-21",
+      "validez_dias": null,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": true,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Piedra picada 3/4\"",
+      "unidad": "m3",
+      "precio": "31,5",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-21",
+      "validez_dias": null,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": true,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Mezcla asfáltica en caliente",
+      "unidad": "t",
+      "precio": "95,11",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-21",
+      "validez_dias": null,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": true,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Base granular",
+      "unidad": "m3",
+      "precio": "18,2",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-09-21",
+      "validez_dias": null,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": true,
+      "flete_aparte": true
+    }
+  ]
+}

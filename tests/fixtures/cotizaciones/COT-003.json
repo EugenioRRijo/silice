@@ -1,0 +1,79 @@
+{
+  "id": "COT-003",
+  "formato": "texto",
+  "archivo": "COT-003.txt",
+  "lineas": [
+    {
+      "insumo": "Mezcla asfáltica en caliente",
+      "unidad": "t",
+      "precio": "3.925,06",
+      "moneda": "Bs",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-11-23",
+      "validez_dias": 5,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": null,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Piedra picada 3/4\"",
+      "unidad": "m3",
+      "precio": "25,48",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-11-23",
+      "validez_dias": 5,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": null,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Tubo de concreto de 48\"",
+      "unidad": "ml",
+      "precio": "332,72",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-11-23",
+      "validez_dias": 5,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": null,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Emulsión asfáltica RC-250",
+      "unidad": "l",
+      "precio": "1,41",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-11-23",
+      "validez_dias": 5,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": null,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Brocal prefabricado de concreto",
+      "unidad": "ml",
+      "precio": "15,62",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-11-23",
+      "validez_dias": 5,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": null,
+      "flete_aparte": null
+    },
+    {
+      "insumo": "Base granular",
+      "unidad": "m3",
+      "precio": "23,74",
+      "moneda": "USD",
+      "tasa_declarada": "BCV",
+      "fecha": "2026-11-23",
+      "validez_dias": 5,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": null,
+      "flete_aparte": null
+    }
+  ]
+}

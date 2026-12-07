@@ -1,0 +1,22 @@
+# Vigilancia continua de dependencias (R8 de la auditoría del tutor, 2026-12-03).
+# Dependabot abre PR; Eugenio decide y fusiona: nada se fusiona solo.
+# «uv» es un ecosistema válido de Dependabot (lee pyproject.toml y uv.lock; admite uv 0.11).
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: npm
+    directory: /frontend-desktop
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  # Las Actions van fijadas por SHA con su etiqueta en un comentario; Dependabot actualiza ambos.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

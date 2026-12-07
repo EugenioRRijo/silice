@@ -1,0 +1,43 @@
+{
+  "id": "COT-046",
+  "formato": "texto",
+  "archivo": "COT-046.txt",
+  "lineas": [
+    {
+      "insumo": "Piedra picada 3/4\"",
+      "unidad": "m3",
+      "precio": "29,51",
+      "moneda": "USD",
+      "tasa_declarada": null,
+      "fecha": "2026-09-26",
+      "validez_dias": 7,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": false,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Tubo de concreto de 48\"",
+      "unidad": "ml",
+      "precio": "269,78",
+      "moneda": "USD",
+      "tasa_declarada": null,
+      "fecha": "2026-09-26",
+      "validez_dias": 7,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": false,
+      "flete_aparte": true
+    },
+    {
+      "insumo": "Cemento Portland tipo I",
+      "unidad": "saco",
+      "precio": "12,3",
+      "moneda": "USD",
+      "tasa_declarada": null,
+      "fecha": "2026-09-26",
+      "validez_dias": 7,
+      "proveedor": "Tubos Trocanal C.A.",
+      "iva_incluido": false,
+      "flete_aparte": true
+    }
+  ]
+}

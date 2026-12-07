@@ -1,0 +1,79 @@
+{
+  "id": "COT-033",
+  "formato": "texto",
+  "archivo": "COT-033.txt",
+  "lineas": [
+    {
+      "insumo": "Brocal prefabricado de concreto",
+      "unidad": "ml",
+      "precio": "16",
+      "moneda": "USD",
+      "tasa_declarada": "44,67",
+      "fecha": "2026-10-18",
+      "validez_dias": null,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": true,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Gasoil",
+      "unidad": "l",
+      "precio": "0,54",
+      "moneda": "USD",
+      "tasa_declarada": "44,67",
+      "fecha": "2026-10-18",
+      "validez_dias": null,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": true,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Tubo de concreto de 48\"",
+      "unidad": "ml",
+      "precio": "270",
+      "moneda": "USD",
+      "tasa_declarada": "44,67",
+      "fecha": "2026-10-18",
+      "validez_dias": null,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": true,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Mezcla asfáltica en caliente",
+      "unidad": "t",
+      "precio": "87",
+      "moneda": "USD",
+      "tasa_declarada": "44,67",
+      "fecha": "2026-10-18",
+      "validez_dias": null,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": true,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Emulsión asfáltica RC-250",
+      "unidad": "l",
+      "precio": "1,34",
+      "moneda": "USD",
+      "tasa_declarada": "44,67",
+      "fecha": "2026-10-18",
+      "validez_dias": null,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": true,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Piedra picada 3/4\"",
+      "unidad": "m3",
+      "precio": "32",
+      "moneda": "USD",
+      "tasa_declarada": "44,67",
+      "fecha": "2026-10-18",
+      "validez_dias": null,
+      "proveedor": "Concretos Ostravel",
+      "iva_incluido": true,
+      "flete_aparte": false
+    }
+  ]
+}

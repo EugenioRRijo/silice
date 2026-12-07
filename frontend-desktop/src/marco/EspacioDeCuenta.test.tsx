@@ -156,7 +156,11 @@ describe("la Cuenta: dirección, cabecera y un solo h1", () => {
   });
 
   test.each(Object.entries(TITULOS))("%s tiene un único h1, «%s», y el título del documento lo dice", async (id, titulo) => {
-    montar({ en: `/cuenta/${id}` });
+    const { container } = montar({ en: `/cuenta/${id}` });
+    await waitFor(
+      () => expect(container.querySelector("[data-esqueleto], .silice-esqueleto-pagina")).toBeNull(),
+      { timeout: 3000 },
+    );
     const h1 = await screen.findByRole("heading", { level: 1, name: titulo }, { timeout: 3000 });
     expect(screen.getAllByRole("heading", { level: 1 })).toEqual([h1]);
     // El título del documento no repite el nombre del producto cuando el título ya lo trae (comun/tituloDelDocumento).

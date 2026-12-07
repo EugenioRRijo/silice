@@ -1,0 +1,31 @@
+{
+  "id": "COT-016",
+  "formato": "png",
+  "archivo": "COT-016.png",
+  "lineas": [
+    {
+      "insumo": "Alquiler de motoniveladora",
+      "unidad": "día",
+      "precio": "24.917,46",
+      "moneda": "Bs",
+      "tasa_declarada": "36,5",
+      "fecha": "2026-10-25",
+      "validez_dias": 3,
+      "proveedor": "Distribuidora Calderal",
+      "iva_incluido": true,
+      "flete_aparte": false
+    },
+    {
+      "insumo": "Cabilla de 1/2\"",
+      "unidad": "kg",
+      "precio": "42,71",
+      "moneda": "Bs",
+      "tasa_declarada": "36,5",
+      "fecha": "2026-10-25",
+      "validez_dias": 3,
+      "proveedor": "Distribuidora Calderal",
+      "iva_incluido": true,
+      "flete_aparte": false
+    }
+  ]
+}
