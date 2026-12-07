@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-**Actualizado:** 2026-12-06 · lo mantiene el orquestador (Claude) al cerrar cada fase o al fusionar un PR.
+**Actualizado:** 2026-12-07 · lo mantiene el orquestador (Claude) al cerrar cada fase o al fusionar un PR.
 
 Esta página es la **única fuente del estado actual**. Los planes de la raíz y de [planes/](planes/) y la
 [bitácora](bitacora/) cuentan cómo se llegó aquí; si dicen otra cosa, manda esta página. Las cifras de pruebas y de
@@ -10,6 +10,8 @@ está también, en su última sección, lo que la página de `main` contaba de `
 
 ## Tablero (2026-12-06)
 
+**2026-12-07:** fusionados #182 (prueba intermitente de Actividad) y #183 (D-1), cada uno con el visto bueno de un revisor independiente de ECC en solo lectura y la CI en verde. Decisiones de Claude del día, anotadas en §4: la huella de hallazgos de AUD-E4 tiene colisiones conocidas (R11 y R12, y el aviso de tolerancia), fijadas por pruebas, y se corrigen con un expediente nuevo antes de construir P2; la rebanada 2 de AUD-E6 (los PRAGMA, unos 192 archivos) pasa a después de defender con la 3; las actualizaciones mayores de Dependabot (#167, #169 a #173, #175, #176 y #178) esperan a después de defender, y las menores (#168, #174, #177 y #179) entran en un lote con revisión.
+
 **2026-12-06, con la marca ya puesta: Eugenio decidió «Adelantar ya».** Lo que este tablero, el calendario y §5 fechan «del 17 al 31-12» o «después de `medicion-v1`» empieza desde ahora: lo sellado (tarea 5, `a_decimal` y AUD-E5, con un solo re-congelado con acta) y las fusiones de la rama de documentos, la CI del tutor, D-1 y el carril del núcleo, cada una con su CI en verde y con aviso a Eugenio antes de fusionar. La marca la puso Claude por su encargo: «pon la marca tu con recomendaciones de ECC y ub mode». Las sesiones con personas siguen usando `medicion-v1`, que no cambia.
 
 | Bloque | Dónde | Estado | Qué falta | Quién |
@@ -17,12 +19,12 @@ está también, en su última sección, lo que la página de `main` contaba de `
 | Rediseño del front: cara «Papel y resaltador», Presupuesto nuevo y Auditar un libro | `main`: PR #163, unión `fc3fd7c6` | Fusionado el 2026-12-06; CI de `main` 47661092333 en verde | Nada. El front quedó reabierto (fila «Front») | Claude lo fusionó con la aprobación de Eugenio |
 | Cadena con IA, Etapa 0: protocolo, bancos ficticios y medición de A y B | `main`: PR #164, unión `073b8202` | Fusionado el 2026-12-06. Antes se unió `main` en la rama (`23ddeac6`) y su CI 47661291880 salió en verde. CI de `main` sobre `073b8202`: 47663551698, en verde en el intento 2 (el 1 falló solo en una prueba intermitente; fila de abajo) | Nada | Claude lo fusionó con la aprobación de Eugenio |
 | Marca `medicion-v1`: la versión que se mide con personas | `main`: etiqueta anotada `f4905816` sobre `073b8202`, publicada en GitHub | Puesta el 2026-12-06. Antes se comprobó que `core/`, `aplicacion/hoja.py` y los 11 archivos sellados no cambiaron desde `reglas-congeladas-2026-11-24` (`git diff` vacío) | Nada. Las sesiones con personas usan esta versión | Claude |
-| Prueba intermitente de la interfaz | `frontend-desktop/src/marco/EspacioDeCuenta.test.tsx:161` | Hizo fallar el intento 1 de la CI 47663551698 (1 de 6.125 pruebas): carrera con el `h1` del esqueleto de carga | Arreglarla, aparte | Claude |
-| Etapa 2: especificaciones A y B, y el ERS con RF-243 y RF-244 | `feature/etapa2-especificaciones`, sin PR | Especificaciones aprobadas. `main` unido el 2026-12-06 (`8e407d28`); su CI se lanzó al subirla. La anterior, 47620394396, en verde sobre `f233fe5b` | Abrir el PR y fusionarlo del 17 al 31-12, después de `medicion-v1` | Claude abre y fusiona, con el visto bueno de Eugenio |
-| Auditoría del tutor, parte de CI (R8 y R13) | `feature/auditoria-tutor-ci`, sin PR | Hecha; CI verde | Fusionarla del 17 al 31-12 | Claude, con el visto bueno de Eugenio |
-| Deuda D-1 | `feature/deuda-d1` (788a07ad), sin PR; salió de `feature/front-b1`, que ya está en `main` | Unidas las tareas 1 a 4, 6 a 25 y 27 (la 17 en parte; la 23 completa fuera del núcleo, con `ins_0019` unida el 2026-12-06); CI 47657003293 verde y 47672079779 en verde sobre los índices | Lo que queda: la 17 y la 26 (la 5 va con lo sellado, §5); fusionarla del 17 al 31-12 | Claude construye y fusiona, con el visto bueno de Eugenio |
-| Índices de `instalacion.db` (`ins_0019`, resto de la tarea 23) | Unida a `feature/deuda-d1` (788a07ad) | Hecha: ECC aprobó sin bloqueantes; CI 47672079779 verde | Nada | — |
-| Carril del núcleo: AUD-E1 (cascadas) y AUD-E2 (índices y fechas con zona) | `feature/auditoria-nucleo`, solo en el equipo | En construcción; aval comunicado | Seguir con AUD-E4, AUD-E3 y AUD-E6 y cerrarlo en ramas hasta el 16-12; fusionarlo del 17 al 31-12 | Claude construye y fusiona, con el visto bueno de Eugenio |
+| Pruebas intermitentes de la interfaz | `EspacioDeCuenta.test.tsx` (#180) y `Actividad.test.tsx` (#182) | Arregladas de raíz y fusionadas (#182 el 2026-12-07, `7ff77175`) | Nada | — |
+| Etapa 2: especificaciones A y B, y el ERS con RF-243 y RF-244 | `main`: PR #165 | Fusionado el 2026-12-06 | Nada | — |
+| Auditoría del tutor, parte de CI (R8 y R13) | `main`: PR #166 | Fusionado el 2026-12-06 | Nada | — |
+| Deuda D-1 | `main`: PR #183, unión `1075e179` | Fusionado el 2026-12-07. Antes se unió `main` en la rama (`9e1f4b9e`); revisor independiente de ECC: APROBADO, sin hallazgos; CI en verde | La 17 (en parte) y la 26 (TLS, con la ventana real); la 5 va con lo sellado | Claude |
+| Índices de `instalacion.db` (`ins_0019`, resto de la tarea 23) | `main`, con D-1 (#183) | Hecha | Nada | — |
+| Carril del núcleo: AUD-E1, AUD-E2, AUD-E4 (forma a) y AUD-E3 | `feature/auditoria-nucleo`, solo en el equipo | AUD-E1 a AUD-E4 hechos; revisor independiente de ECC (2026-12-07): APROBADO CON MENORES. AUD-E6 rebanada 1 (Excel) en construcción. Decisiones del 2026-12-07 en §4 | Cerrar AUD-E6 rebanada 1 y llevarlo a `main` hasta el 16-12; la rebanada 2 (PRAGMA) pasa a después de defender con la 3 | Claude |
 | NUC-E1: alias «ton» y «litro» en el núcleo | PR #100, `feature/nucleo-alias-ton-litro` | Aval comunicado; en conflicto con `main`; su CI del 2026-11-04 falló. No se fusionó el 2026-12-06: cambia `core/` y la huella del experimento | Ponerlo al día y fusionarlo después de `medicion-v1`, en la tanda del 17 al 31-12 | Claude lo pone al día y lo fusiona, con el visto bueno de Eugenio |
 | Detenido por el sello hasta `medicion-v1` | — | La tarea 5 de D-1, `a_decimal`, AUD-E5 y los expedientes que tocan reglas selladas | La 5, `a_decimal` y AUD-E5: del 17 al 31-12, con un solo re-congelado con acta. Los expedientes de reglas selladas: después de `medicion-v1` (§5) | Claude |
 | Anteproyecto v9 y reparto con Nicolaz | Word, fuera del repositorio | 3 comentarios sin responder; DR7 sin hablar | Responderlos; hablar DR7 | Eugenio |
@@ -54,8 +56,8 @@ tesis con Nicolaz y los expertos». Manda la
    Gaceta 6.806 y los editores de Hart y Staveland.
 3. **Antes de la prueba con personas** (sobre `medicion-v1`, puesta el 2026-12-06), ratificar las tarjetas T8 (§4).
 4. **Del 17 al 31-12, después de `medicion-v1`, dar el visto bueno a cada fusión, en este orden:**
-   `feature/etapa2-especificaciones`, `feature/auditoria-tutor-ci`, `feature/deuda-d1` y el carril del núcleo (que
-   salió de D-1). En la misma tanda va el PR #100, puesto al día. Claude abre cada PR y lo fusiona cuando su CI está en
+   `feature/etapa2-especificaciones` (#165), `feature/auditoria-tutor-ci` (#166) y `feature/deuda-d1` (#183), ya
+   fusionados; falta el carril del núcleo (que salió de D-1). En la misma tanda va el PR #100, puesto al día. Claude abre cada PR y lo fusiona cuando su CI está en
    verde.
 5. **Enero y febrero:** escribir la tesis con Nicolaz y los expertos.
 6. **Opcional:** decir si quiere una ruta para cambiar el alcance de una clave de API. Hoy se revoca la clave y se crea
@@ -186,6 +188,14 @@ Lo último que se cerró, con su bitácora:
 ## 4. Lo que espera a Eugenio
 
 El orden de lo urgente está en el tablero. Aquí va el detalle y lo que no tiene fecha.
+
+### Decisiones de Claude del 2026-12-07 (reversibles; Eugenio puede cambiarlas)
+
+| Decisión | Por qué | Cómo se revierte |
+|---|---|---|
+| AUD-E4 queda en la forma (a) con sus colisiones conocidas enumeradas en `aplicacion/huella_hallazgo.py`: dos insumos de R11 o R12 usados por las mismas partidas, un insumo con varios R12 en la misma versión, insumos sin partidas, y el aviso de tolerancia de `BalanceVolumetrico`. Las dos primeras quedan fijadas por pruebas de caracterización (`tests/integration/test_huella_hallazgo.py`) | Corregirlo exige tocar `core/verification/`, que los expedientes AUD-E1 a AUD-E6 no tocan. La huella solo la usa P2, que no existe | Un expediente nuevo antes de construir P2 cambia la receta, que vive en un solo lugar (`aplicacion/huella_hallazgo.py`) |
+| AUD-E6: solo la rebanada 1 (Excel) antes del 16-12; la rebanada 2 (los PRAGMA de SQLite) pasa a después de defender, con la 3 | El planificador de ECC midió que la 2 obliga a sacar `crear_motor` de `core/` y a cambiar el import en unos 192 archivos, sin achicar la lista de `core/` que importa `sqlalchemy`. El expediente ya la condicionaba a «si caben» | Construirla cuando se haga la 3 (repositorios) |
+| Dependabot: las mayores (#167, #169, #170, #171, #172, #173, #175, #176) y #178 esperan a después de defender; las menores con la CI en verde (#168, #174, #177, #179) entran en un lote con un revisor | Cambiar React Router, TypeScript, jsdom o huggingface-hub en el cierre del código es riesgo sin ganancia para la tesis; tres de ellas fallan en la CI | Fusionarlas cuando Eugenio lo pida |
 
 ### Decisiones de la tesis
 
