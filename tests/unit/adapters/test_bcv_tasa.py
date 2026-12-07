@@ -120,3 +120,60 @@ def test_una_cifra_no_finita_se_rechaza_con_su_motivo_y_no_tumba_la_importacion(
     assert [len(s.valores) for s in informe.series] == [0, 0]
     assert [r.lugar for r in informe.rechazos] == ["a!3"]
     assert "no finito" in informe.rechazos[0].motivo
+
+
+def test_motivos_de_hoja_por_orden_de_prioridad():
+    """Ilegible > repetida > posterior a la descarga > fuera del trimestre; sin etiqueta aparte."""
+    ilegible = hoja_tasa("a", fecha="sin fecha")
+    assert [r.motivo for r in _leer(libro(ilegible)).rechazos] == ["fecha valor ilegible"]
+    # Posterior a la descarga Y fuera del trimestre: gana «posterior».
+    informe = _leer(libro(hoja_tasa("a", fecha="20/10/2026")))
+    assert [r.motivo for r in informe.rechazos] == ["fecha posterior a la descarga"]
+    # Repetida Y fuera de rango no se da (la repetida ya entro); la repetida gana al resto.
+    informe = _leer(libro(hoja_tasa("a"), hoja_tasa("b")))
+    assert [(r.lugar, r.motivo) for r in informe.rechazos] == [("b", "fecha repetida")]
+    # Fecha imposible (31/02) es ilegible.
+    assert _leer(libro(hoja_tasa("a", fecha="31/02/2026"))).rechazos[0].motivo == (
+        "fecha valor ilegible"
+    )
+
+
+def test_nombre_fuera_de_patron_no_filtra_por_trimestre():
+    informe = _leer(libro(hoja_tasa("a", fecha="15/05/2026"), archivo="tasas.xls"))
+    assert informe.rechazos == () and len(informe.series[0].valores) == 1
+
+
+def test_la_fecha_valor_puede_estar_en_la_celda_siguiente_y_la_propia_gana():
+    hoja = Hoja(
+        "a",
+        (
+            ("Fecha Valor", None, "01/10/2026"),
+            ("USD", "E.U.A.", D("1.0"), D("1.0"), D("858.02"), D("860.18")),
+        ),
+    )
+    informe = _leer(libro(hoja))
+    assert informe.series[0].valores[0].fecha == date(2026, 10, 1)
+    assert informe.series[0].valores[0].lugar == "a!2"
+    propia = Hoja("b", (("Fecha Valor: 02/10/2026", None, "01/10/2026"), hoja.filas[1]))
+    assert _leer(libro(propia)).series[0].valores[0].fecha == date(2026, 10, 2)
+
+
+def test_las_otras_monedas_se_cuentan_y_se_advierte_una_vez():
+    hoja = hoja_tasa("a")
+    informe = _leer(libro(hoja))
+    assert "1 filas de otras monedas no importadas (solo USD, H-D1)" in informe.advertencias
+
+
+def test_los_avisos_del_libro_van_primero_y_sin_otras_monedas_no_hay_aviso():
+    solo = Hoja("a", hoja_tasa("a").filas[:2] + hoja_tasa("a").filas[3:])
+    lib = libro(solo)
+    from dataclasses import replace
+
+    informe = _leer(replace(lib, avisos=("aviso del libro",)))
+    assert informe.advertencias == ("aviso del libro",)
+
+
+def test_compra_mayor_que_venta_advierte_con_el_nombre_de_la_hoja():
+    informe = _leer(libro(hoja_tasa("a", compra=D("861"), venta=D("860"))))
+    assert "a: compra 861 mayor que venta 860 (expectativa, no regla)" in informe.advertencias
+    assert len(informe.series[0].valores) == 1
