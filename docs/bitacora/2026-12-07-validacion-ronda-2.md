@@ -30,7 +30,7 @@ Rama `feature/validacion-ronda-2`. Meta de la validación: 0 RF del ERS sin fila
 
 ## Huecos: cláusulas sin prueba automática (entrada de la ronda 3)
 
-Una por línea: RF, cláusula y archivo de código. Las que quedan a la prueba manual V5 (RF-180 y parte de RF-181) o a la CI
+Una por línea: RF, cláusula y archivo de código. Las que quedan a la prueba manual V5 (RF-180, y de RF-181 solo lo que la ventana real muestra) o a la CI
 (`scripts/guardia_nucleo.py` en RF-173, `scripts/meta_datos.py` en RF-110) no se cuentan como huecos de pytest.
 
 - RF-107: calcado celda a celda de PORTADA, MEDICIONES, INSUMOS y PRESUPUESTO (`adapters/hoja_empresa/escritor/copia.py`)
