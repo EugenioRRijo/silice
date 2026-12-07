@@ -122,58 +122,87 @@ class Estilo:
         return replace(self, **cambios)
 
     def a_xlsxwriter(self) -> dict[str, Any]:
-        d: dict[str, Any] = {}
-        if self.fuente:
-            d["font_name"] = self.fuente
-        if self.tamano:
-            d["font_size"] = self.tamano
-        if self.negrita:
-            d["bold"] = True
-        if self.cursiva:
-            d["italic"] = True
-        if self.subrayado:
-            d["underline"] = self.subrayado
-        if self.tachado:
-            d["font_strikeout"] = True
-        if self.color:
-            d["font_color"] = "#" + self.color
-        if self.indice:
-            d["font_script"] = self.indice
-        if self.patron == 1 and self.fondo:
-            d["pattern"] = 1
-            d["bg_color"] = "#" + self.fondo
-        elif self.patron > 1:
-            d["pattern"] = self.patron
-            if self.fondo:
-                d["fg_color"] = "#" + self.fondo
-            if self.fondo2:
-                d["bg_color"] = "#" + self.fondo2
-        for nombre, (tipo, color) in zip(
-            ("left", "right", "top", "bottom"), self.bordes, strict=True
-        ):
-            if tipo:
-                d[nombre] = tipo
-                if color:
-                    d[f"{nombre}_color"] = "#" + color
-        if self.horizontal:
-            d["align"] = self.horizontal
-        if self.vertical:
-            d["valign"] = self.vertical
-        if self.ajuste:
-            d["text_wrap"] = True
-        if self.sangria:
-            d["indent"] = self.sangria
-        if self.rotacion:
-            d["rotation"] = self.rotacion if self.rotacion <= 90 else 90 - self.rotacion
-        if self.reducir:
-            d["shrink"] = True
-        if self.formato and self.formato != "General":
-            d["num_format"] = self.formato
-        if not self.bloqueada:
-            d["locked"] = False
-        if self.oculta:
-            d["hidden"] = True
+        d = _aplicar(self, _CAMPOS_TIPOGRAFIA)
+        d.update(_relleno(self))
+        d.update(_bordes_xlsx(self.bordes))
+        d.update(_aplicar(self, _CAMPOS_FORMA))
         return d
+
+
+def _tal_cual(v: Any) -> Any:
+    return v or None
+
+
+def _cierto(v: Any) -> Any:
+    return True if v else None
+
+
+def _con_numeral(v: Any) -> Any:
+    return "#" + v if v else None
+
+
+def _girar(v: int) -> Any:
+    return (v if v <= 90 else 90 - v) if v else None
+
+
+def _num_format(v: str | None) -> Any:
+    return v if v and v != "General" else None
+
+
+def _desbloqueada(v: bool) -> Any:
+    return None if v else False
+
+
+# (atributo de `Estilo`, clave de XlsxWriter, conversión): la conversión devuelve None para omitir.
+_CAMPOS_TIPOGRAFIA = (
+    ("fuente", "font_name", _tal_cual),
+    ("tamano", "font_size", _tal_cual),
+    ("negrita", "bold", _cierto),
+    ("cursiva", "italic", _cierto),
+    ("subrayado", "underline", _tal_cual),
+    ("tachado", "font_strikeout", _cierto),
+    ("color", "font_color", _con_numeral),
+    ("indice", "font_script", _tal_cual),
+)
+_CAMPOS_FORMA = (
+    ("horizontal", "align", _tal_cual),
+    ("vertical", "valign", _tal_cual),
+    ("ajuste", "text_wrap", _cierto),
+    ("sangria", "indent", _tal_cual),
+    ("rotacion", "rotation", _girar),
+    ("reducir", "shrink", _cierto),
+    ("formato", "num_format", _num_format),
+    ("bloqueada", "locked", _desbloqueada),
+    ("oculta", "hidden", _cierto),
+)
+
+
+def _aplicar(e: Estilo, campos: tuple[tuple[str, str, Any], ...]) -> dict[str, Any]:
+    pares = ((clave, convertir(getattr(e, attr))) for attr, clave, convertir in campos)
+    return {clave: valor for clave, valor in pares if valor is not None}
+
+
+def _relleno(e: Estilo) -> dict[str, Any]:
+    if e.patron == 1 and e.fondo:
+        return {"pattern": 1, "bg_color": "#" + e.fondo}
+    if e.patron <= 1:
+        return {}
+    d: dict[str, Any] = {"pattern": e.patron}
+    if e.fondo:
+        d["fg_color"] = "#" + e.fondo
+    if e.fondo2:
+        d["bg_color"] = "#" + e.fondo2
+    return d
+
+
+def _bordes_xlsx(bordes: tuple[tuple[int, str | None], ...]) -> dict[str, Any]:
+    d: dict[str, Any] = {}
+    for nombre, (tipo, color) in zip(("left", "right", "top", "bottom"), bordes, strict=True):
+        if tipo:
+            d[nombre] = tipo
+            if color:
+                d[f"{nombre}_color"] = "#" + color
+    return d
 
 
 class LectorEstilos:

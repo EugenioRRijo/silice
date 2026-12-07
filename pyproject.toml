@@ -61,13 +61,14 @@ dev = [
 package = false
 
 # mypy estricto empieza por los módulos nuevos (plan D-1, tarea 17); la CI lo corre en la pierna
-# ubuntu-latest del trabajo `pruebas`. Cada módulo nuevo de la Etapa 3 de la IA se añade a `files` en
-# su propio PR. `scripts/medicion_ia` se añade cuando el PR #164 (Etapa 0) esté en la rama.
+# ubuntu-latest del trabajo `pruebas`. `seguridad` entra como paquete completo. La lista solo crece
+# (la vigila tests/unit/test_mypy_estricto.py): cada módulo nuevo se añade a `files` en su propio PR.
+# `scripts/medicion_ia` se añade cuando el PR #164 (Etapa 0) esté en la rama.
 [tool.mypy]
 python_version = "3.12"
 strict = true
 follow_imports = "silent"
-files = ["aplicacion/cifras.py", "api/errores.py"]
+files = ["aplicacion/cifras.py", "api/errores.py", "seguridad"]
 
 [tool.ruff]
 line-length = 100

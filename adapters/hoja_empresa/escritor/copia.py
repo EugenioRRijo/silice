@@ -115,53 +115,86 @@ def copiar_hoja(
     """
     h = HojaSalida(nombre or ws.title)
     avisos = avisos if avisos is not None else []
-    for (f, c), cel in ws._cells.items():
-        formula = formula_de(cel)
-        estilo = estilos.de_celda(cel) if getattr(cel, "has_style", False) else None
-        out = CeldaSalida(estilo=estilo)
-        if formula is not None:
-            ref = clave(ws.title, f"{letra(c)}{f}")
-            motivo = motivo_peligro(formula)
-            if motivo is None:
-                out.formula = formula
-                out.respaldo = guardados.get(ref)
-            else:
-                out.valor = valor_literal(guardados.get(ref))
-                avisos.append(("Fórmula peligrosa pasada a valor", ref, formula, motivo))
-        else:
-            out.valor = valor_literal(cel.value)
-        comentario = getattr(cel, "comment", None)
-        if comentario is not None and getattr(comentario, "text", None):
-            out.comentario = comentario.text
-        if out.formula is None and out.valor is None and estilo is None and not out.comentario:
-            continue
-        h.celdas[(f, c)] = out
+    _celdas(ws, h, estilos, guardados, avisos)
     _dimensiones(ws, h)
     for rango in ws.merged_cells.ranges:
         h.combinadas.append((rango.min_row, rango.min_col, rango.max_row, rango.max_col))
     _validaciones(ws, h, avisos)
     _condicionales(ws, h, estilos, avisos)
     _impresion(ws, h)
-    if ws.freeze_panes:
-        celda = str(ws.freeze_panes)
-        col = "".join(ch for ch in celda if ch.isalpha())
-        fila = int("".join(ch for ch in celda if ch.isdigit()) or 1)
-        try:
-            h.paneles = (fila - 1, col_num(col) - 1)
-        except ValueError:  # `topLeftCell` sin columna de A a ZZZ (XML ajeno): sin paneles
-            motivo = "la celda de los paneles inmovilizados no es una referencia válida"
-            avisos.append(("Paneles inmovilizados omitidos", ws.title, celda, motivo))
+    _paneles(ws, h, avisos)
     h.oculta = ws.sheet_state in ("hidden", "veryHidden")
     tab = getattr(ws.sheet_properties, "tabColor", None)
     if tab is not None:
         h.color_pestana = estilos.color(tab)
-    vista = ws.sheet_view
-    if vista is not None:
-        if vista.zoomScale:
-            h.zoom = int(vista.zoomScale)
-        h.sin_cuadricula = vista.showGridLines is False
+    _vista(ws, h)
     _imagenes(ws, h)
     return h
+
+
+def _celdas(
+    ws: Any,
+    h: HojaSalida,
+    estilos: LectorEstilos,
+    guardados: Mapping[str, object],
+    avisos: MutableSequence[Aviso],
+) -> None:
+    for (f, c), cel in ws._cells.items():
+        estilo = estilos.de_celda(cel) if getattr(cel, "has_style", False) else None
+        out = CeldaSalida(estilo=estilo)
+        _contenido(ws, cel, f, c, out, guardados, avisos)
+        comentario = getattr(cel, "comment", None)
+        if comentario is not None and getattr(comentario, "text", None):
+            out.comentario = comentario.text
+        if out.formula is None and out.valor is None and estilo is None and not out.comentario:
+            continue
+        h.celdas[(f, c)] = out
+
+
+def _contenido(
+    ws: Any,
+    cel: Any,
+    f: int,
+    c: int,
+    out: CeldaSalida,
+    guardados: Mapping[str, object],
+    avisos: MutableSequence[Aviso],
+) -> None:
+    """Fórmula (o su valor guardado si es peligrosa) o literal de una celda, hacia `out`."""
+    formula = formula_de(cel)
+    if formula is None:
+        out.valor = valor_literal(cel.value)
+        return
+    ref = clave(ws.title, f"{letra(c)}{f}")
+    motivo = motivo_peligro(formula)
+    if motivo is None:
+        out.formula = formula
+        out.respaldo = guardados.get(ref)
+    else:
+        out.valor = valor_literal(guardados.get(ref))
+        avisos.append(("Fórmula peligrosa pasada a valor", ref, formula, motivo))
+
+
+def _paneles(ws: Any, h: HojaSalida, avisos: MutableSequence[Aviso]) -> None:
+    if not ws.freeze_panes:
+        return
+    celda = str(ws.freeze_panes)
+    col = "".join(ch for ch in celda if ch.isalpha())
+    fila = int("".join(ch for ch in celda if ch.isdigit()) or 1)
+    try:
+        h.paneles = (fila - 1, col_num(col) - 1)
+    except ValueError:  # `topLeftCell` sin columna de A a ZZZ (XML ajeno): sin paneles
+        motivo = "la celda de los paneles inmovilizados no es una referencia válida"
+        avisos.append(("Paneles inmovilizados omitidos", ws.title, celda, motivo))
+
+
+def _vista(ws: Any, h: HojaSalida) -> None:
+    vista = ws.sheet_view
+    if vista is None:
+        return
+    if vista.zoomScale:
+        h.zoom = int(vista.zoomScale)
+    h.sin_cuadricula = vista.showGridLines is False
 
 
 def aspecto_de_hoja(ws: Any) -> tuple[dict[int, tuple[float | None, bool]], dict[str, Any]]:
@@ -200,47 +233,57 @@ def _peligro_en(opciones: Mapping[str, Any], claves: tuple[str, ...]) -> tuple[s
     return None
 
 
+def _opciones_de_validacion(dv: Any) -> dict[str, Any] | None:
+    """Opciones de una validación openpyxl, o None si no se copia (tipo ajeno o sin fórmula)."""
+    tipo = _VALIDACIONES.get(dv.type or "")
+    if tipo is None:
+        return None
+    opciones: dict[str, Any] = {"validate": tipo}
+    f1 = dv.formula1
+    if tipo in ("list", "custom") and f1 is None:
+        return None
+    if tipo == "list":
+        if f1.startswith('"') and f1.endswith('"'):
+            opciones["source"] = [x for x in f1[1:-1].split(",")]
+        else:
+            opciones["source"] = "=" + f1.lstrip("=")
+    elif tipo == "custom":
+        opciones["value"] = "=" + f1.lstrip("=")
+    else:
+        opciones["criteria"] = _OPERADORES_DV.get(dv.operator or "between", "between")
+        if opciones["criteria"] in ("between", "not between"):
+            opciones["minimum"] = _numero_o_formula(f1)
+            opciones["maximum"] = _numero_o_formula(dv.formula2)
+        else:
+            opciones["value"] = _numero_o_formula(f1)
+    return opciones
+
+
+def _mensajes_de_validacion(dv: Any, opciones: dict[str, Any]) -> None:
+    opciones["ignore_blank"] = bool(dv.allow_blank)
+    if dv.showErrorMessage is False:
+        opciones["show_error"] = False
+    if dv.error:
+        opciones["error_message"] = dv.error[:255]
+    if dv.errorTitle:
+        opciones["error_title"] = dv.errorTitle[:32]
+    if dv.prompt:
+        opciones["input_message"] = dv.prompt[:255]
+    if dv.promptTitle:
+        opciones["input_title"] = dv.promptTitle[:32]
+
+
 def _validaciones(ws: Any, h: HojaSalida, avisos: MutableSequence[Aviso]) -> None:
     for dv in ws.data_validations.dataValidation:
-        tipo = _VALIDACIONES.get(dv.type or "")
-        if tipo is None:
+        opciones = _opciones_de_validacion(dv)
+        if opciones is None:
             continue
-        opciones: dict[str, Any] = {"validate": tipo}
-        f1 = dv.formula1
-        if tipo == "list":
-            if f1 is None:
-                continue
-            if f1.startswith('"') and f1.endswith('"'):
-                opciones["source"] = [x for x in f1[1:-1].split(",")]
-            else:
-                opciones["source"] = "=" + f1.lstrip("=")
-        elif tipo == "custom":
-            if f1 is None:
-                continue
-            opciones["value"] = "=" + f1.lstrip("=")
-        else:
-            opciones["criteria"] = _OPERADORES_DV.get(dv.operator or "between", "between")
-            if opciones["criteria"] in ("between", "not between"):
-                opciones["minimum"] = _numero_o_formula(f1)
-                opciones["maximum"] = _numero_o_formula(dv.formula2)
-            else:
-                opciones["value"] = _numero_o_formula(f1)
         peligro = _peligro_en(opciones, ("source", "value", "minimum", "maximum"))
         if peligro is not None:
             for rango in _rangos(dv.sqref):
                 avisos.append(("Validación omitida", f"{ws.title}!{rango}", *peligro))
             continue
-        opciones["ignore_blank"] = bool(dv.allow_blank)
-        if dv.showErrorMessage is False:
-            opciones["show_error"] = False
-        if dv.error:
-            opciones["error_message"] = dv.error[:255]
-        if dv.errorTitle:
-            opciones["error_title"] = dv.errorTitle[:32]
-        if dv.prompt:
-            opciones["input_message"] = dv.prompt[:255]
-        if dv.promptTitle:
-            opciones["input_title"] = dv.promptTitle[:32]
+        _mensajes_de_validacion(dv, opciones)
         for rango in _rangos(dv.sqref):
             h.validaciones.append((rango, dict(opciones)))
 
@@ -254,25 +297,32 @@ def _numero_o_formula(f: str | None) -> object:
         return "=" + f.lstrip("=")
 
 
+def _opciones_de_regla(regla: Any) -> dict[str, Any] | None:
+    """Opciones de una regla de formato condicional, o None si no se copia."""
+    if regla.type == "cellIs" and regla.operator in _OPERADORES and regla.formula:
+        op = _OPERADORES[regla.operator]
+        opciones: dict[str, Any] = {"type": "cell", "criteria": op}
+        if op not in ("between", "not between"):
+            opciones["value"] = "=" + regla.formula[0]
+        elif len(regla.formula) < 2:
+            return None
+        else:
+            opciones["minimum"] = "=" + regla.formula[0]
+            opciones["maximum"] = "=" + regla.formula[1]
+        return opciones
+    if regla.type == "expression" and regla.formula:
+        return {"type": "formula", "criteria": "=" + regla.formula[0]}
+    return None
+
+
 def _condicionales(
     ws: Any, h: HojaSalida, estilos: LectorEstilos, avisos: MutableSequence[Aviso]
 ) -> None:
     for cf in ws.conditional_formatting:
         for regla in cf.rules:
             estilo = _estilo_dxf(regla.dxf, estilos)
-            if regla.type == "cellIs" and regla.operator in _OPERADORES and regla.formula:
-                op = _OPERADORES[regla.operator]
-                opciones: dict[str, Any] = {"type": "cell", "criteria": op}
-                if op in ("between", "not between"):
-                    if len(regla.formula) < 2:
-                        continue
-                    opciones["minimum"] = "=" + regla.formula[0]
-                    opciones["maximum"] = "=" + regla.formula[1]
-                else:
-                    opciones["value"] = "=" + regla.formula[0]
-            elif regla.type == "expression" and regla.formula:
-                opciones = {"type": "formula", "criteria": "=" + regla.formula[0]}
-            else:
+            opciones = _opciones_de_regla(regla)
+            if opciones is None:
                 continue
             peligro = _peligro_en(opciones, ("value", "minimum", "maximum", "criteria"))
             if peligro is not None:
@@ -308,24 +358,35 @@ def _estilo_dxf(dxf: Any, estilos: LectorEstilos) -> Estilo | None:
     return e
 
 
+def _entero(valor: Any) -> int | None:
+    try:
+        return int(valor)
+    except (TypeError, ValueError):
+        return None
+
+
 def _impresion(ws: Any, h: HojaSalida) -> None:
     ps = ws.page_setup
     imp: dict[str, Any] = {}
     if ps.orientation in ("landscape", "portrait"):
         imp["orientacion"] = ps.orientation
-    if ps.paperSize:
-        try:
-            imp["papel"] = int(ps.paperSize)
-        except (TypeError, ValueError):
-            pass
+    papel = _entero(ps.paperSize) if ps.paperSize else None
+    if papel is not None:
+        imp["papel"] = papel
     pr = getattr(ws.sheet_properties, "pageSetUpPr", None)
     if pr is not None and pr.fitToPage:
         imp["ajuste"] = (int(ps.fitToWidth or 0), int(ps.fitToHeight or 0))
-    elif ps.scale:
-        try:
-            imp["escala"] = int(ps.scale)
-        except (TypeError, ValueError):
-            pass
+    else:
+        escala = _entero(ps.scale) if ps.scale else None
+        if escala is not None:
+            imp["escala"] = escala
+    imp.update(_impresion_de_la_hoja(ws))
+    h.impresion = imp
+
+
+def _impresion_de_la_hoja(ws: Any) -> dict[str, Any]:
+    """Área, márgenes, centrado y títulos de impresión que existen en la hoja."""
+    imp: dict[str, Any] = {}
     area = ws.print_area
     if area:
         texto = area if isinstance(area, str) else ",".join(area)
@@ -337,7 +398,7 @@ def _impresion(ws: Any, h: HojaSalida) -> None:
         imp["centrar"] = True
     if ws.print_title_rows:
         imp["titulos"] = str(ws.print_title_rows)
-    h.impresion = imp
+    return imp
 
 
 def _imagenes(ws: Any, h: HojaSalida) -> None:
@@ -373,6 +434,12 @@ def tamano_imagen(datos: bytes) -> tuple[int, int] | None:
     return tamano
 
 
+#: Códigos de marca JPEG que son un SOF (cabecera de cuadro con el tamaño de la imagen).
+_SOF_JPEG = frozenset(
+    (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF)
+)
+
+
 def _tamano_de_la_cabecera(datos: bytes) -> tuple[int, int] | None:
     if datos[:8] == b"\x89PNG\r\n\x1a\n" and len(datos) >= 24:
         if datos[12:16] != b"IHDR":  # la norma PNG lo exige primero; si no, no se adivina
@@ -381,43 +448,41 @@ def _tamano_de_la_cabecera(datos: bytes) -> tuple[int, int] | None:
     if datos[:6] in (b"GIF87a", b"GIF89a") and len(datos) >= 10:
         return int.from_bytes(datos[6:8], "little"), int.from_bytes(datos[8:10], "little")
     if datos[:2] == b"\xff\xd8":
-        flujo = io.BytesIO(datos)
-        flujo.read(2)
-        for _ in range(_MAX_SEGMENTOS_JPEG):
-            if flujo.read(1) != b"\xff":
+        return _tamano_jpeg(datos)
+    return None
+
+
+def _codigo_de_marca(flujo: io.BytesIO) -> int | None:
+    """Código del siguiente segmento JPEG (saltando el relleno 0xFF), o None si no hay marca."""
+    if flujo.read(1) != b"\xff":
+        return None
+    codigo = flujo.read(1)
+    for _ in range(64):
+        if codigo != b"\xff":
+            break
+        codigo = flujo.read(1)
+    if not codigo or codigo == b"\xff":
+        return None
+    return codigo[0]
+
+
+def _tamano_jpeg(datos: bytes) -> tuple[int, int] | None:
+    flujo = io.BytesIO(datos)
+    flujo.read(2)
+    for _ in range(_MAX_SEGMENTOS_JPEG):
+        marca_tipo = _codigo_de_marca(flujo)
+        if marca_tipo is None:
+            return None
+        crudo = flujo.read(2)
+        largo = int.from_bytes(crudo, "big")
+        # El largo cuenta sus propios 2 bytes: menos que eso (o el archivo acabado tras la
+        # marca) volvería a leer la misma marca sin fin.
+        if len(crudo) < 2 or largo < 2:
+            return None
+        if marca_tipo in _SOF_JPEG:
+            bloque = flujo.read(5)
+            if len(bloque) < 5:
                 return None
-            codigo = flujo.read(1)
-            for _ in range(64):
-                if codigo != b"\xff":
-                    break
-                codigo = flujo.read(1)
-            if not codigo or codigo == b"\xff":
-                return None
-            marca_tipo = codigo[0]
-            crudo = flujo.read(2)
-            largo = int.from_bytes(crudo, "big")
-            # El largo cuenta sus propios 2 bytes: menos que eso (o el archivo acabado tras la
-            # marca) volvería a leer la misma marca sin fin.
-            if len(crudo) < 2 or largo < 2:
-                return None
-            if marca_tipo in (
-                0xC0,
-                0xC1,
-                0xC2,
-                0xC3,
-                0xC5,
-                0xC6,
-                0xC7,
-                0xC9,
-                0xCA,
-                0xCB,
-                0xCD,
-                0xCE,
-                0xCF,
-            ):
-                bloque = flujo.read(5)
-                if len(bloque) < 5:
-                    return None
-                return int.from_bytes(bloque[3:5], "big"), int.from_bytes(bloque[1:3], "big")
-            flujo.seek(largo - 2, io.SEEK_CUR)
+            return int.from_bytes(bloque[3:5], "big"), int.from_bytes(bloque[1:3], "big")
+        flujo.seek(largo - 2, io.SEEK_CUR)
     return None
