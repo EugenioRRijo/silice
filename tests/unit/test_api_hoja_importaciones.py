@@ -32,6 +32,7 @@ from api.rutas import hoja_plano as rutas_plano
 from aplicacion import hoja_borradores, hoja_plano
 from core.budget import crear_proyecto
 from core.catalog import abrir_sesion, crear_motor
+from core.reloj import ahora_sin_zona
 from operacion import config
 from tests.fixtures.app_de_prueba import app_con
 from tests.fixtures.carpeta_bs_con_obras import VIVIENDA, carpeta_en_bs
@@ -176,7 +177,9 @@ def test_llevar_un_computo_lo_anota_como_sin_guardar(_entorno: Path) -> None:
         "2 partidas llevadas",
     )
     assert (fila["version"], fila["guardada"]) == (None, False)
-    assert abs((datetime.now() - datetime.fromisoformat(fila["fecha_hora"])).total_seconds()) < 120
+    assert (
+        abs((ahora_sin_zona() - datetime.fromisoformat(fila["fecha_hora"])).total_seconds()) < 120
+    )
     assert _filas_del_registro(_entorno) == []  # nada se escribe hasta guardar
 
 

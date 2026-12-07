@@ -15,7 +15,7 @@ se cuentan a mano sobre lo sembrado.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -27,6 +27,7 @@ from api.main import app
 from aplicacion.tablas_indice_aprobacion import FilaIndiceAprobacion
 from core.catalog import abrir_sesion
 from core.models.cadena import EslabonVersion
+from core.reloj import ahora_sin_zona
 from fusion.historial import HallazgoCompacto, registrar_auditoria
 from operacion.instalacion import sesion_de_instalacion
 from tests.fixtures.carpeta_aprobaciones import guardar_version, sembrar_vivienda
@@ -223,11 +224,11 @@ def test_el_rango_deja_fuera_lo_de_otros_dias(sembrado) -> None:
 
 
 def test_por_omision_es_el_ultimo_ano_hasta_hoy() -> None:
-    _auditoria(ANA, datetime.now() - timedelta(seconds=30), "de hoy.xlsx", 0)
-    _auditoria(ANA, datetime.now() - timedelta(days=400), "de hace mucho.xlsx", 0)
+    _auditoria(ANA, ahora_sin_zona() - timedelta(seconds=30), "de hoy.xlsx", 0)
+    _auditoria(ANA, ahora_sin_zona() - timedelta(days=400), "de hace mucho.xlsx", 0)
     ana, _ = con_cuenta(app, "ana")
     cuerpo = ana.get(RUTA).json()
-    hoy = date.today()
+    hoy = ahora_sin_zona().date()
     assert cuerpo["hasta"] == hoy.isoformat()
     assert cuerpo["desde"] == (hoy - timedelta(days=364)).isoformat()
     assert [e["archivo"] for e in cuerpo["eventos"]] == ["de hoy.xlsx"]
