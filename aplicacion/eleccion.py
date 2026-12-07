@@ -12,7 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.dialects.postgresql import insert as insert_postgresql
+from sqlalchemy.dialects.sqlite import insert as insert_sqlite
 from sqlalchemy.orm import Session
 
 from aplicacion.tablas_eleccion import EleccionDeCuenta
@@ -46,11 +47,18 @@ def eleccion_de(sesion_ins: Session, usuario_id: int) -> Eleccion | None:
     )
 
 
+def _insert_de(sesion_ins: Session):
+    """El `insert` del dialecto de la sesión (ambos admiten `ON CONFLICT DO NOTHING`)."""
+    if sesion_ins.get_bind().dialect.name == "postgresql":
+        return insert_postgresql
+    return insert_sqlite
+
+
 def _fila(sesion_ins: Session, usuario_id: int, ahora: datetime) -> EleccionDeCuenta:
     """La fila de la cuenta, creada si falta. `INSERT ... ON CONFLICT DO NOTHING`: dos peticiones
     a la vez de la misma cuenta no chocan con la clave primaria."""
     sesion_ins.execute(
-        insert(EleccionDeCuenta)
+        _insert_de(sesion_ins)(EleccionDeCuenta)
         .values(usuario_id=usuario_id, sidebar_fijado=False, fecha=ahora)
         .on_conflict_do_nothing(index_elements=["usuario_id"])
     )

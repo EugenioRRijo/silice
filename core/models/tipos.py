@@ -6,8 +6,8 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import DateTime, Dialect, String
-from sqlalchemy.types import TypeDecorator
+from sqlalchemy import DateTime, Dialect, Numeric, String
+from sqlalchemy.types import TypeDecorator, TypeEngine
 
 from core.reloj import sin_zona
 
@@ -22,11 +22,18 @@ class DecimalExacto(TypeDecorator[Decimal]):
     precisión. El texto conserva exactamente los dígitos y la escala del original
     (`Decimal("0.415")` vuelve como `Decimal("0.415")`), que es lo que exige NORMAS.md §2.
 
-    En PostgreSQL se sustituye por `Numeric(18, 6)` sin tocar los modelos.
+    AUD-E3 (H02): en PostgreSQL la columna es `NUMERIC` sin precision fija (exacto, escala libre),
+    para que ordenar y sumar en SQL sea numerico; en SQLite no cambia ni un byte.
+    Los modelos no se tocan.
     """
 
     impl = String(LONGITUD_DECIMAL)
     cache_ok = True
+
+    def load_dialect_impl(self, dialect: Dialect) -> TypeEngine[Any]:
+        if dialect.name == "postgresql":
+            return dialect.type_descriptor(Numeric())
+        return dialect.type_descriptor(self.impl)
 
     def process_bind_param(self, value: Any, dialect: Dialect) -> str | None:
         if value is None:

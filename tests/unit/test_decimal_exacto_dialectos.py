@@ -44,6 +44,7 @@ def test_ida_y_vuelta_en_sqlite_conserva_el_texto_exacto() -> None:
         conexion.execute(tabla.insert().values(monto=Decimal(GRANDE)))
         valor = conexion.execute(select(tabla.c.monto)).scalar_one()
         crudo = conexion.exec_driver_sql("SELECT monto FROM t").scalar_one()
+    motor.dispose()
     assert str(valor) == GRANDE
     assert crudo == GRANDE
 
