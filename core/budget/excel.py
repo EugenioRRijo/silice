@@ -37,12 +37,8 @@ from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-from openpyxl import Workbook
-from openpyxl.cell.cell import Cell
-from openpyxl.styles import Font
-from openpyxl.worksheet.worksheet import Worksheet
-
 from core.budget.equilibrio import EstadoEquilibrio, punto_equilibrio
+from core.budget.libro import CeldaLibro, HojaLibro, LibroDescrito, escritor_actual
 from core.contracts.apu import ParametrosCosto
 from core.contracts.presupuesto import PartidaPresupuestada, Presupuesto
 from core.verification.informe import DECIMALES_PRESENTACION, InformeAuditoria
@@ -105,8 +101,6 @@ FORMATO_PRESENTACION = "#,##0." + "0" * DECIMALES_PRESENTACION
 CIEN = Decimal(100)
 CERO = Decimal(0)
 
-_NEGRITA = Font(bold=True)
-
 #: Bloque de las reglas evaluadas en la hoja de auditoría: columna G (la 7), tras la F vacía.
 _COLUMNA_REGLAS = 7
 _TITULOS_REGLAS = ("Regla evaluada", "Nombre", "Hallazgos")
@@ -146,32 +140,112 @@ class TablaExportable:
 # ---------------------------------------------------------------------------------------------
 
 
-def _asegurar_texto(celda: Cell) -> None:
-    """M‑1: un texto con prefijo peligroso queda como cadena con `quotePrefix`, no como fórmula."""
-    valor = celda.value
+class _Celda:
+    """Una celda en construcción: lo que `CeldaLibro` fija al terminar la hoja."""
+
+    __slots__ = ("columna", "es_formula", "fila", "formato", "negrita", "texto_literal", "valor")
+
+    def __init__(self, fila: int, columna: int, valor: object) -> None:
+        self.fila = fila
+        self.columna = columna
+        self.valor = valor
+        self.formato: str | None = None
+        self.negrita = False
+        self.es_formula = False
+        self.texto_literal = False
+
+
+class _Hoja:
+    """Una hoja en construcción. Lleva DOS nociones de fila, como una hoja de cálculo:
+
+    - la fila actual (`_fila`): `append([])` la avanza sin crear celdas;
+    - la última fila con celdas (`ultima`): las referencias de fórmulas (`fila_siguiente()`, los
+      rangos `G2:G{ultima}`) cuentan desde ella.
+
+    `ancho` es la última columna usada: los encabezados y las filas de totales se ponen en negrita
+    en todas las columnas de la hoja, como siempre lo hizo este libro.
+    """
+
+    def __init__(self, titulo: str) -> None:
+        self.titulo = titulo
+        self._celdas: dict[tuple[int, int], _Celda] = {}
+        self._fila = 0
+        self._ultima = 0
+        self._ancho = 0
+
+    @property
+    def ultima(self) -> int:
+        return max(1, self._ultima)
+
+    @property
+    def ancho(self) -> int:
+        return max(1, self._ancho)
+
+    def celda(self, fila: int, columna: int, valor: object = None) -> _Celda:
+        """La celda de esa posición; la crea (con `valor`) si no existe."""
+        celda = self._celdas.get((fila, columna))
+        if celda is None:
+            celda = self._celdas[(fila, columna)] = _Celda(fila, columna, valor)
+            self._ultima = max(self._ultima, fila)
+            self._ancho = max(self._ancho, columna)
+            self._fila = max(self._fila, fila)
+        return celda
+
+    def agregar(self, valores: Sequence[object]) -> None:
+        self._fila += 1
+        for columna, valor in enumerate(valores, start=1):
+            celda = self.celda(self._fila, columna)
+            celda.valor = valor.texto if isinstance(valor, _Formula) else valor
+            celda.es_formula = isinstance(valor, _Formula)
+
+    def en_negrita(self, fila: int) -> None:
+        for columna in range(1, self.ancho + 1):
+            self.celda(fila, columna).negrita = True
+
+    def describir(self) -> HojaLibro:
+        return HojaLibro(
+            self.titulo,
+            tuple(
+                CeldaLibro(
+                    c.fila,
+                    c.columna,
+                    c.valor,  # type: ignore[arg-type]  # solo tipos puros, ver `_valor_de_tabla`
+                    c.formato,
+                    c.negrita,
+                    c.es_formula,
+                    c.texto_literal,
+                )
+                for c in self._celdas.values()
+            ),
+        )
+
+
+def _asegurar_texto(celda: _Celda) -> None:
+    """M‑1: un texto con prefijo peligroso queda como cadena (`texto_literal`), no como fórmula."""
+    valor = celda.valor
     if isinstance(valor, str) and valor.startswith(_PELIGROSOS):
-        celda.data_type = "s"
-        celda.quotePrefix = True
+        celda.texto_literal = True
 
 
-def _agregar(hoja: Worksheet, valores: Sequence[object], formato: Sequence[int] = ()) -> None:
+def _agregar(hoja: _Hoja, valores: Sequence[object], formato: Sequence[int] = ()) -> None:
     """`append` con el escape de M‑1; `formato` son los índices (desde 0) con formato de dos
     decimales."""
-    formulas = {i for i, valor in enumerate(valores) if isinstance(valor, _Formula)}
-    hoja.append([v.texto if isinstance(v, _Formula) else v for v in valores])
+    hoja.agregar(valores)
     if not valores:
         return
-    fila = hoja[hoja.max_row]
-    for indice, celda in enumerate(fila):
-        if indice not in formulas:
+    fila = hoja.ultima
+    for columna in range(1, len(valores) + 1):
+        celda = hoja.celda(fila, columna)
+        if not celda.es_formula:
             _asegurar_texto(celda)
     for indice in formato:
-        if indice < len(fila):
-            fila[indice].number_format = FORMATO_PRESENTACION
+        if indice < hoja.ancho:
+            hoja.celda(fila, indice + 1).formato = FORMATO_PRESENTACION
 
 
-def _poner(hoja: Worksheet, fila: int, columna: int, valor: object) -> Cell:
-    celda = hoja.cell(row=fila, column=columna, value=valor)
+def _poner(hoja: _Hoja, fila: int, columna: int, valor: object) -> _Celda:
+    celda = hoja.celda(fila, columna)
+    celda.valor = valor
     _asegurar_texto(celda)
     return celda
 
@@ -180,10 +254,9 @@ def _redondear(valor: Decimal) -> Decimal:
     return valor.quantize(PASO_REDONDEO, rounding=ROUND_HALF_UP)
 
 
-def _encabezado(hoja: Worksheet, titulos: list[str]) -> None:
+def _encabezado(hoja: _Hoja, titulos: list[str]) -> None:
     _agregar(hoja, titulos)
-    for celda in hoja[hoja.max_row]:
-        celda.font = _NEGRITA
+    hoja.en_negrita(hoja.ultima)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -193,17 +266,21 @@ def _encabezado(hoja: Worksheet, titulos: list[str]) -> None:
 
 def exportar_excel(presupuesto: Presupuesto, informe: InformeAuditoria, ruta: Path) -> Path:
     """Escribe el libro con las cuatro hojas y devuelve la ruta escrita."""
-    libro = Workbook()
-    _hoja_presupuesto(libro.active, presupuesto)
-    _hoja_apu(libro.create_sheet(HOJA_APU), presupuesto)
-    _hoja_curva(libro.create_sheet(HOJA_CURVA), presupuesto)
-    _hoja_auditoria(libro.create_sheet(HOJA_AUDITORIA), informe)
-    libro.save(ruta)
+    hojas = [_Hoja(HOJA_PRESUPUESTO), _Hoja(HOJA_APU), _Hoja(HOJA_CURVA), _Hoja(HOJA_AUDITORIA)]
+    _hoja_presupuesto(hojas[0], presupuesto)
+    _hoja_apu(hojas[1], presupuesto)
+    _hoja_curva(hojas[2], presupuesto)
+    _hoja_auditoria(hojas[3], informe)
+    return _guardar(hojas, ruta)
+
+
+def _guardar(hojas: Sequence[_Hoja], ruta: Path) -> Path:
+    """Describe el libro y lo entrega al escritor registrado (`core.budget.libro`)."""
+    escritor_actual().escribir(LibroDescrito(tuple(h.describir() for h in hojas)), ruta)
     return ruta
 
 
-def _hoja_presupuesto(hoja: Worksheet, presupuesto: Presupuesto) -> None:
-    hoja.title = HOJA_PRESUPUESTO
+def _hoja_presupuesto(hoja: _Hoja, presupuesto: Presupuesto) -> None:
     _encabezado(
         hoja,
         ["N.º", "Código", "Descripción", "Unidad", "Cantidad", "Precio unitario", "Total"],
@@ -221,21 +298,21 @@ def _hoja_presupuesto(hoja: Worksheet, presupuesto: Presupuesto) -> None:
                 _redondear(partida.total),
             ],
         )
-    fila = hoja.max_row + 1
-    hoja.cell(row=fila, column=6, value="TOTAL").font = _NEGRITA
-    hoja.cell(row=fila, column=7, value=_redondear(presupuesto.total)).font = _NEGRITA
+    fila = hoja.ultima + 1
+    hoja.celda(fila, 6, "TOTAL").negrita = True
+    hoja.celda(fila, 7, _redondear(presupuesto.total)).negrita = True
 
 
-def _hoja_apu(hoja: Worksheet, presupuesto: Presupuesto) -> None:
+def _hoja_apu(hoja: _Hoja, presupuesto: Presupuesto) -> None:
     for partida in presupuesto.partidas:
         _bloque_apu(hoja, partida)
         _agregar(hoja, [])
 
 
-def _bloque_apu(hoja: Worksheet, partida: PartidaPresupuestada) -> None:
+def _bloque_apu(hoja: _Hoja, partida: PartidaPresupuestada) -> None:
     apu = partida.apu
     _agregar(hoja, [f"{apu.codigo_partida} · {apu.descripcion}"])
-    hoja[hoja.max_row][0].font = _NEGRITA
+    hoja.celda(hoja.ultima, 1).negrita = True
     _agregar(hoja, ["Unidad", apu.unidad, "Rendimiento", _redondear(apu.rendimiento)])
 
     _encabezado(hoja, ["Materiales", "Unidad", "Cantidad", "Precio", "Total"])
@@ -289,7 +366,7 @@ def _bloque_apu(hoja: Worksheet, partida: PartidaPresupuestada) -> None:
         _agregar(hoja, [etiqueta, _redondear(valor)])
 
 
-def _hoja_curva(hoja: Worksheet, presupuesto: Presupuesto) -> None:
+def _hoja_curva(hoja: _Hoja, presupuesto: Presupuesto) -> None:
     _encabezado(hoja, ["Período", "Monto", "Acumulado", "% acumulado"])
     total = presupuesto.total
     for punto in presupuesto.curva:
@@ -305,7 +382,7 @@ def _hoja_curva(hoja: Worksheet, presupuesto: Presupuesto) -> None:
         )
 
 
-def _hoja_auditoria(hoja: Worksheet, informe: InformeAuditoria) -> None:
+def _hoja_auditoria(hoja: _Hoja, informe: InformeAuditoria) -> None:
     """Una fila por hallazgo (columnas A a E) y, a la derecha, las reglas evaluadas.
 
     Las reglas van en un bloque aparte (columnas G a I, tras la F vacía) para que el libro declare
@@ -328,7 +405,7 @@ def _hoja_auditoria(hoja: Worksheet, informe: InformeAuditoria) -> None:
     if not reglas:
         return
     for columna, titulo in enumerate(_TITULOS_REGLAS, start=_COLUMNA_REGLAS):
-        _poner(hoja, 1, columna, titulo).font = _NEGRITA
+        _poner(hoja, 1, columna, titulo).negrita = True
     for fila, valores in enumerate(reglas, start=2):
         for columna, valor in enumerate(valores, start=_COLUMNA_REGLAS):
             _poner(hoja, fila, columna, valor)
@@ -358,9 +435,7 @@ def exportar_hoja(
     un nombre de hoja válido o repite el de una hoja propia.
     """
     extras = _validar_titulos(hojas_extra)
-    libro = Workbook()
-    libro.remove(libro.active)
-    hojas = {titulo: libro.create_sheet(titulo) for titulo in _orden(extras)}
+    hojas = {titulo: _Hoja(titulo) for titulo in _orden(extras)}
 
     celdas_apu = _hoja_apu_con_formulas(hojas[HOJA_APU], presupuesto)
     total = _hoja_presupuesto_con_formulas(hojas[HOJA_PRESUPUESTO], presupuesto, celdas_apu)
@@ -374,8 +449,7 @@ def exportar_hoja(
     )
     for tabla in extras:
         _escribir_tabla(hojas[tabla.titulo], tabla)
-    libro.save(ruta)
-    return ruta
+    return _guardar(list(hojas.values()), ruta)
 
 
 def _validar_titulos(tablas: Sequence[TablaExportable]) -> list[TablaExportable]:
@@ -404,7 +478,7 @@ def _orden(extras: Sequence[TablaExportable]) -> list[str]:
     return previstos + [tabla.titulo for tabla in extras if tabla.titulo not in ORDEN_PESTANAS]
 
 
-def _escribir_tabla(hoja: Worksheet, tabla: TablaExportable) -> None:
+def _escribir_tabla(hoja: _Hoja, tabla: TablaExportable) -> None:
     _encabezado(hoja, list(tabla.columnas))
     for fila in tabla.filas:
         valores = [_valor_de_tabla(valor) for valor in fila]
@@ -425,7 +499,7 @@ def _ref(hoja: str, celda: str) -> str:
     return f"'{hoja}'!{celda}"
 
 
-def _hoja_parametros(hoja: Worksheet, parametros: ParametrosCosto) -> None:
+def _hoja_parametros(hoja: _Hoja, parametros: ParametrosCosto) -> None:
     _encabezado(hoja, ["Parámetro", "Valor"])
     for etiqueta, valor in (
         ("FCAS", parametros.fcas),
@@ -443,7 +517,7 @@ _ADMINISTRACION = _ref(PESTANA_PARAMETROS, "$B$4")
 _UTILIDAD = _ref(PESTANA_PARAMETROS, "$B$5")
 
 
-def _hoja_apu_con_formulas(hoja: Worksheet, presupuesto: Presupuesto) -> list[tuple[str, str]]:
+def _hoja_apu_con_formulas(hoja: _Hoja, presupuesto: Presupuesto) -> list[tuple[str, str]]:
     """Un bloque por renglón; devuelve, por renglón, las celdas de su costo directo y su PU."""
     celdas: list[tuple[str, str]] = []
     for partida in presupuesto.partidas:
@@ -452,18 +526,18 @@ def _hoja_apu_con_formulas(hoja: Worksheet, presupuesto: Presupuesto) -> list[tu
     return celdas
 
 
-def _bloque_apu_con_formulas(hoja: Worksheet, partida: PartidaPresupuestada) -> tuple[str, str]:
+def _bloque_apu_con_formulas(hoja: _Hoja, partida: PartidaPresupuestada) -> tuple[str, str]:
     """El bloque APU con las fórmulas de NORMAS.md §4: materiales sin dividir; equipos entre el
     rendimiento; mano de obra a jornal con FCAS y bono entre el rendimiento y a destajo completa;
     administración y utilidad en cascada."""
     apu = partida.apu
     _agregar(hoja, [f"{apu.codigo_partida} · {apu.descripcion}"])
-    hoja[hoja.max_row][0].font = _NEGRITA
+    hoja.celda(hoja.ultima, 1).negrita = True
     _agregar(hoja, ["Unidad", apu.unidad, "Rendimiento", apu.rendimiento], formato=[3])
-    rendimiento = f"D{hoja.max_row}"
+    rendimiento = f"D{hoja.ultima}"
 
     def fila_siguiente() -> int:
-        return hoja.max_row + 1
+        return hoja.ultima + 1
 
     _encabezado(hoja, ["Materiales", "Unidad", "Cantidad", "Precio", "Total"])
     primera = fila_siguiente()
@@ -480,7 +554,7 @@ def _bloque_apu_con_formulas(hoja: Worksheet, partida: PartidaPresupuestada) -> 
             ],
             formato=[2, 3, 4],
         )
-    materiales = (primera, hoja.max_row) if apu.materiales else None
+    materiales = (primera, hoja.ultima) if apu.materiales else None
 
     _encabezado(hoja, ["Equipos", "Cantidad", "Precio", "Depreciación", "Total"])
     primera = fila_siguiente()
@@ -497,7 +571,7 @@ def _bloque_apu_con_formulas(hoja: Worksheet, partida: PartidaPresupuestada) -> 
             ],
             formato=[1, 2, 4],
         )
-    equipos = (primera, hoja.max_row) if apu.equipos else None
+    equipos = (primera, hoja.ultima) if apu.equipos else None
 
     _encabezado(hoja, ["Mano de obra", "Obreros", "Sueldo", "Modalidad", "Total"])
     primera = fila_siguiente()
@@ -514,14 +588,14 @@ def _bloque_apu_con_formulas(hoja: Worksheet, partida: PartidaPresupuestada) -> 
             ],
             formato=[1, 2, 4],
         )
-    mano_obra = (primera, hoja.max_row) if apu.mano_obra else None
+    mano_obra = (primera, hoja.ultima) if apu.mano_obra else None
 
     def sumar(rango: tuple[int, int] | None, formula: str) -> _Formula:
         return _Formula(formula.format(a=rango[0], b=rango[1]) if rango else "=0")
 
     def fila_de(etiqueta: str, formula: _Formula) -> int:
         _agregar(hoja, [etiqueta, formula], formato=[1])
-        return hoja.max_row
+        return hoja.ultima
 
     fila_mat = fila_de("Materiales", sumar(materiales, "=SUM(E{a}:E{b})"))
     fila_equ = fila_de("Equipos", sumar(equipos, f"=SUM(E{{a}}:E{{b}})/{rendimiento}"))
@@ -545,7 +619,7 @@ def _bloque_apu_con_formulas(hoja: Worksheet, partida: PartidaPresupuestada) -> 
 
 
 def _hoja_presupuesto_con_formulas(
-    hoja: Worksheet, presupuesto: Presupuesto, celdas_apu: list[tuple[str, str]]
+    hoja: _Hoja, presupuesto: Presupuesto, celdas_apu: list[tuple[str, str]]
 ) -> int:
     """La hoja Presupuesto; devuelve la fila de su TOTAL (las demás hojas lo citan)."""
     _encabezado(
@@ -564,7 +638,7 @@ def _hoja_presupuesto_con_formulas(
     for numero, (partida, (cd, pu)) in enumerate(
         zip(presupuesto.partidas, celdas_apu, strict=True), start=1
     ):
-        f = hoja.max_row + 1
+        f = hoja.ultima + 1
         _agregar(
             hoja,
             [
@@ -579,7 +653,7 @@ def _hoja_presupuesto_con_formulas(
             ],
             formato=[4, 5, 6, 7],
         )
-    ultima = hoja.max_row
+    ultima = hoja.ultima
     total = ultima + 1
     rango = f"G2:G{ultima}"
     _agregar(
@@ -587,8 +661,7 @@ def _hoja_presupuesto_con_formulas(
         ["TOTAL", None, None, None, None, None, _Formula(f"=SUM({rango})" if ultima > 1 else "=0")],
         formato=[6],
     )
-    for celda in hoja[total]:
-        celda.font = _NEGRITA
+    hoja.en_negrita(total)
     _agregar(
         hoja,
         [
@@ -599,7 +672,7 @@ def _hoja_presupuesto_con_formulas(
         ],
     )
     redondeo = DECIMALES_PRESENTACION
-    suma_filas = hoja.max_row + 1
+    suma_filas = hoja.ultima + 1
     _agregar(
         hoja,
         [
@@ -613,7 +686,7 @@ def _hoja_presupuesto_con_formulas(
         ],
         formato=[6],
     )
-    mostrado = hoja.max_row + 1
+    mostrado = hoja.ultima + 1
     _agregar(
         hoja,
         ["Total mostrado", None, None, None, None, None, _Formula(f"=ROUND(G{total},{redondeo})")],
@@ -635,11 +708,11 @@ def _hoja_presupuesto_con_formulas(
     return total
 
 
-def _hoja_plan(hoja: Worksheet, presupuesto: Presupuesto, total: int) -> None:
+def _hoja_plan(hoja: _Hoja, presupuesto: Presupuesto, total: int) -> None:
     _encabezado(hoja, ["Período", "Monto", "Acumulado", "% acumulado"])
     ventas = _ref(HOJA_PRESUPUESTO, f"$G${total}")
     for punto in presupuesto.curva:
-        f = hoja.max_row + 1
+        f = hoja.ultima + 1
         _agregar(
             hoja,
             [
@@ -653,7 +726,7 @@ def _hoja_plan(hoja: Worksheet, presupuesto: Presupuesto, total: int) -> None:
 
 
 def _hoja_equilibrio(
-    hoja: Worksheet, presupuesto: Presupuesto, parametros: ParametrosCosto, total: int
+    hoja: _Hoja, presupuesto: Presupuesto, parametros: ParametrosCosto, total: int
 ) -> None:
     """Costo variable, costo fijo y PE como fórmulas sobre el Presupuesto y los Parametros; la
     ubicación en la curva y el estado son los de `punto_equilibrio`. Si el estado no admite las
@@ -662,7 +735,7 @@ def _hoja_equilibrio(
     ultima = total - 1
     _encabezado(hoja, ["Concepto", "Valor"])
     _agregar(hoja, ["Ventas (V)", _Formula(f"={_ref(HOJA_PRESUPUESTO, f'G{total}')}")], [1])
-    v = hoja.max_row
+    v = hoja.ultima
     cv_formula = (
         _Formula(
             f"=SUMPRODUCT({_ref(HOJA_PRESUPUESTO, f'E2:E{ultima}')},"
@@ -672,15 +745,15 @@ def _hoja_equilibrio(
         else _Formula("=0")
     )
     _agregar(hoja, ["Costo variable (CV)", cv_formula], [1])
-    cv = hoja.max_row
+    cv = hoja.ultima
     _agregar(hoja, ["Costo fijo (CF)", _Formula(f"=B{cv}*{_ADMINISTRACION}")], [1])
-    cf = hoja.max_row
+    cf = hoja.ultima
     _agregar(hoja, ["Utilidad", _Formula(f"=B{v}-B{cv}-B{cf}")], [1])
     con_formulas = r.estado in (EstadoEquilibrio.CALCULADO, EstadoEquilibrio.NO_SE_ALCANZA)
     if con_formulas:
         _agregar(hoja, ["Margen de contribución (m)", _Formula(f"=(B{v}-B{cv})/B{v}")])
         _agregar(hoja, ["Punto de equilibrio (PE)", _Formula(f"=B{cf}*B{v}/(B{v}-B{cv})")], [1])
-        pe = hoja.max_row
+        pe = hoja.ultima
         _agregar(hoja, ["PE como % de las ventas", _Formula(f"=B{pe}/B{v}*100")], [1])
     else:
         _agregar(hoja, ["Margen de contribución (m)", r.margen])

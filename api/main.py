@@ -89,6 +89,7 @@ from api.rutas import (
 )
 from api.sesion_web import exigir_clave_o_sesion
 from aplicacion import casos as casos_aplicacion
+from aplicacion import escritor_xlsx
 from core import reloj
 from operacion import config, primer_arranque
 from operacion.instalacion import sesion_de_instalacion
@@ -105,6 +106,8 @@ DESCRIPCION = """API HTTP sobre el nucleo del sistema de Analisis de Precios Uni
 `Decimal` ocurre siempre en la frontera de la API, construyendo desde el texto exacto. Esto evita
 la perdida de precision de `float` en JSON (regla 3 de NORMAS.md).
 """
+
+escritor_xlsx.registrar()  # AUD-E6: el núcleo describe el libro; este escritor lo guarda en .xlsx
 
 
 def _preparar_primer_arranque() -> None:

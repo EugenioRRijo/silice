@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from aplicacion import escritor_xlsx
 from aplicacion.entorno import ALIAS_ANTERIORES, VARIABLE_CASO, VARIABLE_MODO_ENTREGA
 from seguridad import limites
 from tests.fixtures import apu_linea_base as linea_base
@@ -107,6 +108,13 @@ def vigilar_base(ruta: Path) -> Iterator[None]:
             "no desvio su base a tmp_path",
             pytrace=False,
         )
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _escritor_de_libros() -> None:
+    """AUD-E6: el nucleo describe el libro y este escritor lo guarda; la API lo registra al
+    importarse, pero las pruebas del nucleo exportan sin ella."""
+    escritor_xlsx.registrar()
 
 
 @pytest.fixture(scope="session", autouse=True)
