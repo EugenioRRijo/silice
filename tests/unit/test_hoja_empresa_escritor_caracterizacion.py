@@ -13,15 +13,24 @@ Casos CONSTRUIDOS (ficticios) con valores esperados escritos a mano:
 from __future__ import annotations
 
 import io
+from decimal import Decimal
 from types import SimpleNamespace
 
 import openpyxl
 import pytest
 
+from adapters.hoja_empresa.escritor import escribir_devolucion
 from adapters.hoja_empresa.escritor.contexto import Contexto
 from adapters.hoja_empresa.escritor.formulas import _fuera_de_comillas
-from tests.fixtures.libros_empresa import APUS_LIMPIOS, D, PartidaSinApu, Siembra
-from tests.unit.test_hoja_empresa_apu_caracterizacion import _devolver
+from adapters.hoja_empresa.lector import leer_libro
+from adapters.hoja_empresa.modelo import ApuCalculado, DatosDevolucion
+from tests.fixtures.libros_empresa import (
+    APUS_LIMPIOS,
+    D,
+    PartidaSinApu,
+    Siembra,
+    construir_libro,
+)
 
 # --- _fuera_de_comillas --------------------------------------------------------------------------
 
@@ -123,6 +132,44 @@ def test_preparar_nombres_sin_maqueta_es_un_error() -> None:
 
 
 # --- regenerar_presupuesto -----------------------------------------------------------------------
+
+
+def _calculado(hoja: str, n: int) -> ApuCalculado:
+    """Componentes inventados (no circulares con el cálculo): lo que se siembra se lee tal cual."""
+    base = Decimal(n)
+    return ApuCalculado(
+        hoja=hoja,
+        materiales=base + D("0.1"),
+        mano_obra=base + D("0.2"),
+        equipos=base + D("0.3"),
+        transporte=base + D("0.4"),
+        costo_directo=base + D("0.5"),
+        administracion=base + D("0.6"),
+        subtotal=base + D("0.7"),
+        utilidad=base + D("0.8"),
+        precio_unitario=base + D("0.9"),
+        base_mo_dia=base + D("10"),
+        equipos_dia=base + D("20"),
+        herramientas=base + D("30"),
+    )
+
+
+def _devolver(apus, siembra: Siembra | None = None) -> bytes:
+    c = construir_libro(apus, siembra)
+    libro = leer_libro(c.datos, "recibido.xlsx")
+    datos = DatosDevolucion(
+        libro=libro,
+        apus={a.nombre_hoja: _calculado(a.nombre_hoja, i + 1) for i, a in enumerate(apus)},
+        precios_unitarios={},
+        totales={},
+        metadatos={
+            "sha256_origen": libro.sha256,
+            "version": "9.9.9-prueba",
+            "fecha": "2026-10-13",
+            "producido_por": "Silice",
+        },
+    )
+    return escribir_devolucion(c.datos, datos)
 
 
 def _hoja(siembra: Siembra | None = None):
