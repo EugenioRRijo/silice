@@ -37,12 +37,10 @@ import warnings
 import zipfile
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Any
 
 from openpyxl.utils.cell import column_index_from_string as _col
-from openpyxl.utils.cell import get_column_letter as _letra
 
 from adapters.hoja_empresa.guardia import (
     MAX_CELDAS_LIBRO,
@@ -52,6 +50,7 @@ from adapters.hoja_empresa.guardia import (
     miles,
     verificar_archivo,
 )
+from adapters.hoja_empresa.lector_hoja import _convertir, _entero, _Hoja, _num, _ref, _texto
 from adapters.hoja_empresa.modelo import (
     VINCULO_ILEGIBLE,
     ApuLeido,
@@ -85,100 +84,6 @@ _TOLERANCIA_PU = Decimal("0.000001")
 _TOLERANCIA_REASIGNAR = MEDIO_CENTAVO  # pasada final de `_unir` (F-D6)
 _REF_CELDA = re.compile(r"^(?:'((?:[^']|'')+)'|([^'!\[\]]+))!\$?([A-Za-z]{1,3})\$?(\d+)$")
 _COORD = re.compile(r"^([A-Z]{1,3})(\d+)$")
-
-
-# --- Conversión de valores -----------------------------------------------------------------------
-
-
-def _convertir(v: Any) -> object:
-    """Valor guardado de una celda → lo que va en `LibroLeido.valores`."""
-    if v is None or isinstance(v, (bool, str, Decimal)):
-        return v
-    if isinstance(v, (int, float)):
-        return Decimal(str(v))
-    if isinstance(v, datetime):
-        return v.date().isoformat() if v.time() == time(0) else v.isoformat()
-    if isinstance(v, (date, time)):
-        return v.isoformat()
-    return str(v)
-
-
-def _num(v: object) -> Decimal | None:
-    """Número de un valor ya convertido; `None` si no es un número finito (texto, error, vacío)."""
-    if isinstance(v, Decimal) and v.is_finite():
-        return v
-    return None
-
-
-def _entero(v: object) -> int | None:
-    n = _num(v)
-    if n is None or n != n.to_integral_value():
-        return None
-    return int(n)
-
-
-def _texto(v: object) -> str:
-    """Texto para mostrar de un valor convertido: '' si está vacío."""
-    if v is None:
-        return ""
-    return v.strip() if isinstance(v, str) else str(v)
-
-
-def _ref(fila: int, col: int) -> str:
-    return f"{_letra(col)}{fila}"
-
-
-# --- Una hoja en memoria -------------------------------------------------------------------------
-
-
-class _Hoja:
-    """Las celdas no vacías de una hoja: fórmula (si la hay) y valor guardado convertido."""
-
-    __slots__ = ("formulas", "nombre", "por_fila", "valores")
-
-    def __init__(self, nombre: str) -> None:
-        self.nombre = nombre
-        self.valores: dict[tuple[int, int], object] = {}
-        self.formulas: dict[tuple[int, int], str] = {}
-        self.por_fila: dict[int, list[int]] = {}
-
-    def _indexar(self) -> None:
-        por_fila: dict[int, list[int]] = {}
-        for f, c in sorted(self.valores):
-            por_fila.setdefault(f, []).append(c)
-        self.por_fila = por_fila
-
-    @property
-    def filas(self) -> list[int]:
-        return list(self.por_fila)
-
-    def celdas(self) -> Iterator[tuple[int, int, object]]:
-        """Recorre las celdas no vacías por filas y, dentro de cada fila, de izquierda a
-        derecha."""
-        for f, cols in self.por_fila.items():
-            for c in cols:
-                yield f, c, self.valores[(f, c)]
-
-    def valor(self, fila: int, col: int) -> object:
-        return self.valores.get((fila, col))
-
-    def formula(self, fila: int, col: int) -> str | None:
-        return self.formulas.get((fila, col))
-
-    def numero(self, fila: int, col: int) -> Decimal | None:
-        return _num(self.valores.get((fila, col)))
-
-    def a_la_derecha(self, fila: int, col: int) -> object:
-        """El primer valor no vacío a la derecha de (fila, col) en la misma fila, o `None`."""
-        for c in self.por_fila.get(fila, ()):
-            if c > col:
-                v = self.valores[(fila, c)]
-                if v is not None and v != "":
-                    return v
-        return None
-
-    def celda(self, fila: int, col: int) -> Celda:
-        return Celda(self.nombre, _ref(fila, col))
 
 
 def _texto_formula(celda: Any) -> str | None:
