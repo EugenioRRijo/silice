@@ -222,22 +222,29 @@ def _columnas(nombre: str, d: Any, claves: tuple[str, ...], donde: str) -> Mappi
     return MappingProxyType({k: _columna(nombre, d[k], f"{donde}.{k}") for k in claves})
 
 
-def _construir(nombre: str, crudo: Any) -> Perfil:
-    raiz = _dic(nombre, crudo, "la raíz")
+def _exigir_claves(nombre: str, d: dict[str, Any], claves: Iterable[str], donde: str) -> None:
+    faltan = [k for k in claves if k not in d]
+    if faltan:
+        raise _error(nombre, f"{donde}: faltan {faltan}")
+
+
+def _nombre_declarado(nombre: str, raiz: dict[str, Any]) -> str:
     # `LibroLeido.perfil` guarda este campo y `cargar_perfil(libro.perfil)` busca el archivo por él:
     # si no coincidieran, se cargaría otro perfil (o ninguno).
     declarado = _texto(nombre, raiz.get("nombre"), "nombre")
     if declarado != nombre:
         raise _error(nombre, f"nombre {declarado!r} no coincide con el del archivo ({nombre}.json)")
-    hojas = _dic(nombre, raiz.get("hojas"), "hojas")
-    faltan = [h for h in _HOJAS if h not in hojas]
-    if faltan:
-        raise _error(nombre, f"hojas: faltan {faltan}")
+    return declarado
 
-    apu = _dic(nombre, raiz.get("apu"), "apu")
+
+def _celda_titulo(nombre: str, apu: dict[str, Any]) -> str:
     celda_titulo = _texto(nombre, apu.get("celda_titulo"), "apu.celda_titulo")
     if not _CELDA.match(celda_titulo):
         raise _error(nombre, f"apu.celda_titulo no es una celda: {celda_titulo!r}")
+    return celda_titulo
+
+
+def _rotulos_apu(nombre: str, apu: dict[str, Any]) -> dict[Rotulo, AnclaRotulo]:
     rot = _dic(nombre, apu.get("rotulos"), "apu.rotulos")
     rotulos: dict[Rotulo, AnclaRotulo] = {}
     for r in Rotulo:
@@ -246,25 +253,21 @@ def _construir(nombre: str, crudo: Any) -> Perfil:
             variantes=_textos(nombre, d.get("variantes"), f"apu.rotulos.{r.value}.variantes"),
             columna=_columna(nombre, d.get("columna"), f"apu.rotulos.{r.value}.columna"),
         )
+    return rotulos
 
+
+def _patron_codigo_insumo(nombre: str, raiz: dict[str, Any]) -> str:
     patron = _texto(nombre, raiz.get("patron_codigo_insumo"), "patron_codigo_insumo")
     try:
         re.compile(patron)
     except re.error as exc:
         raise _error(nombre, f"patron_codigo_insumo no compila: {exc}") from exc
+    return patron
 
-    params = _dic(nombre, raiz.get("parametros"), "parametros")
-    faltan = [p for p in _PARAMETROS if p not in params]
-    if faltan:
-        raise _error(nombre, f"parametros: faltan {faltan}")
 
-    portada = _dic(nombre, raiz.get("portada"), "portada")
-    rot_portada = _dic(nombre, portada.get("rotulos"), "portada.rotulos")
-    faltan = [p for p in _PORTADA if p not in rot_portada]
-    if faltan:
-        raise _error(nombre, f"portada.rotulos: faltan {faltan}")
-
-    pres = _dic(nombre, raiz.get("presupuesto"), "presupuesto")
+def _filas_especiales(
+    nombre: str, pres: dict[str, Any]
+) -> tuple[dict[str, Any], dict[TipoFilaEspecial, tuple[str, ...]]]:
     enc = _dic(nombre, pres.get("encabezado"), "presupuesto.encabezado")
     if not enc:
         raise _error(nombre, "presupuesto.encabezado no puede estar vacío")
@@ -272,7 +275,12 @@ def _construir(nombre: str, crudo: Any) -> Perfil:
     especiales: dict[TipoFilaEspecial, tuple[str, ...]] = {}
     for t in _ESPECIALES:
         especiales[t] = _textos(nombre, esp.get(t.value), f"presupuesto.filas_especiales.{t}")
+    return enc, especiales
 
+
+def _programacion(
+    nombre: str, raiz: dict[str, Any], hojas: dict[str, Any]
+) -> dict[str, tuple[str, tuple[str, ...]]]:
     prog = _dic(nombre, raiz.get("programacion"), "programacion")
     programacion: dict[str, tuple[str, tuple[str, ...]]] = {}
     for k in _PROGRAMACION:
@@ -281,14 +289,43 @@ def _construir(nombre: str, crudo: Any) -> Perfil:
         if hoja not in hojas:
             raise _error(nombre, f"programacion.{k}.hoja {hoja!r} no está en hojas")
         programacion[k] = (hoja, _textos(nombre, d.get("rotulos"), f"programacion.{k}.rotulos"))
+    return programacion
 
-    control = _dic(nombre, raiz.get("control_obra"), "control_obra")
-    gastos = _dic(nombre, raiz.get("gastos"), "gastos")
-    estilo = _dic(nombre, raiz.get("estilo"), "estilo")
+
+def _paleta(nombre: str, estilo: dict[str, Any]) -> dict[str, Any]:
     paleta = _dic(nombre, estilo.get("paleta"), "estilo.paleta")
     for papel, color in paleta.items():
         if not _NOMBRE.match(str(papel)) or not isinstance(color, str) or not _HEX.match(color):
             raise _error(nombre, f"estilo.paleta.{papel}: color hex de 6 cifras, no {color!r}")
+    return paleta
+
+
+def _construir(nombre: str, crudo: Any) -> Perfil:
+    raiz = _dic(nombre, crudo, "la raíz")
+    declarado = _nombre_declarado(nombre, raiz)
+    hojas = _dic(nombre, raiz.get("hojas"), "hojas")
+    _exigir_claves(nombre, hojas, _HOJAS, "hojas")
+
+    apu = _dic(nombre, raiz.get("apu"), "apu")
+    celda_titulo = _celda_titulo(nombre, apu)
+    rotulos = _rotulos_apu(nombre, apu)
+    patron = _patron_codigo_insumo(nombre, raiz)
+
+    params = _dic(nombre, raiz.get("parametros"), "parametros")
+    _exigir_claves(nombre, params, _PARAMETROS, "parametros")
+
+    portada = _dic(nombre, raiz.get("portada"), "portada")
+    rot_portada = _dic(nombre, portada.get("rotulos"), "portada.rotulos")
+    _exigir_claves(nombre, rot_portada, _PORTADA, "portada.rotulos")
+
+    pres = _dic(nombre, raiz.get("presupuesto"), "presupuesto")
+    enc, especiales = _filas_especiales(nombre, pres)
+    programacion = _programacion(nombre, raiz, hojas)
+
+    control = _dic(nombre, raiz.get("control_obra"), "control_obra")
+    gastos = _dic(nombre, raiz.get("gastos"), "gastos")
+    estilo = _dic(nombre, raiz.get("estilo"), "estilo")
+    paleta = _paleta(nombre, estilo)
 
     return Perfil(
         nombre=declarado,

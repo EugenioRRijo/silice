@@ -319,7 +319,9 @@ def _linea(
     )
 
 
-def _leer_apu(hoja: str, filas: Filas, perfil: PerfilApuPorHoja) -> ApuLeido:
+def _leer_cabecera(
+    hoja: str, filas: Filas, perfil: PerfilApuPorHoja
+) -> tuple[dict[str, Any], dict[str, Celda]]:
     primeros = [i for b in perfil.bloques.values() if (i := _titulo(filas, b)) is not None]
     tope = min(primeros) if primeros else None
     celdas: dict[str, Celda] = {}
@@ -334,17 +336,63 @@ def _leer_apu(hoja: str, filas: Filas, perfil: PerfilApuPorHoja) -> ApuLeido:
         if valor is not None:
             cabecera[campo] = valor[1]
             celdas[campo] = Celda(hoja, f"{letra(valor[0])}{i + 1}")
+    return cabecera, celdas
 
-    def exigir(campo: str, que: str, variantes: Sequence[str]) -> Any:
-        if campo not in cabecera:
-            raise LibroNoInterpretable(
-                f"La hoja «{hoja}» no dice {que} (rótulo «{variantes[0]}»): Sílice no la adivina."
+
+def _exigir(hoja: str, cabecera: dict[str, Any], campo: str, que: str, variantes: Any) -> Any:
+    if campo not in cabecera:
+        raise LibroNoInterpretable(
+            f"La hoja «{hoja}» no dice {que} (rótulo «{variantes[0]}»): Sílice no la adivina."
+        )
+    return cabecera[campo]
+
+
+def _valor_porcentaje(
+    filas: Filas, perfil: PerfilApuPorHoja, variantes: Sequence[str]
+) -> tuple[tuple[int, Decimal] | None, int | None]:
+    donde = _rotulo(filas, variantes)
+    if donde is None:
+        return None, None
+    if perfil.lado_de_los_porcentajes == "izquierda":
+        return _a_la_izquierda(filas[donde[0]], donde[1]), donde[0]
+    return _a_la_derecha(filas[donde[0]], donde[1], True), donde[0]
+
+
+def _leer_porcentajes(
+    hoja: str, filas: Filas, perfil: PerfilApuPorHoja, celdas: dict[str, Celda]
+) -> dict[str, Decimal]:
+    porcentajes: dict[str, Decimal] = {}
+    for campo, variantes in perfil.porcentajes.items():
+        valor, fila = _valor_porcentaje(filas, perfil, variantes)
+        if valor is None or fila is None:
+            if campo in ("administracion", "utilidad"):
+                raise LibroNoInterpretable(
+                    f"La hoja «{hoja}» no dice el porcentaje de {variantes[0]}: sin él no se "
+                    "recalcula el precio unitario."
+                )
+            porcentajes[campo] = _CERO
+            continue
+        celdas[campo] = Celda(hoja, f"{letra(valor[0])}{fila + 1}")
+        _acotar(hoja, celdas[campo].ref, f"el porcentaje de {variantes[0]}", valor[1])
+        if valor[1] < 0:
+            raise _invalido(
+                hoja,
+                celdas[campo].ref,
+                f"el porcentaje de {variantes[0]} es {_cifra(valor[1])} y no puede ser negativo",
             )
-        return cabecera[campo]
+        porcentajes[campo] = valor[1] / _CIEN
+    return porcentajes
 
-    descripcion = _texto(exigir("descripcion", "la descripción", perfil.cabecera["descripcion"]))
-    unidad = _texto(exigir("unidad", "la unidad", perfil.cabecera["unidad"]))
-    rendimiento = exigir("rendimiento", "el rendimiento", perfil.cabecera["rendimiento"])
+
+def _leer_apu(hoja: str, filas: Filas, perfil: PerfilApuPorHoja) -> ApuLeido:
+    cabecera, celdas = _leer_cabecera(hoja, filas, perfil)
+    descripcion = _texto(
+        _exigir(hoja, cabecera, "descripcion", "la descripción", perfil.cabecera["descripcion"])
+    )
+    unidad = _texto(_exigir(hoja, cabecera, "unidad", "la unidad", perfil.cabecera["unidad"]))
+    rendimiento = _exigir(
+        hoja, cabecera, "rendimiento", "el rendimiento", perfil.cabecera["rendimiento"]
+    )
     _acotar(hoja, celdas["rendimiento"].ref, "el rendimiento", rendimiento)
     if "cantidad" in cabecera:
         _acotar(hoja, celdas["cantidad"].ref, "la cantidad de la partida", cabecera["cantidad"])
@@ -354,33 +402,7 @@ def _leer_apu(hoja: str, filas: Filas, perfil: PerfilApuPorHoja) -> ApuLeido:
             celdas["rendimiento"].ref,
             f"el rendimiento es {_cifra(rendimiento)} y debe ser mayor que cero",
         )
-    porcentajes: dict[str, Decimal] = {}
-    for campo, variantes in perfil.porcentajes.items():
-        donde = _rotulo(filas, variantes)
-        if donde is None:
-            valor = None
-        elif perfil.lado_de_los_porcentajes == "izquierda":
-            valor = _a_la_izquierda(filas[donde[0]], donde[1])
-        else:
-            valor = _a_la_derecha(filas[donde[0]], donde[1], True)
-        if valor is None:
-            if campo in ("administracion", "utilidad"):
-                raise LibroNoInterpretable(
-                    f"La hoja «{hoja}» no dice el porcentaje de {variantes[0]}: sin él no se "
-                    "recalcula el precio unitario."
-                )
-            porcentajes[campo] = _CERO
-            continue
-        assert donde is not None
-        celdas[campo] = Celda(hoja, f"{letra(valor[0])}{donde[0] + 1}")
-        _acotar(hoja, celdas[campo].ref, f"el porcentaje de {variantes[0]}", valor[1])
-        if valor[1] < 0:
-            raise _invalido(
-                hoja,
-                celdas[campo].ref,
-                f"el porcentaje de {variantes[0]} es {_cifra(valor[1])} y no puede ser negativo",
-            )
-        porcentajes[campo] = valor[1] / _CIEN
+    porcentajes = _leer_porcentajes(hoja, filas, perfil, celdas)
     donde = _rotulo(filas, perfil.precio_unitario)
     pu = None if donde is None else _a_la_derecha(filas[donde[0]], donde[1], True)
     if pu is None or donde is None:

@@ -182,6 +182,56 @@ def _bandeja_por_ticket(sesion: Session, lectura: LecturaBascula) -> set[tuple[s
 # --------------------------------------------------------------------------------------- API
 
 
+class _Bandeja:
+    """Los sospechosos ya conocidos de una lectura; `agregar` solo suma los que no estaban."""
+
+    def __init__(self, sesion: Session, lectura: LecturaBascula) -> None:
+        self._sesion = sesion
+        self._en_bandeja = set(
+            sesion.scalars(
+                select(PesajeSospechoso.fila).where(
+                    PesajeSospechoso.huella_archivo == lectura.huella
+                )
+            )
+        )
+        self._conocidos = _bandeja_por_ticket(sesion, lectura)
+
+    def agregar(self, sospechoso: PesajeSospechoso) -> int:
+        """1 si entra a la bandeja; 0 si ya estaba (misma huella y fila, o mismo ticket y
+        motivo en cualquier estado: un reporte acumulado no resucita ni duplica)."""
+        if sospechoso.fila in self._en_bandeja:
+            return 0
+        if sospechoso.ticket and (sospechoso.ticket, sospechoso.motivo) in self._conocidos:
+            return 0
+        self._en_bandeja.add(sospechoso.fila)
+        self._sesion.add(sospechoso)
+        return 1
+
+
+def _material_y_cantidad(
+    sesion: Session,
+    catalogo: _Catalogo,
+    conteos: dict[int, date | None],
+    pesaje: PesajeLeido,
+) -> tuple[Material | None, Decimal | None, str]:
+    """El material, la cantidad a despachar (`None` si no se puede) y el motivo de no poder.
+
+    `conteos` guarda el ultimo conteo de cada material: una consulta por material y no por pesaje.
+    """
+    material = catalogo.buscar(pesaje.material)
+    if material is None:
+        return None, None, MOTIVO_MATERIAL_DESCONOCIDO
+    cantidad, motivo = _cantidad_de_despacho(material, pesaje.neto_t)
+    if cantidad is None:
+        return material, None, motivo
+    if material.id not in conteos:
+        conteos[material.id] = ultimo_conteo(sesion, material.id)
+    cerrado = conteos[material.id]
+    if cerrado is not None and pesaje.fecha <= cerrado:
+        return material, None, MOTIVO_FECHA_CERRADA
+    return material, cantidad, motivo
+
+
 def importar(sesion: Session, lectura: LecturaBascula, *, usuario: str) -> ResultadoImportacion:
     """Registra los despachos de la lectura y manda lo dudoso a la bandeja, todo o nada.
 
@@ -194,50 +244,21 @@ def importar(sesion: Session, lectura: LecturaBascula, *, usuario: str) -> Resul
     abrir_transaccion(sesion)
     with sesion.begin_nested():
         catalogo = _Catalogo(sesion)
-        en_bandeja = set(
-            sesion.scalars(
-                select(PesajeSospechoso.fila).where(
-                    PesajeSospechoso.huella_archivo == lectura.huella
-                )
-            )
-        )
+        bandeja = _Bandeja(sesion, lectura)
         tickets = _tickets_existentes(sesion, lectura.pesajes)
-
-        conocidos = _bandeja_por_ticket(sesion, lectura)
-        # El ultimo conteo de cada material, una consulta por material y no por pesaje.
         conteos: dict[int, date | None] = {}
 
-        def a_bandeja(sospechoso: PesajeSospechoso) -> int:
-            """1 si entra a la bandeja; 0 si ya estaba (misma huella y fila, o mismo ticket y
-            motivo en cualquier estado: un reporte acumulado no resucita ni duplica)."""
-            if sospechoso.fila in en_bandeja:
-                return 0
-            if sospechoso.ticket and (sospechoso.ticket, sospechoso.motivo) in conocidos:
-                return 0
-            en_bandeja.add(sospechoso.fila)
-            sesion.add(sospechoso)
-            return 1
-
         for dudoso in lectura.dudosos:
-            a_la_bandeja += a_bandeja(_sospechoso_de_dudoso(lectura.huella, dudoso))
+            a_la_bandeja += bandeja.agregar(_sospechoso_de_dudoso(lectura.huella, dudoso))
 
         for pesaje in lectura.pesajes:
             if pesaje.ticket in tickets:
                 ya_registrados += 1
                 continue
-            material = catalogo.buscar(pesaje.material)
-            if material is None:
-                cantidad, motivo = None, MOTIVO_MATERIAL_DESCONOCIDO
-            else:
-                cantidad, motivo = _cantidad_de_despacho(material, pesaje.neto_t)
-            if material is not None and cantidad is not None:
-                if material.id not in conteos:
-                    conteos[material.id] = ultimo_conteo(sesion, material.id)
-                cerrado = conteos[material.id]
-                if cerrado is not None and pesaje.fecha <= cerrado:
-                    cantidad, motivo = None, MOTIVO_FECHA_CERRADA
+            material, cantidad, motivo = _material_y_cantidad(sesion, catalogo, conteos, pesaje)
             if material is None or cantidad is None:
-                a_la_bandeja += a_bandeja(_sospechoso_de_pesaje(lectura.huella, pesaje, motivo))
+                sospechoso = _sospechoso_de_pesaje(lectura.huella, pesaje, motivo)
+                a_la_bandeja += bandeja.agregar(sospechoso)
                 continue
             registrar_despacho(
                 sesion,

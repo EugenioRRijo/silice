@@ -64,7 +64,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NamedTuple
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
@@ -269,6 +269,49 @@ def _obra_existe(carpeta: Path | None, proyecto: str) -> bool:
         raise HTTPException(status_code=503, detail=MENSAJE_OBRA_NO_COMPROBABLE) from None
 
 
+class _Carpeta(NamedTuple):
+    """Lo que la ficha hace con la carpeta recordada: lo que se devuelve, la carpeta efectiva
+    (`None` = la del proceso) y si la memoria de la ficha la fija o la olvida tras confirmar."""
+
+    caso: str | None
+    proyecto: str | None
+    aviso: str | None
+    efectiva: Path | None
+    fijar: bool = False
+    olvidar: bool = False
+
+
+def _carpeta_recordada(
+    sesion: Session,
+    activa: SesionActiva,
+    recordada,
+    elegida: Path | None,
+    *,
+    puede_elegir: bool,
+    accesible: Callable[[Path | None], bool],
+) -> _Carpeta:
+    """Decide qué pasa con la carpeta recordada (y avisa si ya no está)."""
+    caso, proyecto = recordada.caso, recordada.proyecto
+    if not puede_elegir or _ajena(caso, accesible):
+        # §12.2: sin `abrir_carpeta` (o con la recordada ajena: R7, H11) no se vuelve a una
+        # carpeta que ya no podría elegir. La fila no se toca (vuelve si recupera el
+        # permiso o la membresía). Un código de obra es de su carpeta: la de otra no se
+        # mira en la de la ficha (el «7» de s1 no es el de aquí)
+        return _Carpeta(None, None if caso is not None else proyecto, None, elegida)
+    if caso is None:
+        return _Carpeta(None, proyecto, None, elegida)
+    ruta = _carpeta_en_la_lista(caso)
+    if ruta is None:
+        aviso = MENSAJE_CARPETA_PERDIDA.format(nombre=Path(caso).stem)
+        # que nadie abra (y recree vacía) la que ya no está
+        olvidar = elegida is not None and elegida.name == caso
+        recordar_caso(sesion, activa.usuario_id, None, ahora())
+        return _Carpeta(None, None, aviso, None if olvidar else elegida, olvidar=olvidar)
+    if elegida is None:
+        return _Carpeta(caso, proyecto, None, ruta, fijar=True)
+    return _Carpeta(caso, proyecto, None, elegida)
+
+
 def _restaurar(activa: SesionActiva) -> tuple[EleccionRespuesta | None, PreferenciasRespuesta]:
     """Lo que recuerda la cuenta, ya aplicado a la ficha (ver la cabecera del módulo)."""
     if activa.debe_cambiar_clave:
@@ -276,48 +319,38 @@ def _restaurar(activa: SesionActiva) -> tuple[EleccionRespuesta | None, Preferen
     huella = activa.huella_ficha
     puede_elegir = permitido(activa.roles, Accion.ABRIR_CARPETA)
     accesible = caso_web.puede_entrar(activa)
-    elegida = caso_web.elegido(huella)
-    efectiva = elegida  # la carpeta con que trabajará la ficha (`None` = la del proceso)
-    fijar = olvidar = False
     try:
         with sesion_de_instalacion() as sesion:
             recordada = eleccion_de(sesion, activa.usuario_id)
             if recordada is None:
                 return EleccionRespuesta(caso=None, proyecto=None, aviso=None), SIN_PREFERENCIAS
-            caso, proyecto, aviso = recordada.caso, recordada.proyecto, None
-            if not puede_elegir or _ajena(caso, accesible):
-                # §12.2: sin `abrir_carpeta` (o con la recordada ajena: R7, H11) no se vuelve a una
-                # carpeta que ya no podría elegir. La fila no se toca (vuelve si recupera el
-                # permiso o la membresía). Un código de obra es de su carpeta: la de otra no se
-                # mira en la de la ficha (el «7» de s1 no es el de aquí)
-                if caso is not None:
-                    proyecto = None
-                caso = None
-            elif caso is not None:
-                ruta = _carpeta_en_la_lista(caso)
-                if ruta is None:
-                    aviso = MENSAJE_CARPETA_PERDIDA.format(nombre=Path(caso).stem)
-                    # que nadie abra (y recree vacía) la que ya no está
-                    olvidar = elegida is not None and elegida.name == caso
-                    efectiva = None if olvidar else elegida
-                    recordar_caso(sesion, activa.usuario_id, None, ahora())
-                    caso = proyecto = None
-                elif elegida is None:
-                    fijar, efectiva = True, ruta
+            carpeta = _carpeta_recordada(
+                sesion,
+                activa,
+                recordada,
+                caso_web.elegido(huella),
+                puede_elegir=puede_elegir,
+                accesible=accesible,
+            )
             proyecto = _obra_recordada(
-                sesion, activa, efectiva, proyecto, puede_elegir=puede_elegir, accesible=accesible
+                sesion,
+                activa,
+                carpeta.efectiva,
+                carpeta.proyecto,
+                puede_elegir=puede_elegir,
+                accesible=accesible,
             )
             sesion.commit()
     except ErrorDeBase as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     # la memoria de la ficha cambia solo después de confirmar la instalación (C2)
-    if olvidar:
+    if carpeta.olvidar:
         caso_web.olvidar(huella)
-    elif fijar and efectiva is not None:
-        caso_web.fijar(huella, efectiva)
+    elif carpeta.fijar and carpeta.efectiva is not None:
+        caso_web.fijar(huella, carpeta.efectiva)
     modulo = recordada.modulo if recordada.modulo in MODULOS else None
     return (
-        EleccionRespuesta(caso=caso, proyecto=proyecto, aviso=aviso),
+        EleccionRespuesta(caso=carpeta.caso, proyecto=proyecto, aviso=carpeta.aviso),
         PreferenciasRespuesta(modulo=modulo, sidebar_fijado=recordada.sidebar_fijado),
     )
 

@@ -36,13 +36,11 @@ import re
 import warnings
 import zipfile
 from collections.abc import Iterable, Iterator, Mapping
-from dataclasses import dataclass
-from datetime import date, datetime, time
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
 from openpyxl.utils.cell import column_index_from_string as _col
-from openpyxl.utils.cell import get_column_letter as _letra
 
 from adapters.hoja_empresa.guardia import (
     MAX_CELDAS_LIBRO,
@@ -52,6 +50,7 @@ from adapters.hoja_empresa.guardia import (
     miles,
     verificar_archivo,
 )
+from adapters.hoja_empresa.lector_hoja import _convertir, _entero, _Hoja, _num, _ref, _texto
 from adapters.hoja_empresa.modelo import (
     VINCULO_ILEGIBLE,
     ApuLeido,
@@ -85,100 +84,6 @@ _TOLERANCIA_PU = Decimal("0.000001")
 _TOLERANCIA_REASIGNAR = MEDIO_CENTAVO  # pasada final de `_unir` (F-D6)
 _REF_CELDA = re.compile(r"^(?:'((?:[^']|'')+)'|([^'!\[\]]+))!\$?([A-Za-z]{1,3})\$?(\d+)$")
 _COORD = re.compile(r"^([A-Z]{1,3})(\d+)$")
-
-
-# --- Conversión de valores -----------------------------------------------------------------------
-
-
-def _convertir(v: Any) -> object:
-    """Valor guardado de una celda → lo que va en `LibroLeido.valores`."""
-    if v is None or isinstance(v, (bool, str, Decimal)):
-        return v
-    if isinstance(v, (int, float)):
-        return Decimal(str(v))
-    if isinstance(v, datetime):
-        return v.date().isoformat() if v.time() == time(0) else v.isoformat()
-    if isinstance(v, (date, time)):
-        return v.isoformat()
-    return str(v)
-
-
-def _num(v: object) -> Decimal | None:
-    """Número de un valor ya convertido; `None` si no es un número finito (texto, error, vacío)."""
-    if isinstance(v, Decimal) and v.is_finite():
-        return v
-    return None
-
-
-def _entero(v: object) -> int | None:
-    n = _num(v)
-    if n is None or n != n.to_integral_value():
-        return None
-    return int(n)
-
-
-def _texto(v: object) -> str:
-    """Texto para mostrar de un valor convertido: '' si está vacío."""
-    if v is None:
-        return ""
-    return v.strip() if isinstance(v, str) else str(v)
-
-
-def _ref(fila: int, col: int) -> str:
-    return f"{_letra(col)}{fila}"
-
-
-# --- Una hoja en memoria -------------------------------------------------------------------------
-
-
-class _Hoja:
-    """Las celdas no vacías de una hoja: fórmula (si la hay) y valor guardado convertido."""
-
-    __slots__ = ("formulas", "nombre", "por_fila", "valores")
-
-    def __init__(self, nombre: str) -> None:
-        self.nombre = nombre
-        self.valores: dict[tuple[int, int], object] = {}
-        self.formulas: dict[tuple[int, int], str] = {}
-        self.por_fila: dict[int, list[int]] = {}
-
-    def _indexar(self) -> None:
-        por_fila: dict[int, list[int]] = {}
-        for f, c in sorted(self.valores):
-            por_fila.setdefault(f, []).append(c)
-        self.por_fila = por_fila
-
-    @property
-    def filas(self) -> list[int]:
-        return list(self.por_fila)
-
-    def celdas(self) -> Iterator[tuple[int, int, object]]:
-        """Recorre las celdas no vacías por filas y, dentro de cada fila, de izquierda a
-        derecha."""
-        for f, cols in self.por_fila.items():
-            for c in cols:
-                yield f, c, self.valores[(f, c)]
-
-    def valor(self, fila: int, col: int) -> object:
-        return self.valores.get((fila, col))
-
-    def formula(self, fila: int, col: int) -> str | None:
-        return self.formulas.get((fila, col))
-
-    def numero(self, fila: int, col: int) -> Decimal | None:
-        return _num(self.valores.get((fila, col)))
-
-    def a_la_derecha(self, fila: int, col: int) -> object:
-        """El primer valor no vacío a la derecha de (fila, col) en la misma fila, o `None`."""
-        for c in self.por_fila.get(fila, ()):
-            if c > col:
-                v = self.valores[(fila, c)]
-                if v is not None and v != "":
-                    return v
-        return None
-
-    def celda(self, fila: int, col: int) -> Celda:
-        return Celda(self.nombre, _ref(fila, col))
 
 
 def _texto_formula(celda: Any) -> str | None:
@@ -521,50 +426,53 @@ def _fila_referida(formula: str | None, hoja_presupuesto: str) -> int | None:
     return int(_COORD.match(celda.ref).group(2))  # type: ignore[union-attr]
 
 
-def _leer_apu(h: _Hoja, perfil: Perfil, params: ParametrosLibro, hoja_presupuesto: str) -> ApuLeido:
-    col_rot = _col(perfil.columna_rotulos_apu)
-    col_cab = _col(perfil.columna_cabecera_apu)
-    col_pct = _col(perfil.columna_porcentaje_apu)
-    cl = {k: _col(v) for k, v in perfil.columnas_linea.items()}
-    m = _COORD.match(perfil.celda_titulo_apu)
-    tf, tc = int(m.group(2)), _col(m.group(1))  # type: ignore[union-attr]
+@dataclass(slots=True)
+class _RotulosApu:
+    """Lo que dice la columna de rótulos de un APU: código, unidad y la fila de cada rótulo."""
 
     codigo_partida: str | None = None
     unidad: str | None = None
-    filas_rotulo: dict[Rotulo, int] = {}
-    lineas: list[LineaApu] = []
-    for f in h.filas:
-        txt = h.valor(f, col_rot)
-        if isinstance(txt, str):
-            if codigo_partida is None and coincide(txt, perfil.rotulos_codigo_partida):
-                codigo_partida = _texto(h.valor(f, col_cab))
-            elif unidad is None and coincide(txt, perfil.rotulos_unidad):
-                unidad = _texto(h.valor(f, col_cab))
-            else:
-                for r, ancla in perfil.rotulos_apu.items():
-                    if r not in filas_rotulo and coincide(txt, ancla.variantes):
-                        filas_rotulo[r] = f
-                        break
-        codigo = h.valor(f, cl["codigo"])
-        if perfil.es_codigo_insumo(codigo):
-            codigo = str(codigo).strip()
-            try:
-                tipo = TipoInsumo(codigo[:2].upper())
-            except ValueError:
-                continue
-            lineas.append(
-                LineaApu(
-                    tipo=tipo,
-                    codigo=codigo,
-                    descripcion=_texto(h.valor(f, cl["descripcion"])),
-                    unidad=_texto(h.valor(f, cl["unidad"])),
-                    cantidad=h.numero(f, cl["cantidad"]) or _CERO,
-                    precio=h.numero(f, cl["precio"]) or _CERO,
-                    celda_codigo=h.celda(f, cl["codigo"]),
-                    celda_cantidad=h.celda(f, cl["cantidad"]),
-                )
-            )
+    filas: dict[Rotulo, int] = field(default_factory=dict)
 
+
+def _clasificar_rotulo(
+    h: _Hoja, f: int, txt: str, perfil: Perfil, col_cab: int, vistos: _RotulosApu
+) -> None:
+    if vistos.codigo_partida is None and coincide(txt, perfil.rotulos_codigo_partida):
+        vistos.codigo_partida = _texto(h.valor(f, col_cab))
+    elif vistos.unidad is None and coincide(txt, perfil.rotulos_unidad):
+        vistos.unidad = _texto(h.valor(f, col_cab))
+    else:
+        for r, ancla in perfil.rotulos_apu.items():
+            if r not in vistos.filas and coincide(txt, ancla.variantes):
+                vistos.filas[r] = f
+                break
+
+
+def _linea_apu(h: _Hoja, f: int, perfil: Perfil, cl: Mapping[str, int]) -> LineaApu | None:
+    codigo = h.valor(f, cl["codigo"])
+    if not perfil.es_codigo_insumo(codigo):
+        return None
+    codigo = str(codigo).strip()
+    try:
+        tipo = TipoInsumo(codigo[:2].upper())
+    except ValueError:
+        return None
+    return LineaApu(
+        tipo=tipo,
+        codigo=codigo,
+        descripcion=_texto(h.valor(f, cl["descripcion"])),
+        unidad=_texto(h.valor(f, cl["unidad"])),
+        cantidad=h.numero(f, cl["cantidad"]) or _CERO,
+        precio=h.numero(f, cl["precio"]) or _CERO,
+        celda_codigo=h.celda(f, cl["codigo"]),
+        celda_cantidad=h.celda(f, cl["cantidad"]),
+    )
+
+
+def _rotulos_y_guardados(
+    h: _Hoja, perfil: Perfil, filas_rotulo: Mapping[Rotulo, int]
+) -> tuple[dict[Rotulo, Celda], dict[Rotulo, Decimal]]:
     rotulos: dict[Rotulo, Celda] = {}
     guardados: dict[Rotulo, Decimal] = {}
     for r, f in filas_rotulo.items():
@@ -573,19 +481,49 @@ def _leer_apu(h: _Hoja, perfil: Perfil, params: ParametrosLibro, hoja_presupuest
         n = h.numero(f, col)
         if n is not None:
             guardados[r] = n
+    return rotulos, guardados
 
+
+def _rendimiento_de_respaldo(
+    h: _Hoja, perfil: Perfil, col_rot: int
+) -> tuple[Decimal, Celda] | None:
+    """El primer renglón con el rótulo de respaldo y un número en la columna del rendimiento."""
+    col_rend = _col(perfil.rotulos_apu[Rotulo.REND].columna)
+    respaldo = normalizar(perfil.respaldo_rendimiento)
+    for f in h.filas:
+        if respaldo in normalizar(h.valor(f, col_rot)):
+            n = h.numero(f, col_rend)
+            if n is not None:
+                return n, h.celda(f, col_rend)
+    return None
+
+
+def _leer_apu(h: _Hoja, perfil: Perfil, params: ParametrosLibro, hoja_presupuesto: str) -> ApuLeido:
+    col_rot = _col(perfil.columna_rotulos_apu)
+    col_cab = _col(perfil.columna_cabecera_apu)
+    col_pct = _col(perfil.columna_porcentaje_apu)
+    cl = {k: _col(v) for k, v in perfil.columnas_linea.items()}
+    m = _COORD.match(perfil.celda_titulo_apu)
+    tf, tc = int(m.group(2)), _col(m.group(1))  # type: ignore[union-attr]
+
+    vistos = _RotulosApu()
+    lineas: list[LineaApu] = []
+    for f in h.filas:
+        txt = h.valor(f, col_rot)
+        if isinstance(txt, str):
+            _clasificar_rotulo(h, f, txt, perfil, col_cab, vistos)
+        linea = _linea_apu(h, f, perfil, cl)
+        if linea is not None:
+            lineas.append(linea)
+    codigo_partida, unidad, filas_rotulo = vistos.codigo_partida, vistos.unidad, vistos.filas
+
+    rotulos, guardados = _rotulos_y_guardados(h, perfil, filas_rotulo)
     rendimiento = guardados.get(Rotulo.REND)
     if rendimiento is None:
-        col_rend = _col(perfil.rotulos_apu[Rotulo.REND].columna)
-        respaldo = normalizar(perfil.respaldo_rendimiento)
-        for f in h.filas:
-            if respaldo in normalizar(h.valor(f, col_rot)):
-                n = h.numero(f, col_rend)
-                if n is not None:
-                    rendimiento = n
-                    rotulos[Rotulo.REND] = h.celda(f, col_rend)
-                    guardados[Rotulo.REND] = n
-                    break
+        respaldo = _rendimiento_de_respaldo(h, perfil, col_rot)
+        if respaldo is not None:
+            rendimiento = guardados[Rotulo.REND] = respaldo[0]
+            rotulos[Rotulo.REND] = respaldo[1]
     if rendimiento is None:
         rendimiento = _UNO
 
@@ -717,29 +655,57 @@ def _unir(
     por_hoja = {a.hoja: a for a in apus}
     union: dict[int, str | None] = {}
     tomadas: set[str] = set()
+    _unir_por_titulo(renglones, reclamos, prefijo, col_pu, union, tomadas)
+    _unir_por_numero(renglones, por_hoja, prefijo, union, tomadas)
+    _unir_por_pu(renglones, apus, col_pu, union, tomadas)
+    return union
+
+
+def _elegir_reclamo(candidatos: list[ApuLeido], r: _Renglon, prefijo: str, col_pu: str) -> ApuLeido:
+    """De varios APU que reclaman la fila: el de `APU-nn`, si no el de P.U. igual, si no el 1.º."""
+    if len(candidatos) == 1:
+        return candidatos[0]
+    por_numero = f"{prefijo}-{r.numero:02d}"
+    p_fila = r.guardados.get(col_pu)
+    return next(
+        (a for a in candidatos if a.hoja == por_numero),
+        next(
+            (
+                a
+                for a in candidatos
+                if p_fila is not None
+                and Rotulo.PU in a.guardados
+                and abs(a.guardados[Rotulo.PU] - p_fila) <= _TOLERANCIA_PU
+            ),
+            candidatos[0],
+        ),
+    )
+
+
+def _unir_por_titulo(
+    renglones: list[_Renglon],
+    reclamos: Mapping[int, list[ApuLeido]],
+    prefijo: str,
+    col_pu: str,
+    union: dict[int, str | None],
+    tomadas: set[str],
+) -> None:
     for r in renglones:
         candidatos = reclamos.get(r.fila, [])
         if not candidatos:
             continue
-        elegido = candidatos[0]
-        if len(candidatos) > 1:
-            por_numero = f"{prefijo}-{r.numero:02d}"
-            p_fila = r.guardados.get(col_pu)
-            elegido = next(
-                (a for a in candidatos if a.hoja == por_numero),
-                next(
-                    (
-                        a
-                        for a in candidatos
-                        if p_fila is not None
-                        and Rotulo.PU in a.guardados
-                        and abs(a.guardados[Rotulo.PU] - p_fila) <= _TOLERANCIA_PU
-                    ),
-                    candidatos[0],
-                ),
-            )
+        elegido = _elegir_reclamo(candidatos, r, prefijo, col_pu)
         union[r.fila] = elegido.hoja
         tomadas.add(elegido.hoja)
+
+
+def _unir_por_numero(
+    renglones: list[_Renglon],
+    por_hoja: Mapping[str, ApuLeido],
+    prefijo: str,
+    union: dict[int, str | None],
+    tomadas: set[str],
+) -> None:
     for r in renglones:
         if r.fila in union:
             continue
@@ -749,6 +715,15 @@ def _unir(
             tomadas.add(hoja)
         else:
             union[r.fila] = None
+
+
+def _unir_por_pu(
+    renglones: list[_Renglon],
+    apus: tuple[ApuLeido, ...],
+    col_pu: str,
+    union: dict[int, str | None],
+    tomadas: set[str],
+) -> None:
     for r in renglones:
         p_fila = r.guardados.get(col_pu)
         if union.get(r.fila) is not None or p_fila is None:
@@ -766,7 +741,6 @@ def _unir(
         if libre is not None:
             union[r.fila] = libre.hoja
             tomadas.add(libre.hoja)
-    return union
 
 
 # --- Programación, avance y gastos ---------------------------------------------------------------

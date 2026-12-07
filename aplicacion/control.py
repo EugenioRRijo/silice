@@ -350,6 +350,60 @@ def perspectiva_de_la_linea_base(
     return "costo" if fila is None else fila.perspectiva
 
 
+def _precios_declarados_del_corte(
+    sesion: Session, proyecto: str, catalogo: Catalogo, perspectiva: str, corte: date | None
+) -> PreciosDelCorte:
+    try:
+        declarados = precios_declarados(sesion, proyecto, catalogo, corte, perspectiva)
+    except ValueError as error:
+        raise ControlInvalido(str(error)) from None
+    if declarados is None:
+        raise ControlInvalido(MENSAJE_SIN_DECLARADOS)
+    return declarados
+
+
+def _precios_de_comprobacion(
+    sesion: Session, proyecto: str, catalogo: Catalogo, elegido: PrecioElegido, perspectiva: str
+) -> PreciosDelCorte:
+    if not elegido.version:
+        raise ControlInvalido("elija la version revalorada para la comprobacion directa")
+    try:
+        return precios_del_corte_de_version(
+            sesion, proyecto, elegido.version, perspectiva, catalogo
+        )
+    except (KeyError, ValueError) as error:
+        raise ControlInvalido(str(error.args[0])) from None
+
+
+def _precios_por_escalatoria_del_corte(
+    sesion: Session,
+    proyecto: str,
+    catalogo: Catalogo,
+    elegido: PrecioElegido,
+    perspectiva: str,
+    corte: date | None,
+) -> PreciosDelCorte:
+    if not elegido.fuente.strip():
+        raise ControlInvalido("la escalatoria necesita la fuente de Km y R")
+    try:
+        base = instantanea_control(sesion, proyecto, catalogo=catalogo, corte=corte).presupuesto
+    except ValueError as error:
+        raise ControlInvalido(str(error)) from None
+    unitarios = {
+        p.item.codigo_partida: (
+            p.resultado.costo_directo if perspectiva == "costo" else p.resultado.precio_unitario
+        )
+        for p in base.partidas
+    }
+    km = _decimal(elegido.km, "Km")
+    try:
+        return precios_por_escalatoria(
+            unitarios, dict.fromkeys(unitarios, km), _decimal(elegido.r, "R"), elegido.fuente
+        )
+    except ValueError as error:
+        raise ControlInvalido(str(error)) from None
+
+
 def precios_del_corte(
     sesion: Session,
     proyecto: str,
@@ -366,42 +420,13 @@ def precios_del_corte(
     escalatoria (sin él, el de la última valuación); sin ninguno declarado hasta el corte, o sin
     línea base vigente a él para la escalatoria, `ControlInvalido`."""
     if elegido.metodo == METODO_DECLARADOS:
-        try:
-            declarados = precios_declarados(sesion, proyecto, catalogo, corte, perspectiva)
-        except ValueError as error:
-            raise ControlInvalido(str(error)) from None
-        if declarados is None:
-            raise ControlInvalido(MENSAJE_SIN_DECLARADOS)
-        return declarados
+        return _precios_declarados_del_corte(sesion, proyecto, catalogo, perspectiva, corte)
     if elegido.metodo == METODO_COMPROBACION:
-        if not elegido.version:
-            raise ControlInvalido("elija la version revalorada para la comprobacion directa")
-        try:
-            return precios_del_corte_de_version(
-                sesion, proyecto, elegido.version, perspectiva, catalogo
-            )
-        except (KeyError, ValueError) as error:
-            raise ControlInvalido(str(error.args[0])) from None
+        return _precios_de_comprobacion(sesion, proyecto, catalogo, elegido, perspectiva)
     if elegido.metodo == METODO_ESCALATORIA:
-        if not elegido.fuente.strip():
-            raise ControlInvalido("la escalatoria necesita la fuente de Km y R")
-        try:
-            base = instantanea_control(sesion, proyecto, catalogo=catalogo, corte=corte).presupuesto
-        except ValueError as error:
-            raise ControlInvalido(str(error)) from None
-        unitarios = {
-            p.item.codigo_partida: (
-                p.resultado.costo_directo if perspectiva == "costo" else p.resultado.precio_unitario
-            )
-            for p in base.partidas
-        }
-        km = _decimal(elegido.km, "Km")
-        try:
-            return precios_por_escalatoria(
-                unitarios, dict.fromkeys(unitarios, km), _decimal(elegido.r, "R"), elegido.fuente
-            )
-        except ValueError as error:
-            raise ControlInvalido(str(error)) from None
+        return _precios_por_escalatoria_del_corte(
+            sesion, proyecto, catalogo, elegido, perspectiva, corte
+        )
     return None
 
 

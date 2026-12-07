@@ -168,18 +168,10 @@ def agregar_linea(
     `HojaInvalida` con el texto que ve la persona."""
     grupo = _rubro(composicion, tipo)
     descripcion = descripcion.strip()
-    if not descripcion:
-        raise HojaInvalida("Escriba la descripción del insumo nuevo.")
-    if len(descripcion) > LARGO_DESCRIPCION:
-        raise HojaInvalida(f"La descripción admite a lo sumo {LARGO_DESCRIPCION} caracteres.")
-    if any(linea.descripcion == descripcion for linea in grupo):
-        raise HojaInvalida("Ese insumo ya está en este rubro del APU: edítelo en la tabla.")
+    _comprobar_descripcion(descripcion, grupo)
     unidad = unidad.strip()
     if tipo == "material":
-        if not unidad:
-            raise HojaInvalida("Escriba la unidad del material, por ejemplo m3.")
-        if len(unidad) > LARGO_UNIDAD:
-            raise HojaInvalida(f"La unidad admite a lo sumo {LARGO_UNIDAD} caracteres.")
+        _comprobar_unidad(unidad)
     if cantidad < 0:
         raise HojaInvalida("La cantidad no puede ser negativa.")
     if precio < 0:
@@ -188,16 +180,34 @@ def agregar_linea(
     if tipo == "material":
         nueva = LineaMaterial(descripcion, unidad, cantidad, precio)
     elif tipo == "equipo":
-        if depreciacion is None:
-            raise HojaInvalida("Escriba la depreciación del equipo, por ejemplo 0,005.")
-        if not Decimal(0) < depreciacion <= Decimal(1):
-            raise HojaInvalida(
-                "La depreciación debe ser mayor que 0 y a lo sumo 1, por ejemplo 0,005."
-            )
-        nueva = LineaEquipo(descripcion, cantidad, precio, depreciacion)
+        nueva = LineaEquipo(descripcion, cantidad, precio, _depreciacion(depreciacion))
     else:
         nueva = LineaManoObra(descripcion, cantidad, precio, _modalidad(modalidad))
     return replace(composicion, **{_CAMPOS[tipo]: (*grupo, nueva)})
+
+
+def _comprobar_descripcion(descripcion: str, grupo: tuple) -> None:
+    if not descripcion:
+        raise HojaInvalida("Escriba la descripción del insumo nuevo.")
+    if len(descripcion) > LARGO_DESCRIPCION:
+        raise HojaInvalida(f"La descripción admite a lo sumo {LARGO_DESCRIPCION} caracteres.")
+    if any(linea.descripcion == descripcion for linea in grupo):
+        raise HojaInvalida("Ese insumo ya está en este rubro del APU: edítelo en la tabla.")
+
+
+def _comprobar_unidad(unidad: str) -> None:
+    if not unidad:
+        raise HojaInvalida("Escriba la unidad del material, por ejemplo m3.")
+    if len(unidad) > LARGO_UNIDAD:
+        raise HojaInvalida(f"La unidad admite a lo sumo {LARGO_UNIDAD} caracteres.")
+
+
+def _depreciacion(depreciacion: Decimal | None) -> Decimal:
+    if depreciacion is None:
+        raise HojaInvalida("Escriba la depreciación del equipo, por ejemplo 0,005.")
+    if not Decimal(0) < depreciacion <= Decimal(1):
+        raise HojaInvalida("La depreciación debe ser mayor que 0 y a lo sumo 1, por ejemplo 0,005.")
+    return depreciacion
 
 
 def quitar_linea(composicion: ComposicionAPU, tipo: str, indice: int) -> ComposicionAPU:

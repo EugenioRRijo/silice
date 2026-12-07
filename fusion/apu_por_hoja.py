@@ -606,6 +606,65 @@ def _otra_obra(
     return [_hallazgo("AH11", "ADVERTENCIA", celda, texto)]
 
 
+def _lado_de_cantidad(varias: bool, total: Decimal, hojas: Sequence[str]) -> str:
+    """Cómo dice el presupuesto la cantidad: una hoja, la suma de varias o la única hoja que la
+    trae."""
+    if not varias:
+        return f"el presupuesto dice una cantidad de {_es(total)}"
+    if len(hojas) > 1:
+        return f"las hojas {_y(hojas)} del presupuesto suman una cantidad de {_es(total)}"
+    return f"la hoja {hojas[0]} del presupuesto dice una cantidad de {_es(total)}"
+
+
+def _ah6(
+    r: RenglonPresupuesto,
+    apu: ApuLeido,
+    quien: str,
+    varias: bool,
+    sumas: dict[int, tuple[Decimal, list[str]]],
+    cantidad_vista: set[int],
+) -> list[FilaHallazgo]:
+    """AH6: la cantidad del renglón (con varias hojas, la suma de las hojas, una vez) frente a la
+    de su APU."""
+    if r.cantidad is None or apu.cantidad is None or r.numero in cantidad_vista:
+        return []
+    # Con una hoja, cada renglón con su APU; con varias, la suma de las hojas, una vez.
+    total, hojas = sumas[r.numero] if varias else (r.cantidad, [r.hoja])
+    if varias:
+        cantidad_vista.add(r.numero)
+    if total == apu.cantidad:
+        return []
+    lado = _lado_de_cantidad(varias, total, hojas)
+    return [
+        _hallazgo(
+            "AH6",
+            "ADVERTENCIA",
+            r.celda("cantidad"),
+            f"{quien}: {lado} y su APU ({apu.celdas.get('cantidad', apu.hoja)}) dice "
+            f"{_es(apu.cantidad)}.",
+        )
+    ]
+
+
+def _ah5(
+    r: RenglonPresupuesto, apu: ApuLeido, donde: str, tolerancia: Decimal
+) -> list[FilaHallazgo]:
+    """AH5: el precio unitario del presupuesto frente al que imprime su APU."""
+    impreso = apu.guardados[Rotulo.PU]
+    if r.precio is None or abs(r.precio - impreso) <= tolerancia:
+        return []
+    return [
+        _hallazgo(
+            "AH5",
+            "ERROR",
+            r.celda("precio_unitario"),
+            f"{donde}: el presupuesto dice un precio unitario de {_es(r.precio, 2)} y su "
+            f"APU ({apu.rotulos[Rotulo.PU]}) imprime {_es(impreso, 2)}.",
+            r.precio - impreso,
+        )
+    ]
+
+
 def _enlace(
     titulos: Sequence[str], renglones: Sequence[RenglonPresupuesto], apus: Sequence[ApuLeido]
 ) -> list[FilaHallazgo]:
@@ -631,41 +690,8 @@ def _enlace(
             )
             continue
         vistos.add(r.numero)
-        if r.cantidad is not None and apu.cantidad is not None and r.numero not in cantidad_vista:
-            # Con una hoja, cada renglón con su APU; con varias, la suma de las hojas, una vez.
-            total, hojas = sumas[r.numero] if varias else (r.cantidad, [r.hoja])
-            if varias:
-                cantidad_vista.add(r.numero)
-            if total != apu.cantidad:
-                if not varias:
-                    lado = f"el presupuesto dice una cantidad de {_es(total)}"
-                elif len(hojas) > 1:
-                    lado = (
-                        f"las hojas {_y(hojas)} del presupuesto suman una cantidad de {_es(total)}"
-                    )
-                else:
-                    lado = f"la hoja {hojas[0]} del presupuesto dice una cantidad de {_es(total)}"
-                hallazgos.append(
-                    _hallazgo(
-                        "AH6",
-                        "ADVERTENCIA",
-                        r.celda("cantidad"),
-                        f"{quien}: {lado} y su APU ({apu.celdas.get('cantidad', apu.hoja)}) dice "
-                        f"{_es(apu.cantidad)}.",
-                    )
-                )
-        impreso = apu.guardados[Rotulo.PU]
-        if r.precio is not None and abs(r.precio - impreso) > tolerancia:
-            hallazgos.append(
-                _hallazgo(
-                    "AH5",
-                    "ERROR",
-                    r.celda("precio_unitario"),
-                    f"{donde}: el presupuesto dice un precio unitario de {_es(r.precio, 2)} y su "
-                    f"APU ({apu.rotulos[Rotulo.PU]}) imprime {_es(impreso, 2)}.",
-                    r.precio - impreso,
-                )
-            )
+        hallazgos += _ah6(r, apu, quien, varias, sumas, cantidad_vista)
+        hallazgos += _ah5(r, apu, donde, tolerancia)
     for apu in apus:
         if apu.numero is not None and apu.numero not in vistos:
             hallazgos.append(
