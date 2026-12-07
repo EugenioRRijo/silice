@@ -20,7 +20,6 @@ export interface ClausulaTextos {
   fuente_r: string;
   r_en_comprobacion: "si" | "no";
   fuente: string;
-  responsable: string;
 }
 
 export interface Formulario {
@@ -105,7 +104,6 @@ export function formularioInicial(): Formulario {
       fuente_r: "",
       r_en_comprobacion: "no",
       fuente: "",
-      responsable: "",
     },
     componentes,
     periodos: filasVacias(CLAVES_PERIODO, 1),
