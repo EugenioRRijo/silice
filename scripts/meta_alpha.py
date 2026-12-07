@@ -265,9 +265,8 @@ def estado_nucleo_intacto(
     2. **Por rama** (`ramas`): FALLA si el `git diff core/` del rango completo de una rama que
        incorpora un dominio (crea un `adapters/<X>/` o `ml/<X>/` nuevo; NORMAS.md:44 y :168,
        decision de Eugenio del 2026-12-07) no esta vacio. Cierra el agujero de la regla por
-       commit, que solo ve
-       los commits listados por `git log -- adapters ml`: un commit de esa misma rama que tocara
-       **solo** `core/` le seria invisible.
+       commit, que solo ve los commits listados por `git log -- adapters ml`: un commit de esa
+       misma rama que tocara **solo** `core/` le seria invisible.
 
     Cada elemento de `ramas` es `(nombre legible de la rama, archivos de core/ que cambia)`.
     PENDIENTE si no hay ni commits ni ramas que evaluar.
@@ -475,19 +474,23 @@ def _es_ancestro(antecesor: str, descendiente: str) -> bool:
     )
 
 
-def _incorpora_dominio(primer_padre: str, rango: str) -> bool:
-    """True si `rango` crea `adapters/<X>/` o `ml/<X>/` (que no existia en `primer_padre`) o un
-    archivo suelto directamente en `adapters/` o `ml/` (NORMAS.md:44 y :168; 2026-12-07).
+def _incorpora_dominio(padres_de_referencia: Sequence[str], rango: str) -> bool:
+    """True si `rango` crea `adapters/<X>/` o `ml/<X>/` (que no existia en alguna de las
+    referencias dadas) o un archivo suelto directamente en `adapters/` o `ml/` (NORMAS.md:44 y
+    :168; 2026-12-07). Sin deteccion de renombres: mover archivos tambien crea el directorio.
     """
-    agregados = _git("diff", "--name-only", "--diff-filter=A", rango, "--", "adapters", "ml")
+    agregados = _git(
+        "diff", "--no-renames", "--name-only", "--diff-filter=A", rango, "--", "adapters", "ml"
+    )
     for ruta in agregados:
         partes = ruta.split("/")
         if len(partes) < 3:  # archivo suelto bajo adapters/ o ml/: en la duda, cuenta
             return True
-        if not _git(
-            "ls-tree", "-r", "--name-only", primer_padre, "--", f"{partes[0]}/{partes[1]}/"
-        ):
-            return True
+        for referencia in padres_de_referencia:
+            if not _git(
+                "ls-tree", "-r", "--name-only", referencia, "--", f"{partes[0]}/{partes[1]}/"
+            ):
+                return True
     return False
 
 
@@ -496,24 +499,30 @@ def _ramas_adaptador(base: str) -> list[tuple[str, list[str]]]:
 
     Una rama cuenta como incorporacion de un dominio si su rango (`primer_padre...tope`, es decir
     lo que la rama introdujo respecto de su punto de partida) **crea un directorio de primer
-    nivel nuevo** bajo `adapters/` o `ml/` (`adapters/<X>/` o `ml/<X>/` sin ningun archivo en el
-    primer padre). Un archivo suelto nuevo directamente en `adapters/` o `ml/` tambien cuenta
-    (criterio conservador: en la duda, cuenta). Es la lectura de NORMAS.md:44 («el nucleo no
-    cambia cuando se agrega un dominio») y de NORMAS.md:168 («escribir un adaptador nuevo consiste
-    en crear `adapters/<dominio>/`»), por decision de Eugenio del 2026-12-07; la unidad de la que
-    habla la evidencia es `git diff --stat core/` vacio tras implementar los adaptadores.
+    nivel nuevo** bajo `adapters/` o `ml/` (`adapters/<X>/` o `ml/<X>/`), sin ningun archivo en el
+    primer padre **o** en la base comun de ambos padres (`git merge-base`): asi un dominio que
+    entra en dos PR, o que `main` crea en paralelo, cuenta en el segundo. Un archivo suelto nuevo
+    directamente en `adapters/` o `ml/` tambien cuenta, y los renombres se miran como altas
+    (`--no-renames`): crear un dominio moviendo archivos es crearlo. Todo en la duda cuenta. Es
+    la lectura de NORMAS.md:44 («el nucleo no cambia cuando se agrega un dominio») y de
+    NORMAS.md:168 («escribir un adaptador nuevo consiste en crear `adapters/<dominio>/`»), por
+    decision de Eugenio del 2026-12-07; la unidad de la que habla la evidencia es
+    `git diff --stat core/` vacio tras implementar los adaptadores.
 
     Agregar archivos dentro de un dominio que ya existia (partir `adapters/hoja_empresa/reglas.py`
     en un paquete, una correccion, una pasada transversal que ademas toca `core/` por razones
     ajenas al dominio) no es incorporar un dominio: sus commits los cubre la regla por commit de
     `estado_nucleo_intacto`, que no cambia.
 
+    Limites que quedan: la regla mira cada PR por separado (un dominio troceado en varios PR
+    lo atrapa el segundo por la base comun, no el primero si este no toca `core/`); un dominio
+    anidado `adapters/<dom>/<sub>/` no cuenta como nuevo porque NORMAS.md:168 ya exige
+    `adapters/<dominio>/`; y en `ml/` «dominio» es la carpeta de tecnica de primer nivel.
+
     Solo se miran las fusiones de la **linea principal** (las de `--first-parent`): una fusion de
     `main` *hacia dentro* de una rama en curso tiene los papeles invertidos (su segundo padre es la
-    linea principal) y su rango no es lo que la rama introdujo; se reconoce porque ese segundo
-    padre ya esta en la base y se salta. De una fusion se toman el primer y
-    el segundo padre; una fusion de pulpo (tres o mas padres) no la produce este proyecto y se
-    evalua solo por su segunda rama.
+    linea principal) y su rango no es lo que la rama introdujo; se reconoce porque ese padre ya
+    esta en la base y se salta. De una fusion de pulpo se evalua cada padre desde el segundo.
     """
     principales = set(_git("rev-list", "--first-parent", f"{base}..HEAD"))
     ramas: list[tuple[str, list[str]]] = []
@@ -521,15 +530,18 @@ def _ramas_adaptador(base: str) -> list[tuple[str, list[str]]]:
         sha, _, asunto = linea.partition("|")
         if sha not in principales:
             continue
-        padres = _git("rev-parse", f"{sha}^1", f"{sha}^2")
-        if len(padres) != 2:
+        padres = _git("rev-parse", f"{sha}^@")
+        if len(padres) < 2:
             continue
-        if _es_ancestro(padres[1], base):
-            continue  # main traida a la rama: su segundo padre ya esta en la base
-        rango = f"{padres[0]}...{padres[1]}"
-        if not _incorpora_dominio(padres[0], rango):
-            continue
-        ramas.append((f"{sha[:8]} {asunto}", _git("diff", "--name-only", rango, "--", "core")))
+        for padre in padres[1:]:
+            if _es_ancestro(padre, base):
+                continue  # main traida a la rama: este padre ya esta en la base
+            rango = f"{padres[0]}...{padre}"
+            comun = _git("merge-base", padres[0], padre)
+            if not _incorpora_dominio([padres[0], *comun], rango):
+                continue
+            archivos = _git("diff", "--no-renames", "--name-only", rango, "--", "core")
+            ramas.append((f"{sha[:8]} {asunto}", archivos))
     return ramas
 
 
