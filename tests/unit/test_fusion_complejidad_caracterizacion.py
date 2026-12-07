@@ -29,6 +29,7 @@ from tests.fixtures.libros_empresa import (
     Siembra,
     construir_libro,
 )
+from tests.fixtures.pdf_en_blanco import paginas_en_blanco
 
 PAQUETE = Path(__file__).resolve().parents[2] / "adapters/hoja_empresa/perfiles/apu_por_hoja.json"
 
@@ -146,8 +147,6 @@ def test_procesar_partida_sin_apu_entra_con_su_monto_y_lo_dice_la_trazabilidad()
 
 
 def test_procesar_origen_de_la_fecha_cuando_la_portada_no_se_lee_y_con_pdf_sin_nombre():
-    from tests.unit.test_hoja_empresa_pdf import paginas_en_blanco
-
     c = construir_libro(siembra=Siembra(fecha_texto="por definir"))
     pdf = paginas_en_blanco(1)
     r = procesar_libro(c.datos, "x.xlsx", pdf=pdf, fecha_devolucion=date(2026, 10, 13))

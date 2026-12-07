@@ -57,6 +57,7 @@ from adapters.hoja_empresa.pdf import (
 from core.contracts.verificacion import Hallazgo, Severidad
 from fusion.proceso import _leer_pdf, auditar_pdf_simple, procesar_libro
 from tests.fixtures.libros_empresa import MEMORIA, D, libro_limpio
+from tests.fixtures.pdf_en_blanco import paginas_en_blanco
 
 ERROR, ADVERTENCIA, INFO = Severidad.ERROR, Severidad.ADVERTENCIA, Severidad.INFO
 
@@ -212,16 +213,6 @@ def pdf_impreso(bloques: Sequence[tuple[str, str | None, str | None, str | None]
                 c.drawString(40, y, rotulo)
                 c.drawString(400, y, monto)
                 y -= 16
-        c.showPage()
-    c.save()
-    return buf.getvalue()
-
-
-def paginas_en_blanco(n: int, **opciones: object) -> bytes:
-    buf = io.BytesIO()
-    c = canvas.Canvas(buf, **opciones)
-    for i in range(n):
-        c.drawString(40, 700, f"Hoja {i + 1}")
         c.showPage()
     c.save()
     return buf.getvalue()
