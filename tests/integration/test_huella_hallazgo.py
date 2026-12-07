@@ -52,7 +52,7 @@ def _hallazgo(regla="R1", origenes=("computo:X",), descripcion="d", impacto=None
 
 @pytest.fixture
 def dos_versiones(sesion):
-    """La 001 y la 002 (el cemento del concreto sube de 7,5 a 9: cambian los montos, no los hallazgos)."""
+    """La 001 y la 002 (el cemento sube de 7,5 a 9: cambian los montos, no los hallazgos)."""
     guardar_001(sesion, sembrar(sesion), elaborar_001(sesion))
     sesion.commit()
     composiciones = dict(
