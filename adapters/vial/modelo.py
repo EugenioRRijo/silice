@@ -104,12 +104,6 @@ class Capa:
             raise ValueError(
                 f"capa desconocida: {self.tipo!r} (se esperaba una de {', '.join(TIPOS_CAPA)})"
             )
-        datos = (
-            ("espesor", self.espesor_m),
-            ("densidad", self.densidad_t_m3),
-            ("dosis", self.dosis_l_m2),
-            ("asfalto", self.asfalto_pct),
-        )
         if not isinstance(self.suministro, bool):
             raise TypeError(
                 f"el suministro de la capa {self.tipo} es sí o no, no {self.suministro!r}"
@@ -119,6 +113,16 @@ class Capa:
                 f"la capa {self.tipo} no usa suministro: solo la imprimación y el riego de "
                 "adherencia"
             )
+        self._validar_datos()
+        self._validar_f5()
+
+    def _validar_datos(self) -> None:
+        datos = (
+            ("espesor", self.espesor_m),
+            ("densidad", self.densidad_t_m3),
+            ("dosis", self.dosis_l_m2),
+            ("asfalto", self.asfalto_pct),
+        )
         for (nombre, valor), uso in zip(datos, _DATOS_POR_TIPO[self.tipo], strict=True):
             if valor is None:
                 # con suministro, el ligante va dentro del APU del riego: la dosis es opcional
@@ -133,7 +137,6 @@ class Capa:
                 f"asfalto de la capa {self.tipo} debe ser un porcentaje menor que 100: "
                 f"{self.asfalto_pct}"
             )
-        self._validar_f5()
 
     def _validar_f5(self) -> None:
         if self.esponjamiento is not None:
@@ -195,19 +198,10 @@ class Demarcacion:
         if isinstance(self.lineas, bool) or not isinstance(self.lineas, int) or self.lineas < 1:
             raise ValueError(f"las lineas de demarcación deben ser un entero ≥ 1: {self.lineas!r}")
         if self.tipo == "superficie":
-            if self.area_m2 is None:
-                raise ValueError("la demarcación de superficie exige el área de cada elemento")
-            _positivo("el área de cada elemento de la demarcación", self.area_m2)
-            if self.captafaros is not None:
-                raise ValueError("la demarcación de superficie no usa captafaros: déjelos vacíos")
+            self._validar_superficie()
             return
         if self.tipo == "captafaros":
-            if self.captafaros is None:
-                raise ValueError("la demarcación de captafaros exige el número de captafaros")
-            if self.lineas != 1:
-                raise ValueError(
-                    "la demarcación de captafaros no usa lineas: el número va en captafaros"
-                )
+            self._validar_solo_captafaros()
         if self.area_m2 is not None:
             raise ValueError(f"la demarcación {self.tipo} no usa área: déjela vacía")
         if self.captafaros is not None and (
@@ -216,6 +210,21 @@ class Demarcacion:
             or self.captafaros < 1
         ):
             raise ValueError(f"los captafaros deben ser un entero ≥ 1: {self.captafaros!r}")
+
+    def _validar_superficie(self) -> None:
+        if self.area_m2 is None:
+            raise ValueError("la demarcación de superficie exige el área de cada elemento")
+        _positivo("el área de cada elemento de la demarcación", self.area_m2)
+        if self.captafaros is not None:
+            raise ValueError("la demarcación de superficie no usa captafaros: déjelos vacíos")
+
+    def _validar_solo_captafaros(self) -> None:
+        if self.captafaros is None:
+            raise ValueError("la demarcación de captafaros exige el número de captafaros")
+        if self.lineas != 1:
+            raise ValueError(
+                "la demarcación de captafaros no usa lineas: el número va en captafaros"
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -248,6 +257,15 @@ class Tramo:
                 f"tramo {self.id}: el transporte se mide en {TRANSPORTE_T_KM} (vacío) o por "
                 f"{TRANSPORTE_BANDA}, no {self.transporte!r}"
             )
+        self._validar_id()
+        self._validar_progresivas()
+        _positivo(f"tramo {self.id}: el ancho", self.ancho_m)
+        if self.distancia_planta_km is not None:
+            _positivo(f"tramo {self.id}: la distancia a la planta", self.distancia_planta_km)
+        object.__setattr__(self, "capas", tuple(self.capas))
+        object.__setattr__(self, "demarcacion", tuple(self.demarcacion))
+
+    def _validar_id(self) -> None:
         if not self.id.strip():
             raise ValueError("el tramo necesita un id")
         if len(self.id) > LARGO_MAXIMO_ID:
@@ -255,6 +273,8 @@ class Tramo:
         if ":" in self.id:
             # «:» separa las partes de `origen_id` («tramo:<id>:capa:<n>»): lo haría ambiguo.
             raise ValueError(f"el id del tramo no puede llevar «:»: {self.id!r}")
+
+    def _validar_progresivas(self) -> None:
         for nombre in ("progresiva_ini_km", "progresiva_fin_km"):
             valor = getattr(self, nombre)
             if not isinstance(valor, Decimal) or not valor.is_finite():
@@ -266,11 +286,6 @@ class Tramo:
                 f"tramo {self.id}: la progresiva final ({self.progresiva_fin_km}) debe ser mayor "
                 f"que la inicial ({self.progresiva_ini_km})"
             )
-        _positivo(f"tramo {self.id}: el ancho", self.ancho_m)
-        if self.distancia_planta_km is not None:
-            _positivo(f"tramo {self.id}: la distancia a la planta", self.distancia_planta_km)
-        object.__setattr__(self, "capas", tuple(self.capas))
-        object.__setattr__(self, "demarcacion", tuple(self.demarcacion))
 
     @property
     def longitud_m(self) -> Decimal:

@@ -162,6 +162,19 @@ def analizar_ref(texto: str) -> Ref | str | None:
     return None
 
 
+def _cierre_de_comilla(texto: str, i: int) -> int:
+    """Índice de la comilla que cierra la abierta en `i` (la doble `""`/`''` es escape), o -1."""
+    comilla, n, j = texto[i], len(texto), i + 1
+    while j < n:
+        if texto[j] == comilla:
+            if j + 1 < n and texto[j + 1] == comilla:
+                j += 2
+                continue
+            return j
+        j += 1
+    return -1
+
+
 def _fuera_de_comillas(texto: str) -> tuple[str, str]:
     """(texto sin literales "…", texto sin literales ni nombres de hoja '…').
 
@@ -174,43 +187,23 @@ def _fuera_de_comillas(texto: str) -> tuple[str, str]:
     i, n = 0, len(texto)
     while i < n:
         ch = texto[i]
+        if ch not in "\"'":
+            sin_literales.append(ch)
+            sin_citas.append(ch)
+            i += 1
+            continue
+        j = _cierre_de_comilla(texto, i)
+        if j < 0:  # sin cerrar
+            sin_literales.append(texto[i:])
+            sin_citas.append(texto[i:])
+            break
         if ch == '"':
-            j = i + 1
-            while j < n:
-                if texto[j] == '"':
-                    if j + 1 < n and texto[j + 1] == '"':
-                        j += 2
-                        continue
-                    break
-                j += 1
-            if j >= n:  # sin cerrar
-                sin_literales.append(texto[i:])
-                sin_citas.append(texto[i:])
-                break
             sin_literales.append('""')
             sin_citas.append('""')
-            i = j + 1
-            continue
-        if ch == "'":
-            j = i + 1
-            while j < n:
-                if texto[j] == "'":
-                    if j + 1 < n and texto[j + 1] == "'":
-                        j += 2
-                        continue
-                    break
-                j += 1
-            if j >= n:
-                sin_literales.append(texto[i:])
-                sin_citas.append(texto[i:])
-                break
+        else:
             sin_literales.append(texto[i : j + 1])
             sin_citas.append("''")
-            i = j + 1
-            continue
-        sin_literales.append(ch)
-        sin_citas.append(ch)
-        i += 1
+        i = j + 1
     return "".join(sin_literales), "".join(sin_citas)
 
 

@@ -123,7 +123,8 @@ def _item(
     )
 
 
-def _items_de_capa(tramo: Tramo, n: int, capa: Capa) -> list[ItemComputo]:
+def _valores_de_capa(tramo: Tramo, capa: Capa) -> dict[str, Decimal]:
+    """Los parámetros con nombre que la capa y su tramo declaran (los vacíos no entran)."""
     valores = {"longitud": tramo.longitud_m, "ancho": tramo.ancho_m}
     for nombre, valor in (
         ("espesor", capa.espesor_m),
@@ -134,46 +135,50 @@ def _items_de_capa(tramo: Tramo, n: int, capa: Capa) -> list[ItemComputo]:
     ):
         if valor is not None:
             valores[nombre] = valor
+    return valores
+
+
+def _se_omite_partida(regla: str, capa: Capa, valores: dict[str, Decimal]) -> bool:
+    if regla == MASA and "densidad" not in valores:
+        return True  # bacheo sin densidad: solo su volumen
+    return regla == LITROS and capa.suministro  # riego con suministro: el ligante va en el APU
+
+
+def _transporte_de_mezcla(tramo: Tramo, valores: dict[str, Decimal]) -> tuple[str, str] | None:
+    """La partida de transporte que acompaña a la mezcla, o `None` si el tramo no la declara."""
+    if tramo.transporte == TRANSPORTE_BANDA:
+        return "transporte_mezcla_banda", MASA
+    if "distancia" in valores:
+        return "transporte_mezcla", TRANSPORTE
+    return None
+
+
+def _items_de_capa(tramo: Tramo, n: int, capa: Capa) -> list[ItemComputo]:
+    valores = _valores_de_capa(tramo, capa)
     origen_id = f"{PREFIJO_TRAMO}{tramo.id}:capa:{n}"
     especificaciones = {"_especialidad": "vial", "_capa": capa.tipo}
     de_la_mezcla = dict(especificaciones)
     if capa.asfalto_pct is not None:
         de_la_mezcla[PORCENTAJE_ASFALTO] = format(capa.asfalto_pct, "f")
+
+    def item(clave: str, regla: str, espec: dict[str, str] = especificaciones) -> ItemComputo:
+        return _item(clave, regla, valores, tramo, origen_id, espec)
+
     items = []
     if capa.limpieza:
-        items.append(
-            _item("limpieza_superficie", AREA, valores, tramo, origen_id, especificaciones)
-        )
+        items.append(item("limpieza_superficie", AREA))
     for n_partida, (clave, regla) in enumerate(_PARTIDAS_POR_CAPA[capa.tipo]):
         if n_partida == 0 and capa.medicion is not None:
-            clave, regla = _VARIANTES[(capa.tipo, capa.medicion)]
-            items.append(_item(clave, regla, valores, tramo, origen_id, especificaciones))
+            items.append(item(*_VARIANTES[(capa.tipo, capa.medicion)]))
             continue
-        if regla == MASA and "densidad" not in valores:
-            continue  # bacheo sin densidad: solo su volumen
-        if regla == LITROS and capa.suministro:
-            continue  # riego con suministro: el ligante va dentro del APU del riego
-        espec = de_la_mezcla if regla == MASA else especificaciones
-        items.append(_item(clave, regla, valores, tramo, origen_id, espec))
-        if regla == MASA and tramo.transporte == TRANSPORTE_BANDA:
-            items.append(
-                _item("transporte_mezcla_banda", MASA, valores, tramo, origen_id, especificaciones)
-            )
-        elif regla == MASA and "distancia" in valores:
-            items.append(
-                _item("transporte_mezcla", TRANSPORTE, valores, tramo, origen_id, especificaciones)
-            )
+        if _se_omite_partida(regla, capa, valores):
+            continue
+        items.append(item(clave, regla, de_la_mezcla if regla == MASA else especificaciones))
+        transporte = _transporte_de_mezcla(tramo, valores) if regla == MASA else None
+        if transporte is not None:
+            items.append(item(*transporte))
     if "esponjamiento" in valores:
-        items.append(
-            _item(
-                "transporte_fresado",
-                TRANSPORTE_FRESADO,
-                valores,
-                tramo,
-                origen_id,
-                especificaciones,
-            )
-        )
+        items.append(item("transporte_fresado", TRANSPORTE_FRESADO))
     return items
 
 
