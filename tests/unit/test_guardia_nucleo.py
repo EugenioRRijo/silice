@@ -332,3 +332,40 @@ def test_fusion_de_pulpo_evalua_cada_padre_desde_el_segundo(tmp_path, monkeypatc
     ramas = meta_alpha._ramas_adaptador("linea-base")
 
     assert [archivos for _, archivos in ramas] == [["core/a.py"]]
+
+
+def test_un_dominio_troceado_cuya_rama_nacio_antes_y_trajo_main_adentro_cuenta(
+    tmp_path, monkeypatch
+):
+    """Escenario 2c: el PR2 nace antes de fusionar el PR1 (que creo solo `__init__`) y trae
+    `main` adentro («Update branch») antes de fusionarse: la base comun ya tiene el dominio,
+    pero el punto de partida original de la rama no.
+    """
+    from scripts import meta_alpha
+
+    monkeypatch.setattr(meta_alpha, "RAIZ", tmp_path)
+    _git_en(tmp_path, "init", "-q", "-b", "main")
+    _escribir(tmp_path, "core/a.py", "x = 1\n")
+    _git_en(tmp_path, "add", "-A")
+    _git_en(tmp_path, "commit", "-q", "-m", "base")
+    _git_en(tmp_path, "branch", "linea-base")
+    _git_en(tmp_path, "switch", "-q", "-c", "rama")
+    _escribir(tmp_path, "adapters/nuevo/impl.py", "x = 1\n")
+    _git_en(tmp_path, "add", "-A")
+    _git_en(tmp_path, "commit", "-q", "-m", "impl")
+    _git_en(tmp_path, "switch", "-q", "main")
+    _escribir(tmp_path, "adapters/nuevo/__init__.py", "")
+    _git_en(tmp_path, "add", "-A")
+    _git_en(tmp_path, "commit", "-q", "-m", "primer PR: solo __init__")
+    _git_en(tmp_path, "switch", "-q", "rama")
+    _git_en(tmp_path, "merge", "-q", "--no-ff", "-m", "Update branch", "main")
+    _escribir(tmp_path, "core/a.py", "x = 2\n")
+    _git_en(tmp_path, "add", "-A")
+    _git_en(tmp_path, "commit", "-q", "-m", "core")
+    _git_en(tmp_path, "switch", "-q", "main")
+    _git_en(tmp_path, "merge", "-q", "--no-ff", "-m", "fusion de rama", "rama")
+
+    ramas = meta_alpha._ramas_adaptador("linea-base")
+
+    assert len(ramas) == 1
+    assert ramas[0][1] == ["core/a.py"]
