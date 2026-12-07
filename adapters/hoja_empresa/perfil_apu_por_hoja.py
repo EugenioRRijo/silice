@@ -175,13 +175,7 @@ def _variantes(
     return MappingProxyType({k: _textos(nombre, v, f"{donde}.{k}") for k, v in d.items()})
 
 
-def _construir(nombre: str, crudo: Any, origen: str) -> PerfilApuPorHoja:
-    raiz = _dic(nombre, crudo, "la raíz")
-    declarado = _texto(nombre, raiz.get("nombre"), "nombre")
-    if declarado != nombre:
-        raise _error(nombre, f"nombre {declarado!r} no coincide con el del archivo ({nombre}.json)")
-    if raiz.get("tipo") != "apu_por_hoja":
-        raise _error(nombre, "tipo debe ser «apu_por_hoja»")
+def _bloques(nombre: str, raiz: dict[str, Any]) -> dict[str, Bloque]:
     bloques_crudos = _dic(nombre, raiz.get("bloques"), "bloques")
     faltan = [b for b in BLOQUES if b not in bloques_crudos]
     if faltan:
@@ -200,29 +194,27 @@ def _construir(nombre: str, crudo: Any, origen: str) -> PerfilApuPorHoja:
             ),
             fin=_textos(nombre, d.get("fin"), f"bloques.{b}.fin"),
         )
-    unidades = _dic(nombre, raiz.get("unidades", {}), "unidades")
-    for de, a in unidades.items():
-        if not isinstance(a, str) or not a.strip() or not str(de).strip():
-            raise _error(nombre, f"unidades.{de}: debe traducirse a una unidad no vacía")
-    patron = raiz.get("patron_banda")
-    if patron is not None:
-        if len(_texto(nombre, patron, "patron_banda")) > MAX_PATRON_BANDA:
-            raise _error(nombre, f"patron_banda: pasa de {MAX_PATRON_BANDA} caracteres")
-        try:
-            compilado = re.compile(patron)
-            peligro = retroceso_peligroso(patron)
-        except re.error as exc:
-            raise _error(nombre, f"patron_banda no compila: {exc}") from exc
-        if peligro is not None:
-            raise _error(
-                nombre,
-                f"patron_banda: {peligro}: con algunos textos tardaría sin fin; escríbalo de "
-                "otro modo",
-            )
-        if not {"minimo", "maximo"} <= set(compilado.groupindex):
-            raise _error(nombre, "patron_banda debe tener los grupos «minimo» y «maximo»")
-    presupuesto = _dic(nombre, raiz.get("presupuesto"), "presupuesto")
-    hojas = _hojas_presupuesto(nombre, presupuesto)
+    return bloques
+
+
+def _patron_banda(nombre: str, patron: Any) -> None:
+    if len(_texto(nombre, patron, "patron_banda")) > MAX_PATRON_BANDA:
+        raise _error(nombre, f"patron_banda: pasa de {MAX_PATRON_BANDA} caracteres")
+    try:
+        compilado = re.compile(patron)
+        peligro = retroceso_peligroso(patron)
+    except re.error as exc:
+        raise _error(nombre, f"patron_banda no compila: {exc}") from exc
+    if peligro is not None:
+        raise _error(
+            nombre,
+            f"patron_banda: {peligro}: con algunos textos tardaría sin fin; escríbalo de otro modo",
+        )
+    if not {"minimo", "maximo"} <= set(compilado.groupindex):
+        raise _error(nombre, "patron_banda debe tener los grupos «minimo» y «maximo»")
+
+
+def _lado_de_los_porcentajes(nombre: str, raiz: dict[str, Any]) -> str:
     lado = raiz.get("lado_de_los_porcentajes", "derecha")
     if not isinstance(lado, str) or lado not in LADOS_DE_LOS_PORCENTAJES:
         raise _error(
@@ -230,6 +222,27 @@ def _construir(nombre: str, crudo: Any, origen: str) -> PerfilApuPorHoja:
             "lado_de_los_porcentajes debe ser «derecha» o «izquierda» (de qué lado del "
             "rótulo está cada porcentaje del pie)",
         )
+    return lado
+
+
+def _construir(nombre: str, crudo: Any, origen: str) -> PerfilApuPorHoja:
+    raiz = _dic(nombre, crudo, "la raíz")
+    declarado = _texto(nombre, raiz.get("nombre"), "nombre")
+    if declarado != nombre:
+        raise _error(nombre, f"nombre {declarado!r} no coincide con el del archivo ({nombre}.json)")
+    if raiz.get("tipo") != "apu_por_hoja":
+        raise _error(nombre, "tipo debe ser «apu_por_hoja»")
+    bloques = _bloques(nombre, raiz)
+    unidades = _dic(nombre, raiz.get("unidades", {}), "unidades")
+    for de, a in unidades.items():
+        if not isinstance(a, str) or not a.strip() or not str(de).strip():
+            raise _error(nombre, f"unidades.{de}: debe traducirse a una unidad no vacía")
+    patron = raiz.get("patron_banda")
+    if patron is not None:
+        _patron_banda(nombre, patron)
+    presupuesto = _dic(nombre, raiz.get("presupuesto"), "presupuesto")
+    hojas = _hojas_presupuesto(nombre, presupuesto)
+    lado = _lado_de_los_porcentajes(nombre, raiz)
     return PerfilApuPorHoja(
         nombre=declarado,
         prefijo_hoja=_texto(nombre, raiz.get("prefijo_hoja"), "prefijo_hoja"),
