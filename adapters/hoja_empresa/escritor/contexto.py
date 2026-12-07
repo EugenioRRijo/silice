@@ -123,38 +123,43 @@ class Contexto:
         assert self.maqueta is not None
         salen = set(self.wb.sheetnames) - self.quitadas
         for nombre, texto in self.libro.nombres.items():
-            if nombre.startswith("_xlnm") or "!_xlnm" in nombre:
-                continue
-            t = (texto or "").strip().lstrip("=")
-            if not t:
-                continue
-            motivo = motivo_peligro(t)
-            if motivo is not None:
-                self.salida.anotar(
-                    "Nombre definido omitido",
-                    None,
-                    nombre,
-                    f"no sale como fórmula, {motivo}: ={t[:255]}",
-                )
-                continue
-            if "#REF!" in t.upper():
-                continue
-            hojas = {h for h in (_hojas_de(t)) if h is not None}
-            if any(h not in salen for h in hojas):
-                continue
-            if any(h in self.unidos for h in hojas):
-                continue
-            if "!" in nombre:
-                hoja, _, local = nombre.rpartition("!")
-                if hoja not in salen:
-                    continue
-                self.nombres[f"{cita(hoja)}!{local}"] = "=" + t
-            else:
-                self.nombres[nombre] = "=" + t
+            conservado = self._nombre_conservado(nombre, texto, salen)
+            if conservado is not None:
+                self.nombres[conservado[0]] = conservado[1]
         for hoja in self.unidos:
             for r in PUBLICADOS:
                 fila, col = self.maqueta.celda(r)
                 self.nombres[self.nombre_rotulo(hoja, r)] = f"={cita(hoja)}!{dir_celda(fila, col)}"
+
+    def _nombre_conservado(
+        self, nombre: str, texto: str | None, salen: set[str]
+    ) -> tuple[str, str] | None:
+        """(clave, fórmula) del nombre del libro si sale en la devolución; None si se omite."""
+        if nombre.startswith("_xlnm") or "!_xlnm" in nombre:
+            return None
+        t = (texto or "").strip().lstrip("=")
+        if not t:
+            return None
+        motivo = motivo_peligro(t)
+        if motivo is not None:
+            self.salida.anotar(
+                "Nombre definido omitido",
+                None,
+                nombre,
+                f"no sale como fórmula, {motivo}: ={t[:255]}",
+            )
+            return None
+        if "#REF!" in t.upper():
+            return None
+        hojas = {h for h in _hojas_de(t) if h is not None}
+        if any(h not in salen or h in self.unidos for h in hojas):
+            return None
+        if "!" not in nombre:
+            return nombre, "=" + t
+        hoja, _, local = nombre.rpartition("!")
+        if hoja not in salen:
+            return None
+        return f"{cita(hoja)}!{local}", "=" + t
 
     def existe_nombre(self, nombre: str) -> bool:
         u = nombre.upper()
