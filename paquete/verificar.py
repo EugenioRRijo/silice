@@ -192,6 +192,180 @@ def _comprobar_cadena(
 # --- verificar -------------------------------------------------------------------------------
 
 
+class _Curso:
+    """Lo que las comprobaciones de `verificar` se pasan: la entrada, lo ya leído y el estado
+    que va quedando (`estado`/`motivo`/`verificada`/`retirada`, que fija la firma)."""
+
+    def __init__(
+        self,
+        datos: bytes,
+        buscar_empresa: BuscarEmpresa,
+        recibido_en: datetime,
+        mi_empresa: tuple[str | None, str | None],
+    ) -> None:
+        self.datos = datos
+        self.sha = _sha(datos)
+        self.buscar_empresa = buscar_empresa
+        self.recibido_en = recibido_en
+        self.mi_empresa = mi_empresa
+        self.archivos: dict[str, bytes] = {}
+        self.manifiesto: dict[str, Any] = {}
+        self.cadena: Any = None
+        self.estado, self.motivo, self.detalle = NO_VERIFICADO, "sin_firma", ""
+        self.verificada: str | None = None
+        self.retirada = False
+
+    def rechazo(self, detalle: str) -> Verificacion:
+        return _rechazo(self.sha, detalle)
+
+    def resultado(
+        self,
+        estado: str,
+        motivo: str,
+        detalle: str = "",
+        *,
+        cadena: Any = None,
+        verificada: str | None = None,
+        retirada: bool = False,
+        avisos: tuple[str, ...] = (),
+    ) -> Verificacion:
+        return Verificacion(
+            estado,
+            motivo,
+            detalle,
+            self.sha,
+            self.archivos,
+            self.manifiesto,
+            cadena,
+            self.manifiesto.get("empresa"),
+            verificada,
+            retirada=retirada,
+            avisos=avisos,
+        )
+
+
+def _paso_abrir(c: _Curso) -> Verificacion | None:
+    try:
+        c.archivos = abrir_zip(c.datos)
+    except PaqueteRechazado as error:
+        return c.rechazo(str(error))
+    return None
+
+
+def _paso_manifiesto(c: _Curso) -> Verificacion | None:
+    if NOMBRE_MANIFIESTO not in c.archivos:
+        return c.rechazo("El paquete no trae manifiesto.json: no se puede leer.")
+    try:
+        manifiesto = leer_json(c.archivos[NOMBRE_MANIFIESTO])
+    except JsonRechazado as error:
+        return c.rechazo(f"El manifiesto no es un JSON válido: {error}.")
+    if not isinstance(manifiesto, dict) or manifiesto.get("formato") != FORMATO_PAQUETE:
+        return c.rechazo("El archivo no es un paquete de Silice (formato desconocido).")
+    c.manifiesto = manifiesto
+    return None
+
+
+def _paso_version_de_formato(c: _Curso) -> Verificacion | None:
+    if c.manifiesto.get("version_formato") != VERSION_FORMATO:
+        return c.rechazo(
+            f"El paquete es de la versión de formato {c.manifiesto.get('version_formato')!r} "
+            "y esta instalación solo lee la 1. Pida al emisor un paquete compatible."
+        )
+    return None
+
+
+def _paso_integridad(c: _Curso) -> Verificacion | None:
+    alterado = _integridad(c.manifiesto, c.archivos)
+    return None if alterado is None else c.resultado(ALTERADO, "integridad", alterado)
+
+
+def _paso_presupuesto(c: _Curso) -> Verificacion | None:
+    """Límites de lectura del documento (S3 §8.4): JSON estricto, 64 niveles y 200 000 filas."""
+    try:
+        presupuesto = leer_json(c.archivos["presupuesto.json"])
+    except JsonRechazado as error:
+        return c.rechazo(f"presupuesto.json no es un JSON válido: {error}.")
+    if isinstance(presupuesto, dict) and contar_filas(presupuesto) > LIMITE_FILAS:
+        return c.rechazo(
+            f"presupuesto.json trae más de {LIMITE_FILAS} renglones y líneas de composición."
+        )
+    return None
+
+
+def _estado_de_la_clave(c: _Curso, conocida: EmpresaConocida) -> None:
+    """Fija el estado según la clave registrada cuya firma ya valió."""
+    if conocida.estado == "revocada":
+        c.estado, c.motivo = NO_VERIFICADO, "revocada"
+    elif conocida.estado == "retirada":
+        antes = conocida.fecha_estado is not None and c.recibido_en < conocida.fecha_estado
+        c.estado, c.motivo = (
+            (VERIFICADO, "retirada") if antes else (NO_VERIFICADO, "retirada_tarde")
+        )
+        c.verificada, c.retirada = (conocida.empresa if antes else None), antes
+    else:
+        c.estado, c.motivo, c.verificada = VERIFICADO, "firma_valida", conocida.empresa
+
+
+def _paso_firma(c: _Curso) -> Verificacion | None:
+    firmado = c.archivos.get(NOMBRE_FIRMA)
+    if firmado is None:
+        return None
+    huella_clave = c.manifiesto.get("huella_clave")
+    if len(firmado) != 64 or not huella_clave:
+        return c.resultado(ALTERADO, "firma", "firma.ed25519 no es una firma válida")
+    conocida = c.buscar_empresa(huella_clave)
+    if conocida is None:
+        c.estado, c.motivo = NO_VERIFICADO, "empresa_no_registrada"
+    elif not firma.verificar(
+        conocida.publica, firma.DOMINIO_PAQUETE, c.archivos[NOMBRE_MANIFIESTO], firmado
+    ):
+        return c.resultado(ALTERADO, "firma", "la firma no es válida con la clave registrada")
+    else:
+        _estado_de_la_clave(c, conocida)
+    return None
+
+
+def _paso_cadena(c: _Curso) -> Verificacion | None:
+    try:
+        cadena = leer_json(c.archivos["cadena.json"])
+    except JsonRechazado as error:
+        return c.resultado(ALTERADO, "cadena", f"cadena.json no es un JSON válido: {error}")
+    c.cadena = cadena
+    fallo = _comprobar_cadena(cadena, c.manifiesto, c.archivos)
+    return None if fallo is None else c.resultado(ALTERADO, "cadena", fallo, cadena=cadena)
+
+
+def _paso_marca(c: _Curso) -> Verificacion | None:
+    incoherente = _marca_incoherente(c.manifiesto, c.archivos)
+    if incoherente is None:
+        return None
+    return c.resultado(ALTERADO, "marca", incoherente, cadena=c.cadena)
+
+
+# El orden es el de la verificación: la primera que falla es la que se informa.
+_PASOS = (
+    _paso_abrir,
+    _paso_manifiesto,
+    _paso_version_de_formato,
+    _paso_integridad,
+    _paso_presupuesto,
+    _paso_firma,
+    _paso_cadena,
+    _paso_marca,
+)
+
+
+def _avisos(c: _Curso) -> tuple[str, ...]:
+    avisos = []
+    nombre_mio, huella_mia = c.mi_empresa
+    destinatario = c.manifiesto.get("destinatario")
+    if destinatario and destinatario not in {nombre_mio, huella_mia}:
+        avisos.append(f"Este paquete se emitió para {destinatario}.")
+    if c.retirada:
+        avisos.append("La clave del emisor se retiró después de que usted recibió este paquete.")
+    return tuple(avisos)
+
+
 def verificar(
     datos: bytes,
     *,
@@ -201,102 +375,19 @@ def verificar(
 ) -> Verificacion:
     """El estado de `datos`. `mi_empresa` = (nombre, huella de clave) de la instalación que
     recibe, para avisar si el paquete se emitió para otra empresa (23g)."""
-    sha = _sha(datos)
-    try:
-        archivos = abrir_zip(datos)
-    except PaqueteRechazado as error:
-        return _rechazo(sha, str(error))
-    if NOMBRE_MANIFIESTO not in archivos:
-        return _rechazo(sha, "El paquete no trae manifiesto.json: no se puede leer.")
-    try:
-        manifiesto = leer_json(archivos[NOMBRE_MANIFIESTO])
-    except JsonRechazado as error:
-        return _rechazo(sha, f"El manifiesto no es un JSON válido: {error}.")
-    if not isinstance(manifiesto, dict) or manifiesto.get("formato") != FORMATO_PAQUETE:
-        return _rechazo(sha, "El archivo no es un paquete de Silice (formato desconocido).")
-    if manifiesto.get("version_formato") != VERSION_FORMATO:
-        return _rechazo(
-            sha,
-            f"El paquete es de la versión de formato {manifiesto.get('version_formato')!r} "
-            "y esta instalación solo lee la 1. Pida al emisor un paquete compatible.",
-        )
-    declarada = manifiesto.get("empresa")
-    huella_clave = manifiesto.get("huella_clave")
-
-    def resultado(estado: str, motivo: str, detalle: str = "", **mas) -> Verificacion:
-        return Verificacion(
-            estado,
-            motivo,
-            detalle,
-            sha,
-            archivos,
-            manifiesto,
-            mas.pop("cadena", None),
-            declarada,
-            mas.pop("verificada", None),
-            **mas,
-        )
-
-    alterado = _integridad(manifiesto, archivos)
-    if alterado is not None:
-        return resultado(ALTERADO, "integridad", alterado)
-    # Límites de lectura del documento (S3 §8.4): JSON estricto, 64 niveles y 200 000 filas.
-    try:
-        presupuesto = leer_json(archivos["presupuesto.json"])
-    except JsonRechazado as error:
-        return _rechazo(sha, f"presupuesto.json no es un JSON válido: {error}.")
-    if isinstance(presupuesto, dict) and contar_filas(presupuesto) > LIMITE_FILAS:
-        return _rechazo(
-            sha, f"presupuesto.json trae más de {LIMITE_FILAS} renglones y líneas de composición."
-        )
-    firmado = archivos.get(NOMBRE_FIRMA)
-    manifiesto_bytes = archivos[NOMBRE_MANIFIESTO]
-    estado, motivo, detalle, verificada, retirada = NO_VERIFICADO, "sin_firma", "", None, False
-    if firmado is not None:
-        if len(firmado) != 64 or not huella_clave:
-            return resultado(ALTERADO, "firma", "firma.ed25519 no es una firma válida")
-        conocida = buscar_empresa(huella_clave)
-        if conocida is None:
-            estado, motivo = NO_VERIFICADO, "empresa_no_registrada"
-        elif not firma.verificar(
-            conocida.publica, firma.DOMINIO_PAQUETE, manifiesto_bytes, firmado
-        ):
-            return resultado(ALTERADO, "firma", "la firma no es válida con la clave registrada")
-        elif conocida.estado == "revocada":
-            estado, motivo = NO_VERIFICADO, "revocada"
-        elif conocida.estado == "retirada":
-            antes = conocida.fecha_estado is not None and recibido_en < conocida.fecha_estado
-            estado, motivo = (
-                (VERIFICADO, "retirada") if antes else (NO_VERIFICADO, "retirada_tarde")
-            )
-            verificada, retirada = (conocida.empresa if antes else None), antes
-        else:
-            estado, motivo, verificada = VERIFICADO, "firma_valida", conocida.empresa
-    try:
-        cadena = leer_json(archivos["cadena.json"])
-    except JsonRechazado as error:
-        return resultado(ALTERADO, "cadena", f"cadena.json no es un JSON válido: {error}")
-    fallo = _comprobar_cadena(cadena, manifiesto, archivos)
-    if fallo is not None:
-        return resultado(ALTERADO, "cadena", fallo, cadena=cadena)
-    incoherente = _marca_incoherente(manifiesto, archivos)
-    if incoherente is not None:
-        return resultado(ALTERADO, "marca", incoherente, cadena=cadena)
-    avisos = []
-    nombre_mio, huella_mia = mi_empresa
-    destinatario = manifiesto.get("destinatario")
-    if destinatario and destinatario not in {nombre_mio, huella_mia}:
-        avisos.append(f"Este paquete se emitió para {destinatario}.")
-    if retirada:
-        avisos.append("La clave del emisor se retiró después de que usted recibió este paquete.")
-    return resultado(
-        estado,
-        motivo,
-        detalle,
-        cadena=cadena,
-        verificada=verificada,
-        retirada=retirada,
-        avisos=tuple(avisos),
+    curso = _Curso(datos, buscar_empresa, recibido_en, mi_empresa)
+    for paso in _PASOS:
+        resultado = paso(curso)
+        if resultado is not None:
+            return resultado
+    return curso.resultado(
+        curso.estado,
+        curso.motivo,
+        curso.detalle,
+        cadena=curso.cadena,
+        verificada=curso.verificada,
+        retirada=curso.retirada,
+        avisos=_avisos(curso),
     )
 
 
