@@ -5,6 +5,8 @@ guardia agrega: el codigo de salida y que una base inexistente nunca pase como r
 `test_meta_alpha.py`, ninguna prueba ejecuta git: `veredicto` recibe los datos ya leidos.
 """
 
+import pytest
+
 from scripts import guardia_nucleo
 
 
@@ -112,3 +114,116 @@ def test_una_rama_de_adaptador_fusionada_a_main_con_core_sigue_fallando(tmp_path
 
     assert len(ramas) == 1
     assert ramas[0][1] == ["core/a.py"]
+
+
+# --- Incorporar un dominio = crear su directorio de primer nivel (NORMAS:44 y :168; 2026-12-07) ---
+
+
+def _repo_con_rama_fusionada(repo, monkeypatch, base, cambios):
+    """Repo con `base` en main; la rama aplica `cambios` (lista de commits) y se fusiona en main.
+
+    `base` y cada commit de `cambios` son diccionarios {ruta: texto}. Devuelve `linea-base`.
+    """
+    from scripts import meta_alpha
+
+    monkeypatch.setattr(meta_alpha, "RAIZ", repo)
+    _git_en(repo, "init", "-q", "-b", "main")
+    for ruta, texto in base.items():
+        _escribir(repo, ruta, texto)
+    _git_en(repo, "add", "-A")
+    _git_en(repo, "commit", "-q", "-m", "base")
+    _git_en(repo, "branch", "linea-base")
+    _git_en(repo, "switch", "-q", "-c", "rama")
+    for i, commit in enumerate(cambios):
+        for ruta, texto in commit.items():
+            if texto is None:
+                _git_en(repo, "rm", "-q", ruta)
+            else:
+                _escribir(repo, ruta, texto)
+        _git_en(repo, "add", "-A")
+        _git_en(repo, "commit", "-q", "-m", f"commit {i}")
+    _git_en(repo, "switch", "-q", "main")
+    _git_en(repo, "merge", "-q", "--no-ff", "-m", "fusion de rama", "rama")
+    return "linea-base"
+
+
+def test_partir_un_adaptador_existente_y_cambiar_core_en_otro_commit_no_es_un_dominio_nuevo(
+    tmp_path, monkeypatch
+):
+    """adapters/dom/a.py -> adapters/dom/a/{__init__,x,y}.py agrega archivos en un dominio que
+    ya existia; con core/ cambiado en otro commit la guardia debe aceptarla (NORMAS:44, :168).
+    """
+    from scripts import meta_alpha
+
+    base = _repo_con_rama_fusionada(
+        tmp_path,
+        monkeypatch,
+        {"core/a.py": "x = 1\n", "adapters/dom/a.py": "a = 1\n"},
+        [
+            {
+                "adapters/dom/a.py": None,
+                "adapters/dom/a/__init__.py": "a = 1\n",
+                "adapters/dom/a/x.py": "x = 1\n",
+                "adapters/dom/a/y.py": "y = 1\n",
+            },
+            {"core/a.py": "x = 2\n"},
+        ],
+    )
+
+    assert meta_alpha._ramas_adaptador(base) == []
+
+
+@pytest.mark.parametrize(
+    "nuevo",
+    ["adapters/nuevo/a.py", "ml/nuevo/a.py", "adapters/suelto.py", "ml/suelto.py"],
+)
+def test_crear_un_directorio_o_archivo_de_primer_nivel_y_cambiar_core_sigue_fallando(
+    tmp_path, monkeypatch, nuevo
+):
+    from scripts import meta_alpha
+
+    base = _repo_con_rama_fusionada(
+        tmp_path,
+        monkeypatch,
+        {"core/a.py": "x = 1\n", "adapters/dom/a.py": "a = 1\n", "ml/viejo/m.py": "m = 1\n"},
+        [{nuevo: "n = 1\n"}, {"core/a.py": "x = 2\n"}],
+    )
+
+    ramas = meta_alpha._ramas_adaptador(base)
+
+    assert len(ramas) == 1
+    assert ramas[0][1] == ["core/a.py"]
+
+
+def test_crear_un_dominio_nuevo_sin_tocar_core_es_correcto(tmp_path, monkeypatch):
+    from scripts import meta_alpha
+
+    base = _repo_con_rama_fusionada(
+        tmp_path,
+        monkeypatch,
+        {"core/a.py": "x = 1\n"},
+        [{"adapters/nuevo/a.py": "n = 1\n"}],
+    )
+
+    ramas = meta_alpha._ramas_adaptador(base)
+
+    assert len(ramas) == 1
+    assert ramas[0][1] == []
+    estado, _ = meta_alpha.estado_nucleo_intacto([], ramas)
+    assert estado == meta_alpha.Estado.OK
+
+
+def test_un_commit_que_toca_adapters_y_core_a_la_vez_sigue_fallando(tmp_path, monkeypatch):
+    """La regla por commit no cambia, aunque el adaptador ya existiera."""
+    from scripts import meta_alpha
+
+    base = _repo_con_rama_fusionada(
+        tmp_path,
+        monkeypatch,
+        {"core/a.py": "x = 1\n", "adapters/dom/a.py": "a = 1\n"},
+        [{"adapters/dom/a.py": "a = 2\n", "core/a.py": "x = 2\n"}],
+    )
+
+    estado, _ = meta_alpha.estado_nucleo_intacto(meta_alpha._commits_nucleo_intacto(base), [])
+
+    assert estado == meta_alpha.Estado.FALLA
