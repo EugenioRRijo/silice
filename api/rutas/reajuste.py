@@ -29,7 +29,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 
-from api.dependencias import SesionDeEscrituraDep, SesionDep
+from api.dependencias import USUARIO_API, SesionDeEscrituraDep, SesionDep
 from api.esquemas_partidas import PartidasDelContratoRespuesta, partidas_a_respuesta
 from api.sesion_web import ahora, exigir_clave_o_sesion
 from api.sin_eco import RutaSinEco
@@ -86,7 +86,6 @@ class ClausulaTextos(BaseModel):
     fuente_r: Texto = ""
     r_en_comprobacion: Texto = "no"
     fuente: Texto = ""
-    responsable: Texto = ""
 
 
 class EstudioPeticion(BaseModel):
@@ -101,7 +100,6 @@ class EstudioPeticion(BaseModel):
 
 class GuardarPeticion(EstudioPeticion):
     fuente: Texto = ""
-    responsable: Texto = ""
     reemplaza_a: int | None = None
 
 
@@ -152,7 +150,9 @@ def _proyecto_existente(sesion, nombre: str) -> None:
 
 
 def _quien(activa: SesionActiva | None) -> str:
-    return "" if activa is None else activa.usuario
+    """RF-82: quien firma lo que se guarda es la persona de la sesión o, con clave, la API; nunca
+    un campo del cuerpo."""
+    return USUARIO_API if activa is None else activa.usuario
 
 
 def _preparar(
@@ -166,7 +166,7 @@ def _preparar(
     """Cláusula, periodos y resultado en memoria (nada queda escrito). `HojaInvalida` → 422.
     `en_la_transaccion`: la de `guardar`, que escribe después sin soltar el bloqueo."""
     campos = p.clausula.model_dump()
-    campos["responsable"] = campos["responsable"].strip() or _quien(activa)
+    campos["responsable"] = _quien(activa)
     try:
         clausula = logica.clausula_desde_textos(campos, p.componentes)
         if p.con_valuaciones:
@@ -337,7 +337,7 @@ def guardar(
     # responde son los del estudio que se guarda.
     dia = ahora().date()
     clausula, periodos, resultado = _preparar(sesion, peticion, activa, dia, en_la_transaccion=True)
-    responsable = peticion.responsable.strip() or _quien(activa)
+    responsable = _quien(activa)
     opciones = {
         "fecha_calculo": dia,
         "fuente": peticion.fuente,

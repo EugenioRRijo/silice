@@ -455,7 +455,7 @@ describe("Reajuste de precios", () => {
     expect(screen.queryByRole("table", { name: "Resultado: escalatoria frente a comprobación directa" })).not.toBeInTheDocument();
   });
 
-  test("guardar manda la fuente y el responsable y dice el número del estudio", async () => {
+  test("guardar manda la fuente sin responsable (lo pone la sesión, RF-82) y dice el número del estudio", async () => {
     const u = userEvent.setup();
     montar();
     await screen.findByLabelText("Versión del contrato");
@@ -463,12 +463,12 @@ describe("Reajuste de precios", () => {
     await u.click(screen.getByRole("button", { name: "Calcular" }));
     await screen.findByLabelText("Fuente del estudio");
     await u.type(screen.getByLabelText("Fuente del estudio"), "memoria");
-    await u.type(screen.getByLabelText("Responsable del estudio"), "Ing. Prueba");
+    expect(screen.queryByLabelText("Responsable del estudio")).not.toBeInTheDocument();
     await u.click(screen.getByRole("button", { name: "Guardar estudio" }));
     expect(await screen.findByText("Estudio 7 guardado (cerrado).")).toBeInTheDocument();
     const cuerpo = post("/v1/reajuste/guardar") as Record<string, unknown>;
     expect(cuerpo.fuente).toBe("memoria");
-    expect(cuerpo.responsable).toBe("Ing. Prueba");
+    expect(cuerpo).not.toHaveProperty("responsable");
     expect(cuerpo.reemplaza_a).toBeNull();
   });
 
