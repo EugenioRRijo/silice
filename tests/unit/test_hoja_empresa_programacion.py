@@ -139,3 +139,35 @@ def test_no_extiende_si_pasa_de_xfd_y_lo_anota() -> None:
             "Excel); el bloque se dejó con sus 4 semanas",
         )
     ]
+
+
+def test_el_tope_de_min_sube_con_el_bloque_solo_si_es_el_numero_de_semanas() -> None:
+    # Bloque de 4 semanas (C3:F3), obra de 30 días con semanas de 2 días: 15 semanas, 11 añadidas.
+    ctx, ev, _h, otra = _armar()
+    otra.celdas[(5, 1)] = CeldaSalida(formula="=SUM(CRONOGRAMA!$C$3:$F$3)+MIN(N($C$4),4)")
+    otra.celdas[(6, 1)] = CeldaSalida(formula="=SUM(CRONOGRAMA!$C$3:$F$3)+MIN(N($C$4),5)")
+    assert extender_semanas(ctx, ev) == 11
+    # el rango pasa de F a Q (4 + 11 = 15 semanas) y el tope 4 pasa a 15
+    assert otra.celdas[(5, 1)].formula == "=SUM(CRONOGRAMA!$C$3:$Q$3)+MIN(N($C$4),15)"
+    # un tope que no es el número de semanas no se toca
+    assert otra.celdas[(6, 1)].formula == "=SUM(CRONOGRAMA!$C$3:$Q$3)+MIN(N($C$4),5)"
+
+
+def test_cociente_que_desborda_el_contexto_decimal_no_extiende_y_lo_anota() -> None:
+    # 1E+999990 / 1E-999990 = 1E+1999980 supera Emax: Decimal lanza Overflow (ArithmeticError).
+    ctx, ev, h, _o = _armar(fin=0, dsem=0)
+    h.celdas[(1, 1)] = CeldaSalida(valor=D("1E-999990"))
+    h.celdas[(4, 2)] = CeldaSalida(valor=D("1E+999990"))
+    n_celdas = len(h.celdas)
+    assert extender_semanas(ctx, ev) == 0
+    assert len(h.celdas) == n_celdas
+    assert [n.dato for n in ctx.salida.notas] == ["Semanas del cronograma no añadidas"]
+
+
+def test_cociente_no_finito_no_extiende_y_lo_anota() -> None:
+    ctx, ev, h, _o = _armar()
+    h.celdas[(4, 2)] = CeldaSalida(valor=D("Infinity"))
+    n_celdas = len(h.celdas)
+    assert extender_semanas(ctx, ev) == 0
+    assert len(h.celdas) == n_celdas
+    assert [n.dato for n in ctx.salida.notas] == ["Semanas del cronograma no añadidas"]
