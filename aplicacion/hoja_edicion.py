@@ -500,27 +500,46 @@ def editar_apu(
         editado = cambiar_borrador(sesion, huella, id, rev, construir)
         if trazas is None:
             return editado
-        if not trazas and partida not in editado.desperdicios:
-            # todo lo enviado es lo de la base («Aplicar» sin tocar el desglose; veredicto A,
-            # hallazgo 3, y revisión de Neon, hallazgo 1): nada que anotar en el borrador
-            return editado
-        if otro_desglose:  # la composicion quedo igual: el reemplazo sube el rev y vacia la cache
-            editado = hoja_borradores.reemplazar(huella, id, editado.borrador, rev)
-        elif editado.vigentes_del_desperdicio.get(partida) != vigentes:
-            editado.calculo = None  # la cuenta de cambios se hace contra otras vigentes
-        if trazas:
-            editado.desperdicios = {**editado.desperdicios, partida: trazas}
-            editado.vigentes_del_desperdicio = {
-                **editado.vigentes_del_desperdicio,
-                partida: vigentes,
-            }
-        else:  # el desglose volvio a ser el de la base: sale del borrador
-            editado.calculo = None
-            editado.desperdicios = {c: t for c, t in editado.desperdicios.items() if c != partida}
-            editado.vigentes_del_desperdicio = {
-                c: t for c, t in editado.vigentes_del_desperdicio.items() if c != partida
-            }
+        return _anotar_trazas(
+            huella, id, rev, partida, editado, trazas, vigentes, otro_desglose=otro_desglose
+        )
+
+
+def _anotar_trazas(
+    huella: str,
+    id: str,
+    rev: int,
+    partida: str,
+    editado: BorradorVivo,
+    trazas: tuple[TrazaDesperdicio, ...],
+    vigentes: tuple[TrazaDesperdicio, ...],
+    *,
+    otro_desglose: bool,
+) -> BorradorVivo:
+    """Lo que `editar_apu` hace con el desglose tras editar la composicion (con el cerrojo del
+    borrador tomado): anota las `trazas` de la partida, o las saca si volvieron a ser las de la
+    base."""
+    if not trazas and partida not in editado.desperdicios:
+        # todo lo enviado es lo de la base («Aplicar» sin tocar el desglose; veredicto A,
+        # hallazgo 3, y revisión de Neon, hallazgo 1): nada que anotar en el borrador
         return editado
+    if otro_desglose:  # la composicion quedo igual: el reemplazo sube el rev y vacia la cache
+        editado = hoja_borradores.reemplazar(huella, id, editado.borrador, rev)
+    elif editado.vigentes_del_desperdicio.get(partida) != vigentes:
+        editado.calculo = None  # la cuenta de cambios se hace contra otras vigentes
+    if trazas:
+        editado.desperdicios = {**editado.desperdicios, partida: trazas}
+        editado.vigentes_del_desperdicio = {
+            **editado.vigentes_del_desperdicio,
+            partida: vigentes,
+        }
+    else:  # el desglose volvio a ser el de la base: sale del borrador
+        editado.calculo = None
+        editado.desperdicios = {c: t for c, t in editado.desperdicios.items() if c != partida}
+        editado.vigentes_del_desperdicio = {
+            c: t for c, t in editado.vigentes_del_desperdicio.items() if c != partida
+        }
+    return editado
 
 
 def _otro_desglose(

@@ -462,6 +462,23 @@ def _texto_minimo(manifiesto: dict, clave: str) -> str:
     return valor
 
 
+def _datos_minimos(m: dict, cadena: dict) -> tuple[datetime, str, str, str, list[list[str]]]:
+    """Emisión, obra, código, id y [código, huella] de cada eslabón; `KeyError`, `ValueError` o
+    `TypeError` si el manifiesto o la cadena no traen lo mínimo."""
+    textos = (_texto_minimo(m, k) for k in ("proyecto", "codigo", "paquete_id"))
+    return (_emitido(m), *textos, [[e["codigo"], e["huella_eslabon"]] for e in cadena["eslabones"]])
+
+
+def _sin_emision_ni_obra(m: dict) -> bool:
+    """True si el manifiesto no trae una emisión ni una obra legibles."""
+    try:
+        _emitido(m)
+        _texto_minimo(m, "proyecto")
+    except (KeyError, ValueError, TypeError):
+        return True
+    return False
+
+
 def _como_ya_recibido(
     v: Verificacion, existente: Mapping[str, Any], m: Mapping[str, Any], anexos_huellas, previos
 ) -> Recibido:
@@ -508,23 +525,13 @@ def recibir(
     )
     if v.cadena is not None and not _cadena_legible(v.cadena):
         v = replace(v, cadena=None)
-    if v.legible and v.manifiesto is not None:
-        try:
-            _emitido(v.manifiesto)
-            _texto_minimo(v.manifiesto, "proyecto")
-        except (KeyError, ValueError, TypeError):
-            return Recibido(_sin_datos_minimos(v), 0, Path(), False, (), "")
+    if v.legible and v.manifiesto is not None and _sin_emision_ni_obra(v.manifiesto):
+        return Recibido(_sin_datos_minimos(v), 0, Path(), False, (), "")
     if not v.legible or v.cadena is None or v.manifiesto is None:
         return Recibido(v, 0, Path(), False, (), "")
     m = v.manifiesto
     try:
-        emitido = _emitido(m)
-        proyecto, codigo, paquete_id = (
-            _texto_minimo(m, "proyecto"),
-            _texto_minimo(m, "codigo"),
-            _texto_minimo(m, "paquete_id"),
-        )
-        eslabones = [[e["codigo"], e["huella_eslabon"]] for e in v.cadena["eslabones"]]
+        emitido, proyecto, codigo, paquete_id, eslabones = _datos_minimos(m, v.cadena)
     except (KeyError, ValueError, TypeError):
         return Recibido(_sin_datos_minimos(v), 0, Path(), False, (), "")
     huella_clave = str(m.get("huella_clave") or "")

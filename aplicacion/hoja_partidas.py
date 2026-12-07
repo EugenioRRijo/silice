@@ -139,30 +139,18 @@ def traducir_calculo(texto: str) -> str:
     y con `MENSAJE_CIFRA` si una cifra no sigue la regla (también dos cifras separadas solo por
     un espacio, «1 234»).
     """
-    limpio = texto.strip(BLANCOS)
-    if not limpio:
-        raise CalculoInvalido(CALCULO_VACIO)
-    if len(limpio) > LARGO_MAXIMO:
-        raise CalculoInvalido(CALCULO_LARGO)
-    if any(c not in _CARACTERES_DE_CIFRA and c not in _SIGNOS and c not in BLANCOS for c in limpio):
-        raise CalculoInvalido(SOLO_ARITMETICA)
+    limpio = _texto_aritmetico(texto)
     partes: list[str] = []
     tras_cifra = False
     i = 0
     while i < len(limpio):
         caracter = limpio[i]
         if caracter in _CARACTERES_DE_CIFRA:
-            fin = i
-            while fin < len(limpio) and limpio[fin] in _CARACTERES_DE_CIFRA:
-                fin += 1
             if tras_cifra:
                 raise CalculoInvalido(MENSAJE_CIFRA)
-            try:
-                valor = cifra_escrita(limpio[i:fin])
-            except CifraInvalida as error:
-                raise CalculoInvalido(MENSAJE_CIFRA) from error
-            partes.append(format(valor, "f"))
-            tras_cifra, i = True, fin
+            cifra, i = _cifra_traducida(limpio, i)
+            partes.append(cifra)
+            tras_cifra = True
         elif caracter in BLANCOS:
             i += 1
         else:
@@ -172,6 +160,31 @@ def traducir_calculo(texto: str) -> str:
     if "**" in traducido or "//" in traducido:
         raise CalculoInvalido(SOLO_ARITMETICA)
     return traducido
+
+
+def _texto_aritmetico(texto: str) -> str:
+    """El texto sin los blancos de los bordes, ya revisado: no vacío, no largo y solo con cifras,
+    signos y blancos (en ese orden)."""
+    limpio = texto.strip(BLANCOS)
+    if not limpio:
+        raise CalculoInvalido(CALCULO_VACIO)
+    if len(limpio) > LARGO_MAXIMO:
+        raise CalculoInvalido(CALCULO_LARGO)
+    if any(c not in _CARACTERES_DE_CIFRA and c not in _SIGNOS and c not in BLANCOS for c in limpio):
+        raise CalculoInvalido(SOLO_ARITMETICA)
+    return limpio
+
+
+def _cifra_traducida(limpio: str, inicio: int) -> tuple[str, int]:
+    """La cifra que empieza en `inicio` con punto decimal y sin miles, y dónde termina."""
+    fin = inicio
+    while fin < len(limpio) and limpio[fin] in _CARACTERES_DE_CIFRA:
+        fin += 1
+    try:
+        valor = cifra_escrita(limpio[inicio:fin])
+    except CifraInvalida as error:
+        raise CalculoInvalido(MENSAJE_CIFRA) from error
+    return format(valor, "f"), fin
 
 
 def _coinciden(cantidad: Decimal, resultado: Decimal) -> bool:
@@ -389,38 +402,64 @@ def _cifra_de_regla(nodo: ast.expr, regla: str) -> Decimal:
 def _nodo(nodo: ast.expr, regla: str, parametros: Mapping[str, Decimal]) -> tuple[str, int]:
     """El cálculo de `nodo` y su precedencia, o `_NoEsCalculo`."""
     if isinstance(nodo, ast.Constant):
-        if isinstance(nodo.value, bool) or not isinstance(nodo.value, int | float):
-            raise _NoEsCalculo
-        return _escrito(texto_de_cifra(_cifra_de_regla(nodo, regla)), _ATOMO)
+        return _nodo_cifra(nodo, regla)
     if isinstance(nodo, ast.Name):
-        valor = parametros.get(nodo.id)
-        if valor is None or not valor.is_finite():
-            raise _NoEsCalculo
-        texto = texto_de_cifra(valor)
-        return _escrito(f"({texto})" if valor < 0 else texto, _ATOMO)
+        return _nodo_parametro(nodo, parametros)
     if isinstance(nodo, ast.UnaryOp) and isinstance(nodo.op, ast.UAdd | ast.USub):
-        texto, precedencia = _nodo(nodo.operand, regla, parametros)
-        if isinstance(nodo.op, ast.UAdd):
-            return texto, precedencia
-        return _escrito(f"(-{_entre_parentesis(texto, precedencia, _ATOMO)})", _ATOMO)
+        return _nodo_con_signo(nodo, regla, parametros)
     if not isinstance(nodo, ast.BinOp):
         raise _NoEsCalculo
     if isinstance(nodo.op, ast.Pow):
-        exponente = nodo.right
-        if not (
-            isinstance(exponente, ast.Constant)
-            and type(exponente.value) is int
-            and 0 <= exponente.value <= _POTENCIA_MAXIMA
-        ):
-            raise _NoEsCalculo
-        # la base se revisa siempre: «desconocido**0» o «f(x)**0» no son cálculo, aunque valgan 1
-        texto, precedencia = _nodo(nodo.left, regla, parametros)
-        if exponente.value == 0:
-            return "1", _ATOMO
-        base = _entre_parentesis(texto, precedencia, _ATOMO)
-        if exponente.value == 1:
-            return _escrito(f"({texto})" if precedencia < _ATOMO else base, _ATOMO)
-        return _escrito("(" + "*".join([base] * exponente.value) + ")", _ATOMO)
+        return _nodo_potencia(nodo, regla, parametros)
+    return _nodo_operacion(nodo, regla, parametros)
+
+
+def _nodo_cifra(nodo: ast.Constant, regla: str) -> tuple[str, int]:
+    if isinstance(nodo.value, bool) or not isinstance(nodo.value, int | float):
+        raise _NoEsCalculo
+    return _escrito(texto_de_cifra(_cifra_de_regla(nodo, regla)), _ATOMO)
+
+
+def _nodo_parametro(nodo: ast.Name, parametros: Mapping[str, Decimal]) -> tuple[str, int]:
+    valor = parametros.get(nodo.id)
+    if valor is None or not valor.is_finite():
+        raise _NoEsCalculo
+    texto = texto_de_cifra(valor)
+    return _escrito(f"({texto})" if valor < 0 else texto, _ATOMO)
+
+
+def _nodo_con_signo(
+    nodo: ast.UnaryOp, regla: str, parametros: Mapping[str, Decimal]
+) -> tuple[str, int]:
+    texto, precedencia = _nodo(nodo.operand, regla, parametros)
+    if isinstance(nodo.op, ast.UAdd):
+        return texto, precedencia
+    return _escrito(f"(-{_entre_parentesis(texto, precedencia, _ATOMO)})", _ATOMO)
+
+
+def _nodo_potencia(
+    nodo: ast.BinOp, regla: str, parametros: Mapping[str, Decimal]
+) -> tuple[str, int]:
+    exponente = nodo.right
+    if not (
+        isinstance(exponente, ast.Constant)
+        and type(exponente.value) is int
+        and 0 <= exponente.value <= _POTENCIA_MAXIMA
+    ):
+        raise _NoEsCalculo
+    # la base se revisa siempre: «desconocido**0» o «f(x)**0» no son cálculo, aunque valgan 1
+    texto, precedencia = _nodo(nodo.left, regla, parametros)
+    if exponente.value == 0:
+        return "1", _ATOMO
+    base = _entre_parentesis(texto, precedencia, _ATOMO)
+    if exponente.value == 1:
+        return _escrito(f"({texto})" if precedencia < _ATOMO else base, _ATOMO)
+    return _escrito("(" + "*".join([base] * exponente.value) + ")", _ATOMO)
+
+
+def _nodo_operacion(
+    nodo: ast.BinOp, regla: str, parametros: Mapping[str, Decimal]
+) -> tuple[str, int]:
     operacion = _OPERACIONES.get(type(nodo.op))
     if operacion is None:
         raise _NoEsCalculo

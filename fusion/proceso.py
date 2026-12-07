@@ -615,6 +615,17 @@ def procesar_libro(
         ) from exc
 
 
+def _origen_de_la_fecha(
+    libro: LibroLeido, fecha_libro: date | None, fecha_portada: date | None
+) -> str:
+    """De dónde sale la fecha del libro, para la TRAZABILIDAD."""
+    if fecha_libro is not None:
+        return "dada por el usuario"
+    if fecha_portada is not None:
+        return f"PORTADA: «{libro.portada.fecha_texto}»"
+    return f"PORTADA: «{libro.portada.fecha_texto}» (no legible)"
+
+
 def _procesar(
     libro: LibroLeido,
     datos: bytes,
@@ -630,12 +641,7 @@ def _procesar(
     perfil = cargar_perfil(libro.perfil)
     fecha_portada = fecha_del_libro(libro)
     fecha = fecha_libro or fecha_portada
-    if fecha_libro is not None:
-        origen_fecha = "dada por el usuario"
-    elif fecha_portada is not None:
-        origen_fecha = f"PORTADA: «{libro.portada.fecha_texto}»"
-    else:
-        origen_fecha = f"PORTADA: «{libro.portada.fecha_texto}» (no legible)"
+    origen_fecha = _origen_de_la_fecha(libro, fecha_libro, fecha_portada)
 
     hoja = hoja_presupuesto(libro, perfil)
     col_pu = perfil.columnas_presupuesto["precio_unitario"]

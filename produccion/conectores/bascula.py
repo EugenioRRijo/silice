@@ -194,6 +194,30 @@ def _grupos_de_miles(grupos: Sequence[str]) -> bool:
     )
 
 
+def _valor_con_ambos_separadores(s: str) -> str:
+    decimal = "." if s.rfind(".") > s.rfind(",") else ","
+    miles = "," if decimal == "." else "."
+    if s.count(decimal) != 1:
+        raise _NumeroIlegibleError
+    entero, fraccion = s.split(decimal)
+    grupos = entero.split(miles)
+    if not _grupos_de_miles(grupos):
+        raise _NumeroIlegibleError
+    return "".join(grupos) + "." + fraccion
+
+
+def _valor_con_un_separador(s: str, separador: str) -> str:
+    if s.count(separador) > 1:
+        grupos = s.split(separador)
+        if not _grupos_de_miles(grupos):
+            raise _NumeroIlegibleError
+        return "".join(grupos)
+    entero, fraccion = s.split(separador)
+    if len(fraccion) == 3 and 1 <= len(entero) <= 3 and not entero.startswith("0"):
+        raise _NumeroAmbiguoError
+    return entero + "." + fraccion
+
+
 def _numero_de_texto(texto: str) -> Decimal:
     s = texto.strip()
     signo = ""
@@ -203,27 +227,9 @@ def _numero_de_texto(texto: str) -> Decimal:
         raise _NumeroIlegibleError
     puntos, comas = s.count("."), s.count(",")
     if puntos and comas:
-        decimal = "." if s.rfind(".") > s.rfind(",") else ","
-        miles = "," if decimal == "." else "."
-        if s.count(decimal) != 1:
-            raise _NumeroIlegibleError
-        entero, fraccion = s.split(decimal)
-        grupos = entero.split(miles)
-        if not _grupos_de_miles(grupos):
-            raise _NumeroIlegibleError
-        valor = "".join(grupos) + "." + fraccion
+        valor = _valor_con_ambos_separadores(s)
     elif puntos or comas:
-        separador = "." if puntos else ","
-        if s.count(separador) > 1:
-            grupos = s.split(separador)
-            if not _grupos_de_miles(grupos):
-                raise _NumeroIlegibleError
-            valor = "".join(grupos)
-        else:
-            entero, fraccion = s.split(separador)
-            if len(fraccion) == 3 and 1 <= len(entero) <= 3 and not entero.startswith("0"):
-                raise _NumeroAmbiguoError
-            valor = entero + "." + fraccion
+        valor = _valor_con_un_separador(s, "." if puntos else ",")
     else:
         valor = s
     if sum(c.isdigit() for c in valor) > _MAX_CIFRAS:
@@ -345,6 +351,68 @@ def _celda(fila: Sequence[object], columnas: Mapping[str, int], campo: str) -> o
     return fila[indice]
 
 
+def _dudoso(numero_de_fila: int, textos: Mapping[str, str], motivo: str) -> PesajeDudoso:
+    return PesajeDudoso(
+        fila=numero_de_fila,
+        ticket=textos["ticket"],
+        fecha_texto=textos["fecha"],
+        placa=textos["placa"],
+        material=textos["material"],
+        bruto_texto=textos["bruto"],
+        tara_texto=textos["tara"],
+        neto_texto=textos["neto"],
+        motivo=motivo,
+    )
+
+
+def _motivo_de_fecha(fecha: date | None, fecha_referencia: date) -> str | None:
+    if fecha is None:
+        return "fecha ilegible"
+    if fecha > fecha_referencia:
+        return "fecha futura"
+    return None
+
+
+def _pesos_de_fila(
+    fila: Sequence[object], columnas: Mapping[str, int], con_bruto_y_tara: bool
+) -> dict[str, Decimal] | str:
+    """Los pesos de las columnas presentes, o el motivo de duda de la primera que falla."""
+    pesos: dict[str, Decimal] = {}
+    for campo in ("bruto", "tara", "neto"):
+        if campo not in columnas:
+            continue
+        celda = _celda(fila, columnas, campo)
+        if _vacia(celda):
+            if campo == "neto" and con_bruto_y_tara:
+                continue
+            return "peso ilegible"
+        try:
+            pesos[campo] = _numero(celda)
+        except _NumeroAmbiguoError:
+            return "número ambiguo"
+        except _NumeroIlegibleError:
+            return "peso ilegible"
+    return pesos
+
+
+def _motivo_de_pesos(
+    bruto: Decimal, tara: Decimal, neto_archivo: Decimal | None, con_bruto_y_tara: bool
+) -> str | None:
+    if (
+        bruto < 0
+        or tara < 0
+        or (not con_bruto_y_tara and neto_archivo is not None and neto_archivo < 0)
+    ):
+        return "peso negativo"
+    if not con_bruto_y_tara:
+        return None
+    if tara >= bruto:
+        return "tara mayor o igual que el bruto"
+    if neto_archivo is not None and abs(neto_archivo - (bruto - tara)) > TOLERANCIA_NETO_T:
+        return _MOTIVO_NETO
+    return None
+
+
 def _evaluar(
     fila: Sequence[object],
     columnas: Mapping[str, int],
@@ -358,66 +426,32 @@ def _evaluar(
     textos = {campo: _texto(_celda(fila, columnas, campo)) for campo in CAMPOS}
     ticket = textos["ticket"]
 
-    def dudoso(motivo: str) -> PesajeDudoso:
-        return PesajeDudoso(
-            fila=numero_de_fila,
-            ticket=ticket,
-            fecha_texto=textos["fecha"],
-            placa=textos["placa"],
-            material=textos["material"],
-            bruto_texto=textos["bruto"],
-            tara_texto=textos["tara"],
-            neto_texto=textos["neto"],
-            motivo=motivo,
-        )
-
     if not ticket:
-        return dudoso("falta el ticket")
+        return _dudoso(numero_de_fila, textos, "falta el ticket")
     if ticket in vistos:
-        return dudoso("ticket repetido en el archivo")
+        return _dudoso(numero_de_fila, textos, "ticket repetido en el archivo")
     vistos.add(ticket)
 
     fecha = _fecha(_celda(fila, columnas, "fecha"))
-    if fecha is None:
-        return dudoso("fecha ilegible")
-    if fecha > fecha_referencia:
-        return dudoso("fecha futura")
-    if not textos["material"]:
-        return dudoso("falta el material")
+    motivo = _motivo_de_fecha(fecha, fecha_referencia)
+    if motivo is None and not textos["material"]:
+        motivo = "falta el material"
+    if motivo is not None or fecha is None:
+        return _dudoso(numero_de_fila, textos, motivo or "fecha ilegible")
 
     con_bruto_y_tara = "bruto" in columnas and "tara" in columnas
-    pesos: dict[str, Decimal] = {}
-    for campo in ("bruto", "tara", "neto"):
-        if campo not in columnas:
-            continue
-        celda = _celda(fila, columnas, campo)
-        if _vacia(celda):
-            if campo == "neto" and con_bruto_y_tara:
-                continue
-            return dudoso("peso ilegible")
-        try:
-            pesos[campo] = _numero(celda)
-        except _NumeroAmbiguoError:
-            return dudoso("número ambiguo")
-        except _NumeroIlegibleError:
-            return dudoso("peso ilegible")
+    pesos = _pesos_de_fila(fila, columnas, con_bruto_y_tara)
+    if isinstance(pesos, str):
+        return _dudoso(numero_de_fila, textos, pesos)
 
     divisor = _MILES if unidad == "kg" else Decimal(1)
     bruto = pesos.get("bruto", Decimal(0)) / divisor
     tara = pesos.get("tara", Decimal(0)) / divisor
     neto_archivo = pesos["neto"] / divisor if "neto" in pesos else None
 
-    if (
-        bruto < 0
-        or tara < 0
-        or (not con_bruto_y_tara and neto_archivo is not None and neto_archivo < 0)
-    ):
-        return dudoso("peso negativo")
-    if con_bruto_y_tara:
-        if tara >= bruto:
-            return dudoso("tara mayor o igual que el bruto")
-        if neto_archivo is not None and abs(neto_archivo - (bruto - tara)) > TOLERANCIA_NETO_T:
-            return dudoso(_MOTIVO_NETO)
+    motivo = _motivo_de_pesos(bruto, tara, neto_archivo, con_bruto_y_tara)
+    if motivo is not None:
+        return _dudoso(numero_de_fila, textos, motivo)
     neto = neto_archivo if neto_archivo is not None else bruto - tara
     return PesajeLeido(
         fila=numero_de_fila,
@@ -435,6 +469,50 @@ def _evaluar(
 # ----------------------------------------------------------------------------------------- API
 
 
+def _validar_argumentos(
+    nombre: str, unidad_peso: str | None, mapeo: Mapping[str, int] | None
+) -> str:
+    """La extension del archivo, tras rechazar lo que ya no depende de su contenido."""
+    extension = PurePath(nombre).suffix.lower()
+    if extension not in (".csv", ".xlsx"):
+        raise ReporteRechazado("El archivo debe ser .csv o .xlsx.")
+    if unidad_peso is not None and unidad_peso not in ("kg", "t"):
+        raise ReporteRechazado(_MENSAJE_SIN_UNIDAD)
+    if mapeo is not None:
+        _validar_mapeo(mapeo)
+    return extension
+
+
+def _evaluar_filas(
+    filas: Sequence[Sequence[object]],
+    desde: int,
+    columnas: Mapping[str, int],
+    *,
+    unidad: str,
+    fecha_referencia: date,
+) -> tuple[tuple[PesajeLeido, ...], tuple[PesajeDudoso, ...]]:
+    pesajes: list[PesajeLeido] = []
+    dudosos: list[PesajeDudoso] = []
+    vistos: set[str] = set()
+    for indice in range(desde, len(filas)):
+        fila = filas[indice]
+        if all(_vacia(c) for c in fila):
+            continue
+        resultado = _evaluar(
+            fila,
+            columnas,
+            unidad=unidad,
+            fecha_referencia=fecha_referencia,
+            vistos=vistos,
+            numero_de_fila=indice + 1,
+        )
+        if isinstance(resultado, PesajeLeido):
+            pesajes.append(resultado)
+        else:
+            dudosos.append(resultado)
+    return tuple(pesajes), tuple(dudosos)
+
+
 def leer(
     datos: bytes,
     nombre: str,
@@ -449,13 +527,7 @@ def leer(
     sigue detectando. Si faltan columnas indispensables se propaga `MapeoNecesario` (no es rechazo:
     es la peticion de un mapeo). Todo lo demas que impide importar es `ReporteRechazado`.
     """
-    extension = PurePath(nombre).suffix.lower()
-    if extension not in (".csv", ".xlsx"):
-        raise ReporteRechazado("El archivo debe ser .csv o .xlsx.")
-    if unidad_peso is not None and unidad_peso not in ("kg", "t"):
-        raise ReporteRechazado(_MENSAJE_SIN_UNIDAD)
-    if mapeo is not None:
-        _validar_mapeo(mapeo)
+    extension = _validar_argumentos(nombre, unidad_peso, mapeo)
 
     huella = hashlib.sha256(datos).hexdigest()
     tope = (
@@ -479,23 +551,7 @@ def leer(
     if unidad is None:
         raise ReporteRechazado(_MENSAJE_SIN_UNIDAD)
 
-    pesajes: list[PesajeLeido] = []
-    dudosos: list[PesajeDudoso] = []
-    vistos: set[str] = set()
-    for indice in range(fila_encabezado + 1, len(filas)):
-        fila = filas[indice]
-        if all(_vacia(c) for c in fila):
-            continue
-        resultado = _evaluar(
-            fila,
-            columnas,
-            unidad=unidad,
-            fecha_referencia=fecha_referencia,
-            vistos=vistos,
-            numero_de_fila=indice + 1,
-        )
-        if isinstance(resultado, PesajeLeido):
-            pesajes.append(resultado)
-        else:
-            dudosos.append(resultado)
-    return LecturaBascula(huella=huella, pesajes=tuple(pesajes), dudosos=tuple(dudosos))
+    pesajes, dudosos = _evaluar_filas(
+        filas, fila_encabezado + 1, columnas, unidad=unidad, fecha_referencia=fecha_referencia
+    )
+    return LecturaBascula(huella=huella, pesajes=pesajes, dudosos=dudosos)

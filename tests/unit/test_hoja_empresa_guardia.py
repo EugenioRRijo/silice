@@ -187,3 +187,68 @@ def test_etiqueta_partida_entre_dos_bloques_se_cuenta_una_vez():
 
 def test_referencia_que_no_es_de_celdas_no_cuenta():
     verificar_archivo(_con_hoja('<mergeCell ref="Hoja!nombre"/><dimension ref="A:A"/>'), NOMBRE)
+
+
+def test_dimension_rechazada_dice_el_rango_y_el_maximo_tal_cual():
+    with pytest.raises(ArchivoRechazado) as exc:
+        verificar_archivo(_con_hoja('<dimension ref="A1:CV20001"/>'), NOMBRE)
+    assert str(exc.value) == (
+        "El archivo «libro.xlsx» tiene una hoja que declara 2.000.100 celdas (rango A1:CV20001); "
+        "el máximo es 2.000.000 por hoja. Se rechaza por seguridad: borre las filas y columnas "
+        "vacías del final y guárdelo de nuevo."
+    )
+
+
+def test_combinadas_rechazadas_dicen_el_mensaje_tal_cual():
+    with pytest.raises(ArchivoRechazado) as exc:
+        verificar_archivo(_con_hoja('<mergeCell ref="A1:A200001"/>'), NOMBRE)
+    assert str(exc.value) == (
+        "El archivo «libro.xlsx» combina más de 200.000 celdas (celdas combinadas); un libro así "
+        "bloquea la lectura. Se rechaza por seguridad: deshaga las combinaciones innecesarias y "
+        "guárdelo de nuevo."
+    )
+
+
+def test_gana_el_primer_rechazo_en_el_orden_de_las_etiquetas():
+    exceso_dim = '<dimension ref="A1:CV20001"/>'
+    exceso_mer = '<mergeCell ref="A1:A200001"/>'
+    with pytest.raises(ArchivoRechazado, match="declara 2.000.100"):
+        verificar_archivo(_con_hoja(exceso_dim + exceso_mer), NOMBRE)
+    with pytest.raises(ArchivoRechazado, match="combina más de"):
+        verificar_archivo(_con_hoja(exceso_mer + exceso_dim), NOMBRE)
+
+
+def test_combinadas_se_suman_entre_piezas_y_las_piezas_se_barren_todas():
+    mitad = '<mergeCell ref="A1:A100000"/>'
+    datos = _zip(
+        {
+            "xl/workbook.xml": b"<workbook/>",
+            "raro/nombre.bin": mitad.encode(),
+            "otra/pieza.xml": (mitad + '<mergeCell ref="B1"/>').encode(),
+        }
+    )
+    with pytest.raises(ArchivoRechazado, match="combina más de"):
+        verificar_archivo(datos, NOMBRE)
+
+
+def test_etiqueta_en_el_ultimo_bloque_corto_y_sin_etiquetas_pasa():
+    verificar_archivo(_con_hoja("x" * (2**20 + 5) + '<dimension ref="A1:B2"/>'), NOMBRE)
+    verificar_archivo(_con_hoja("dimension mergeCell sin etiqueta"), NOMBRE)
+
+
+def test_pieza_con_datos_corruptos_se_rechaza_como_libro_danado():
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("xl/workbook.xml", b"<workbook/>")
+        z.writestr("xl/worksheets/sheet1.xml", b"<dimension ref='A1'/>" * 50)
+    crudo = bytearray(buf.getvalue())
+    pos = crudo.find(b"sheet1.xml") + len(b"sheet1.xml") + 3
+    for i in range(pos, pos + 6):
+        crudo[i] ^= 0xFF
+    with pytest.raises(ArchivoRechazado, match="no es un libro .xlsx válido"):
+        verificar_archivo(bytes(crudo), NOMBRE)
+
+
+def test_directorios_y_piezas_vacias_no_se_barren():
+    datos = _zip({"xl/workbook.xml": b"<workbook/>", "xl/": b"", "vacia.xml": b""})
+    verificar_archivo(datos, NOMBRE)

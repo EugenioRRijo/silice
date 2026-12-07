@@ -93,6 +93,11 @@ def _conjunto(op: Any, av: Any) -> frozenset[str] | None:
         return _TODOS - {"\n"}
     if op is not _sre.IN:
         return None
+    return _conjunto_de_clase(av)
+
+
+def _conjunto_de_clase(av: Any) -> frozenset[str] | None:
+    """Los caracteres de una clase «[...]», o `None` si lleva algo que no es un carácter."""
     negado, dentro = False, set()
     for o, a in av:
         if o is _sre.NEGATE:
@@ -159,28 +164,32 @@ def _anidadas(nodos: _Nodos) -> str | None:
     return None
 
 
+def _revisar_elemento(op: Any, av: Any) -> tuple[str | None, bool]:
+    """(el hallazgo, si es una repetición variable de un átomo) de un elemento del cuerpo."""
+    if op in _REFERENCIAS:
+        return "una referencia hacia atrás", False
+    if op is _sre.BRANCH:
+        return "una alternativa dentro de una repetición", False
+    if op in _MIRADAS:
+        return _anidadas(av[1]), False
+    if op is _sre.AT or _conjunto(op, av) is not None:
+        return None, False
+    if op in _REPETICIONES and _de_un_atomo(av) is not None:
+        return None, av[0] != av[1]
+    if op in _REPETICIONES and av[0] == av[1] and _fijo(av[2]):
+        return None, False
+    return "una repetición dentro de otra", False
+
+
 def _cuerpo_repetido(sub: _Nodos) -> str | None:
     cuerpo = list(_aplanar(sub))
     variables = []
     for i, (op, av) in enumerate(cuerpo):
-        if op in _REFERENCIAS:
-            return "una referencia hacia atrás"
-        if op is _sre.BRANCH:
-            return "una alternativa dentro de una repetición"
-        if op in _MIRADAS:
-            hallado = _anidadas(av[1])
-            if hallado is not None:
-                return hallado
-            continue
-        if op is _sre.AT or _conjunto(op, av) is not None:
-            continue
-        if op in _REPETICIONES and _de_un_atomo(av) is not None:
-            if av[0] != av[1]:
-                variables.append(i)
-            continue
-        if op in _REPETICIONES and av[0] == av[1] and _fijo(av[2]):
-            continue
-        return "una repetición dentro de otra"
+        hallado, variable = _revisar_elemento(op, av)
+        if hallado is not None:
+            return hallado
+        if variable:
+            variables.append(i)
     if not variables:
         return None
     if len(variables) > 1:

@@ -280,14 +280,8 @@ def _exigir_centros(periodo: str, hay: Mapping[str, bool], producido: _Producido
 # --- Lo que viene de otros calculos (Tarea 4b) ----------------------------------------------------
 
 
-def _de_otro_calculo(
-    sesion_ins: Session, periodo: str, moneda: str, producido: _Producido
-) -> dict[str, CalculoGuardado]:
-    """Por cada agregado propio de una mezcla que no se produjo en `periodo`, el calculo en
-    `moneda` que le da costo del periodo anterior mas reciente y, dentro de el, el de id mayor
-    (pregunta 15; fila 26 de la bitacora: recalcular septiembre despues de octubre no gana a
-    octubre). Nunca uno de un mes posterior. Sin ninguno, `ErrorDeCalculo` que nombra la mezcla y
-    el agregado."""
+def _rechazar_recetas_que_se_contienen(producido: _Producido) -> None:
+    """`ErrorDeCalculo` si alguna receta usada en el periodo lleva su propio producto."""
     # Una receta usada en el periodo que se lleva a si misma (registrada antes de que
     # `registrar_receta` lo rechazara, prueba en vivo 2026-11-18): se mira en TODAS, no solo en la
     # primera mezcla que pide cada componente (arbitraje 2026-11-18). Se corrige con otra receta de
@@ -302,6 +296,10 @@ def _de_otro_calculo(
                     f"la receta de {mezcla} con fecha de vigencia {desde} y sin {mezcla} entre "
                     "sus componentes."
                 )
+
+
+def _agregados_propios_sin_producir(producido: _Producido) -> dict[str, str]:
+    """Agregado propio que una receta usa y no se hizo en el mes -> la primera mezcla que lo usa."""
     faltan: dict[str, str] = {}  # agregado -> la primera mezcla que lo usa
     for mezcla, usos in sorted(producido.usos.items()):
         for receta, _ in usos.values():
@@ -309,6 +307,19 @@ def _de_otro_calculo(
                 hecho_en_el_mes = c.codigo in producido.agregados or c.codigo in producido.usos
                 if c.tipo == "propio" and not hecho_en_el_mes:
                     faltan.setdefault(c.codigo, mezcla)
+    return faltan
+
+
+def _de_otro_calculo(
+    sesion_ins: Session, periodo: str, moneda: str, producido: _Producido
+) -> dict[str, CalculoGuardado]:
+    """Por cada agregado propio de una mezcla que no se produjo en `periodo`, el calculo en
+    `moneda` que le da costo del periodo anterior mas reciente y, dentro de el, el de id mayor
+    (pregunta 15; fila 26 de la bitacora: recalcular septiembre despues de octubre no gana a
+    octubre). Nunca uno de un mes posterior. Sin ninguno, `ErrorDeCalculo` que nombra la mezcla y
+    el agregado."""
+    _rechazar_recetas_que_se_contienen(producido)
+    faltan = _agregados_propios_sin_producir(producido)
     if not faltan:
         return {}
     anteriores = [

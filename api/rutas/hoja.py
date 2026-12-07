@@ -286,12 +286,8 @@ def _version_guardada(sesion, proyecto: str, version: str):
 
 def _ya_guardado(codigo: str) -> HTTPException:
     """409: el borrador ya se guardó como la versión `codigo` (E1 a E7 y S1)."""
-    return HTTPException(
-        status_code=409,
-        detail=(
-            f"Este borrador ya se guardó como la versión {codigo}; abra esa versión para seguir."
-        ),
-    )
+    texto = f"Este borrador ya se guardó como la versión {codigo}; abra esa versión para seguir."
+    return HTTPException(status_code=409, detail=texto)
 
 
 def _vivo(request: Request, activa: SesionActiva, id_: str) -> BorradorVivo:
@@ -523,6 +519,30 @@ def descartar_borrador(id: IdDeBorrador, request: Request, activa: CuentaQueVe) 
     return Response(status_code=204)
 
 
+# Error de la edición, estado y texto (`None`: el del error); gana el primero que coincide.
+_ERRORES_DE_EDICION: tuple[tuple[type[Exception], int, str | None], ...] = (
+    (BorradorInexistente, 404, MENSAJE_FALTA),
+    (RevDesactualizado, 409, MENSAJE_REV),
+    (hoja_edicion.BorradorYaGuardado, 409, None),
+    (hoja_edicion.SinPlan, 409, MENSAJE_SIN_PLAN),
+    (hoja_edicion.YaTienePlan, 409, MENSAJE_YA_TIENE_PLAN),
+    (hoja_edicion.SinVersionAbierta, 409, MENSAJE_SIN_VERSION),
+    (hoja_edicion.SinVersionGuardada, 409, None),
+    (hoja_edicion.PartidaSinApu, 404, MENSAJE_PARTIDA),
+    (hoja_edicion.PartidaFueraDelCatalogo, 404, None),
+    (hoja_edicion.SinListaDeLaObra, 409, None),
+    (HojaInvalida, 422, None),
+)
+
+
+def _respuesta_de_edicion(error: Exception) -> HTTPException:
+    """El error de la edición como su respuesta HTTP."""
+    if isinstance(error, hoja_edicion.BorradorYaGuardado):
+        return _ya_guardado(error.codigo)
+    estado, detalle = next((e, d) for c, e, d in _ERRORES_DE_EDICION if isinstance(error, c))
+    return HTTPException(status_code=estado, detail=detalle or str(error))
+
+
 def _editar(
     sesion,
     vivo: BorradorVivo,
@@ -539,28 +559,8 @@ def _editar(
         with vivo.cerrojo:
             try:
                 editado = editar()
-            except BorradorInexistente:
-                raise HTTPException(status_code=404, detail=MENSAJE_FALTA) from None
-            except RevDesactualizado:
-                raise HTTPException(status_code=409, detail=MENSAJE_REV) from None
-            except hoja_edicion.BorradorYaGuardado as error:
-                raise _ya_guardado(error.codigo) from None
-            except hoja_edicion.SinPlan:
-                raise HTTPException(status_code=409, detail=MENSAJE_SIN_PLAN) from None
-            except hoja_edicion.YaTienePlan:
-                raise HTTPException(status_code=409, detail=MENSAJE_YA_TIENE_PLAN) from None
-            except hoja_edicion.SinVersionAbierta:
-                raise HTTPException(status_code=409, detail=MENSAJE_SIN_VERSION) from None
-            except hoja_edicion.SinVersionGuardada as error:
-                raise HTTPException(status_code=409, detail=str(error)) from None
-            except hoja_edicion.PartidaSinApu:
-                raise HTTPException(status_code=404, detail=MENSAJE_PARTIDA) from None
-            except hoja_edicion.PartidaFueraDelCatalogo as error:
-                raise HTTPException(status_code=404, detail=str(error)) from None
-            except hoja_edicion.SinListaDeLaObra as error:
-                raise HTTPException(status_code=409, detail=str(error)) from None
-            except HojaInvalida as error:
-                raise HTTPException(status_code=422, detail=str(error)) from None
+            except tuple(c for c, _, _ in _ERRORES_DE_EDICION) as error:
+                raise _respuesta_de_edicion(error) from None
             mas_nueva = _mas_nueva(editado, hoja.codigo_vigente(sesion, editado.proyecto))
             return hoja_vista.resumen(editado, mas_nueva), vista_de(editado)
     except SQLAlchemyError:
