@@ -123,6 +123,47 @@ def _hojas_de_ref(ref: str | None) -> set[str]:
     return {hoja}
 
 
+def _tipo_de(nodo: Any) -> tuple[str, str | None]:
+    """(tipo de XlsxWriter, subtipo) del nodo de tipo de gráfico."""
+    tipo = _TIPOS[_local(nodo.tag)]
+    bar_dir = _hijo(nodo, "barDir")
+    if tipo == "column" and bar_dir is not None and bar_dir.get("val") == "bar":
+        tipo = "bar"
+    agrup = _hijo(nodo, "grouping")
+    subtipo = _SUBTIPOS.get(agrup.get("val", "")) if agrup is not None else None
+    return tipo, subtipo
+
+
+def _serie(ser: Any, tipo: str) -> tuple[dict[str, Any], set[str]] | None:
+    """La serie lista para XlsxWriter y las hojas que lee; `None` si no tiene valores."""
+    s: dict[str, Any] = {}
+    nombre = _ref(_hijo(ser, "tx"))
+    if nombre:
+        s["name"] = nombre
+    cat = _ref(_hijo(ser, "cat"))
+    val = _ref(_hijo(ser, "val"))
+    if val is None:
+        return None
+    if cat:
+        s["categories"] = cat
+    s["values"] = val
+    color = _color(_hijo(ser, "spPr"))
+    if color:
+        s["line" if tipo == "line" else "fill"] = {"color": color}
+    hojas: set[str] = set()
+    for r in (nombre, cat, val):
+        hojas |= _hojas_de_ref(r)
+    return s, hojas
+
+
+def _leyenda(chart: Any) -> str:
+    ley = _hijo(chart, "legend")
+    if ley is None:
+        return "none"
+    pos = _hijo(ley, "legendPos")
+    return _LEYENDA.get(pos.get("val", "r") if pos is not None else "r", "right")
+
+
 def _grafico(xml: bytes) -> dict[str, Any] | None:
     from defusedxml import ElementTree
 
@@ -134,50 +175,23 @@ def _grafico(xml: bytes) -> dict[str, Any] | None:
     nodo = next((x for x in list(plot) if _local(x.tag) in _TIPOS), None)
     if nodo is None:
         return None
-    tipo = _TIPOS[_local(nodo.tag)]
-    bar_dir = _hijo(nodo, "barDir")
-    if tipo == "column" and bar_dir is not None and bar_dir.get("val") == "bar":
-        tipo = "bar"
-    agrup = _hijo(nodo, "grouping")
-    subtipo = _SUBTIPOS.get(agrup.get("val", "")) if agrup is not None else None
+    tipo, subtipo = _tipo_de(nodo)
     series: list[dict[str, Any]] = []
     hojas: set[str] = set()
     for ser in _hijos(nodo, "ser"):
-        s: dict[str, Any] = {}
-        nombre = _ref(_hijo(ser, "tx"))
-        if nombre:
-            s["name"] = nombre
-        cat = _ref(_hijo(ser, "cat"))
-        val = _ref(_hijo(ser, "val"))
-        if val is None:
-            continue
-        if cat:
-            s["categories"] = cat
-        s["values"] = val
-        color = _color(_hijo(ser, "spPr"))
-        if color:
-            s["line" if tipo == "line" else "fill"] = {"color": color}
-        for r in (nombre, cat, val):
-            hojas |= _hojas_de_ref(r)
-        series.append(s)
+        resultado = _serie(ser, tipo)
+        if resultado is not None:
+            series.append(resultado[0])
+            hojas |= resultado[1]
     if not series:
         return None
-    titulo = None
-    t = _hijo(chart, "title") if chart is not None else None
-    if t is not None:
-        titulo = _texto_rico(t)
+    t = _hijo(chart, "title")
+    titulo = _texto_rico(t) if t is not None else None
     ejes = {}
     for eje in ("catAx", "valAx"):
         e = _hijo(plot, eje)
         if e is not None:
             ejes[eje] = _texto_rico(_hijo(e, "title"))
-    leyenda = None
-    ley = _hijo(chart, "legend") if chart is not None else None
-    if ley is None:
-        leyenda = "none"
-    else:
-        pos = _hijo(ley, "legendPos")
-        leyenda = _LEYENDA.get(pos.get("val", "r") if pos is not None else "r", "right")
     return {
         "tipo": tipo,
         "subtipo": subtipo,
@@ -185,7 +199,7 @@ def _grafico(xml: bytes) -> dict[str, Any] | None:
         "titulo": titulo,
         "eje_x": ejes.get("catAx"),
         "eje_y": ejes.get("valAx"),
-        "leyenda": leyenda,
+        "leyenda": _leyenda(chart),
         "hojas": hojas,
     }
 
@@ -241,6 +255,68 @@ def leer_graficos(datos: bytes) -> dict[str, list[Grafico]]:
     return out
 
 
+def _num(el: Any, nombre: str, tope: int) -> int:
+    """Entero del hijo `nombre`, acotado a [0, tope]."""
+    x = _hijo(el, nombre)
+    n = int(x.text) if x is not None and x.text else 0
+    return min(max(n, 0), tope)
+
+
+def _fila(el: Any) -> int:
+    return _num(el, "row", MAX_FILA - 1) + 1
+
+
+def _col(el: Any) -> int:
+    return _num(el, "col", MAX_COL - 1) + 1
+
+
+def _px(el: Any, nombre: str) -> int:
+    return _num(el, nombre, TOPE_PX * _EMU_PX) // _EMU_PX
+
+
+def _lado(texto: str | None) -> int:
+    n = int(texto) if texto else 0
+    return min(max(n, 0), TOPE_PX * _EMU_PX) // _EMU_PX
+
+
+def _grafico_del_ancla(zf: zipfile.ZipFile, anc: Any, rels: dict[str, str]) -> Grafico | None:
+    """El gráfico que cuelga de un ancla del dibujo, o `None` si no hay uno utilizable."""
+    marco = _buscar(anc, "graphicFrame")
+    cref = _buscar(marco, "chart") if marco is not None else None
+    if cref is None:
+        return None
+    rid = next((v for k, v in cref.attrib.items() if k.endswith("}id")), None)
+    ruta_graf = rels.get(rid or "")
+    if not ruta_graf or ruta_graf not in zf.namelist():
+        return None
+    g = _grafico(zf.read(ruta_graf))
+    if g is None:
+        return None
+    desde = _hijo(anc, "from")
+    if desde is None:
+        return None
+    hasta = _hijo(anc, "to")
+    ext = _hijo(anc, "ext")
+    return Grafico(
+        tipo=g["tipo"],
+        subtipo=g["subtipo"],
+        series=g["series"],
+        titulo=g["titulo"],
+        eje_x=g["eje_x"],
+        eje_y=g["eje_y"],
+        leyenda=g["leyenda"],
+        fila=_fila(desde),
+        col=_col(desde),
+        x_offset=_px(desde, "colOff"),
+        y_offset=_px(desde, "rowOff"),
+        hasta=(_fila(hasta), _col(hasta), _px(hasta, "colOff"), _px(hasta, "rowOff"))
+        if hasta is not None
+        else None,
+        tamano=(_lado(ext.get("cx")), _lado(ext.get("cy"))) if ext is not None else None,
+        hojas=g["hojas"],
+    )
+
+
 def _de_dibujo(zf: zipfile.ZipFile, ruta: str) -> list[Grafico]:
     from defusedxml import ElementTree
 
@@ -248,63 +324,9 @@ def _de_dibujo(zf: zipfile.ZipFile, ruta: str) -> list[Grafico]:
     raiz = ElementTree.fromstring(zf.read(ruta))
     out: list[Grafico] = []
     for anc in list(raiz):
-        tipo_anc = _local(anc.tag)
-        if tipo_anc not in ("twoCellAnchor", "oneCellAnchor", "absoluteAnchor"):
+        if _local(anc.tag) not in ("twoCellAnchor", "oneCellAnchor", "absoluteAnchor"):
             continue
-        marco = _buscar(anc, "graphicFrame")
-        cref = _buscar(marco, "chart") if marco is not None else None
-        if cref is None:
-            continue
-        rid = next((v for k, v in cref.attrib.items() if k.endswith("}id")), None)
-        ruta_graf = rels.get(rid or "")
-        if not ruta_graf or ruta_graf not in zf.namelist():
-            continue
-        g = _grafico(zf.read(ruta_graf))
-        if g is None:
-            continue
-        desde = _hijo(anc, "from")
-        if desde is None:
-            continue
-
-        def num(el: Any, nombre: str, tope: int) -> int:
-            """Entero del hijo `nombre`, acotado a [0, tope]."""
-            x = _hijo(el, nombre)
-            n = int(x.text) if x is not None and x.text else 0
-            return min(max(n, 0), tope)
-
-        def fila(el: Any) -> int:
-            return num(el, "row", MAX_FILA - 1) + 1
-
-        def col(el: Any) -> int:
-            return num(el, "col", MAX_COL - 1) + 1
-
-        def px(el: Any, nombre: str) -> int:
-            return num(el, nombre, TOPE_PX * _EMU_PX) // _EMU_PX
-
-        def lado(texto: str | None) -> int:
-            n = int(texto) if texto else 0
-            return min(max(n, 0), TOPE_PX * _EMU_PX) // _EMU_PX
-
-        hasta = _hijo(anc, "to")
-        ext = _hijo(anc, "ext")
-        out.append(
-            Grafico(
-                tipo=g["tipo"],
-                subtipo=g["subtipo"],
-                series=g["series"],
-                titulo=g["titulo"],
-                eje_x=g["eje_x"],
-                eje_y=g["eje_y"],
-                leyenda=g["leyenda"],
-                fila=fila(desde),
-                col=col(desde),
-                x_offset=px(desde, "colOff"),
-                y_offset=px(desde, "rowOff"),
-                hasta=(fila(hasta), col(hasta), px(hasta, "colOff"), px(hasta, "rowOff"))
-                if hasta is not None
-                else None,
-                tamano=(lado(ext.get("cx")), lado(ext.get("cy"))) if ext is not None else None,
-                hojas=g["hojas"],
-            )
-        )
+        grafico = _grafico_del_ancla(zf, anc, rels)
+        if grafico is not None:
+            out.append(grafico)
     return out
