@@ -606,14 +606,14 @@ def test_p2_si_el_archivo_guardado_ya_no_esta_es_409_sin_la_ruta_del_servidor(
 
 def test_un_mensaje_del_lector_con_la_ruta_del_servidor_no_la_devuelve(monkeypatch, planos) -> None:
     """Defensa: el lector repite el texto de su excepcion (un `OSError` trae la ruta)."""
-    original = copia.leer_plano
+    original = copia.planos.leer_plano
 
     def con_ruta(ruta, *, unidades=None):
         resultado = original(ruta, unidades=unidades)
         mensaje = f"{Path(ruta).name}: no se pudo leer como DXF (OSError: '{Path(ruta)!s}')."
         return replace(resultado, estado=EstadoImportacion.RECHAZADA, mensaje=mensaje)
 
-    monkeypatch.setattr(copia, "leer_plano", con_ruta)
+    monkeypatch.setattr(copia.planos, "leer_plano", con_ruta)
     navegador, ficha = _ana()
     id_ = _abrir(navegador, ficha)
     respuesta = _subir(navegador, ficha, id_)
@@ -1139,14 +1139,14 @@ def test_p1_durante_el_descarte_del_borrador_no_deja_restos(monkeypatch, planos)
     navegador, ficha = _ana()
     id_ = _abrir(navegador, ficha)
     leyendo, seguir = threading.Event(), threading.Event()
-    original = copia.leer_plano
+    original = copia.planos.leer_plano
 
     def lento(ruta, *, unidades=None):
         leyendo.set()
         assert seguir.wait(timeout=30)
         return original(ruta, unidades=unidades)
 
-    monkeypatch.setattr(copia, "leer_plano", lento)
+    monkeypatch.setattr(copia.planos, "leer_plano", lento)
     respuestas = []
     hilo = threading.Thread(target=lambda: respuestas.append(_subir(navegador, ficha, id_)))
     hilo.start()

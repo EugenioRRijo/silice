@@ -191,12 +191,13 @@ def _literales_sistema() -> list[str]:
 
 
 def test_el_literal_sistema_aparece_una_sola_vez_en_la_capa_que_guarda() -> None:
-    """Exactamente una vez, en `aplicacion/hoja.py` (`RESPONSABLE_POR_OMISION`, la transicion
-    RP8-4): ninguna otra ruta ni modulo escribe «sistema» como responsable."""
+    """Exactamente una vez, en `aplicacion/hoja/versiones.py` (`RESPONSABLE_POR_OMISION`, la
+    transicion RP8-4): ninguna otra ruta ni modulo escribe «sistema» como responsable."""
     donde = _literales_sistema()
-    assert len(donde) == 1 and donde[0].startswith("aplicacion/hoja.py:")
+    assert len(donde) == 1 and donde[0].startswith("aplicacion/hoja/versiones.py:")
     linea = int(donde[0].split(":")[1])
-    texto = (RAIZ / "aplicacion/hoja.py").read_text(encoding="utf-8").splitlines()[linea - 1]
+    texto = (RAIZ / "aplicacion/hoja/versiones.py").read_text(encoding="utf-8").splitlines()
+    texto = texto[linea - 1]
     assert texto.startswith("RESPONSABLE_POR_OMISION = ")
     assert hoja.RESPONSABLE_POR_OMISION == "sistema"
 
@@ -283,4 +284,5 @@ def test_la_vigilancia_de_responsables_fijos_ve_cada_forma(tmp_path: Path) -> No
 def test_la_guardia_de_responsables_recorre_la_capa_que_guarda() -> None:
     """No pasa en vacio: ve las dos carpetas y los modulos que llaman a guardar."""
     nombres = {a.relative_to(RAIZ).as_posix() for a in _archivos_que_guardan()}
-    assert {"aplicacion/hoja.py", "aplicacion/hoja_guardado.py", "api/rutas/hoja.py"} <= nombres
+    guardan = {"aplicacion/hoja/guardado.py", "aplicacion/hoja_guardado.py", "api/rutas/hoja.py"}
+    assert guardan <= nombres

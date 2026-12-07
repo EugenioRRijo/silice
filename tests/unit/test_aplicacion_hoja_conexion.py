@@ -3,7 +3,7 @@
 La pagina clasica elabora solo por `_elaborar`, que agrega R17 (la conexion de cada punto) ligada al
 espacio vigente (`tests/unit/test_ui_hoja_conexion.py`). En la interfaz nueva esa unica via es
 `aplicacion.hoja_vista.elaborar`. Esta prueba lee el codigo (AST, sin importar nada del producto)
-y falla si una funcion publica de `aplicacion/hoja.py` que llega a `elaborar_hoja` no esta
+y falla si una funcion publica de `aplicacion/hoja/` que llega a `elaborar_hoja` no esta
 clasificada, o si la API o las vistas la usan por otra via. La segunda clausula de 3b-B21 (un punto
 de agua sin fuente da R17 ADVERTENCIA en la auditoria) esta en `test_aplicacion_hoja_vista.py` y
 `test_api_hoja.py` (R11, 3b-3); aqui solo se vigila que la auditoria salga de `calculo`.
@@ -15,8 +15,8 @@ import ast
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
-HOJA = RAIZ / "aplicacion" / "hoja.py"
-#: Quien puede llamar a las funciones que elaboran, fuera de `aplicacion/hoja.py`.
+HOJA = RAIZ / "aplicacion" / "hoja"
+#: Quien puede llamar a las funciones que elaboran, fuera de `aplicacion/hoja/`.
 USO_PERMITIDO = {
     "elaborar_borrador": "solo desde hoja_vista.elaborar, que agrega R17",
     "guardar_version": "3d: con el borrador ligado a R17",
@@ -39,8 +39,12 @@ def _llamadas(arbol: ast.AST) -> set[str]:
 
 
 def _funciones_que_elaboran() -> set[str]:
-    arbol = ast.parse(HOJA.read_text(encoding="utf-8"))
-    llama = {f.name: _llamadas(f) for f in arbol.body if isinstance(f, ast.FunctionDef)}
+    llama = {
+        f.name: _llamadas(f)
+        for modulo in sorted(HOJA.glob("*.py"))  # el paquete de la Hoja (AUD-E5)
+        for f in ast.parse(modulo.read_text(encoding="utf-8")).body
+        if isinstance(f, ast.FunctionDef)
+    }
     elaboran = {"elaborar_hoja"}
     while True:
         nuevas = {f for f, ll in llama.items() if ll & elaboran} - elaboran

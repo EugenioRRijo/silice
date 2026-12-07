@@ -267,8 +267,15 @@ PROHIBIDOS_EN_LA_HOJA: dict[str, tuple[str, ...]] = {
     # vigila: `aplicacion/composicion.py` guarda la composicion (`guardar_composicion`) con el.
     "aplicacion/composicion.py": ("streamlit", "pandas", "sqlalchemy", "core.budget"),
     # SF 1.8: la hoja orquesta el borrador y la elaboracion sin pintar (FR-5: sin Streamlit).
-    "aplicacion/hoja.py": ("streamlit", "pandas"),
+    # Desde AUD-E5 es un paquete: la regla vale para cada uno de sus modulos.
+    "aplicacion/hoja": ("streamlit", "pandas"),
 }
+
+
+def _modulos(ruta: str) -> list[Path]:
+    """Los `.py` de `ruta`: el archivo, o los modulos del paquete si es una carpeta."""
+    destino = RAIZ / ruta
+    return sorted(destino.glob("*.py")) if destino.is_dir() else [destino]
 
 
 def test_la_carpeta_ui_no_existe():
@@ -304,7 +311,8 @@ def _imports_de_ejecucion(ruta: Path) -> set[str]:
 def test_la_hoja_respeta_sus_importaciones_prohibidas(modulo):
     """INV-043 (criterio S, spec de cierre §4) y reglas de C3: cada modulo importa solo lo que su
     responsabilidad pide."""
-    importados = _imports_de_ejecucion(RAIZ / modulo)
+    importados = set().union(*(_imports_de_ejecucion(a) for a in _modulos(modulo)))
+    assert importados  # la guardia ve los modulos
     prohibidos = {
         nombre
         for nombre in importados
@@ -566,7 +574,9 @@ def test_ningun_submodulo_de_espacio_importa_el_paquete_raiz():
 
 def test_la_hoja_depende_de_adapters_espacio_y_este_no_depende_de_aplicacion():
     """La arista es aplicacion.hoja -> adapters.espacio y no existe la inversa: sin ciclo."""
-    de_hoja = {m for m in _imports(RAIZ / "aplicacion" / "hoja.py") if m.startswith("adapters")}
+    de_hoja = {
+        m for a in _modulos("aplicacion/hoja") for m in _imports(a) if m.startswith("adapters")
+    }
     assert de_hoja and all(
         m == "adapters.espacio" or m.startswith("adapters.espacio.") for m in de_hoja
     ), de_hoja
@@ -588,7 +598,7 @@ def test_la_capa_de_aplicacion_no_importa_interfaz_api_guiones_ni_pruebas():
     """RM-1, por archivo: tambien las importaciones perezosas (`_imports_de_ejecucion`)."""
     archivos = _archivos("aplicacion")
     assert RAIZ / "aplicacion" / "proyectos.py" in archivos  # la guardia no recorre una lista vacia
-    assert RAIZ / "aplicacion" / "hoja.py" in archivos  # la copia del Plan C (T10) tambien
+    assert RAIZ / "aplicacion" / "hoja" / "__init__.py" in archivos  # y el paquete de la Hoja
     prohibidos = sorted(
         f"{_ruta(archivo)}: {modulo}"
         for archivo in archivos
@@ -609,7 +619,7 @@ def test_importar_la_capa_de_aplicacion_no_carga_interfaz_api_guiones_ni_pruebas
         if archivo.name != "__init__.py"
     )
     assert "aplicacion.proyectos" in modulos
-    assert "aplicacion.hoja" in modulos  # T10, Plan C: la copia de la hoja no carga `ui`
+    assert "aplicacion.hoja.guardado" in modulos  # la Hoja (paquete desde AUD-E5) no carga `ui`
     codigo = (
         "import importlib, sys\n"
         f"for m in {modulos!r}: importlib.import_module(m)\n"
@@ -1320,6 +1330,13 @@ CICLOS_CONOCIDOS: dict[frozenset[str], str] = {
             "aplicacion.entrega",
             "aplicacion.frentes",
             "aplicacion.hoja",
+            # AUD-E5 (2026-12-06): el mismo ciclo, ahora con los modulos del paquete por los que
+            # pasa la arista de siempre, hoja -> aplicacion.vial (desde `hoja.versiones`)
+            "aplicacion.hoja.exportar",
+            "aplicacion.hoja.guardado",
+            "aplicacion.hoja.precios",
+            "aplicacion.hoja.trabajo",
+            "aplicacion.hoja.versiones",
             "aplicacion.hoja_partidas",
             "aplicacion.mercado",
             "aplicacion.mesa",
@@ -1762,7 +1779,6 @@ def _lineas_de_produccion(raiz: Path = RAIZ) -> dict[str, int]:
 #: Modulos que ya pasan del tope (2026-11-17, a802d728) -> sus lineas ese dia. Ninguno crece; la
 #: ola 4 los parte dejando una fachada que reexporta.
 MODULOS_GRANDES: dict[str, int] = {
-    "aplicacion/hoja.py": 3195,
     # 2026-11-27: la capa del marco pasó a recorrido_marco.py.
     "scripts/recorrido_ux_playwright.py": 2185,
     "scripts/fusion_verificar.py": 2124,

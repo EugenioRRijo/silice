@@ -475,7 +475,7 @@ def test_si_la_copia_del_espacio_falla_no_queda_nada_y_se_puede_reintentar(
     id_ = _con_administracion(navegador, ficha)
     antes = _volcado(_entorno)
     with monkeypatch.context() as parche:
-        parche.setattr(copia, "guardar_espacio", _roto(fallo))
+        parche.setattr(copia.guardado, "guardar_espacio", _roto(fallo))
         respuesta = _guardar(navegador, ficha, id_, 1)
     assert respuesta.status_code == estado and respuesta.json() == cuerpo
     assert respuesta.headers["cache-control"] == "no-store"
@@ -1093,7 +1093,7 @@ def test_si_la_copia_del_espacio_falla_la_primera_version_tampoco_queda(
     id_ = _en_blanco_con_el_espacio(navegador, ficha)
     antes = _volcado(_entorno)
     with monkeypatch.context() as parche:
-        parche.setattr(copia, "guardar_espacio", _roto(RuntimeError("disco lleno")))
+        parche.setattr(copia.guardado, "guardar_espacio", _roto(RuntimeError("disco lleno")))
         # una excepcion inesperada es el 500 generico de la aplicacion (sin detalle), no un dato
         respuesta = _guardar(navegador, ficha, id_, 2)
     assert respuesta.status_code == 500 and "disco" not in respuesta.text
@@ -1154,7 +1154,7 @@ def test_un_error_de_base_al_guardar_es_503_fijo_sin_sql_ni_rutas(
         sqlite3.OperationalError("unable to open database file C:/datos/privados/apu.db"),
     )
     with monkeypatch.context() as parche:
-        parche.setattr(copia, "siguiente_codigo", _roto(fallo))
+        parche.setattr(copia.guardado, "siguiente_codigo", _roto(fallo))
         respuesta = _guardar(navegador, ficha, id_, 1)
     assert respuesta.status_code == 503 and respuesta.json() == {"detalle": BASE}
     assert respuesta.headers["cache-control"] == "no-store"

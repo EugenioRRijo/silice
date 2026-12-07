@@ -335,7 +335,7 @@ def test_si_el_gancho_del_espacio_falla_no_queda_nada(base, monkeypatch):
         raise RuntimeError("disco lleno")
 
     with monkeypatch.context() as parche:
-        parche.setattr(hoja, "guardar_espacio", roto)
+        parche.setattr(hoja.guardado, "guardar_espacio", roto)  # DS-39
         with pytest.raises(RuntimeError, match="disco lleno"):
             _crear(base)
 
