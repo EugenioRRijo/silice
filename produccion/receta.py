@@ -149,6 +149,44 @@ def _exigir_sin_ciclo(sesion: Session, producto: str, codigos: Sequence[str]) ->
         )
 
 
+def _exigir_datos_de_cabecera(
+    producto: str, fuente: str, usuario: str, vigente_desde: object
+) -> None:
+    if not producto:
+        raise ErrorDeReceta("Indique el producto de la receta.")
+    if not fuente.strip():
+        raise ErrorDeReceta("Indique la fuente de la receta (por ejemplo, la dosificación).")
+    if not usuario.strip():
+        raise ErrorDeReceta("Falta el usuario que registra la receta.")
+    if not _es_fecha(vigente_desde):
+        raise ErrorDeReceta("La fecha desde la que rige la receta debe ser una fecha.")
+
+
+def _exigir_codigos_validos(producto: str, codigos: Sequence[str]) -> None:
+    repetidos = sorted(c for c, veces in Counter(codigos).items() if veces > 1)
+    if repetidos:
+        raise ErrorDeReceta(f"Componente repetido en la receta: {', '.join(repetidos)}.")
+    if producto in codigos:
+        raise ErrorDeReceta(
+            f"La receta de {producto} no puede llevar {producto}: un producto no puede ser "
+            "componente de sí mismo. Quítelo de los componentes."
+        )
+
+
+def _exigir_masa_y_ligante(componentes: Sequence[Componente]) -> None:
+    ligantes = [c.codigo for c in componentes if c.es_ligante]
+    if len(ligantes) > 1:
+        raise ErrorDeReceta(
+            f"Marque un solo ligante en la receta; están marcados: {', '.join(ligantes)}."
+        )
+    masa = sum((c.cantidad_por_t for c in componentes if c.unidad == "t"), CERO)
+    if abs(masa - UNO) > TOLERANCIA_MASA:
+        raise ErrorDeReceta(
+            f"Los componentes en toneladas deben sumar 1 t por t de mezcla "
+            f"(con {_coma(TOLERANCIA_MASA)} de tolerancia); suman {_coma(masa)} t."
+        )
+
+
 def registrar_receta(
     sesion: Session,
     producto: str,
@@ -162,37 +200,13 @@ def registrar_receta(
     """Inserta la receta y devuelve su numero. Las toneladas de componentes (`unidad` t) por
     tonelada de mezcla deben sumar 1 con la tolerancia `TOLERANCIA_MASA`; los litros no cuentan."""
     producto = producto.strip()
-    if not producto:
-        raise ErrorDeReceta("Indique el producto de la receta.")
-    if not fuente.strip():
-        raise ErrorDeReceta("Indique la fuente de la receta (por ejemplo, la dosificación).")
-    if not usuario.strip():
-        raise ErrorDeReceta("Falta el usuario que registra la receta.")
-    if not _es_fecha(vigente_desde):
-        raise ErrorDeReceta("La fecha desde la que rige la receta debe ser una fecha.")
+    _exigir_datos_de_cabecera(producto, fuente, usuario, vigente_desde)
     if not componentes:
         raise ErrorDeReceta("La receta necesita al menos un componente.")
     codigos = [c.codigo for c in componentes]
-    repetidos = sorted(c for c, veces in Counter(codigos).items() if veces > 1)
-    if repetidos:
-        raise ErrorDeReceta(f"Componente repetido en la receta: {', '.join(repetidos)}.")
-    if producto in codigos:
-        raise ErrorDeReceta(
-            f"La receta de {producto} no puede llevar {producto}: un producto no puede ser "
-            "componente de sí mismo. Quítelo de los componentes."
-        )
+    _exigir_codigos_validos(producto, codigos)
     _exigir_sin_ciclo(sesion, producto, codigos)
-    ligantes = [c.codigo for c in componentes if c.es_ligante]
-    if len(ligantes) > 1:
-        raise ErrorDeReceta(
-            f"Marque un solo ligante en la receta; están marcados: {', '.join(ligantes)}."
-        )
-    masa = sum((c.cantidad_por_t for c in componentes if c.unidad == "t"), CERO)
-    if abs(masa - UNO) > TOLERANCIA_MASA:
-        raise ErrorDeReceta(
-            f"Los componentes en toneladas deben sumar 1 t por t de mezcla "
-            f"(con {_coma(TOLERANCIA_MASA)} de tolerancia); suman {_coma(masa)} t."
-        )
+    _exigir_masa_y_ligante(componentes)
     fila = RecetaRegistrada(
         producto=producto,
         fuente=fuente.strip(),
