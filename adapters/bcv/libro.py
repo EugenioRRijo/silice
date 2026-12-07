@@ -97,54 +97,72 @@ def _demasiadas_celdas(archivo: str) -> FormatoNoReconocido:
     )
 
 
-def _verificar_xlsx_seguro(contenido: bytes, nombre: str) -> None:
-    """Verifica que el contenedor sea un ZIP válido y seguro antes de pasarlo a openpyxl (SEG-2).
-    Protege contra zip corrupto, zip bombs, compresión anómala y macros."""
+def _abrir_zip(contenido: bytes, nombre: str) -> zipfile.ZipFile:
     try:
-        zf = zipfile.ZipFile(io.BytesIO(contenido))
+        return zipfile.ZipFile(io.BytesIO(contenido))
     except (zipfile.BadZipFile, zipfile.LargeZipFile, ValueError, OSError, EOFError) as exc:
         raise FormatoNoReconocido(
             f"{nombre}: no es un libro .xlsx valido (esta danado o no es de Excel)"
         ) from exc
-    with zf:
+
+
+def _verificar_pieza(e: zipfile.ZipInfo, nombre: str) -> None:
+    """Una pieza: compresion anomala primero, tamano propio despues."""
+    if e.file_size and (e.compress_size == 0 or e.file_size > MAX_RAZON * e.compress_size):
+        raise FormatoNoReconocido(
+            f"{nombre}: la pieza {e.filename} tiene compresion anomala (mas de {MAX_RAZON} a 1)"
+        )
+    if e.file_size > MAX_PIEZA:
+        raise FormatoNoReconocido(
+            f"{nombre}: la pieza {e.filename} supera el limite de {MAX_PIEZA // 2**20} MB"
+        )
+
+
+def _verificar_tamanos(entradas: list[zipfile.ZipInfo], nombre: str) -> None:
+    """Cuantas piezas, cada pieza y, al final, los totales descomprimido y de razon global."""
+    if len(entradas) > MAX_ENTRADAS:
+        raise FormatoNoReconocido(
+            f"{nombre}: tiene {len(entradas)} piezas internas; supera el maximo de {MAX_ENTRADAS}"
+        )
+    for e in entradas:
+        _verificar_pieza(e, nombre)
+    total = sum(e.file_size for e in entradas)
+    comprimido = sum(e.compress_size for e in entradas)
+    if total > MAX_DESCOMPRIMIDO:
+        raise FormatoNoReconocido(
+            f"{nombre}: tamano descomprimido supera el limite de {MAX_DESCOMPRIMIDO // 2**20} MB"
+        )
+    if total and (comprimido == 0 or total > MAX_RAZON * comprimido):
+        raise FormatoNoReconocido(f"{nombre}: razon de compresion global anomala")
+
+
+def _verificar_estructura(entradas: list[zipfile.ZipInfo], nombre: str) -> None:
+    """Sin macros (vbaProject.bin en cualquier ruta) y con el workbook de un libro de Excel."""
+    nombres = {e.filename.replace("\\", "/") for e in entradas}
+    if any(n.rsplit("/", 1)[-1].lower() == "vbaproject.bin" for n in nombres):
+        raise FormatoNoReconocido(f"{nombre}: contiene macros (vbaProject.bin)")
+    if "xl/workbook.xml" not in nombres:
+        raise FormatoNoReconocido(f"{nombre}: no tiene la estructura de un libro de Excel")
+
+
+def _verificar_integridad(zf: zipfile.ZipFile, nombre: str) -> None:
+    try:
+        fallo = zf.testzip()
+        if fallo:
+            raise FormatoNoReconocido(f"{nombre}: archivo corrupto en la pieza {fallo}")
+    except (zlib.error, zipfile.BadZipFile, RuntimeError, ValueError) as exc:
+        raise FormatoNoReconocido(f"{nombre}: error de descompresion ({exc})") from exc
+
+
+def _verificar_xlsx_seguro(contenido: bytes, nombre: str) -> None:
+    """Verifica que el contenedor sea un ZIP válido y seguro antes de pasarlo a openpyxl (SEG-2).
+    Protege contra zip corrupto, zip bombs, compresión anómala y macros. El orden de las
+    comprobaciones es el de la guardia: el primer rechazo manda."""
+    with _abrir_zip(contenido, nombre) as zf:
         entradas = zf.infolist()
-        if len(entradas) > MAX_ENTRADAS:
-            raise FormatoNoReconocido(
-                f"{nombre}: tiene {len(entradas)} piezas internas; "
-                f"supera el maximo de {MAX_ENTRADAS}"
-            )
-        total = 0
-        comprimido = 0
-        for e in entradas:
-            total += e.file_size
-            comprimido += e.compress_size
-            if e.file_size and (e.compress_size == 0 or e.file_size > MAX_RAZON * e.compress_size):
-                raise FormatoNoReconocido(
-                    f"{nombre}: la pieza {e.filename} tiene compresion anomala "
-                    f"(mas de {MAX_RAZON} a 1)"
-                )
-            if e.file_size > MAX_PIEZA:
-                raise FormatoNoReconocido(
-                    f"{nombre}: la pieza {e.filename} supera el limite de {MAX_PIEZA // 2**20} MB"
-                )
-        if total > MAX_DESCOMPRIMIDO:
-            raise FormatoNoReconocido(
-                f"{nombre}: tamano descomprimido supera el limite de "
-                f"{MAX_DESCOMPRIMIDO // 2**20} MB"
-            )
-        if total and (comprimido == 0 or total > MAX_RAZON * comprimido):
-            raise FormatoNoReconocido(f"{nombre}: razon de compresion global anomala")
-        nombres = {e.filename.replace("\\", "/") for e in entradas}
-        if any(n.rsplit("/", 1)[-1].lower() == "vbaproject.bin" for n in nombres):
-            raise FormatoNoReconocido(f"{nombre}: contiene macros (vbaProject.bin)")
-        if "xl/workbook.xml" not in nombres:
-            raise FormatoNoReconocido(f"{nombre}: no tiene la estructura de un libro de Excel")
-        try:
-            fallo = zf.testzip()
-            if fallo:
-                raise FormatoNoReconocido(f"{nombre}: archivo corrupto en la pieza {fallo}")
-        except (zlib.error, zipfile.BadZipFile, RuntimeError, ValueError) as exc:
-            raise FormatoNoReconocido(f"{nombre}: error de descompresion ({exc})") from exc
+        _verificar_tamanos(entradas, nombre)
+        _verificar_estructura(entradas, nombre)
+        _verificar_integridad(zf, nombre)
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,6 +218,46 @@ def abrir_libro(ruta: Path) -> Libro:
     return Libro(ruta.name, hashlib.sha256(contenido).hexdigest(), hojas, avisos)
 
 
+def _celda_xls(xlrd, celda, datemode: int) -> tuple[Celda, bool]:
+    """(valor, vino_de_un_float) de una celda de xlrd."""
+    if celda.ctype in (xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK):
+        return None, False
+    if celda.ctype == xlrd.XL_CELL_TEXT:
+        return celda.value.strip() or None, False
+    if celda.ctype == xlrd.XL_CELL_NUMBER and math.isfinite(celda.value):
+        return Decimal(repr(celda.value)), True
+    if celda.ctype == xlrd.XL_CELL_DATE:
+        return xlrd.xldate_as_datetime(celda.value, datemode).date(), False
+    return str(celda.value), False
+
+
+def _filas_xls(xlrd, libro, hoja) -> tuple[tuple[tuple[Celda, ...], ...], int]:
+    """Las filas de una hoja de xlrd y cuantas celdas eran float."""
+    floats = 0
+    filas = []
+    for r in range(hoja.nrows):
+        fila: list[Celda] = []
+        for c in range(hoja.ncols):
+            valor, era_float = _celda_xls(xlrd, hoja.cell(r, c), libro.datemode)
+            floats += era_float
+            fila.append(valor)
+        filas.append(tuple(fila))
+    return tuple(filas), floats
+
+
+def _acotar_hoja_xls(hoja, nombre: str, declaradas: int) -> int:
+    """Rechaza una hoja que declara demasiadas celdas (sola o sumada); devuelve lo declarado."""
+    if hoja.nrows * hoja.ncols > MAX_CELDAS_XLS:
+        raise FormatoNoReconocido(
+            f"{nombre}: la hoja {hoja.name!r} declara {hoja.nrows} filas x {hoja.ncols} "
+            f"columnas; supera el maximo de {MAX_CELDAS_XLS} celdas"
+        )
+    declaradas += hoja.nrows * hoja.ncols
+    if declaradas > MAX_CELDAS_TOTAL:
+        raise _demasiadas_celdas(nombre)
+    return declaradas
+
+
 def _xls(contenido: bytes, nombre: str) -> tuple[tuple[Hoja, ...], int, tuple[str, ...]]:
     import xlrd  # extra `bcv` (RV‑24), importación diferida
 
@@ -212,32 +270,10 @@ def _xls(contenido: bytes, nombre: str) -> tuple[tuple[Hoja, ...], int, tuple[st
         floats, hojas, declaradas = 0, [], 0
         for indice in elegidas:
             hoja = libro.sheet_by_index(indice)
-            if hoja.nrows * hoja.ncols > MAX_CELDAS_XLS:
-                raise FormatoNoReconocido(
-                    f"{nombre}: la hoja {hoja.name!r} declara {hoja.nrows} filas x {hoja.ncols} "
-                    f"columnas; supera el maximo de {MAX_CELDAS_XLS} celdas"
-                )
-            declaradas += hoja.nrows * hoja.ncols
-            if declaradas > MAX_CELDAS_TOTAL:
-                raise _demasiadas_celdas(nombre)
-            filas = []
-            for r in range(hoja.nrows):
-                fila: list[Celda] = []
-                for c in range(hoja.ncols):
-                    celda = hoja.cell(r, c)
-                    if celda.ctype in (xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK):
-                        fila.append(None)
-                    elif celda.ctype == xlrd.XL_CELL_TEXT:
-                        fila.append(celda.value.strip() or None)
-                    elif celda.ctype == xlrd.XL_CELL_NUMBER and math.isfinite(celda.value):
-                        floats += 1
-                        fila.append(Decimal(repr(celda.value)))
-                    elif celda.ctype == xlrd.XL_CELL_DATE:
-                        fila.append(xlrd.xldate_as_datetime(celda.value, libro.datemode).date())
-                    else:
-                        fila.append(str(celda.value))
-                filas.append(tuple(fila))
-            hojas.append(Hoja(hoja.name, tuple(filas)))
+            declaradas = _acotar_hoja_xls(hoja, nombre, declaradas)
+            filas, de_float = _filas_xls(xlrd, libro, hoja)
+            floats += de_float
+            hojas.append(Hoja(hoja.name, filas))
             libro.unload_sheet(indice)
     finally:
         libro.release_resources()
