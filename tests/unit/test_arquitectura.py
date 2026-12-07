@@ -264,8 +264,9 @@ def test_produccion_respeta_su_regla(tmp_path):
 #: Streamlit (F8) pasan a sus destinos definitivos en `aplicacion/`.
 PROHIBIDOS_EN_LA_HOJA: dict[str, tuple[str, ...]] = {
     # RA-2: no escribe presupuestos (`core.budget`) ni toca SQL a mano. `core.catalog` ya no se
-    # vigila: `aplicacion/composicion.py` guarda la composicion (`guardar_composicion`) con el.
-    "aplicacion/composicion.py": ("streamlit", "pandas", "sqlalchemy", "core.budget"),
+    # vigila: `aplicacion/composicion/` guarda la composicion (`guardar_composicion`) con el.
+    # Desde el 2026-12-06 es un paquete: la regla vale para cada uno de sus modulos.
+    "aplicacion/composicion": ("streamlit", "pandas", "sqlalchemy", "core.budget"),
     # SF 1.8: la hoja orquesta el borrador y la elaboracion sin pintar (FR-5: sin Streamlit).
     # Desde AUD-E5 es un paquete: la regla vale para cada uno de sus modulos.
     "aplicacion/hoja": ("streamlit", "pandas"),
@@ -1783,7 +1784,6 @@ MODULOS_GRANDES: dict[str, int] = {
     "scripts/recorrido_ux_playwright.py": 2185,
     "scripts/fusion_verificar.py": 2124,
     "adapters/hoja_empresa/reglas.py": 1145,
-    "aplicacion/composicion.py": 1469,
     "adapters/hoja_empresa/pdf.py": 1389,
     "adapters/hoja_empresa/escritor/calculos.py": 1317,
     "scripts/probar_precios_maprex.py": 1222,
@@ -2268,8 +2268,8 @@ def _definiciones(nombre: str, raiz: Path = RAIZ) -> list[str]:
 
 def test_una_sola_lectura_de_decimal_de_maquina():
     definiciones = _definiciones("decimal_desde_texto")
-    assert len(definiciones) == 1, f"una sola lectura en aplicacion/composicion.py: {definiciones}"
-    assert definiciones[0].startswith("aplicacion/composicion.py:")
+    assert len(definiciones) == 1, f"una sola lectura en aplicacion/composicion/: {definiciones}"
+    assert definiciones[0].startswith("aplicacion/composicion/tablas.py:")
 
 
 # --- Tarea 2.5: una sola politica de «rendimiento vigente» y una sola busqueda de obra ----------

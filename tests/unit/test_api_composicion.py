@@ -317,7 +317,8 @@ def test_la_precarga_de_un_codigo_nuevo_es_200_con_las_tablas_vacias(api: TestCl
 def test_la_referencia_sugiere_filas_completadas_desde_los_csv(
     api: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import aplicacion.composicion as composicion
+    # `buscar_referencia` busca `_RAIZ_REPOSITORIO` en su modulo (DS-39).
+    import aplicacion.composicion.referencia as referencia
 
     carpeta = tmp_path / "raiz" / "data" / "precios" / "maprex_2026-07"
     carpeta.mkdir(parents=True)
@@ -329,7 +330,7 @@ def test_la_referencia_sugiere_filas_completadas_desde_los_csv(
         filas = "material,TUBO FICTICIO DE PRUEBA,m,,,,2.50,2026-07-01,prueba.pdf,FIC01,\n"
         contenido = cabecera + (filas if nombre == "civil" else "")
         (carpeta / f"referencia_{nombre}.csv").write_text(contenido, encoding="utf-8")
-    monkeypatch.setattr(composicion, "_RAIZ_REPOSITORIO", tmp_path / "raiz")
+    monkeypatch.setattr(referencia, "_RAIZ_REPOSITORIO", tmp_path / "raiz")
 
     respuesta = api.get("/v1/composicion/referencia", params={"tipo": "material", "q": "tubo"})
     assert respuesta.status_code == 200
@@ -362,7 +363,8 @@ def test_las_similares_traen_la_composicion_como_texto(
 ) -> None:
     from types import SimpleNamespace
 
-    import aplicacion.composicion as composicion
+    # `similares_con_composicion` busca `_importar_normalizacion` en su modulo (DS-39).
+    import aplicacion.composicion.precarga as precarga
     from ml.normalization import PartidaSimilar, Propuesta
 
     normalizacion = SimpleNamespace(
@@ -371,7 +373,7 @@ def test_las_similares_traen_la_composicion_como_texto(
             lambda _d: Propuesta((PartidaSimilar(TUBERIA, APU_TUBERIA.descripcion, 0.875),))
         ),
     )
-    monkeypatch.setattr(composicion, "_importar_normalizacion", lambda: normalizacion)
+    monkeypatch.setattr(precarga, "_importar_normalizacion", lambda: normalizacion)
     respuesta = api.get(
         "/v1/composicion/similares", params={"dominio": "civil", "descripcion": "tuberia"}
     )
