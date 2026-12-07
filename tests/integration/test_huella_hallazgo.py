@@ -1,0 +1,118 @@
+"""AUD-E4 (H03, forma a): el mismo hallazgo se reconoce entre versiones por su huella.
+
+Cada guardado vuelve a crear los hallazgos con un `id` nuevo; la huella (SHA-256 de la regla y los
+origenes ordenados, sin descripcion ni valores) es lo que no cambia. Caso construido: la linea base
+de la suite, sin datos de la empresa. Oraculo independiente: la huella se calcula aqui a mano con
+`hashlib`, no con la funcion probada.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections import Counter
+from datetime import datetime
+from decimal import Decimal
+
+import pytest
+
+from aplicacion.huella_hallazgo import huella_de
+from core import models
+from core.budget.edicion import guardar_edicion
+from core.catalog import Catalogo
+from scripts.seed import NOMBRE_PROYECTO, sembrar
+from tests.fixtures import apu_linea_base as linea_base
+from tests.fixtures.versiones import (
+    CAMBIO_CEMENTO,
+    CODIGO_CONCRETO,
+    FUENTE,
+    RESPONSABLE,
+    con_cemento,
+    elaborar_001,
+    elaborar_editada,
+    guardar_001,
+)
+
+CODIGO = linea_base.CODIGO_PRESUPUESTO
+
+
+def _a_mano(regla: str, origenes: list[str]) -> str:
+    return hashlib.sha256(json.dumps([regla, sorted(origenes)]).encode()).hexdigest()
+
+
+def _hallazgo(regla="R1", origenes=("computo:X",), descripcion="d", impacto=None):
+    return models.Hallazgo(
+        regla=regla,
+        severidad=1,
+        descripcion=descripcion,
+        impacto=impacto,
+        origen_ids=json.dumps(list(origenes)),
+    )
+
+
+@pytest.fixture
+def dos_versiones(sesion):
+    """La 001 y la 002 (el cemento del concreto sube de 7,5 a 9: cambian los montos, no los hallazgos)."""
+    guardar_001(sesion, sembrar(sesion), elaborar_001(sesion))
+    sesion.commit()
+    composiciones = dict(
+        Catalogo(sesion).composiciones(
+            list(linea_base.CODIGOS_LINEA_BASE), fecha=linea_base.FECHA_LINEA_BASE
+        )
+    )
+    composiciones[CODIGO_CONCRETO] = con_cemento(composiciones[CODIGO_CONCRETO])
+    nueva = guardar_edicion(
+        sesion,
+        NOMBRE_PROYECTO,
+        CODIGO,
+        elaborar_editada(sesion, composiciones, "002"),
+        linea_base.PARAMETROS_LINEA_BASE,
+        [CAMBIO_CEMENTO],
+        fuente=FUENTE,
+        responsable=RESPONSABLE,
+        ahora=datetime(2026, 10, 5, 9, 30, 15),
+    )
+    sesion.commit()
+    v001 = sesion.query(models.Presupuesto).filter_by(codigo=CODIGO).one()
+    return v001, nueva
+
+
+def test_dos_versiones_sin_tocar_la_partida_dan_las_mismas_huellas(dos_versiones) -> None:
+    v001, v002 = dos_versiones
+    huellas_001 = Counter(huella_de(h) for h in v001.hallazgos)
+    huellas_002 = Counter(huella_de(h) for h in v002.hallazgos)
+
+    assert v001.hallazgos and v001.hallazgos[0].id != v002.hallazgos[0].id
+    assert huellas_001 == huellas_002
+
+
+def test_el_origen_se_conserva_entre_versiones(dos_versiones) -> None:
+    v001, v002 = dos_versiones
+    origenes = lambda v: sorted(h.origen_ids for h in v.hallazgos)  # noqa: E731
+    assert origenes(v001) == origenes(v002)
+
+
+def test_en_la_linea_base_ningun_par_de_hallazgos_comparte_huella(dos_versiones) -> None:
+    v001, _ = dos_versiones
+    huellas = [huella_de(h) for h in v001.hallazgos]
+    assert len(set(huellas)) == len(huellas)
+
+
+def test_la_huella_es_la_regla_y_los_origenes_ordenados() -> None:
+    assert huella_de(_hallazgo("R6", ("B", "A"))) == _a_mano("R6", ["A", "B"])
+
+
+def test_cambiar_el_monto_o_la_descripcion_no_cambia_la_huella() -> None:
+    base = _hallazgo(descripcion="falta 10", impacto=Decimal("10"))
+    otro = _hallazgo(descripcion="falta 99", impacto=Decimal("99"))
+    assert huella_de(base) == huella_de(otro)
+
+
+def test_cambiar_el_origen_o_la_regla_cambia_la_huella() -> None:
+    base = _hallazgo("R1", ("computo:A",))
+    assert huella_de(base) != huella_de(_hallazgo("R1", ("computo:B",)))
+    assert huella_de(base) != huella_de(_hallazgo("R3", ("computo:A",)))
+
+
+def test_sin_origen_la_huella_es_la_de_la_regla() -> None:
+    assert huella_de(_hallazgo("R2", ())) == _a_mano("R2", [])
