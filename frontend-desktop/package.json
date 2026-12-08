@@ -20,7 +20,7 @@
     "duplicado": "jscpd src"
   },
   "dependencies": {
-    "@carbon/charts": "1.27.20",
+    "@carbon/charts": "1.27.27",
     "@carbon/charts-react": "1.27.20",
     "@carbon/icons-react": "11.89.0",
     "@carbon/react": "1.117.0",
