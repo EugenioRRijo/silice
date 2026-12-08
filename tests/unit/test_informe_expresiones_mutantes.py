@@ -55,5 +55,6 @@ def test_una_constante_booleana_o_de_texto_se_rechaza_como_no_numerica(expresion
 
 
 def test_una_constante_numerica_se_lee_del_texto_sin_perder_digitos():
-    """Contraste de 158: `2.50` y `7` siguen siendo constantes válidas."""
-    assert evaluar("2.50 + 7", {}) == D("9.50")
+    """Contraste de 158: `2.50` y `7` siguen siendo constantes válidas y el resultado conserva
+    los dos decimales del texto (se compara la cadena, no solo el valor)."""
+    assert str(evaluar("2.50 + 7", {})) == "9.50"

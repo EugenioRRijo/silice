@@ -91,7 +91,8 @@ def _r13(*cantidades_por_valuacion: str):
 
 
 def test_r13_lo_valuado_igual_a_lo_presupuestado_pasa():
-    """Frontera: 60 + 40 = 100 = cantidad de la línea base no excede."""
+    """Contraste de 195 (`<= -> <` y `< -> <=` en `antes <= cantidad < acumulado`): 60 + 40 = 100,
+    igual a la cantidad de la línea base, no excede."""
     assert _r13("60", "40") == []
 
 

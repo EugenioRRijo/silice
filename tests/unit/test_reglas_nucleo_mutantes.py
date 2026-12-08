@@ -192,9 +192,14 @@ def test_r5_el_error_cuantifica_el_exceso_y_cita_la_tolerancia_en_por_ciento():
 
 
 def test_r5_la_tolerancia_del_sistema_es_inclusiva_en_su_borde():
-    """105 = 100 + 5 % pasa; 105,01 no (frontera `<=` de `_dentro_de_tolerancia`)."""
+    """Mata 123 (`<= -> <`), la frontera de `_dentro_de_tolerancia`: 105 = 100 + 5 % pasa;
+    105,01 no, con impacto (105,01 - 100) x 10 = 50,10."""
     assert _r5("105") == []
-    assert len(_r5("105.01")) == 1
+    (hallazgo,) = _r5("105.01")
+    assert (hallazgo.regla, hallazgo.severidad) == ("R5", Severidad.ERROR)
+    assert hallazgo.impacto == D("50.10")
+    assert (hallazgo.valor_observado, hallazgo.valor_esperado) == (D("105.01"), D("100"))
+    assert hallazgo.origen_ids == ("fila-P-B", "fila-P-A")
 
 
 def test_r5_una_tolerancia_declarada_en_cero_es_valida():
@@ -218,7 +223,8 @@ def test_r5_una_tolerancia_declarada_en_cero_es_valida():
 
 
 def test_r5_una_tolerancia_negativa_se_avisa_y_se_usa_la_del_sistema():
-    """Frontera de 597 por el otro lado: -0,01 es inválida -> ADVERTENCIA y tolerancia 5 %."""
+    """Contraste de 597 (`< -> <=`), que mata la prueba del cero: -0,01 es inválida ->
+    ADVERTENCIA y tolerancia 5 %."""
     assert _r5("101", _tolerancia="-0.01") == [
         Hallazgo(
             regla="R5",
