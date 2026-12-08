@@ -136,7 +136,7 @@ numpy==2.5.2
     #   streamlit
     #   transformers
     #   xgboost
-nvidia-cublas==13.1.1.3 ; sys_platform == 'linux'
+nvidia-cublas==13.10.1.6 ; sys_platform == 'linux'
     # via
     #   cuda-toolkit
     #   nvidia-cudnn-cu13
