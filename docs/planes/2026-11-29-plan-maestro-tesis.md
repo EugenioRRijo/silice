@@ -34,16 +34,16 @@ suma la validación.
 producto (no sobre `scripts/` ni `tests/`, salvo donde se dice) y cada una se vigila con un trinquete en la CI que solo
 baja:
 
-| Qué se mide | Al 2026-12-06 (`feature/deuda-d1`, d2f7acfd) | Meta al 2027-02-28 |
+| Qué se mide | Al 2026-12-08 (`main`; la cifra del 2026-12-06 entre paréntesis) | Meta al 2027-02-28 |
 |---|---|---|
-| Requisitos sin fila en la trazabilidad del plan de pruebas (`RF_SIN_PRUEBA`) | 97 (80 de funciones ya hechas; 17 de la cadena con IA) | 0 |
-| Funciones con complejidad ciclomática mayor que 10 (`scripts/trinquete_complejidad.json`, repositorio entero) | 118 (49 en `adapters/`, la peor con 32) | 40 o menos, y ninguna del producto por encima de 20 |
-| Módulos del producto de más de 1.000 líneas (`MODULOS_GRANDES`) | 12 (el mayor, `aplicacion/hoja.py`, con 3.195) | 0 |
-| Rutas que llegan al núcleo profundo (`NUCLEO_PROFUNDO_EN_RUTAS`) | 22 | 0 |
-| Archivos con mypy estricto (`[tool.mypy] files`) | 2 | todo `core/`, `aplicacion/`, `api/`, `seguridad/` y `asistente/` |
-| Mutantes detectados en el cálculo y las reglas (`core/costing/`, `core/verification/`) | sin medir | 80 % o más |
+| Requisitos sin fila en la trazabilidad del plan de pruebas (`RF_SIN_PRUEBA`) | 31 (97 el 2026-12-06; PR #185) | 0 |
+| Funciones con complejidad ciclomática mayor que 10 (`scripts/trinquete_complejidad.json`, repositorio entero) | 61 (118 el 2026-12-06; PR #187, #188 y #190) | 40 o menos, y ninguna del producto por encima de 20 |
+| Módulos del producto de más de 1.000 líneas (`MODULOS_GRANDES`) | 9: 4 del producto y 5 de `scripts/` (12 el 2026-12-06) | 0 |
+| Rutas que llegan al núcleo profundo (`NUCLEO_PROFUNDO_EN_RUTAS`) | 21 | 0 |
+| Archivos con mypy estricto (`[tool.mypy] files`) | 3 entradas: `aplicacion/cifras.py`, `api/errores.py` y el paquete `seguridad/` (2 el 2026-12-06; PR #186) | todo `core/`, `aplicacion/`, `api/`, `seguridad/` y `asistente/` |
+| Mutantes detectados en el cálculo y las reglas (`core/costing/`, `core/verification/`) | 98,6 % (209 de 212; pasada 2, 2026-12-08, PR #192) | 80 % o más |
 | Hallazgos de la auditoría del tutor (H01 a H22) | en curso | todos cerrados o declarados con su razón |
-| Informe de calidad según ISO/IEC 25010 | no existe | uno, con la evidencia de cada característica |
+| Informe de calidad según ISO/IEC 25010 | existe en `docs/calidad_iso25010.md` desde 2026-08-31 (commit `7a206207`); falta comprobar que cubra cada característica | uno, con la evidencia de cada característica |
 
 **Orden, con `ub-mode` («haz primero lo que ayuda a todas las fases»):** lo sellado se ordena justo después de
 `medicion-v1` y antes de construir A y B, para que haya un solo re-congelado y la corrida oficial de febrero mida sobre
