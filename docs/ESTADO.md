@@ -49,7 +49,7 @@ Lo que quedó de D-1 y del carril del núcleo, y lo que falta, está en §7.
 
 ## 3. PR y ramas
 
-Comprobado el 2026-12-08 por la tarde con `gh pr list --state open` (Dependabot abre PR nuevos cada semana: para el estado
+Comprobado el 2026-12-08 a las 10:50 (hora de Caracas) con `gh pr list --state open` (Dependabot abre PR nuevos cada semana: para el estado
 al día, vuelva a correr ese comando). Abiertos: #178 y #100 (abajo), #196 (@carbon/charts, parche) y #197
 (typescript-eslint, menor), que se fusionan si su CI sale en verde, y #203, que amplía la regla de Dependabot.
 
