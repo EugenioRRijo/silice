@@ -7,6 +7,9 @@
 # - sentence-transformers y huggingface-hub no se actualizan: calculan la similitud de
 #   partidas (ml/normalization/normalizador.py, aplicacion/similares.py) y un cambio podría
 #   mover los resultados que se miden, sin que ningún sello lo detecte.
+# - (2026-12-08, dictamen de #194 a #202) tampoco: triton y nvidia-* (GPU, solo Linux, fijadas
+#   por torch), anthropic (SDK del proveedor de IA del asistente), httpx2 y narwhals (sin
+#   ganancia), ni @carbon/styles y @carbon/colors (la interfaz se mide con personas).
 # Quitar los bloques «ignore» después de defender.
 version: 2
 updates:
@@ -20,6 +23,11 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: sentence-transformers
       - dependency-name: huggingface-hub
+      - dependency-name: triton
+      - dependency-name: "nvidia-*"
+      - dependency-name: anthropic
+      - dependency-name: httpx2
+      - dependency-name: narwhals
 
   - package-ecosystem: npm
     directory: /frontend-desktop
@@ -29,6 +37,8 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "@carbon/styles"
+      - dependency-name: "@carbon/colors"
 
   # Las Actions van fijadas por SHA con su etiqueta en un comentario; Dependabot actualiza ambos.
   - package-ecosystem: github-actions
