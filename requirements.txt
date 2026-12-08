@@ -288,7 +288,7 @@ tqdm==4.70.0
     #   transformers
 transformers==5.16.1
     # via sentence-transformers
-triton==3.7.1 ; python_full_version < '3.15' and sys_platform == 'linux'
+triton==3.9.0 ; python_full_version < '3.15' and sys_platform == 'linux'
     # via torch
 typer==0.27.1
     # via transformers
