@@ -49,7 +49,9 @@ Lo que quedó de D-1 y del carril del núcleo, y lo que falta, está en §7.
 
 ## 3. PR y ramas
 
-Comprobado el 2026-12-08 con `gh pr list --state open`: hay 2 PR abiertos.
+Comprobado el 2026-12-08 por la tarde con `gh pr list --state open` (Dependabot abre PR nuevos cada semana: para el estado
+al día, vuelva a correr ese comando). Abiertos: #178 y #100 (abajo), #196 (@carbon/charts, parche) y #197
+(typescript-eslint, menor), que se fusionan si su CI sale en verde, y #203, que amplía la regla de Dependabot.
 
 | PR | Qué trae | Estado |
 |---|---|---|
@@ -59,6 +61,7 @@ Comprobado el 2026-12-08 con `gh pr list --state open`: hay 2 PR abiertos.
 **Dependabot, 2026-12-08:**
 - Fusionados: #168, #174 y #177 (menores), y #193 (la configuración que deja fuera las mayores y el motor de similitud hasta la defensa).
 - Cerrados sin fusionar: #167, #169, #170, #171, #172, #173, #175, #176 y #179. Las mayores se retoman después de defender. #175 (huggingface-hub) y #179 (sentence-transformers) tocan la similitud de partidas.
+- Abiertos por Dependabot justo después de #193 y cerrados el mismo día: #194 (@carbon/styles) y #195 (@carbon/colors), que cambian la interfaz que se medirá con personas; #198 (httpx2, solo pruebas, reescribe `uv.lock` con `revision = 5`); #199 (triton) y #201 (nvidia-cublas), de GPU y solo Linux, que Dependabot cambiaba en `requirements.txt` sin `uv.lock`; #200 (narwhals); y #202 (anthropic, el SDK del proveedor de IA del asistente). #203 los añade a la regla hasta la defensa.
 
 `.worktrees/` y `.claude/worktrees/` son copias de ramas de trabajo; no describen el programa actual ([AGENTS.md](../AGENTS.md)).
 
@@ -67,10 +70,10 @@ Comprobado el 2026-12-08 con `gh pr list --state open`: hay 2 PR abiertos.
 | Rama | Qué trae | Estado técnico |
 |---|---|---|
 | `archivo/b1-11-intento` (`f13ad7f1`) | El intento de B1-11 de Gemini, que no quedó en verde (tarea T11 del plan de cierre del front) | No está contenida en `main` ni en `feature/deuda-d1`. No se fusiona; su trabajo no está en otra rama |
-| `feature/deuda-d1` (`788a07ad`) | D-1 unida, con los índices de `instalacion.db` | Contenida en `main` (#183, `1075e179`) |
+| `feature/deuda-d1` (`9e1f4b9e`; solo local, contiene la unión `788a07ad`) | D-1 unida, con los índices de `instalacion.db` | Contenida en `main` (#183, `1075e179`) |
 | `feature/auditoria-nucleo` | El carril del núcleo; estuvo en `.worktrees/sf` | Contenida en `main` (#189, `f8230f70`). Hoy no es la rama de ningún worktree |
-| `feature/etapa2-especificaciones` | Especificaciones A y B, el plan de D-1, las enmiendas del ERS y los expedientes de la auditoría técnica | Contenida en `main` (#165, `3e41b178`) |
-| `feature/auditoria-tutor-ci` (`dc9e4ab5`) | R8 (Actions fijadas por SHA y vigilancia de dependencias) y la CI de R13 | Contenida en `main` (#166, `5197bb16`) |
+| `feature/etapa2-especificaciones` (solo local) | Especificaciones A y B, el plan de D-1, las enmiendas del ERS y los expedientes de la auditoría técnica | Contenida en `main` (#165, `3e41b178`) |
+| `feature/auditoria-tutor-ci` (`dc9e4ab5`; solo local) | R8 (Actions fijadas por SHA y vigilancia de dependencias) y la CI de R13 | Contenida en `main` (#166, `5197bb16`) |
 
 **Worktrees:**
 - `.worktrees/sf`: hoy en `feature/validacion-mypy` (`aba499aa`), contenida en `main`.
@@ -146,7 +149,7 @@ Comprobado el 2026-12-08 con `gh pr list --state open`: hay 2 PR abiertos.
 - **AUD-E6, rebanada 2** (PRAGMA de SQLite): unos 192 archivos cambiarían de import. Queda después de la rebanada 3 (repositorios).
 - **Mensajes del núcleo:** `_num` de `core/verification/reglas.py` escribe R1 con punto decimal, y R6 y otros mensajes van sin tildes. Están en reglas selladas: esperan a un re-congelado con expediente.
 - **Obtener el motor con la carpeta borrada.** Si la carpeta de la empresa se borra con el servidor encendido, `obtener_motor` (`api/dependencias.py:136`) llama a `preparar_base` (`operacion/base_datos.py:501`), que la prepara en su sitio; la cartera la omite unos segundos (riesgo bajo; T6 del cierre del front). El arreglo de raíz es crearla en un temporal y renombrarla, en `operacion/base_datos.py`.
-- **Tildes para el próximo re-congelado.** La nota de #189 cita «líneas del 422 de guardar» en `aplicacion/hoja.py`, que ya está partido en `aplicacion/hoja/`. La línea 422 de `aplicacion/hoja/guardado.py` es un parámetro y no la nota: hay que localizar las tildes antes de re-congelar.
+- **Tildes para el próximo re-congelado.** La nota que las anotaba no consta en el acta del re-congelado ni en #189: hay que revisar las tildes de `aplicacion/hoja/` antes del siguiente re-congelado. La referencia antigua a la línea 422 de `aplicacion/hoja.py` ya no vale, porque el archivo se partió (#189).
 - **Auditoría técnica, copias y R14 y R15:** preparar las copias v2 del SQL propuesto y del documento al tutor (H01, H04 y H05) es una tarea técnica pendiente. R14 y R15 van después de defender.
 - **D-1 pendiente:** la tarea 26 (TLS en la red local y cookie `Secure`) hay que probarla en la ventana real del programa. La tarea 17 está en parte: `scripts/medicion_ia` sigue fuera de `[tool.mypy] files`.
 - **Ventana de escritorio:** RNF-08 y RF-98 dicen «0 conexiones salientes», pero WebView2 abre conexiones a servicios de Microsoft ([bitácora V0](bitacora/2026-11-06-ventana-v0.md)). RF-98 mide la ventana, y la excepción no está declarada en el ERS. La prueba de la ventana (V5) va en el equipo de Eugenio y en el de la empresa.
@@ -177,7 +180,7 @@ Comprobado el 2026-12-08 con `gh pr list --state open`: hay 2 PR abiertos.
 4. Corrida con la API real, al final, con el tope de gasto de su diseño.
 5. Expedientes de `core/` de la lista de arriba.
 6. Etiqueta `v2.0-tesis` al cerrar el código terminado.
-7. Dependabot: #178 cuando la CI de la interfaz pase; las mayores y #175 y #179 después de defender.
+7. Dependabot: #196 y #197 si su CI sale en verde; #178 cuando la CI de la interfaz pase; las mayores y lo que ignora `.github/dependabot.yml`, después de defender.
 
 ## 8. Auditorías en paralelo
 
