@@ -32,9 +32,14 @@ def _dias_corridos(desde: date, hasta: date) -> int:
 
 def _v(numero: str, desde: date, hasta: date, lineas: tuple[LineaValuacion, ...] = ()) -> Valuacion:
     return Valuacion(
-        id=0, numero=numero, desde=desde, hasta=hasta, fecha=hasta, inspector="Ing. Ficticio",
+        id=0,
+        numero=numero,
+        desde=desde,
+        hasta=hasta,
+        fecha=hasta,
+        inspector="Ing. Ficticio",
         lineas=lineas,
-    )  # fmt: skip
+    )
 
 
 def _instantanea(*valuaciones: Valuacion, partidas: tuple[PartidaBase, ...] = ()):
