@@ -1,6 +1,13 @@
 # Vigilancia continua de dependencias (R8 de la auditoría del tutor, 2026-12-03).
 # Dependabot abre PR; Eugenio decide y fusiona: nada se fusiona solo.
 # «uv» es un ecosistema válido de Dependabot (lee pyproject.toml y uv.lock; admite uv 0.11).
+#
+# Hasta la defensa (junio de 2027), decisión de Eugenio del 2026-12-08:
+# - no se proponen versiones mayores (cambian cómo funciona la pieza y rompen pruebas);
+# - sentence-transformers y huggingface-hub no se actualizan: calculan la similitud de
+#   partidas (ml/normalization/normalizador.py, aplicacion/similares.py) y un cambio podría
+#   mover los resultados que se miden, sin que ningún sello lo detecte.
+# Quitar los bloques «ignore» después de defender.
 version: 2
 updates:
   - package-ecosystem: uv
@@ -8,15 +15,26 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: sentence-transformers
+      - dependency-name: huggingface-hub
 
   - package-ecosystem: npm
     directory: /frontend-desktop
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   # Las Actions van fijadas por SHA con su etiqueta en un comentario; Dependabot actualiza ambos.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
