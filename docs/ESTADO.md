@@ -4,23 +4,25 @@
 
 Los pendientes de Eugenio, el calendario de la tesis y las decisiones con personas viven fuera del repositorio, en el documento de Drive de Eugenio. Este archivo solo tiene el estado técnico.
 
-Esta página es la fuente única del estado técnico actual. Los planes y la [bitácora](bitacora/) cuentan cómo se llegó aquí; si dicen otra cosa, manda esta página. Las cifras de pruebas y de requisitos no se repiten aquí: viven en su fuente ([metodologia.md §5](metodologia.md)). Lo que esta página decía hasta el 2026-12-06 está en el [estado histórico](bitacora/2026-12-06-estado-historico.md); lo que quitó la versión del 2026-12-08 queda en el historial de git de este archivo. Las referencias «ESTADO §N» de
-bitácoras, CHANGELOG y comentarios de pruebas anteriores al 2026-12-08 usan la numeración vieja: búsquelas en el estado
-histórico.
+Esta página es la fuente única del estado técnico actual. Los planes y la [bitácora](bitacora/) cuentan cómo se llegó aquí; si dicen otra cosa, manda esta página. Las cifras de pruebas y de requisitos no se repiten aquí: viven en su fuente ([metodologia.md §5](metodologia.md)). Lo que esta página decía hasta el 2026-12-06 está en el [estado histórico](bitacora/2026-12-06-estado-historico.md); lo que quitó la versión del 2026-12-08 queda en el historial de git de este archivo.
+
+Las referencias «ESTADO §N» de bitácoras, CHANGELOG y comentarios de pruebas anteriores al 2026-12-08 usan la numeración vieja: búsquelas en el estado histórico.
 
 ## 1. Qué hay en `main`
 
-`origin/main` está en `9e981256` (2026-12-08, fusión del PR #168). Es **el programa completo**:
+`origin/main` está en `55412806` (2026-12-08, fusión del PR #193). Es **el programa completo**:
 - la API FastAPI (`api/`) y la interfaz React (`frontend-desktop/`), en un solo proceso Uvicorn;
 - los módulos Auditoría, Presupuestos y obras, y Producción;
 - el instalador con huella SHA-256 firmada.
 
-Streamlit y el Visor 3D se retiraron el 2026-10-21 (enmienda de [arquitectura.md](arquitectura.md)).
+Streamlit se retiró el 2026-10-21 y el Visor 3D el 2026-10-19 ([arquitectura.md](arquitectura.md)).
 
 Fusionado desde el 2026-12-06, de más reciente a más antiguo:
 
 | PR | Qué trae | Unión |
 |---|---|---|
+| #193 | Dependabot sin versiones mayores ni `sentence-transformers` ni `huggingface-hub` hasta la defensa (`.github/dependabot.yml`, bloques `ignore`) | `55412806` |
+| #177 | Dependabot: setuptools 84.2.1 | `6c0a3594` |
 | #168 y #174 | Dependabot menores: setup-uv 10.4.2 y charset-normalizer 3.5.3 | `9e981256`, `22c717e0` |
 | #192 | Pasada 2 de mutación en `core/costing/` y `core/verification/`: de 75,6 % a 98,6 % (§5) | `04f16aa9` |
 | #191 | Cierre del 2026-12-07: esta página al día y trinquete de complejidad de 118 a 61 | `65ff2c62` |
@@ -39,28 +41,46 @@ Lo que quedó de D-1 y del carril del núcleo, y lo que falta, está en §7.
 | Etiqueta `reglas-congeladas-2026-12-07` | `e384f2b4`, publicada en GitHub | **Vigente.** Sella los archivos de reglas. Los fija `tests/unit/test_sellos_de_reglas.py` (`ETIQUETA` y `SELLOS`). Acta: [re-congelado único](bitacora/2026-12-07-recongelado-unico.md) |
 | `HUELLA_DE_CORE` | `tests/unit/test_sellos_de_reglas.py` | Huella de `core/` que comprueba la prueba del sello. Cambiar `core/` exige expediente |
 | Etiqueta `reglas-congeladas-2026-11-24` | `723fb7ed` | Anterior. Reemplazada por la de 2026-12-07; no se borra |
-| Marca `medicion-v1` | etiqueta anotada sobre `073b8202`, publicada en GitHub | Versión que se mide con personas. No cambia |
+| Marca `medicion-v1` | etiqueta anotada, objeto `f4905816`, sobre `073b8202`, publicada en GitHub | Versión que se mide con personas. No cambia |
 | Experimento congelado | `asistente/experimento/congelado.json` | Cuarto re-congelado el 2026-12-03 ([acta](bitacora/2026-12-03-recongelado-experimento-4.md)) |
+| `aplicacion/hoja.py` | Ya no existe: quedó partido en `aplicacion/hoja/` (#189, tarea 4.4) | Ver el [acta del re-congelado](bitacora/2026-12-07-recongelado-unico.md) |
 | Etiqueta `v1.0-tesis` | `5aa3da20`, sobre `v1.0.0` | Existente (2026-10-15). No se mueve |
 | Etiqueta `v2.0-tesis` | — | **No existe.** Se pone al cerrar el código terminado |
 
-## 3. PR y ramas abiertas
+## 3. PR y ramas
 
-Comprobado el 2026-12-08 con `gh pr list --state open`. Quedan 12 PR abiertos.
+Comprobado el 2026-12-08 con `gh pr list --state open`: hay 2 PR abiertos.
 
 | PR | Qué trae | Estado |
 |---|---|---|
+| #178 (react 19.3.1 y @types/react) | Actualiza React y los tipos de React en `frontend-desktop/` | Pospuesto: falla la interfaz en la CI tras el rebase |
 | #100 `feature/nucleo-alias-ton-litro` (`dd70dfa1`) | Alias «ton» → `t` y «lt»/«litro» → `l` en `core/contracts/unidades.py` (expediente NUC-E1, [bitácora](bitacora/2026-10-sf-expedientes.md)) | En conflicto con `main`; su CI del 2026-11-04 falló. Cambia `core/` y la huella del experimento: hay que ponerlo al día con su expediente antes de fusionar |
 
-Dependabot (11 abiertos):
-- **#177** (setuptools 84.2.1): en rebase.
-- **#178** (react y @types/react): pospuesto por un fallo de la interfaz en la CI.
-- **#175** (huggingface-hub 2.5.0) y **#179** (sentence-transformers 6.3.0): esperan una decisión, porque cambian la similitud de partidas.
-- **Mayores, pospuestas** hasta después de la defensa: #167 (actions/upload-artifact 7.0.2), #169 (actions/setup-node 7.2.0), #170 (filelock 4.3.2), #171 (typescript 7.0.2), #172 (jscpd 5.4.3), #173 (jsdom 31.0.1) y #176 (react-router 8.5.3).
+**Dependabot, 2026-12-08:**
+- Fusionados: #168, #174 y #177 (menores), y #193 (la configuración que deja fuera las mayores y el motor de similitud hasta la defensa).
+- Cerrados sin fusionar: #167, #169, #170, #171, #172, #173, #175, #176 y #179. Las mayores se retoman después de defender. #175 (huggingface-hub) y #179 (sentence-transformers) tocan la similitud de partidas.
 
-Las menores entran en un lote con revisión, con la CI en verde. Las mayores no entran en el cierre del código.
+`.worktrees/` y `.claude/worktrees/` son copias de ramas de trabajo; no describen el programa actual ([AGENTS.md](../AGENTS.md)).
 
-`.worktrees/` y `.claude/worktrees/` son copias de ramas viejas; no describen el programa actual ([AGENTS.md](../AGENTS.md)).
+### Ramas
+
+| Rama | Qué trae | Estado técnico |
+|---|---|---|
+| `archivo/b1-11-intento` (`f13ad7f1`) | El intento de B1-11 de Gemini, que no quedó en verde (tarea T11 del plan de cierre del front) | No está contenida en `main` ni en `feature/deuda-d1`. No se fusiona; su trabajo no está en otra rama |
+| `feature/deuda-d1` (`788a07ad`) | D-1 unida, con los índices de `instalacion.db` | Contenida en `main` (#183, `1075e179`) |
+| `feature/auditoria-nucleo` | El carril del núcleo; estuvo en `.worktrees/sf` | Contenida en `main` (#189, `f8230f70`). Hoy no es la rama de ningún worktree |
+| `feature/etapa2-especificaciones` | Especificaciones A y B, el plan de D-1, las enmiendas del ERS y los expedientes de la auditoría técnica | Contenida en `main` (#165, `3e41b178`) |
+| `feature/auditoria-tutor-ci` (`dc9e4ab5`) | R8 (Actions fijadas por SHA y vigilancia de dependencias) y la CI de R13 | Contenida en `main` (#166, `5197bb16`) |
+
+**Worktrees:**
+- `.worktrees/sf`: hoy en `feature/validacion-mypy` (`aba499aa`), contenida en `main`.
+- `.worktrees/tanda`: hoy en `feature/sellado-tras-medicion` (`5127b320`), contenida en `main`.
+- Los datos de los worktrees retirados el 2026-12-02 están fuera del repositorio, en la carpeta local de Eugenio.
+
+**Ramas contenidas en `main`** (su trabajo está en `main`; se pueden borrar sin perder nada):
+- **En `main` (10):** `docs/plan-f6`, `feature/f6-t7-cartera`, `feature/integracion-fases`, `feature/lector-topes`, `feature/manual-f4`, `feature/tanda-2026-11-12`, `feature/tanda-detalles`, `feature/ventana-v4`, `feature/vial-16c` y `fix/ventana-arbitro`.
+- **En `feature/deuda-d1` y en `main` (8):** `feature/deuda-d1-calidad`, `feature/deuda-d1-cifras`, `feature/deuda-d1-datos`, `feature/deuda-d1-errores`, `feature/deuda-d1-front`, `feature/deuda-d1-frontera`, `feature/deuda-d1-membresia` y `feature/deuda-d1-seguridad`.
+- **En `main` con su PR (4):** `feature/deuda-d1` (#183), `feature/auditoria-nucleo` (#189), `feature/etapa2-especificaciones` (#165) y `feature/auditoria-tutor-ci` (#166).
 
 ## 4. Trabajo técnico en curso
 
@@ -70,7 +90,7 @@ Las menores entran en un lote con revisión, con la CI en verde. Las mayores no 
 - **Capacidades A (cotizaciones) y B (sentido de los APU):** especificaciones aprobadas en `docs/especificaciones/` ([A](especificaciones/2026-12-02-capacidad-a-design.md), [B](especificaciones/2026-12-02-capacidad-b-design.md)). Sin construir.
 - **Front:** reabierto solo para las pantallas de A y B y la de miembros. El resto del plan del front está en §7.
 - **Corrida con la API real:** es el último paso. Diseño y tope de gasto en [corrida-api-design](especificaciones/2026-12-02-corrida-api-design.md).
-- **Hallazgos H01 a H22** de la auditoría técnica ([bitácora](bitacora/2026-12-03-auditoria-del-tutor.md)): H20 y H21 siguen sin decidir si entran en alguna fase.
+- **Hallazgos H01 a H22** de la auditoría técnica ([bitácora](bitacora/2026-12-03-auditoria-del-tutor.md)): H20 y H21 no están asignados a ninguna fase.
 - **Pruebas de navegador (e2e):** sin fecha.
 
 ## 5. Trinquetes y metas técnicas
@@ -105,8 +125,8 @@ Las menores entran en un lote con revisión, con la CI en verde. Las mayores no 
 
 ## 6. Reglas de trabajo de los agentes
 
-- **`core/` no cambia sin expediente** ([AGENTS.md](../AGENTS.md)). `scripts/guardia_nucleo.py` lo vigila en la CI. La regla de hookify `.claude/hookify.bloquear-core-sin-expediente.local.md` está encendida.
-- **Guardia del núcleo** (`scripts/meta_alpha.py`, `_ramas_adaptador`): cuenta como incorporación de un dominio solo la creación de `adapters/<X>/` o `ml/<X>/`. Su límite está en el docstring: un dominio troceado en PR sucesivos lo cubre la revisión humana.
+- **`core/` no cambia sin expediente** ([AGENTS.md](../AGENTS.md)). `scripts/guardia_nucleo.py` lo vigila en la CI. La regla de hookify `.claude/hookify.bloquear-core-sin-expediente.local.md` está encendida, y también sus copias de `.worktrees/sf` y `.worktrees/tanda`.
+- **Guardia del núcleo** (`scripts/meta_alpha.py`, `_ramas_adaptador`): cuenta como incorporación de un dominio solo la creación de `adapters/<X>/` o `ml/<X>/`. `NORMAS.md:168` nombra solo `adapters/<dominio>/` como alta de dominio; la guardia cuenta también `ml/<X>/`, según su docstring. Ese límite está en el docstring: un dominio troceado en PR sucesivos lo cubre la revisión humana.
 - **Archivos sellados** por `reglas-congeladas-2026-12-07` no cambian. Lo comprueba `tests/unit/test_sellos_de_reglas.py`. Cambiarlos exige acta y un re-congelado único. `medicion-v1` no cambia.
 - **TDD:** prueba en rojo antes del código. Suite completa al cerrar una fase:
   - `uv run pytest -W error -q -n auto --dist loadfile`
@@ -125,11 +145,23 @@ Las menores entran en un lote con revisión, con la CI en verde. Las mayores no 
 - **AUD-E4, huella de hallazgos** (`aplicacion/huella_hallazgo.py`, en `main` desde #189). Tiene colisiones conocidas: dos insumos de R11 o R12 usados por las mismas partidas, un insumo con varios R12 en la misma versión, insumos sin partidas, y el aviso de tolerancia de `BalanceVolumetrico`. Las dos primeras están fijadas por `tests/integration/test_huella_hallazgo.py`; la del aviso no. Corregirlo toca `core/verification/`, así que hace falta un expediente nuevo antes de construir P2.
 - **AUD-E6, rebanada 2** (PRAGMA de SQLite): unos 192 archivos cambiarían de import. Queda después de la rebanada 3 (repositorios).
 - **Mensajes del núcleo:** `_num` de `core/verification/reglas.py` escribe R1 con punto decimal, y R6 y otros mensajes van sin tildes. Están en reglas selladas: esperan a un re-congelado con expediente.
+- **Obtener el motor con la carpeta borrada.** Si la carpeta de la empresa se borra con el servidor encendido, `obtener_motor` (`api/dependencias.py:136`) llama a `preparar_base` (`operacion/base_datos.py:501`), que la prepara en su sitio; la cartera la omite unos segundos (riesgo bajo; T6 del cierre del front). El arreglo de raíz es crearla en un temporal y renombrarla, en `operacion/base_datos.py`.
+- **Tildes para el próximo re-congelado.** La nota de #189 cita «líneas del 422 de guardar» en `aplicacion/hoja.py`, que ya está partido en `aplicacion/hoja/`. La línea 422 de `aplicacion/hoja/guardado.py` es un parámetro y no la nota: hay que localizar las tildes antes de re-congelar.
+- **Auditoría técnica, copias y R14 y R15:** preparar las copias v2 del SQL propuesto y del documento al tutor (H01, H04 y H05) es una tarea técnica pendiente. R14 y R15 van después de defender.
 - **D-1 pendiente:** la tarea 26 (TLS en la red local y cookie `Secure`) hay que probarla en la ventana real del programa. La tarea 17 está en parte: `scripts/medicion_ia` sigue fuera de `[tool.mypy] files`.
-- **Ventana de escritorio:** RNF-08 y RF-98 dicen «0 conexiones salientes», pero WebView2 abre conexiones a servicios de Microsoft ([bitácora V0](bitacora/2026-11-06-ventana-v0.md)). Falta declarar la excepción en el ERS o sacar la ventana de lo que mide RF-98. La prueba de la ventana (V5) va en el equipo de Eugenio y en el de la empresa.
+- **Ventana de escritorio:** RNF-08 y RF-98 dicen «0 conexiones salientes», pero WebView2 abre conexiones a servicios de Microsoft ([bitácora V0](bitacora/2026-11-06-ventana-v0.md)). RF-98 mide la ventana, y la excepción no está declarada en el ERS. La prueba de la ventana (V5) va en el equipo de Eugenio y en el de la empresa.
 - **`aplicacion/revision.py`:** 999 líneas (comprobado el 2026-12-08). La guardia tiene tope en 1.000; conviene partirlo antes del siguiente cambio.
 - **Front, después de medir:** el [plan del front tras medir](planes/2026-11-25-plan-front-tras-medir.md) (unos 170 hallazgos de cinco auditorías) y lo que la rama del front dejó para después: B1-11; B1-12, solo si editar una celda con 500 filas tarda más de 200 ms; el plazo «Responder antes del» en las notificaciones; el código por correo (SMTP, C9b); una familia propia para cada insumo; y los gráficos de Riesgo, Mercado histórico y Producción en oscuro.
-- **Fuera de alcance declarado** (sprint 1120b): tildes en `adapters/espacio/planos/`; carrera estrecha entre `GET /insumos` y un guardado en vuelo de Riesgo; el patrón de DS-58 copiado en `aplicacion/elaboracion.py`, `aplicacion/hoja_vial.py` y `aplicacion/libro_a_la_hoja.py` (un ayudante común es mejora opcional).
+- **Mejoras anotadas, sin fecha:**
+  - «Versiones» y «Revisar» siguen sin el insumo en el rótulo del desglose (DS-75).
+  - Una obra aparte para ver más movimiento en Riesgo: la reserva de la demo es pequeña, unos 74 USD, para no desequilibrar Control.
+  - `patron_banda` es una heurística: lo peor que acepta es cúbico.
+- **Fuera de alcance declarado** (sprint 1120b y auditoría del 2026-11-20):
+  - tildes en `adapters/espacio/planos/`: el módulo entero va sin tildes;
+  - carrera estrecha entre `GET /insumos` y un guardado en vuelo de Riesgo;
+  - el patrón de DS-58 copiado en `aplicacion/elaboracion.py`, `aplicacion/hoja_vial.py` y `aplicacion/libro_a_la_hoja.py` (un ayudante común es mejora opcional);
+  - sin cambio de código por decisión: DS-100 (C4, cerrar el diálogo de anular conteo) y DS-109 (A13, prueba de guarda);
+  - sin cambio por ser falso positivo: A10, B9 y C7 de la auditoría del 2026-11-20.
 
 **Expedientes de `core/` pendientes**, en orden:
 - `crear_lista_desde_archivo` (`core/catalog/precios.py`) pierde la fila de un equipo o de una mano de obra que trae unidad, y no guarda la fecha ni la fuente de cada fila ([precios §5](bitacora/2026-11-13-e2e-precios.md)).
@@ -145,7 +177,7 @@ Las menores entran en un lote con revisión, con la CI en verde. Las mayores no 
 4. Corrida con la API real, al final, con el tope de gasto de su diseño.
 5. Expedientes de `core/` de la lista de arriba.
 6. Etiqueta `v2.0-tesis` al cerrar el código terminado.
-7. Dependabot: #177 en rebase; el lote de menores con revisión; las mayores después.
+7. Dependabot: #178 cuando la CI de la interfaz pase; las mayores y #175 y #179 después de defender.
 
 ## 8. Auditorías en paralelo
 
