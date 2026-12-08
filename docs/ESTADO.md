@@ -10,7 +10,7 @@ está también, en su última sección, lo que la página de `main` contaba de `
 
 ## Tablero (2026-12-07)
 
-**Nota del cierre del 2026-12-07.** `main` está en `f8230f70` (#189). Hoy se fusionaron #182 a #190:
+**Nota del cierre del 2026-12-07.** `origin/main` está en `f8230f70` (#189). Hoy se fusionaron #182 a #190:
 - #182 (`7ff77175`, prueba intermitente de Actividad) y #183 (`1075e179`, D-1);
 - #184 (`906d51f3`, esta página al día);
 - la ronda 2 de validación: #185 (`e14903ff`), trazabilidad de RF, con RF sin prueba de 87 a 31; y #186 (`f879df1f`), mypy estricto en `seguridad/` (29 errores a 0) y el trinquete de su lista;
@@ -36,7 +36,7 @@ Decisiones de Claude del día, anotadas en §4: la huella de hallazgos de AUD-E4
 | Carril del núcleo: AUD-E1 a AUD-E4, AUD-E3 y AUD-E6 (rebanada 1, Excel), y el re-congelado único | `main`: #189, unión `f8230f70`, desde `feature/sellado-tras-medicion` | Fusionado el 2026-12-07, junto con lo sellado. Los veredictos de los revisores de ECC (APROBADO CON MENORES) van en la bitácora del carril. Decisiones del 2026-12-07 en §4 | La rebanada 2 de AUD-E6 (PRAGMA) pasa a después de defender, con la 3 | Claude |
 | Validación, ronda 2: trazabilidad y mypy | `main`: #185 (`e14903ff`) y #186 (`f879df1f`) | Fusionados el 2026-12-07. RF sin prueba: 31 (eran 87). `seguridad/` en mypy estricto, con 29 errores a 0 | Los 31 RF sin prueba (meta 0, §5) | Claude |
 | Validación, ronda 3: complejidad, lotes 1 a 3 | `main`: #187 (`898fe91f`), #188 (`92a91c96`) y #190 (`1f37845e`) | Fusionados el 2026-12-07. Funciones con complejidad mayor que 10: 118 en `main`; 61 en la rama `docs/cierre-2026-12-07` (`21760120`), pendiente de fusionar | Lotes 4 a 7 y lo que esperaba a lo sellado (§5, punto 11); meta de 40 o menos | Claude |
-| Reloj único en el producto (hora de Caracas) | `origin/main` (`f8230f70`): 16 líneas de producto y 3 de `core/` (§5, punto 10) | Pendiente. Da otro resultado solo en un equipo fuera de UTC−4 entre las 20:00 y las 24:00 de Caracas | Pasar esas líneas al reloj único del programa; las de `core/` pasan por expediente | Claude |
+| Reloj único en el producto (hora de Caracas) | `origin/main` (`f8230f70`): 18 líneas de producto y 3 de `core/` (§5, punto 10) | Pendiente. Da otro día solo en un equipo fuera de UTC−4, en las horas que su desfase cruza la medianoche de Caracas (§5, punto 10) | Pasar esas líneas al reloj único del programa; las de `core/` pasan por expediente | Claude |
 | NUC-E1: alias «ton» y «litro» en el núcleo | PR #100, `feature/nucleo-alias-ton-litro` | Aval comunicado; en conflicto con `main`; su CI del 2026-11-04 falló. No se fusionó el 2026-12-06: cambia `core/` y la huella del experimento | Ponerlo al día y fusionarlo después de `medicion-v1`, en la tanda del 17 al 31-12 | Claude lo pone al día y lo fusiona, con el visto bueno de Eugenio |
 | Lo sellado: tarea 5 de D-1, `a_decimal`, L5, L7 y AUD-E5 | `main`: #189, `f8230f70` | Hecho el 2026-12-07, con un solo re-congelado y su acta. `aplicacion/hoja.py` quedó partido en `aplicacion/hoja/` | Los expedientes que tocan reglas selladas y no entraron en #189: después de `medicion-v1` (§5, punto 2) | Claude |
 | Anteproyecto v9 y reparto con Nicolaz | Word, fuera del repositorio | 3 comentarios sin responder; DR7 sin hablar | Responderlos; hablar DR7 | Eugenio |
@@ -114,7 +114,7 @@ Sin fecha: lo que está en §4. Los escritos formales siguen en pausa por su dec
 
 ## 1. Qué hay en `main`
 
-`main` está en `f8230f70` (PR #189, 2026-12-07), con la marca `medicion-v1` (etiqueta anotada `f4905816`) y la
+`origin/main` está en `f8230f70` (PR #189, 2026-12-07), con la marca `medicion-v1` (etiqueta anotada `f4905816`) y la
 etiqueta `reglas-congeladas-2026-12-07` (`e384f2b4`), y es **el programa completo**:
 - la API FastAPI (`api/`) y la interfaz React (`frontend-desktop/`), en un solo proceso Uvicorn;
 - los módulos Auditoría, Presupuestos y obras, y Producción;
@@ -214,7 +214,7 @@ El orden de lo urgente está en el tablero. Aquí va el detalle y lo que no tien
 
 | Decisión | Texto de Eugenio | Qué queda |
 |---|---|---|
-| La guardia del núcleo (`scripts/meta_alpha.py`, `_ramas_adaptador`) | «Afinar la guardia» (2026-12-07) | Cuenta como incorporación de un dominio solo la creación de `adapters/<X>/` o `ml/<X>/` (NORMAS.md:44 y :168). Se endureció tras tres rondas de revisión de arquitectura: renombres con `--no-renames`, base común, punto de partida original de la rama y fusiones de pulpo. Su límite está en el docstring: un dominio troceado en PR sucesivos, cuyo segundo PR nace después (apilado o rebasado), lo cubre la revisión humana |
+| La guardia del núcleo (`scripts/meta_alpha.py`, `_ramas_adaptador`) | «Afinar la guardia» (2026-12-07) | Cuenta como incorporación de un dominio solo la creación de `adapters/<X>/` o `ml/<X>/` (`_ramas_adaptador` extiende la regla a `ml/`; NORMAS.md:44 y :168 nombran solo `adapters/`). Se endureció tras tres rondas de revisión de arquitectura: renombres con `--no-renames`, base común, punto de partida original de la rama y fusiones de pulpo. Su límite está en el docstring: un dominio troceado en PR sucesivos, cuyo segundo PR nace después (apilado o rebasado), lo cubre la revisión humana |
 
 ### Decisiones de Claude del 2026-12-07 (reversibles; Eugenio puede cambiarlas)
 
@@ -342,12 +342,14 @@ pero dejaremos una documentacion escrita».
    tiene un único h1») hizo fallar el intento 1 de la CI 47663551698 de `main` (1 de 6.125 pruebas). Está arreglada de
    raíz en #180, y la de Actividad, en #182 (`7ff77175`, 2026-12-07).
 10. **Reloj único en el producto.** El programa guarda la hora de Caracas con `date.today()` o `datetime.now()` del
-    equipo, en 16 líneas de producto de `origin/main` (`f8230f70`): `api/rutas/hoja.py:274`,
+    equipo, en 18 líneas de producto de `origin/main` (`f8230f70`): `api/rutas/hoja.py:274`,
     `api/rutas/hoja_llevar.py:122`, `api/rutas/vial.py:240`, `api/rutas/presupuestos.py:528`,
     `api/rutas/precios_empresa.py:369`, `aplicacion/precios_empresa.py:190`, `aplicacion/control_corte.py:25`,
     `aplicacion/listas_para_armar.py:144`, `aplicacion/vial.py:656`, `produccion/inventario.py:64` y `:330`,
-    `operacion/primer_arranque.py:93` y `:106`, `operacion/eventos_perdidos.py:162`, `operacion/lanzador.py:369` y
-    `fusion/proceso.py:593`. Dan otro resultado solo en un equipo fuera de UTC−4 entre las 20:00 y las 24:00 de Caracas.
+    `operacion/primer_arranque.py:93` y `:106`, `operacion/eventos_perdidos.py:162`, `operacion/lanzador.py:369`,
+    `operacion/respaldo.py:207` y `:368` (ahí la hora del equipo es el respaldo cuando no llega `ahora`) y
+    `fusion/proceso.py:593`. Un equipo fuera de UTC−4 da otro día solo en las horas que su desfase cruza la medianoche
+    de Caracas: en UTC, de 20:00 a 24:00; en UTC−5, de 00:00 a 01:00; en UTC+1, de 19:00 a 24:00.
     Quedan también `core/catalog/repositorio.py:107`, `:133` y `:143`, pero están en `core/`: necesitan expediente. Es
     el resto de AUD-E2 y de H07.
 11. **Ronda 3 de validación, lotes 4 a 7**, y lo que esperaba a lo sellado (módulos grandes, rutas que llegan al núcleo
@@ -362,10 +364,10 @@ es la cifra medida el 2026-12-07 en `origin/main` (`f8230f70`); la de complejida
 
 | Meta | Hoy (2026-12-07) | Objetivo |
 |---|---|---|
-| Requisitos sin fila de trazabilidad en el plan de pruebas | 31 (`RF_SIN_PRUEBA`, `tests/unit/test_arquitectura.py:2204`; eran 87 antes de #185) | 0 |
+| Requisitos sin fila de trazabilidad en el plan de pruebas | 31 (`RF_SIN_PRUEBA`, `tests/unit/test_arquitectura.py:2219`; eran 87 antes de #185) | 0 |
 | Funciones con complejidad mayor que 10 | 118 en `main` (`f8230f70`); 61 en la rama `docs/cierre-2026-12-07` (`21760120`), pendiente de fusionar | 40 o menos, y ninguna del producto por encima de 20 |
-| Módulos del producto con más de 1.000 líneas | 9 en `MODULOS_GRANDES` (`tests/unit/test_arquitectura.py:1764`): 7 del producto y 2 de `scripts/` | 0 |
-| Rutas que llegan al núcleo profundo (`NUCLEO_PROFUNDO_EN_RUTAS`) | 21 (`tests/unit/test_arquitectura.py:1072`) | 0 |
+| Módulos del producto con más de 1.000 líneas | 9 en `MODULOS_GRANDES` (`tests/unit/test_arquitectura.py:1782`): 4 del producto y 5 de `scripts/` | 0 |
+| Rutas que llegan al núcleo profundo (`NUCLEO_PROFUNDO_EN_RUTAS`) | 21 (`tests/unit/test_arquitectura.py:1083`) | 0 |
 | mypy estricto | 3 entradas en `[tool.mypy] files`: `aplicacion/cifras.py`, `api/errores.py` y la carpeta `seguridad` (#186) | Todo `core/`, `aplicacion/`, `api/`, `seguridad/` y `asistente/` |
 | Mutantes detectados en el cálculo y las reglas (`core/costing/`, `core/verification/`) | — (solo se midió `reglas.py`: 98,0 % el 2026-11-25, estado histórico §1) | 80 % o más |
 | Hallazgos H01 a H22 del tutor | — | Cerrados o declarados |
