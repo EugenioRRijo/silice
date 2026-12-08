@@ -22,6 +22,7 @@ from fastapi.testclient import TestClient
 from api import caso_web, dependencias
 from api.main import app
 from core.catalog import abrir_sesion, crear_motor
+from core.reloj import ahora_sin_zona
 from operacion import config
 from operacion.base_datos import preparar_base
 from tests.fixtures.carpeta_aprobaciones import OBRA, guardar_version, sembrar_vivienda
@@ -159,7 +160,9 @@ def test_el_administrador_apaga_y_enciende_y_queda_quien_y_cuando(admin) -> None
     fila = {m["clave"]: m for m in r.json()["modulos"]}["vial"]
     assert fila["activo"] is False
     assert fila["cambiado_por"] == "admin"
-    assert abs(datetime.fromisoformat(fila["cambiado_el"]) - datetime.now()) < timedelta(minutes=2)
+    assert abs(datetime.fromisoformat(fila["cambiado_el"]) - ahora_sin_zona()) < timedelta(
+        minutes=2
+    )
     assert _estado(admin) == {
         "produccion": True,
         "vial": False,

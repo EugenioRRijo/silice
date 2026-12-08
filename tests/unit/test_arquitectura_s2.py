@@ -56,9 +56,9 @@ def test_control_no_pinta_ni_lee_la_sesion_de_streamlit(archivo):
 
 
 def test_la_regla_de_control_es_la_misma_que_la_de_la_hoja():
-    """Si cambia la regla de `aplicacion/hoja.py`, se revisa la de `aplicacion/control.py`."""
+    """Si cambia la regla de `aplicacion/hoja`, se revisa la de `aplicacion/control.py`."""
     texto = (RAIZ / "tests" / "unit" / "test_arquitectura.py").read_text(encoding="utf-8")
-    regla = re.search(r'"aplicacion/hoja\.py": \(([^)]*)\)', texto)
+    regla = re.search(r'"aplicacion/hoja": \(([^)]*)\)', texto)
     assert regla is not None
     assert tuple(re.findall(r'"([^"]+)"', regla.group(1))) == PROHIBIDOS_EN_CONTROL
 

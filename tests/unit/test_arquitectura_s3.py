@@ -152,13 +152,14 @@ LLAMADORES = {
     ("core/budget/moneda.py", "guardar_presupuesto"),
     ("core/budget/decision.py", "guardar_edicion"),
     ("aplicacion/control_calculo.py", "aplicar_decision"),  # salio de control.py (desenredo 4.3)
-    # T10 (hoja en la interfaz nueva, Plan C): la hoja de `aplicacion/` (ya sin la copia de `ui/`)
-    ("aplicacion/hoja.py", "guardar_edicion"),
-    ("aplicacion/hoja.py", "guardar_presupuesto"),
-    ("aplicacion/hoja.py", "restaurar_version"),
-    ("aplicacion/hoja.py", "cotizar_insumo"),
-    ("aplicacion/hoja.py", "_retirar_cotizacion"),
-    ("aplicacion/hoja.py", "convertir_version"),
+    # T10 (hoja en la interfaz nueva, Plan C): la hoja de `aplicacion/` (ya sin la copia de `ui/`);
+    # desde AUD-E5, su modulo de guardado
+    ("aplicacion/hoja/guardado.py", "guardar_edicion"),
+    ("aplicacion/hoja/guardado.py", "guardar_presupuesto"),
+    ("aplicacion/hoja/guardado.py", "restaurar_version"),
+    ("aplicacion/hoja/guardado.py", "cotizar_insumo"),
+    ("aplicacion/hoja/guardado.py", "_retirar_cotizacion"),
+    ("aplicacion/hoja/guardado.py", "convertir_version"),
     ("api/rutas/hoja.py", "abrir_version"),  # R2: responsable = la persona de la sesion
     # MP T12: «llevar a la Hoja» abre la vigente como R2; responsable = la persona de la sesion
     ("aplicacion/elaboracion.py", "abrir_version"),

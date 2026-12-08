@@ -350,7 +350,7 @@ def test_si_el_gancho_falla_no_queda_nada_de_la_version(of001, monkeypatch):
     def roto(*_):
         raise RuntimeError("disco lleno")
 
-    monkeypatch.setattr(hoja, "guardar_espacio", roto)
+    monkeypatch.setattr(hoja.guardado, "guardar_espacio", roto)  # DS-39
     with pytest.raises(RuntimeError, match="disco lleno"):
         hoja.guardar_version(
             sesion, catalogo, abierta, editado, fuente=FUENTE, responsable=RESPONSABLE

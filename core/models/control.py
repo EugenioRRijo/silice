@@ -16,7 +16,6 @@ from decimal import Decimal
 from sqlalchemy import (
     Boolean,
     Date,
-    DateTime,
     ForeignKey,
     Index,
     Integer,
@@ -27,7 +26,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.models.base import Base
-from core.models.tipos import DecimalExacto
+from core.models.tipos import DecimalExacto, FechaHora
 
 PERSPECTIVAS = ("costo", "precio")
 
@@ -42,12 +41,14 @@ class LineaBaseControl(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     proyecto_id: Mapped[int] = mapped_column(ForeignKey("proyecto.id", ondelete="CASCADE"))
-    presupuesto_id: Mapped[int] = mapped_column(ForeignKey("presupuesto.id", ondelete="CASCADE"))
+    presupuesto_id: Mapped[int] = mapped_column(
+        ForeignKey("presupuesto.id", ondelete="CASCADE"), index=True
+    )
     desde: Mapped[date] = mapped_column(Date)
     perspectiva: Mapped[str] = mapped_column(String(10))
     fuente: Mapped[str] = mapped_column(String(300))
     responsable: Mapped[str] = mapped_column(String(120))
-    fecha_hora: Mapped[datetime] = mapped_column(DateTime)
+    fecha_hora: Mapped[datetime] = mapped_column(FechaHora)
 
     calendario: Mapped[CalendarioObra] = relationship(
         back_populates="linea_base", uselist=False, cascade="all, delete-orphan"
@@ -111,7 +112,7 @@ class Valuacion(Base):
     origen: Mapped[str] = mapped_column(String(300))
     fuente: Mapped[str] = mapped_column(String(300))
     responsable: Mapped[str] = mapped_column(String(120))
-    fecha_hora: Mapped[datetime] = mapped_column(DateTime)
+    fecha_hora: Mapped[datetime] = mapped_column(FechaHora)
 
     lineas: Mapped[list[LineaValuacion]] = relationship(
         back_populates="valuacion", order_by="LineaValuacion.id", cascade="all, delete-orphan"
@@ -147,7 +148,7 @@ class AnulacionValuacion(Base):
     )
     motivo: Mapped[str] = mapped_column(Text)
     responsable: Mapped[str] = mapped_column(String(120))
-    fecha_hora: Mapped[datetime] = mapped_column(DateTime)
+    fecha_hora: Mapped[datetime] = mapped_column(FechaHora)
 
     valuacion: Mapped[Valuacion] = relationship(back_populates="anulacion")
 
@@ -162,7 +163,7 @@ class CostoReal(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     proyecto_id: Mapped[int] = mapped_column(ForeignKey("proyecto.id", ondelete="CASCADE"))
     valuacion_id: Mapped[int | None] = mapped_column(
-        ForeignKey("valuacion.id", ondelete="SET NULL"), default=None
+        ForeignKey("valuacion.id", ondelete="SET NULL"), default=None, index=True
     )
     codigo_partida: Mapped[str | None] = mapped_column(String(40), default=None)
     monto: Mapped[Decimal] = mapped_column(DecimalExacto)
@@ -182,7 +183,9 @@ class CitaValuacion(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     periodo_id: Mapped[int] = mapped_column(ForeignKey("periodo_reajuste.id", ondelete="CASCADE"))
-    valuacion_id: Mapped[int] = mapped_column(ForeignKey("valuacion.id", ondelete="CASCADE"))
+    valuacion_id: Mapped[int] = mapped_column(
+        ForeignKey("valuacion.id", ondelete="CASCADE"), index=True
+    )
 
 
 class DecisionRecuperacion(Base):
@@ -194,10 +197,10 @@ class DecisionRecuperacion(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     proyecto_id: Mapped[int] = mapped_column(ForeignKey("proyecto.id", ondelete="CASCADE"))
     linea_base_id: Mapped[int] = mapped_column(
-        ForeignKey("linea_base_control.id", ondelete="CASCADE")
+        ForeignKey("linea_base_control.id", ondelete="CASCADE"), index=True
     )
     version_resultante_id: Mapped[int] = mapped_column(
-        ForeignKey("presupuesto.id", ondelete="CASCADE")
+        ForeignKey("presupuesto.id", ondelete="CASCADE"), index=True
     )
     fecha_corte: Mapped[date] = mapped_column(Date)
     opcion: Mapped[str] = mapped_column(String(20))
@@ -213,4 +216,4 @@ class DecisionRecuperacion(Base):
     supuestos: Mapped[str] = mapped_column(Text, default="[]")
     fuente: Mapped[str] = mapped_column(String(300))
     responsable: Mapped[str] = mapped_column(String(120))
-    fecha_hora: Mapped[datetime] = mapped_column(DateTime)
+    fecha_hora: Mapped[datetime] = mapped_column(FechaHora)

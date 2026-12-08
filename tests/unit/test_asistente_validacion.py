@@ -65,6 +65,17 @@ def test_frontera_de_tres_y_cuatro_decimales(largo, acepta):
         _no("proponer_ambiente", argumentos, Causa.NUMERO_INVALIDO)
 
 
+@pytest.mark.parametrize("largo", ["٢,٤", "２.4", "2,٤"])
+def test_una_cifra_que_no_es_0_9_se_rechaza_en_el_esquema(largo):
+    """Revision de la rama sellada (2026-12-06): el patron de los numeros aceptaba digitos
+    arabigos o de ancho completo, y `a_decimal` (la regla unica, solo 0-9) lanzaba CifraInvalida
+    sin atrapar en `validar_citas`: un 500 del asistente. El esquema los rechaza con su causa,
+    como «2.4000»."""
+    citas = [{"campo": "largo", "texto": largo}]
+    argumentos = {**AMBIENTE, "largo": largo, "citas": citas + AMBIENTE["citas"][1:]}
+    _no("proponer_ambiente", argumentos, Causa.NUMERO_INVALIDO)
+
+
 def test_id_repetido_en_el_borrador_y_en_las_pendientes():
     primero = _ok("proponer_ambiente", AMBIENTE)
     _no("proponer_ambiente", AMBIENTE, Causa.ID_REPETIDO, pendientes=[primero], siguiente_id="P2")

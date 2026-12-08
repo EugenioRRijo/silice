@@ -17,7 +17,7 @@ from enum import StrEnum
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from core import models
+from core import models, reloj
 from core.catalog.indices import (
     LADO_POR_DEFECTO,
     UNIDAD_INDICE_BS,
@@ -650,7 +650,7 @@ def guardar_estudio(
         avisos=json.dumps(list(resultado.avisos), ensure_ascii=False),
         fuente=fuente,
         responsable=responsable,
-        fecha_hora=ahora or datetime.now(),
+        fecha_hora=ahora or reloj.ahora_sin_zona(),
     )
     session.add(estudio)
     session.flush()

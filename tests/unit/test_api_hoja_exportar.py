@@ -572,7 +572,7 @@ def test_exportar_no_deja_archivos_temporales(
     def romper(*_args, **_kwargs):
         raise ValueError("falla a medias")
 
-    monkeypatch.setattr("aplicacion.hoja.exportar_excel", romper)
+    monkeypatch.setattr("aplicacion.hoja.exportar.exportar_excel", romper)  # DS-39
     assert _excel(navegador, id_).status_code == 422
     assert list(propio.iterdir()) == []
 

@@ -1,0 +1,4782 @@
+[
+ {
+  "hoja": "Presupuesto",
+  "celdas": [
+   {
+    "celda": "A1",
+    "valor": "N.º",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B1",
+    "valor": "Código",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C1",
+    "valor": "Descripción",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D1",
+    "valor": "Unidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E1",
+    "valor": "Cantidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "F1",
+    "valor": "Precio unitario",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G1",
+    "valor": "Total",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A2",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B2",
+    "valor": "LB-01-EXC",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C2",
+    "valor": "Excavación",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D2",
+    "valor": "m3",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E2",
+    "valor": "9.74",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "F2",
+    "valor": "8.6",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G2",
+    "valor": "83.77",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A3",
+    "valor": "2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B3",
+    "valor": "LB-02-TUB",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C3",
+    "valor": "Tubería de 4 pulg",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D3",
+    "valor": "m",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E3",
+    "valor": "24",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "F3",
+    "valor": "10.19",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G3",
+    "valor": "244.64",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A4",
+    "valor": "3",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B4",
+    "valor": "LB-03-ENC",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C4",
+    "valor": "Encofrado",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D4",
+    "valor": "m3",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E4",
+    "valor": "23.68",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "F4",
+    "valor": "33.24",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G4",
+    "valor": "787.07",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A5",
+    "valor": "4",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B5",
+    "valor": "LB-04-CON",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C5",
+    "valor": "Vaciado de concreto",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D5",
+    "valor": "m3",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E5",
+    "valor": "1.66",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "F5",
+    "valor": "242.64",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G5",
+    "valor": "402.78",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A6",
+    "valor": "5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B6",
+    "valor": "LB-05-REL",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C6",
+    "valor": "Relleno",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D6",
+    "valor": "m3",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E6",
+    "valor": "1.3",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "F6",
+    "valor": "52.58",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G6",
+    "valor": "68.35",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "F7",
+    "valor": "TOTAL",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G7",
+    "valor": "1586.61",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   }
+  ]
+ },
+ {
+  "hoja": "APU",
+  "celdas": [
+   {
+    "celda": "A1",
+    "valor": "LB-01-EXC · Excavación en tierra para zanja de tubería y fosos de tanquillas",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A2",
+    "valor": "Unidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B2",
+    "valor": "m3",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C2",
+    "valor": "Rendimiento",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D2",
+    "valor": "80",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A3",
+    "valor": "Materiales",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B3",
+    "valor": "Unidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C3",
+    "valor": "Cantidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D3",
+    "valor": "Precio",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E3",
+    "valor": "Total",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A4",
+    "valor": "Equipos",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B4",
+    "valor": "Cantidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C4",
+    "valor": "Precio",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D4",
+    "valor": "Depreciación",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E4",
+    "valor": "Total",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A5",
+    "valor": "Retroexcavadora",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B5",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C5",
+    "valor": "200",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D5",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E5",
+    "valor": "200",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A6",
+    "valor": "Pico",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B6",
+    "valor": "2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C6",
+    "valor": "25",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D6",
+    "valor": "0.03",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E6",
+    "valor": "1.5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A7",
+    "valor": "Pala",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B7",
+    "valor": "2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C7",
+    "valor": "15",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D7",
+    "valor": "0.03",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E7",
+    "valor": "0.9",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A8",
+    "valor": "Camión de volteo",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B8",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C8",
+    "valor": "150",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D8",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E8",
+    "valor": "150",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A9",
+    "valor": "Vehículo de transporte",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B9",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C9",
+    "valor": "50",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D9",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E9",
+    "valor": "50",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A10",
+    "valor": "Mano de obra",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B10",
+    "valor": "Obreros",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C10",
+    "valor": "Sueldo",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D10",
+    "valor": "Modalidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E10",
+    "valor": "Total",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A11",
+    "valor": "Operador de equipo de 1ra",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B11",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C11",
+    "valor": "5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D11",
+    "valor": "jornal",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E11",
+    "valor": "5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A12",
+    "valor": "Ayudante",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B12",
+    "valor": "2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C12",
+    "valor": "3",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D12",
+    "valor": "jornal",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E12",
+    "valor": "6",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A13",
+    "valor": "Chofer de 2da",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B13",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C13",
+    "valor": "5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D13",
+    "valor": "jornal",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E13",
+    "valor": "5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A14",
+    "valor": "Chofer de 4ta",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B14",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C14",
+    "valor": "3.5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D14",
+    "valor": "jornal",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E14",
+    "valor": "3.5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A15",
+    "valor": "Materiales",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B15",
+    "valor": "0",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A16",
+    "valor": "Equipos",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B16",
+    "valor": "5.03",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A17",
+    "valor": "Mano de obra",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B17",
+    "valor": "1.77",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A18",
+    "valor": "Costo directo",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B18",
+    "valor": "6.8",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A19",
+    "valor": "Con administración",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B19",
+    "valor": "7.82",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A20",
+    "valor": "Precio unitario",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B20",
+    "valor": "8.6",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A22",
+    "valor": "LB-02-TUB · Suministro e instalación de tubería PVC de 4 pulgadas",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A23",
+    "valor": "Unidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B23",
+    "valor": "pieza",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C23",
+    "valor": "Rendimiento",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D23",
+    "valor": "100",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A24",
+    "valor": "Materiales",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B24",
+    "valor": "Unidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C24",
+    "valor": "Cantidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D24",
+    "valor": "Precio",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E24",
+    "valor": "Total",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A25",
+    "valor": "Tubería PVC 4 pulg",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B25",
+    "valor": "m",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C25",
+    "valor": "1.05",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D25",
+    "valor": "6",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E25",
+    "valor": "6.3",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A26",
+    "valor": "Curva PVC 4 pulg",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B26",
+    "valor": "unidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C26",
+    "valor": "0.2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D26",
+    "valor": "2.5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E26",
+    "valor": "0.5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A27",
+    "valor": "Conector PVC 4 pulg",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B27",
+    "valor": "unidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C27",
+    "valor": "0.2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D27",
+    "valor": "1.2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E27",
+    "valor": "0.24",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A28",
+    "valor": "Pegamento para PVC",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B28",
+    "valor": "unidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C28",
+    "valor": "0.01",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D28",
+    "valor": "15",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E28",
+    "valor": "0.15",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A29",
+    "valor": "Equipos",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B29",
+    "valor": "Cantidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C29",
+    "valor": "Precio",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D29",
+    "valor": "Depreciación",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E29",
+    "valor": "Total",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A30",
+    "valor": "Segueta",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B30",
+    "valor": "2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C30",
+    "valor": "15",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D30",
+    "valor": "0.03",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E30",
+    "valor": "0.9",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A31",
+    "valor": "Cinta métrica",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B31",
+    "valor": "2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C31",
+    "valor": "15",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D31",
+    "valor": "0.03",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E31",
+    "valor": "0.9",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A32",
+    "valor": "Vehículo de transporte",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B32",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C32",
+    "valor": "50",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D32",
+    "valor": "0.03",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E32",
+    "valor": "1.5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A33",
+    "valor": "Mano de obra",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B33",
+    "valor": "Obreros",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C33",
+    "valor": "Sueldo",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D33",
+    "valor": "Modalidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E33",
+    "valor": "Total",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A34",
+    "valor": "Maestro (electricista, según el APU original)",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B34",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C34",
+    "valor": "5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D34",
+    "valor": "jornal",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E34",
+    "valor": "5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A35",
+    "valor": "Ayudante",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B35",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C35",
+    "valor": "3",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D35",
+    "valor": "jornal",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E35",
+    "valor": "3",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A36",
+    "valor": "Chofer de 4ta",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B36",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C36",
+    "valor": "3.5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D36",
+    "valor": "jornal",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E36",
+    "valor": "3.5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A37",
+    "valor": "Materiales",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B37",
+    "valor": "7.19",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A38",
+    "valor": "Equipos",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B38",
+    "valor": "0.03",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A39",
+    "valor": "Mano de obra",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B39",
+    "valor": "0.84",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A40",
+    "valor": "Costo directo",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B40",
+    "valor": "8.06",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A41",
+    "valor": "Con administración",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B41",
+    "valor": "9.27",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A42",
+    "valor": "Precio unitario",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B42",
+    "valor": "10.19",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A44",
+    "valor": "LB-03-ENC · Encofrado recto de madera para paredes de tanquillas",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A45",
+    "valor": "Unidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B45",
+    "valor": "m2",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C45",
+    "valor": "Rendimiento",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D45",
+    "valor": "16",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A46",
+    "valor": "Materiales",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B46",
+    "valor": "Unidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C46",
+    "valor": "Cantidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D46",
+    "valor": "Precio",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E46",
+    "valor": "Total",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A47",
+    "valor": "Madera",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B47",
+    "valor": "m2",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C47",
+    "valor": "1.1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D47",
+    "valor": "12",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E47",
+    "valor": "13.2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A48",
+    "valor": "Listones de madera 2x2",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B48",
+    "valor": "m2",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C48",
+    "valor": "0.5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D48",
+    "valor": "3",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E48",
+    "valor": "1.5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A49",
+    "valor": "Clavos de acero 2 1/2 pulg",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B49",
+    "valor": "unidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C49",
+    "valor": "0.2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D49",
+    "valor": "2.5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E49",
+    "valor": "0.5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A50",
+    "valor": "Desencofrante",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B50",
+    "valor": "unidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C50",
+    "valor": "0.1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D50",
+    "valor": "4",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E50",
+    "valor": "0.4",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A51",
+    "valor": "Equipos",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B51",
+    "valor": "Cantidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C51",
+    "valor": "Precio",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D51",
+    "valor": "Depreciación",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E51",
+    "valor": "Total",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A52",
+    "valor": "Sierra circular eléctrica",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B52",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C52",
+    "valor": "100",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D52",
+    "valor": "0.03",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E52",
+    "valor": "3",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A53",
+    "valor": "Martillo",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B53",
+    "valor": "2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C53",
+    "valor": "15",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D53",
+    "valor": "0.03",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E53",
+    "valor": "0.9",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A54",
+    "valor": "Nivel de mano",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B54",
+    "valor": "2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C54",
+    "valor": "10",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D54",
+    "valor": "0.03",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E54",
+    "valor": "0.6",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A55",
+    "valor": "Cinta métrica",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B55",
+    "valor": "2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C55",
+    "valor": "160",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D55",
+    "valor": "0.03",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E55",
+    "valor": "9.6",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A56",
+    "valor": "Alicate",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B56",
+    "valor": "2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C56",
+    "valor": "20",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D56",
+    "valor": "0.03",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E56",
+    "valor": "1.2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A57",
+    "valor": "Vehículo de transporte",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B57",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C57",
+    "valor": "50",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D57",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E57",
+    "valor": "50",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A58",
+    "valor": "Mano de obra",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B58",
+    "valor": "Obreros",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C58",
+    "valor": "Sueldo",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D58",
+    "valor": "Modalidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E58",
+    "valor": "Total",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A59",
+    "valor": "Carpintero de 1ra",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B59",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C59",
+    "valor": "5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D59",
+    "valor": "jornal",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E59",
+    "valor": "5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A60",
+    "valor": "Ayudante",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B60",
+    "valor": "2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C60",
+    "valor": "3",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D60",
+    "valor": "jornal",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E60",
+    "valor": "6",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A61",
+    "valor": "Chofer de 4ta",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B61",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C61",
+    "valor": "3.5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D61",
+    "valor": "jornal",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E61",
+    "valor": "3.5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A62",
+    "valor": "Materiales",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B62",
+    "valor": "15.6",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A63",
+    "valor": "Equipos",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B63",
+    "valor": "4.08",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A64",
+    "valor": "Mano de obra",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B64",
+    "valor": "6.59",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A65",
+    "valor": "Costo directo",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B65",
+    "valor": "26.28",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A66",
+    "valor": "Con administración",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B66",
+    "valor": "30.22",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A67",
+    "valor": "Precio unitario",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B67",
+    "valor": "33.24",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A69",
+    "valor": "LB-04-CON · Vaciado de concreto en paredes de tanquillas",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A70",
+    "valor": "Unidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B70",
+    "valor": "m3",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C70",
+    "valor": "Rendimiento",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D70",
+    "valor": "8",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A71",
+    "valor": "Materiales",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B71",
+    "valor": "Unidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C71",
+    "valor": "Cantidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D71",
+    "valor": "Precio",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E71",
+    "valor": "Total",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A72",
+    "valor": "Cemento Portland",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B72",
+    "valor": "saco",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C72",
+    "valor": "7.5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D72",
+    "valor": "15",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E72",
+    "valor": "112.5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A73",
+    "valor": "Arena lavada",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B73",
+    "valor": "m3",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C73",
+    "valor": "0.45",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D73",
+    "valor": "30",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E73",
+    "valor": "13.5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A74",
+    "valor": "Piedra picada",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B74",
+    "valor": "m3",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C74",
+    "valor": "0.8",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D74",
+    "valor": "35",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E74",
+    "valor": "28",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A75",
+    "valor": "Agua",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B75",
+    "valor": "m3",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C75",
+    "valor": "0.2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D75",
+    "valor": "12",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E75",
+    "valor": "2.4",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A76",
+    "valor": "Equipos",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B76",
+    "valor": "Cantidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C76",
+    "valor": "Precio",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D76",
+    "valor": "Depreciación",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E76",
+    "valor": "Total",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A77",
+    "valor": "Mezcladora de concreto",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B77",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C77",
+    "valor": "60",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D77",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E77",
+    "valor": "60",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A78",
+    "valor": "Vibrador de concreto",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B78",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C78",
+    "valor": "20",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D78",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E78",
+    "valor": "20",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A79",
+    "valor": "Carretilla",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B79",
+    "valor": "2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C79",
+    "valor": "30",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D79",
+    "valor": "0.03",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E79",
+    "valor": "1.8",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A80",
+    "valor": "Nivel de mano",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B80",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C80",
+    "valor": "40",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D80",
+    "valor": "0.03",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E80",
+    "valor": "1.2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A81",
+    "valor": "Pala",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B81",
+    "valor": "2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C81",
+    "valor": "10",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D81",
+    "valor": "0.03",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E81",
+    "valor": "0.6",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A82",
+    "valor": "Tobos plásticos",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B82",
+    "valor": "2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C82",
+    "valor": "3",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D82",
+    "valor": "0.03",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E82",
+    "valor": "0.18",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A83",
+    "valor": "Vehículo de transporte",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B83",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C83",
+    "valor": "50",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D83",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E83",
+    "valor": "50",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A84",
+    "valor": "Mano de obra",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B84",
+    "valor": "Obreros",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C84",
+    "valor": "Sueldo",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D84",
+    "valor": "Modalidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E84",
+    "valor": "Total",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A85",
+    "valor": "Albañil de 1ra",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B85",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C85",
+    "valor": "5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D85",
+    "valor": "jornal",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E85",
+    "valor": "5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A86",
+    "valor": "Ayudante",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B86",
+    "valor": "4",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C86",
+    "valor": "3",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D86",
+    "valor": "jornal",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E86",
+    "valor": "12",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A87",
+    "valor": "Chofer de 4ta",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B87",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C87",
+    "valor": "3.5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D87",
+    "valor": "jornal",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E87",
+    "valor": "3.5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A88",
+    "valor": "Materiales",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B88",
+    "valor": "156.4",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A89",
+    "valor": "Equipos",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B89",
+    "valor": "16.72",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A90",
+    "valor": "Mano de obra",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B90",
+    "valor": "18.69",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A91",
+    "valor": "Costo directo",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B91",
+    "valor": "191.81",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A92",
+    "valor": "Con administración",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B92",
+    "valor": "220.58",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A93",
+    "valor": "Precio unitario",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B93",
+    "valor": "242.64",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A95",
+    "valor": "LB-05-REL · Relleno compactado con material granular",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A96",
+    "valor": "Unidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B96",
+    "valor": "m3",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C96",
+    "valor": "Rendimiento",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D96",
+    "valor": "8",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A97",
+    "valor": "Materiales",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B97",
+    "valor": "Unidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C97",
+    "valor": "Cantidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D97",
+    "valor": "Precio",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E97",
+    "valor": "Total",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A98",
+    "valor": "Material granular",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B98",
+    "valor": "m3",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C98",
+    "valor": "1.15",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D98",
+    "valor": "12",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E98",
+    "valor": "13.8",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A99",
+    "valor": "Agua",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B99",
+    "valor": "m3",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C99",
+    "valor": "0.1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D99",
+    "valor": "2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E99",
+    "valor": "0.2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A100",
+    "valor": "Equipos",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B100",
+    "valor": "Cantidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C100",
+    "valor": "Precio",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D100",
+    "valor": "Depreciación",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E100",
+    "valor": "Total",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A101",
+    "valor": "Compactadora de percusión tipo sapo",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B101",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C101",
+    "valor": "20",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D101",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E101",
+    "valor": "20",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A102",
+    "valor": "Herramientas menores",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B102",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C102",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D102",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E102",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A103",
+    "valor": "Vehículo de transporte",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B103",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C103",
+    "valor": "50",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D103",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E103",
+    "valor": "50",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A104",
+    "valor": "Mano de obra",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B104",
+    "valor": "Obreros",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C104",
+    "valor": "Sueldo",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D104",
+    "valor": "Modalidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E104",
+    "valor": "Total",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A105",
+    "valor": "Albañil de 1ra",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B105",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C105",
+    "valor": "5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D105",
+    "valor": "jornal",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E105",
+    "valor": "5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A106",
+    "valor": "Ayudante",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B106",
+    "valor": "4",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C106",
+    "valor": "3",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D106",
+    "valor": "jornal",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E106",
+    "valor": "12",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A107",
+    "valor": "Chofer de 4ta",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B107",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C107",
+    "valor": "3.5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D107",
+    "valor": "jornal",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E107",
+    "valor": "3.5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A108",
+    "valor": "Materiales",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B108",
+    "valor": "14",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A109",
+    "valor": "Equipos",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B109",
+    "valor": "8.88",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A110",
+    "valor": "Mano de obra",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B110",
+    "valor": "18.69",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A111",
+    "valor": "Costo directo",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B111",
+    "valor": "41.56",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A112",
+    "valor": "Con administración",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B112",
+    "valor": "47.8",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A113",
+    "valor": "Precio unitario",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B113",
+    "valor": "52.58",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   }
+  ]
+ },
+ {
+  "hoja": "Curva",
+  "celdas": [
+   {
+    "celda": "A1",
+    "valor": "Período",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B1",
+    "valor": "Monto",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C1",
+    "valor": "Acumulado",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D1",
+    "valor": "% acumulado",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A2",
+    "valor": "Día 1 Excavación",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B2",
+    "valor": "82.98",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C2",
+    "valor": "82.98",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D2",
+    "valor": "5.23",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A3",
+    "valor": "Día 2 Tubería de 4 pulg",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B3",
+    "valor": "244.56",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C3",
+    "valor": "327.54",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D3",
+    "valor": "20.64",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A4",
+    "valor": "Día 3 Encofrado inicio",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B4",
+    "valor": "389.77",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C4",
+    "valor": "717.31",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D4",
+    "valor": "45.21",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A5",
+    "valor": "Día 4 Encofrado cierre",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B5",
+    "valor": "389.78",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C5",
+    "valor": "1107.09",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D5",
+    "valor": "69.78",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A6",
+    "valor": "Día 5 Vaciado de concreto",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B6",
+    "valor": "401.21",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C6",
+    "valor": "1508.3",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D6",
+    "valor": "95.06",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A7",
+    "valor": "Día 6 Relleno",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B7",
+    "valor": "67.2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C7",
+    "valor": "1575.5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D7",
+    "valor": "99.3",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   }
+  ]
+ },
+ {
+  "hoja": "Auditoria",
+  "celdas": [
+   {
+    "celda": "A1",
+    "valor": "Regla",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B1",
+    "valor": "Severidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C1",
+    "valor": "Descripción",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D1",
+    "valor": "Impacto",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E1",
+    "valor": "Orígenes",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G1",
+    "valor": "Regla evaluada",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "H1",
+    "valor": "Nombre",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "I1",
+    "valor": "Hallazgos",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": true,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A2",
+    "valor": "R2",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B2",
+    "valor": "CRITICO",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C2",
+    "valor": "la curva de inversion cierra en 1575.5 USD y el presupuesto totaliza 1586.613188875 USD: quedan 11.113188875 USD sin conciliar",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D2",
+    "valor": "11.11",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G2",
+    "valor": "R1",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "H2",
+    "valor": "Trazabilidad geometrica",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "I2",
+    "valor": "3",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A3",
+    "valor": "R1",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B3",
+    "valor": "ERROR",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C3",
+    "valor": "la cantidad de LB-03-ENC es 23.68 m3, pero su regla 'n * (4*a*h + 4*(a - 2*e)*h)' evaluada con los parametros declarados da 17.92 m3",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D3",
+    "valor": "191.45",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E3",
+    "valor": "computo:LB-03-ENC",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G3",
+    "valor": "R2",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "H3",
+    "valor": "Cierre de la curva de inversion",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "I3",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A4",
+    "valor": "R1",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B4",
+    "valor": "ERROR",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C4",
+    "valor": "la cantidad de LB-04-CON es 1.66 m3, pero su regla 'n * (a**2 - (a - 2*e)**2) * h' evaluada con los parametros declarados da 0.896 m3",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D4",
+    "valor": "185.38",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E4",
+    "valor": "computo:LB-04-CON",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G4",
+    "valor": "R3",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "H4",
+    "valor": "Coherencia dimensional",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "I4",
+    "valor": "2",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A5",
+    "valor": "R3",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B5",
+    "valor": "ERROR",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C5",
+    "valor": "la partida LB-02-TUB se computa en 'mts' (normalizada 'm') y su APU esta definido en 'pieza': no son la misma unidad, el precio unitario no aplica a esa cantidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E5",
+    "valor": "computo:LB-02-TUB",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G5",
+    "valor": "R4",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "H5",
+    "valor": "Correspondencia de especificaciones",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "I5",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A6",
+    "valor": "R3",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B6",
+    "valor": "ERROR",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C6",
+    "valor": "la partida LB-03-ENC se computa en 'm3' y su APU esta definido en 'm2': no son la misma unidad, el precio unitario no aplica a esa cantidad",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E6",
+    "valor": "computo:LB-03-ENC",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G6",
+    "valor": "R5",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "H6",
+    "valor": "Balance volumetrico",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "I6",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A7",
+    "valor": "R4",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B7",
+    "valor": "ERROR",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C7",
+    "valor": "la especificacion 'diametro' de LB-02-TUB declara 3/4 pulg y el texto de su APU dice 4 pulg: contradiccion entre el computo y la partida que lo costea",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E7",
+    "valor": "computo:LB-02-TUB",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G7",
+    "valor": "R6",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "H7",
+    "valor": "Criterio de depreciacion",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "I7",
+    "valor": "1",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A8",
+    "valor": "R5",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B8",
+    "valor": "ERROR",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C8",
+    "valor": "la partida LB-05-REL declara 1.3 m3 y su balance '{LB-01-EXC} - {LB-04-CON} - {LB-02-TUB} * 0.008107338624' da 7.885423873024 m3 con las cantidades del presupuesto (tolerancia 5 %)",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D8",
+    "valor": "346.24",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E8",
+    "valor": "computo:LB-05-REL, computo:LB-01-EXC, computo:LB-04-CON, computo:LB-02-TUB",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "G8",
+    "valor": "R7",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "H8",
+    "valor": "Conciliacion presupuesto-plan",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "I8",
+    "valor": "5",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A9",
+    "valor": "R6",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B9",
+    "valor": "ERROR",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C9",
+    "valor": "el insumo 'vehiculo de transporte' lleva 2 factores de depreciacion distintos: 0.03 en LB-02-TUB; 1.00 en LB-01-EXC, LB-03-ENC, LB-04-CON, LB-05-REL. El criterio de amortizacion no esta declarado y la imputacion no es reproducible",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E9",
+    "valor": "LB-02-TUB, LB-01-EXC, LB-03-ENC, LB-04-CON, LB-05-REL",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A10",
+    "valor": "R7",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B10",
+    "valor": "ERROR",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C10",
+    "valor": "el plan de trabajo asigna 82.98 USD a 'Día 1 Excavación' y el presupuesto asigna 83.768078625 USD a LB-01-EXC: difieren en 0.788078625 USD",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D10",
+    "valor": "0.79",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E10",
+    "valor": "computo:LB-01-EXC",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A11",
+    "valor": "R7",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B11",
+    "valor": "ERROR",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C11",
+    "valor": "el plan de trabajo asigna 244.56 USD a 'Día 2 Tubería de 4 pulg' y el presupuesto asigna 244.64088 USD a LB-02-TUB: difieren en 0.08088 USD",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D11",
+    "valor": "0.08",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E11",
+    "valor": "computo:LB-02-TUB",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A12",
+    "valor": "R7",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B12",
+    "valor": "ERROR",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C12",
+    "valor": "el plan de trabajo asigna 779.55 USD a 'Día 3 Encofrado inicio', 'Día 4 Encofrado cierre' y el presupuesto asigna 787.07288 USD a LB-03-ENC: difieren en 7.52288 USD",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D12",
+    "valor": "7.52",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E12",
+    "valor": "computo:LB-03-ENC",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A13",
+    "valor": "R7",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B13",
+    "valor": "ERROR",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C13",
+    "valor": "el plan de trabajo asigna 401.21 USD a 'Día 5 Vaciado de concreto' y el presupuesto asigna 402.781819 USD a LB-04-CON: difieren en 1.571819 USD",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D13",
+    "valor": "1.57",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E13",
+    "valor": "computo:LB-04-CON",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A14",
+    "valor": "R7",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B14",
+    "valor": "ERROR",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C14",
+    "valor": "el plan de trabajo asigna 67.2 USD a 'Día 6 Relleno' y el presupuesto asigna 68.34953125 USD a LB-05-REL: difieren en 1.14953125 USD",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "D14",
+    "valor": "1.15",
+    "tipo": "n",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E14",
+    "valor": "computo:LB-05-REL",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "A15",
+    "valor": "R1",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "B15",
+    "valor": "ADVERTENCIA",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "C15",
+    "valor": "la cantidad de LB-05-REL (1.3 m3) es manual y no declara la regla que la produjo: no es derivable ni reproducible",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   },
+   {
+    "celda": "E15",
+    "valor": "computo:LB-05-REL",
+    "tipo": "s",
+    "formato": "General",
+    "negrita": false,
+    "quote_prefix": false
+   }
+  ]
+ }
+]

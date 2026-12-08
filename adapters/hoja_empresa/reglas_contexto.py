@@ -1,8 +1,8 @@
 """Contexto común de las reglas del libro: lectura de fórmulas sin ejecutarlas y utilidades.
 
-Lo comparten `reglas.py` (L1-L3, L5-L9 y la entrada pública) y `reglas_calculo.py` (L4 y los
-complementos de L1 y L5). Vive aparte para que las dos dependan de él y no una de la otra; los
-principios y los límites declarados de las reglas están en la cabecera de `reglas.py`.
+Lo comparten el paquete `reglas/` (L1-L3, L5-L9 y la entrada pública) y `reglas_calculo.py` (L4 y
+los complementos de L1 y L5). Vive aparte para que los dos dependan de él y no uno del otro; los
+principios y los límites declarados de las reglas están en la cabecera de `reglas/__init__.py`.
 """
 
 from __future__ import annotations

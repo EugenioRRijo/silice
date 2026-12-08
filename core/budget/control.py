@@ -21,7 +21,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from core import models
+from core import models, reloj
 from core.budget.calendario import numero_de_dia, periodo_de
 from core.budget.curva import generar_curva
 from core.budget.edicion import CambioEditado, _exigir_respaldo, version_vigente
@@ -322,7 +322,7 @@ def guardar_parametros(
         session.add(fila)
     for nombre in _CAMPOS:
         setattr(fila, nombre, getattr(parametros, nombre))
-    momento = ahora or datetime.now()
+    momento = ahora or reloj.ahora_sin_zona()
     session.add_all(
         models.RegistroCambio(
             proyecto_id=proyecto.id,

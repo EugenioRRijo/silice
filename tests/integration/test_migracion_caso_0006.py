@@ -10,6 +10,10 @@ tres bases en memoria:
 * una con todas las tablas salvo `decision_recuperacion`: la revisión la crea con la misma forma que
   declara `core.models.DecisionRecuperacion`, y su índice;
 * `downgrade()` borra solo lo presente: dos veces seguidas no fallan, y vuelve a subir.
+
+El modelo de hoy trae además los índices que una revisión posterior crea
+(`caso_0029_indices_fk_nucleo`, AUD-E2): la forma que se compara con la de esta revisión no los
+cuenta, y la lista sale de esa revisión.
 """
 
 from __future__ import annotations
@@ -27,6 +31,7 @@ from core.models import Base
 from tests.fixtures.arquitectura import RAIZ
 
 REVISION = RAIZ / "migraciones" / "caso" / "versions" / "caso_0006_s2_decision.py"
+INDICES_FK = RAIZ / "migraciones" / "caso" / "versions" / "caso_0029_indices_fk_nucleo.py"
 TABLA = "decision_recuperacion"
 INDICE = "ix_decision_recuperacion_proyecto"
 
@@ -61,6 +66,14 @@ def _forma(motor) -> dict:
             (i["name"], tuple(i["column_names"])) for i in inspector.get_indexes(TABLA)
         ),
     }
+
+
+def _como_esta_revision(forma: dict) -> dict:
+    """La forma sin los índices que `caso_0029_indices_fk_nucleo` crea después en la tabla."""
+    posteriores = {f"ix_{t}_{c}" for t, c in _modulo(INDICES_FK).CLAVES if t == TABLA}
+    assert posteriores  # la tabla tiene claves indexadas allí: si no, sobra esta función
+    indices = [i for i in forma["indices"] if i[0] not in posteriores]
+    return {**forma, "indices": indices}
 
 
 def _tablas(motor) -> set[str]:
@@ -118,7 +131,7 @@ def test_sobre_una_base_sin_la_tabla_la_crea_como_la_declara_el_modelo(motores):
     assert TABLA not in _tablas(revisado)
     _aplicar(revisado, "upgrade")
     assert TABLA in _tablas(revisado)
-    assert _forma(revisado) == _forma(declarado)
+    assert _forma(revisado) == _como_esta_revision(_forma(declarado))
     assert (INDICE, ("proyecto_id",)) in _forma(revisado)["indices"]
     # Las tablas anteriores no cambian.
     assert _tablas(revisado) == _tablas(declarado)
@@ -135,4 +148,4 @@ def test_downgrade_borra_solo_lo_presente_y_se_puede_repetir_y_volver_a_subir(mo
     assert _tablas(motor) == resto
     _aplicar(motor, "upgrade")
     assert _tablas(motor) == resto | {TABLA}
-    assert _forma(motor) == _forma(declarado)
+    assert _forma(motor) == _como_esta_revision(_forma(declarado))

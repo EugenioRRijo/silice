@@ -30,6 +30,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.engine import Connection, Engine
 
+from core import reloj
+
 METADATA_IA = MetaData()
 
 ia_sesiones = Table(
@@ -116,7 +118,7 @@ class RegistroIA:
     def __init__(
         self,
         conexion: Connection,
-        ahora: Callable[[], datetime] = datetime.now,
+        ahora: Callable[[], datetime] = reloj.ahora_sin_zona,
         *,
         confirmar: bool = False,
     ) -> None:

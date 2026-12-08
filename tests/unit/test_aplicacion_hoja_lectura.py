@@ -144,8 +144,9 @@ def _publicos(archivo: Path) -> set[str]:
 
 
 def test_toda_funcion_o_clase_publica_de_aplicacion_hoja_esta_asignada_a_una_rebanada():
-    """3b-B27: el barrido AST de `aplicacion/hoja.py` contra la tabla literal de §5.7."""
-    publicos = _publicos(RAIZ / "aplicacion" / "hoja.py")
+    """3b-B27: el barrido AST de `aplicacion/hoja/` contra la tabla literal de §5.7."""
+    modulos = sorted((RAIZ / "aplicacion" / "hoja").glob("*.py"))  # el paquete (AUD-E5)
+    publicos = set().union(*(_publicos(modulo) for modulo in modulos))
     assert publicos - set(TABLA_5_7) == set(), "funcion publica sin rebanada asignada"
     assert set(TABLA_5_7) - publicos == set(), "la tabla nombra algo que ya no existe"
 
@@ -304,7 +305,7 @@ def test_si_la_version_no_se_puede_cargar_el_aviso_dice_cual_y_por_que(
     def _rota(*_args, **_kwargs):
         raise ValueError("el catálogo no tiene el insumo X")
 
-    monkeypatch.setattr(hoja, "cargar_elaboracion", _rota)
+    monkeypatch.setattr(hoja.versiones, "cargar_elaboracion", _rota)  # DS-39
     with pytest.raises(hoja.HojaInvalida) as error:
         _abrir(_plantillas[0], tmp_path, NOMBRE_OF001)
     assert str(error.value) == (

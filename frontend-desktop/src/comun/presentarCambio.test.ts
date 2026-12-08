@@ -13,7 +13,7 @@ describe("presentador común de las filas del registro de cambios", () => {
   });
 
   // Prueba en vivo del 18/11/2026: la línea de un APU sale con su clave interna («AF-LLAVE, material|1»). La clave es
-  // «{partida}|{rubro}|{posición}» (`aplicacion/hoja.py`, `aplicacion/hoja_desperdicio.py`): se lee «partida, rubro n.º N».
+  // «{partida}|{rubro}|{posición}» (`aplicacion/hoja/cambios.py`, `aplicacion/hoja_desperdicio.py`): se lee «partida, rubro n.º N».
   test("la clave de una línea del APU dice su rubro y su posición, sin la barra interna", () => {
     expect(presentarClave("apu", "AF-LLAVE|material|1")).toBe("AF-LLAVE, material n.º 1");
     expect(presentarClave("apu", "AF-LLAVE|equipo|2")).toBe("AF-LLAVE, equipo n.º 2");
@@ -35,7 +35,7 @@ describe("presentador común de las filas del registro de cambios", () => {
   });
 
   // Ronda 1 del árbitro de la ola 2 (hallazgo 6): las especificaciones de un renglón (`_cambios_de_especificaciones`,
-  // aplicacion/hoja.py, congelado) son «clave=valor; clave=valor» ordenadas; la directiva «_frente» es una clave interna.
+  // aplicacion/hoja/cambios.py, congelado) son «clave=valor; clave=valor» ordenadas; la directiva «_frente» es una clave interna.
   test("las especificaciones de un renglón dicen «Frente: …» y no muestran las directivas internas sin rótulo", () => {
     expect(presentarValor("especificaciones", "_frente=FRENTE A")).toBe("Frente: FRENTE A");
     expect(presentarValor("especificaciones", "")).toBe("");
@@ -53,7 +53,7 @@ describe("presentador común de las filas del registro de cambios", () => {
   });
 
   test("N1: el alta de un punto con especificaciones lleva rótulos del servidor y no confunde un dato interno con un campo", () => {
-    // Formato exacto de `_resumen_de_fila` (aplicacion/hoja.py): las columnas en orden, sin las vacías; las
+    // Formato exacto de `_resumen_de_fila` (aplicacion/hoja/cambios.py): las columnas en orden, sin las vacías; las
     // especificaciones van como «clave=valor; clave=valor» dentro de la columna.
     const resumen =
       "id=P1; nombre=Toma cocina; especialidad=electricidad; tipo=tomacorriente; ambiente_id=A1; superficie=pared; x=1.5; y=0; z=0.3; especificaciones=amperaje=15; tipo_de_caja=plastica; origen_id=O1";

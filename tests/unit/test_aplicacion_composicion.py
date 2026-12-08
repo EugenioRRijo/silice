@@ -630,7 +630,12 @@ def test_los_textos_de_componer_no_llevan_codigos_internos() -> None:
     flujo 3a)» o «(RF-33)» no le dicen nada a quien compone una partida."""
     import aplicacion.composicion as modulo
 
-    cadenas = _cadenas_visibles(Path(modulo.__file__))
+    # Desde la particion, los mensajes viven en los modulos del paquete: se recorren todos.
+    cadenas = [
+        cadena
+        for archivo in sorted(Path(modulo.__file__).parent.glob("*.py"))
+        for cadena in _cadenas_visibles(archivo)
+    ]
     assert len(cadenas) > 20  # la guardia no recorre una lista vacía
     con_jerga = [(linea, texto) for linea, texto in cadenas if JERGA_INTERNA.search(texto)]
     assert con_jerga == []

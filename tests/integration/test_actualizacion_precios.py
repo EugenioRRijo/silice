@@ -19,7 +19,8 @@ from pathlib import Path
 
 import openpyxl
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 
 from core import models
 from core.budget import (
@@ -44,6 +45,7 @@ from core.catalog import (
     registrar_cambios,
 )
 from core.catalog.precios import leer_tabla
+from core.models.cadena import EslabonVersion
 from scripts.seed import NOMBRE_PROYECTO, sembrar
 from tests.fixtures import apu_linea_base as linea_base
 from tests.fixtures.actualizacion_uc02 import (
@@ -812,14 +814,31 @@ def test_borrar_una_version_descartada_borra_su_marca_en_cascada(sesion, actuali
     """GC3, M‑2 de pruebas: el `ondelete="CASCADE"` de `descarte_version` se comprueba por
     comportamiento, no solo en el esquema. Con `PRAGMA foreign_keys=ON` (el de `crear_motor`),
     borrar el presupuesto marcado elimina su `DescarteVersion`.
+
+    Desde AUD-E1 la evidencia de la versión (su eslabón y sus registros de cambio) restringe:
+    borrarla sin decidir antes qué se hace con su evidencia falla en la base y no deja nada. Quitada
+    la evidencia a propósito, la marca se va en cascada como antes.
     """
     sesion.commit()
     assert sesion.connection().exec_driver_sql("PRAGMA foreign_keys").scalar_one() == 1
     marca = descartar_version(sesion, NOMBRE_PROYECTO, CODIGO_NUEVO, FECHA_NUEVA)
     sesion.commit()
     assert _contar(sesion, models.DescarteVersion) == 1
+    version_id = marca.presupuesto.id
 
     sesion.delete(marca.presupuesto)
+    with pytest.raises(IntegrityError, match="FOREIGN KEY constraint failed"):
+        sesion.commit()
+    sesion.rollback()
+    assert _contar(sesion, models.DescarteVersion) == 1
+
+    sesion.execute(delete(EslabonVersion).where(EslabonVersion.presupuesto_id == version_id))
+    sesion.execute(
+        delete(models.RegistroCambio).where(
+            models.RegistroCambio.version_resultante_id == version_id
+        )
+    )
+    sesion.delete(sesion.get(models.Presupuesto, version_id))
     sesion.commit()
     sesion.expunge_all()
 

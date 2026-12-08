@@ -23,9 +23,12 @@ from adapters.espacio import (
     TipoFuente,
     TipoPunto,
 )
+from aplicacion.cifras import cifra_escrita, decimal_de_maquina
 
-#: `^-?\d{1,4}([.,]\d{1,3})?$` (S4 §6). Las dimensiones ademas deben ser positivas (validacion).
-PATRON_NUMERO = r"^-?\d{1,4}([.,]\d{1,3})?$"
+#: `^-?\d{1,4}([.,]\d{1,3})?$` (S4 §6), con las cifras 0-9 de `aplicacion/cifras.py`: `\d` aceptaba
+#: digitos arabigos o de ancho completo que `a_decimal` no lee (revision del 2026-12-06). Las
+#: dimensiones ademas deben ser positivas (validacion).
+PATRON_NUMERO = r"^-?[0-9]{1,4}([.,][0-9]{1,3})?$"
 Numero = Annotated[str, StringConstraints(pattern=PATRON_NUMERO)]
 Identificador = Annotated[str, StringConstraints(min_length=1, max_length=40)]
 Texto = Annotated[str, StringConstraints(min_length=1, max_length=200)]
@@ -265,5 +268,10 @@ CAMPOS_PROHIBIDOS: frozenset[str] = frozenset(
 
 
 def a_decimal(texto: str) -> Decimal:
-    """`"2,40"` y `"2.40"` son 2.40. El patron ya garantizo la forma."""
-    return Decimal(texto.replace(",", "."))
+    """`"2,40"` y `"2.40"` son 2.40, con la regla unica de `aplicacion/cifras.py`: con coma, la de
+    lo tecleado (`cifra_escrita`: coma decimal y punto de miles, «1.234,56» es 1234.56); sin coma,
+    el decimal de maquina (`decimal_de_maquina`: «1.125» es uno coma ciento veinticinco, como lo
+    escribe el modelo segun `PATRON_NUMERO`, nunca mil ciento veinticinco). Con todo texto que
+    cumple el patron da lo mismo que `Decimal(texto.replace(",", "."))`, salvo el cero negativo,
+    que se lee como cero. `CifraInvalida` si la regla no lo acepta."""
+    return cifra_escrita(texto) if "," in texto else decimal_de_maquina(texto)

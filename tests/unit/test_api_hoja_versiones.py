@@ -118,7 +118,7 @@ FORMA_CONVERTIR = (
 
 #: Para cada operacion: la ruta, un cuerpo valido SOBRE LA 002 de `completa`, la forma fija de su
 #: 422
-#: y la funcion del nucleo (en `aplicacion.hoja`) que escribe la version.
+#: y la funcion del nucleo (en `aplicacion.hoja.guardado`) que escribe la version.
 CUERPOS = {
     "restaurar": (
         RESTAURAR,
@@ -745,7 +745,7 @@ def test_si_el_nucleo_falla_despues_de_escribir_no_queda_nada_y_se_puede_reinten
     ruta = _poner(_casos["completa"])
     navegador, ficha = _ana()
     nucleo = CUERPOS[operacion][3]
-    real = getattr(copia, nucleo)
+    real = getattr(copia.guardado, nucleo)  # DS-39: donde se busca al llamar
     antes = volcado(ruta)
     base_de_datos = OperationalError(
         "INSERT INTO presupuesto VALUES (?)",
@@ -768,7 +768,7 @@ def test_si_el_nucleo_falla_despues_de_escribir_no_queda_nada_y_se_puede_reinten
     ]
     for fallo, estado, cuerpo in casos:
         with monkeypatch.context() as parche:
-            parche.setattr(copia, nucleo, _tras_escribir(real, fallo))
+            parche.setattr(copia.guardado, nucleo, _tras_escribir(real, fallo))
             respuesta = _hacer(navegador, ficha, operacion)
         assert respuesta.status_code == estado, (fallo, respuesta.text)
         if cuerpo is not None:
@@ -798,7 +798,7 @@ def test_un_error_de_base_al_leer_el_codigo_es_503_fijo_sin_sql_ni_rutas(
         raise fallo
 
     with monkeypatch.context() as parche:
-        parche.setattr(copia, "siguiente_codigo", roto)
+        parche.setattr(copia.guardado, "siguiente_codigo", roto)
         respuesta = _hacer(navegador, ficha, operacion)
     assert respuesta.status_code == 503 and respuesta.json() == {"detalle": BASE}
     assert respuesta.headers["cache-control"] == "no-store"

@@ -10,7 +10,6 @@ from decimal import Decimal
 from sqlalchemy import (
     Boolean,
     Date,
-    DateTime,
     ForeignKey,
     Index,
     Integer,
@@ -21,7 +20,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from core.models.base import Base
-from core.models.tipos import DecimalExacto
+from core.models.tipos import DecimalExacto, FechaHora
 
 
 class SerieIndice(Base):
@@ -51,7 +50,7 @@ class ImportacionIndice(Base):
     huella: Mapped[str] = mapped_column(String(64))
     fuente: Mapped[str] = mapped_column(String(500))
     fecha_descarga: Mapped[date] = mapped_column(Date)
-    fecha_importacion: Mapped[datetime] = mapped_column(DateTime)
+    fecha_importacion: Mapped[datetime] = mapped_column(FechaHora)
     responsable: Mapped[str] = mapped_column(String(120))
     filas_leidas: Mapped[int] = mapped_column(Integer)
     filas_rechazadas: Mapped[int] = mapped_column(Integer)
@@ -70,7 +69,7 @@ class ValorIndice(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     serie_id: Mapped[int] = mapped_column(ForeignKey("serie_indice.id"))
     importacion_id: Mapped[int] = mapped_column(
-        ForeignKey("importacion_indice.id", ondelete="CASCADE")
+        ForeignKey("importacion_indice.id", ondelete="CASCADE"), index=True
     )
     fecha: Mapped[date] = mapped_column(Date)
     valor: Mapped[Decimal] = mapped_column(DecimalExacto)
@@ -83,11 +82,13 @@ class MonedaProyecto(Base):
     __tablename__ = "moneda_proyecto"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    proyecto_id: Mapped[int] = mapped_column(ForeignKey("proyecto.id", ondelete="CASCADE"))
+    proyecto_id: Mapped[int] = mapped_column(
+        ForeignKey("proyecto.id", ondelete="CASCADE"), index=True
+    )
     moneda: Mapped[str] = mapped_column(String(10))
-    desde: Mapped[datetime] = mapped_column(DateTime)
+    desde: Mapped[datetime] = mapped_column(FechaHora)
     version_id: Mapped[int | None] = mapped_column(
-        ForeignKey("presupuesto.id", ondelete="SET NULL"), default=None
+        ForeignKey("presupuesto.id", ondelete="SET NULL"), default=None, index=True
     )
     responsable: Mapped[str] = mapped_column(String(120))
     fuente: Mapped[str] = mapped_column(String(300))
@@ -121,9 +122,9 @@ class ListaEmpresa(Base):
     )
     empresa_nombre: Mapped[str] = mapped_column(String(200))
     empresa_rif: Mapped[str] = mapped_column(String(20))
-    lista_base_id: Mapped[int] = mapped_column(ForeignKey("lista_precios.id"))
+    lista_base_id: Mapped[int] = mapped_column(ForeignKey("lista_precios.id"), index=True)
     lista_referencia_id: Mapped[int | None] = mapped_column(
-        ForeignKey("lista_precios.id"), default=None
+        ForeignKey("lista_precios.id"), default=None, index=True
     )
     plazo_vigencia_dias: Mapped[int] = mapped_column(Integer)
     rango_inferior: Mapped[Decimal] = mapped_column(DecimalExacto)
@@ -137,7 +138,9 @@ class ClausulaReajuste(Base):
     __tablename__ = "clausula_reajuste"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    presupuesto_id: Mapped[int] = mapped_column(ForeignKey("presupuesto.id", ondelete="CASCADE"))
+    presupuesto_id: Mapped[int] = mapped_column(
+        ForeignKey("presupuesto.id", ondelete="CASCADE"), index=True
+    )
     fecha_inicio: Mapped[date] = mapped_column(Date)
     duracion_meses: Mapped[int] = mapped_column(Integer)
     fecha_referencia_primer_anio: Mapped[date] = mapped_column(Date)
@@ -160,10 +163,12 @@ class ComponenteClausula(Base):
     __tablename__ = "componente_clausula"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    clausula_id: Mapped[int] = mapped_column(ForeignKey("clausula_reajuste.id", ondelete="CASCADE"))
+    clausula_id: Mapped[int] = mapped_column(
+        ForeignKey("clausula_reajuste.id", ondelete="CASCADE"), index=True
+    )
     orden: Mapped[int] = mapped_column(Integer)
     componente: Mapped[str] = mapped_column(String(20))
-    serie_id: Mapped[int] = mapped_column(ForeignKey("serie_indice.id"))
+    serie_id: Mapped[int] = mapped_column(ForeignKey("serie_indice.id"), index=True)
     peso: Mapped[Decimal | None] = mapped_column(DecimalExacto, default=None)
 
 
@@ -175,8 +180,12 @@ class EstudioReajuste(Base):
     __table_args__ = (UniqueConstraint("reemplaza_a", name="uq_estudio_reemplaza_a"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    presupuesto_id: Mapped[int] = mapped_column(ForeignKey("presupuesto.id", ondelete="CASCADE"))
-    clausula_id: Mapped[int] = mapped_column(ForeignKey("clausula_reajuste.id", ondelete="CASCADE"))
+    presupuesto_id: Mapped[int] = mapped_column(
+        ForeignKey("presupuesto.id", ondelete="CASCADE"), index=True
+    )
+    clausula_id: Mapped[int] = mapped_column(
+        ForeignKey("clausula_reajuste.id", ondelete="CASCADE"), index=True
+    )
     fecha_calculo: Mapped[date] = mapped_column(Date)
     estado: Mapped[str] = mapped_column(String(20))
     fecha_corte: Mapped[date | None] = mapped_column(Date, default=None)
@@ -190,7 +199,7 @@ class EstudioReajuste(Base):
     avisos: Mapped[str] = mapped_column(Text, default="[]")
     fuente: Mapped[str] = mapped_column(String(300))
     responsable: Mapped[str] = mapped_column(String(120))
-    fecha_hora: Mapped[datetime] = mapped_column(DateTime)
+    fecha_hora: Mapped[datetime] = mapped_column(FechaHora)
 
 
 class PeriodoReajuste(Base):
@@ -200,7 +209,9 @@ class PeriodoReajuste(Base):
     __tablename__ = "periodo_reajuste"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    estudio_id: Mapped[int] = mapped_column(ForeignKey("estudio_reajuste.id", ondelete="CASCADE"))
+    estudio_id: Mapped[int] = mapped_column(
+        ForeignKey("estudio_reajuste.id", ondelete="CASCADE"), index=True
+    )
     orden: Mapped[int] = mapped_column(Integer)
     desde: Mapped[date] = mapped_column(Date)
     hasta: Mapped[date] = mapped_column(Date)
@@ -210,7 +221,7 @@ class PeriodoReajuste(Base):
     reconocido: Mapped[Decimal | None] = mapped_column(DecimalExacto, default=None)
     mecanismo_reconocido: Mapped[str] = mapped_column(String(20))
     version_comprobacion_id: Mapped[int | None] = mapped_column(
-        ForeignKey("presupuesto.id", ondelete="SET NULL"), default=None
+        ForeignKey("presupuesto.id", ondelete="SET NULL"), default=None, index=True
     )
     tasa: Mapped[Decimal | None] = mapped_column(DecimalExacto, default=None)
     fecha_tasa: Mapped[date | None] = mapped_column(Date, default=None)
@@ -226,7 +237,9 @@ class EjecutadoPeriodo(Base):
     __tablename__ = "ejecutado_periodo"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    periodo_id: Mapped[int] = mapped_column(ForeignKey("periodo_reajuste.id", ondelete="CASCADE"))
+    periodo_id: Mapped[int] = mapped_column(
+        ForeignKey("periodo_reajuste.id", ondelete="CASCADE"), index=True
+    )
     orden: Mapped[int] = mapped_column(Integer)
     codigo_partida: Mapped[str] = mapped_column(String(40))
     cantidad: Mapped[Decimal] = mapped_column(DecimalExacto)

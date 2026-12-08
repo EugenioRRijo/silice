@@ -388,6 +388,17 @@ _MODULOS_RELACIONADOS_CON_ML = (
     "ml.prediction",
     "ml.prediction.reglas",
     "aplicacion.composicion",
+    # Desde la particion, sus modulos tambien se sacan del cache: si no, el paquete se volveria a
+    # importar con los modulos de antes y la prueba no veria un import de `ml` a nivel de modulo.
+    "aplicacion.composicion.tablas",
+    "aplicacion.composicion.edicion",
+    "aplicacion.composicion.referencia",
+    "aplicacion.composicion.ayudas",
+    "aplicacion.composicion.mensajes",
+    "aplicacion.composicion.evaluacion",
+    "aplicacion.composicion.guardado",
+    "aplicacion.composicion.precarga",
+    "aplicacion.composicion.prevision",
 )
 
 

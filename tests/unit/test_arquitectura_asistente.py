@@ -77,7 +77,8 @@ def test_cada_tercero_de_ia_solo_vive_en_su_adaptador(archivo):
 def test_la_hoja_y_los_adaptadores_no_importan_asistente():
     for archivo in [*archivos("adapters"), *archivos("core"), *archivos("ml")]:
         assert "asistente" not in {_raiz(n) for n in importaciones(archivo)}, ruta(archivo)
-    assert "asistente" not in {_raiz(n) for n in importaciones(RAIZ / "aplicacion" / "hoja.py")}
+    for archivo in archivos("aplicacion/hoja"):  # el paquete de la Hoja (AUD-E5)
+        assert "asistente" not in {_raiz(n) for n in importaciones(archivo)}, ruta(archivo)
 
 
 def test_aplicacion_entrega_solo_importa_el_registro_del_asistente():

@@ -15,9 +15,9 @@ los escapes eran huecos reales de reglas. Se cierran aquí, antes del congelamie
   El #REF! queda fuera: lo informa L5 por la fórmula que cita la celda borrada, y una celda que
   lo arrastra es la misma causa.
 
-Las tres usan el contexto común de `reglas_contexto.py`; `reglas_del_libro` (en `reglas.py`) las
-llama en el orden de su regla. Sobre los 5 libros reales del equipo (2026-11-24) no agregan ningún
-hallazgo.
+Las tres usan el contexto común de `reglas_contexto.py`; `reglas_del_libro` (en
+`reglas/entrada.py`) las llama en el orden de su regla. Sobre los 5 libros reales del equipo
+(2026-11-24) no agregan ningún hallazgo.
 """
 
 from __future__ import annotations

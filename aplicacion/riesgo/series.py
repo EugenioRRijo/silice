@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from types import MappingProxyType
@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from adapters.bcv.csv_canonico import leer_csv_canonico
 from aplicacion.indices import texto_del_informe
-from core import models
+from core import models, reloj
 from core.catalog.indices import (
     DefinicionSerie,
     Observacion,
@@ -100,7 +100,7 @@ def importar_serie_csv(
         filas_leidas=informe.filas_leidas,
         filas_rechazadas=informe.filas_rechazadas,
         informe=texto_del_informe(informe),
-        ahora=datetime.now(),
+        ahora=reloj.ahora_sin_zona(),
     )
     return None if importacion is None else importacion.id
 

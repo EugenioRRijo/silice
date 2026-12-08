@@ -287,7 +287,7 @@ def test_si_la_copia_del_espacio_falla_se_deshace_todo(
         raise RuntimeError("disco lleno")
 
     with monkeypatch.context() as parche:
-        parche.setattr(hoja, "guardar_espacio", roto)
+        parche.setattr(hoja.guardado, "guardar_espacio", roto)  # DS-39
         with pytest.raises(RuntimeError, match="disco lleno"):
             _guardar(caso, abierta, _con_administracion(abierta.borrador, "0.20"))
     assert caso.volcado() == antes

@@ -21,7 +21,6 @@ from enum import StrEnum
 from sqlalchemy import (
     CheckConstraint,
     Date,
-    DateTime,
     ForeignKey,
     Index,
     Integer,
@@ -33,7 +32,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.contracts.apu import TipoRendimiento
 from core.models.base import Base
-from core.models.tipos import DecimalExacto
+from core.models.tipos import DecimalExacto, FechaHora
 
 
 class TipoInsumo(StrEnum):
@@ -111,7 +110,7 @@ class ComposicionAPU(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     partida_id: Mapped[int] = mapped_column(ForeignKey("partida.id"))
-    insumo_id: Mapped[int] = mapped_column(ForeignKey("insumo.id"))
+    insumo_id: Mapped[int] = mapped_column(ForeignKey("insumo.id"), index=True)
     cantidad: Mapped[Decimal] = mapped_column(DecimalExacto)
     depreciacion: Mapped[Decimal | None] = mapped_column(DecimalExacto, default=None)
     modalidad: Mapped[str | None] = mapped_column(String(10), default=None)
@@ -128,7 +127,9 @@ class Ejecucion(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     referencia: Mapped[str] = mapped_column(String(60), unique=True)
-    proyecto_id: Mapped[int | None] = mapped_column(ForeignKey("proyecto.id"), default=None)
+    proyecto_id: Mapped[int | None] = mapped_column(
+        ForeignKey("proyecto.id"), default=None, index=True
+    )
     fecha_inicio: Mapped[date] = mapped_column(Date)
     fecha_fin: Mapped[date | None] = mapped_column(Date, default=None)
     descripcion: Mapped[str] = mapped_column(String(300), default="")
@@ -155,7 +156,9 @@ class Rendimiento(Base):
     tipo: Mapped[str] = mapped_column(String(10))
     fecha: Mapped[date] = mapped_column(Date)
     condiciones: Mapped[str] = mapped_column(String(300), default="")
-    ejecucion_id: Mapped[int | None] = mapped_column(ForeignKey("ejecucion.id"), default=None)
+    ejecucion_id: Mapped[int | None] = mapped_column(
+        ForeignKey("ejecucion.id"), default=None, index=True
+    )
 
     partida: Mapped[Partida] = relationship(back_populates="rendimientos")
     ejecucion: Mapped[Ejecucion | None] = relationship(back_populates="rendimientos")
@@ -217,7 +220,7 @@ class PrecioInsumo(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     lista_id: Mapped[int] = mapped_column(ForeignKey("lista_precios.id"))
-    insumo_id: Mapped[int] = mapped_column(ForeignKey("insumo.id"))
+    insumo_id: Mapped[int] = mapped_column(ForeignKey("insumo.id"), index=True)
     precio: Mapped[Decimal] = mapped_column(DecimalExacto)
 
     lista: Mapped[ListaPrecios] = relationship(back_populates="precios")
@@ -231,9 +234,9 @@ class CambioPrecio(Base):
     __table_args__ = (Index("ix_cambio_precio_lista_nueva", "lista_nueva_id"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    lista_anterior_id: Mapped[int] = mapped_column(ForeignKey("lista_precios.id"))
+    lista_anterior_id: Mapped[int] = mapped_column(ForeignKey("lista_precios.id"), index=True)
     lista_nueva_id: Mapped[int] = mapped_column(ForeignKey("lista_precios.id"))
-    insumo_id: Mapped[int] = mapped_column(ForeignKey("insumo.id"))
+    insumo_id: Mapped[int] = mapped_column(ForeignKey("insumo.id"), index=True)
     precio_anterior: Mapped[Decimal] = mapped_column(DecimalExacto)
     precio_nuevo: Mapped[Decimal] = mapped_column(DecimalExacto)
     variacion: Mapped[Decimal] = mapped_column(DecimalExacto)
@@ -255,8 +258,8 @@ class IncidenciaCambio(Base):
     __tablename__ = "incidencia_cambio"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    cambio_id: Mapped[int] = mapped_column(ForeignKey("cambio_precio.id"))
-    partida_id: Mapped[int] = mapped_column(ForeignKey("partida.id"))
+    cambio_id: Mapped[int] = mapped_column(ForeignKey("cambio_precio.id"), index=True)
+    partida_id: Mapped[int] = mapped_column(ForeignKey("partida.id"), index=True)
     precio_unitario_anterior: Mapped[Decimal] = mapped_column(DecimalExacto)
     precio_unitario_nuevo: Mapped[Decimal] = mapped_column(DecimalExacto)
     variacion: Mapped[Decimal] = mapped_column(DecimalExacto)
@@ -299,7 +302,7 @@ class Presupuesto(Base):
     proyecto_id: Mapped[int] = mapped_column(ForeignKey("proyecto.id"))
     fecha: Mapped[date] = mapped_column(Date)
     moneda: Mapped[str] = mapped_column(String(10))
-    lista_precios_id: Mapped[int] = mapped_column(ForeignKey("lista_precios.id"))
+    lista_precios_id: Mapped[int] = mapped_column(ForeignKey("lista_precios.id"), index=True)
     fcas: Mapped[Decimal] = mapped_column(DecimalExacto)
     bono_alimentacion: Mapped[Decimal] = mapped_column(DecimalExacto)
     administracion: Mapped[Decimal] = mapped_column(DecimalExacto)
@@ -356,7 +359,9 @@ class ItemComputo(Base):
     origen_id: Mapped[str] = mapped_column(String(120))
     origen_tipo: Mapped[str] = mapped_column(String(20))
     dominio: Mapped[str] = mapped_column(String(20))
-    presupuesto_id: Mapped[int | None] = mapped_column(ForeignKey("presupuesto.id"), default=None)
+    presupuesto_id: Mapped[int | None] = mapped_column(
+        ForeignKey("presupuesto.id"), default=None, index=True
+    )
     regla: Mapped[str | None] = mapped_column(String(300), default=None)
     parametros: Mapped[str] = mapped_column(Text, default="{}")
     especificaciones: Mapped[str] = mapped_column(Text, default="{}")
@@ -370,9 +375,9 @@ class PartidaPresupuestada(Base):
     __tablename__ = "partida_presupuestada"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    presupuesto_id: Mapped[int] = mapped_column(ForeignKey("presupuesto.id"))
-    partida_id: Mapped[int] = mapped_column(ForeignKey("partida.id"))
-    item_computo_id: Mapped[int] = mapped_column(ForeignKey("item_computo.id"))
+    presupuesto_id: Mapped[int] = mapped_column(ForeignKey("presupuesto.id"), index=True)
+    partida_id: Mapped[int] = mapped_column(ForeignKey("partida.id"), index=True)
+    item_computo_id: Mapped[int] = mapped_column(ForeignKey("item_computo.id"), index=True)
     orden: Mapped[int] = mapped_column(Integer)
     cantidad: Mapped[Decimal] = mapped_column(DecimalExacto)
     materiales: Mapped[Decimal] = mapped_column(DecimalExacto)
@@ -394,7 +399,7 @@ class PuntoCurva(Base):
     __tablename__ = "punto_curva"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    presupuesto_id: Mapped[int] = mapped_column(ForeignKey("presupuesto.id"))
+    presupuesto_id: Mapped[int] = mapped_column(ForeignKey("presupuesto.id"), index=True)
     orden: Mapped[int] = mapped_column(Integer)
     periodo: Mapped[str] = mapped_column(String(120))
     monto: Mapped[Decimal] = mapped_column(DecimalExacto)
@@ -409,7 +414,7 @@ class Hallazgo(Base):
     __tablename__ = "hallazgo"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    presupuesto_id: Mapped[int] = mapped_column(ForeignKey("presupuesto.id"))
+    presupuesto_id: Mapped[int] = mapped_column(ForeignKey("presupuesto.id"), index=True)
     regla: Mapped[str] = mapped_column(String(10))
     severidad: Mapped[int] = mapped_column(Integer)
     descripcion: Mapped[str] = mapped_column(String(500))
@@ -466,11 +471,11 @@ class LineaComposicionVersion(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     composicion_id: Mapped[int] = mapped_column(
-        ForeignKey("composicion_version.id", ondelete="CASCADE")
+        ForeignKey("composicion_version.id", ondelete="CASCADE"), index=True
     )
     orden: Mapped[int] = mapped_column(Integer)
     tipo: Mapped[str] = mapped_column(String(10))
-    insumo_id: Mapped[int | None] = mapped_column(ForeignKey("insumo.id"), default=None)
+    insumo_id: Mapped[int | None] = mapped_column(ForeignKey("insumo.id"), default=None, index=True)
     descripcion: Mapped[str] = mapped_column(String(300))
     unidad: Mapped[str | None] = mapped_column(String(20), default=None)
     cantidad: Mapped[Decimal] = mapped_column(DecimalExacto)
@@ -493,7 +498,9 @@ class PlanVersion(Base):
     __tablename__ = "plan_version"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    presupuesto_id: Mapped[int] = mapped_column(ForeignKey("presupuesto.id", ondelete="CASCADE"))
+    presupuesto_id: Mapped[int] = mapped_column(
+        ForeignKey("presupuesto.id", ondelete="CASCADE"), index=True
+    )
     periodo: Mapped[int] = mapped_column(Integer)
     etiqueta: Mapped[str] = mapped_column(String(120))
     orden: Mapped[int] = mapped_column(Integer)
@@ -525,7 +532,7 @@ class VersionOrigen(Base):
         ForeignKey("presupuesto.id", ondelete="CASCADE"), primary_key=True
     )
     origen_id: Mapped[int | None] = mapped_column(
-        ForeignKey("presupuesto.id", ondelete="SET NULL"), default=None
+        ForeignKey("presupuesto.id", ondelete="SET NULL"), default=None, index=True
     )
     motivo: Mapped[str] = mapped_column(String(20))
 
@@ -537,18 +544,24 @@ class RegistroCambio(Base):
     contiene (la misma, para un registro que no crea versión). La **fuente del cambio** (por qué y
     con qué respaldo) y el **responsable** son obligatorios; el origen de la medida es de la fila
     de la hoja y no entra aquí.
+
+    Es evidencia (AUD-E1): las claves hacia el proyecto y la versión resultante restringen, así que
+    borrar uno de los dos con historia falla en la base en vez de llevarse el registro. La versión
+    de origen se puede olvidar (`SET NULL`): el cambio sigue en la que lo contiene.
     """
 
     __tablename__ = "registro_cambio"
     __table_args__ = (Index("ix_registro_cambio_resultante", "version_resultante_id"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    proyecto_id: Mapped[int] = mapped_column(ForeignKey("proyecto.id", ondelete="CASCADE"))
+    proyecto_id: Mapped[int] = mapped_column(
+        ForeignKey("proyecto.id", ondelete="RESTRICT"), index=True
+    )
     version_origen_id: Mapped[int | None] = mapped_column(
-        ForeignKey("presupuesto.id", ondelete="SET NULL"), default=None
+        ForeignKey("presupuesto.id", ondelete="SET NULL"), default=None, index=True
     )
     version_resultante_id: Mapped[int] = mapped_column(
-        ForeignKey("presupuesto.id", ondelete="CASCADE")
+        ForeignKey("presupuesto.id", ondelete="RESTRICT")
     )
     objeto: Mapped[str] = mapped_column(String(20))
     clave: Mapped[str] = mapped_column(String(200))
@@ -557,7 +570,7 @@ class RegistroCambio(Base):
     valor_nuevo: Mapped[str] = mapped_column(Text, default="")
     fuente: Mapped[str] = mapped_column(String(300))
     responsable: Mapped[str] = mapped_column(String(120))
-    fecha_hora: Mapped[datetime] = mapped_column(DateTime)
+    fecha_hora: Mapped[datetime] = mapped_column(FechaHora)
 
 
 #: Alcances de una lista de precios.
@@ -586,9 +599,11 @@ class ListaPreciosOrigen(Base):
     fecha_tasa: Mapped[date | None] = mapped_column(Date, default=None)
     alcance: Mapped[str] = mapped_column(String(10), default=ALCANCE_GLOBAL)
     proyecto_id: Mapped[int | None] = mapped_column(
-        ForeignKey("proyecto.id", ondelete="CASCADE"), default=None
+        ForeignKey("proyecto.id", ondelete="CASCADE"), default=None, index=True
     )
-    lista_base_id: Mapped[int | None] = mapped_column(ForeignKey("lista_precios.id"), default=None)
+    lista_base_id: Mapped[int | None] = mapped_column(
+        ForeignKey("lista_precios.id"), default=None, index=True
+    )
 
 
 class ReferenciaPrecio(Base):
@@ -610,7 +625,7 @@ class Cotizacion(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     lista_id: Mapped[int] = mapped_column(ForeignKey("lista_precios.id", ondelete="CASCADE"))
-    insumo_id: Mapped[int] = mapped_column(ForeignKey("insumo.id"))
+    insumo_id: Mapped[int] = mapped_column(ForeignKey("insumo.id"), index=True)
     precio: Mapped[Decimal] = mapped_column(DecimalExacto)
     precio_base: Mapped[Decimal | None] = mapped_column(DecimalExacto, default=None)
     proveedor: Mapped[str] = mapped_column(String(120))

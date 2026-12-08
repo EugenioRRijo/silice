@@ -50,6 +50,7 @@ from auditoria.reauditoria import Servicios
 from core import models
 from core.budget.canonico import json_canonico
 from core.catalog import abrir_sesion, crear_motor
+from core.reloj import ahora_sin_zona
 from operacion import config
 from operacion.base_datos import preparar_base
 from operacion.instalacion import sesion_de_instalacion
@@ -290,7 +291,7 @@ def test_el_mismo_paquete_otra_vez_no_se_duplica_y_el_banner_lo_dice() -> None:
     datos = _firmado(destinatario="Obra Norte")
     _subir(navegador, ficha, datos)
     cuerpo = _subir(navegador, ficha, datos).json()
-    hoy = date.today().strftime("%d/%m/%Y")  # el reloj de la sesión, como `ui_sesion.ahora`
+    hoy = ahora_sin_zona().strftime("%d/%m/%Y")  # el reloj de la sesión, como `ui_sesion.ahora`
     assert cuerpo["banner_version"] == (
         f"Versión 005 del 10/11/2026; ya recibió este mismo paquete el {hoy}."
     )

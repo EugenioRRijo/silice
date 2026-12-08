@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import builtins
 import io
+import logging
 import os
 import re
 import shutil
@@ -623,6 +624,17 @@ def test_umbral_frontera_0_y_1_fuera_y_no_decimal_422(cliente, limpio) -> None:
         assert "'umbral' debe ser un decimal con punto mayor que 0 y menor que 1" in mensaje
 
 
+@pytest.mark.parametrize("umbral", ["5e-2", "+0.05", ".05", "0.0_5", "٠.٠٥"])
+def test_un_umbral_con_exponente_es_422(cliente, limpio, umbral) -> None:
+    """Plan D-1, tarea 5 (A1): el umbral se lee con la regla única del decimal de máquina. Cada uno
+    de estos valdría 0,05 con `Decimal(texto)` (exponente, signo «+», sin cero, guion bajo y
+    cifras arábigas), y la regla los rechaza con el mismo mensaje del rango."""
+    r = _auditar(cliente, limpio.datos, umbral=umbral)
+    assert r.status_code == 422, (umbral, r.text)
+    mensaje = r.json()["detalle"]
+    assert "'umbral' debe ser un decimal con punto mayor que 0 y menor que 1" in mensaje
+
+
 def test_umbral_dentro_del_rango_200(cliente, limpio) -> None:
     for umbral in ("0.05", "0.0001", "0.9999"):
         assert _auditar(cliente, limpio.datos, umbral=umbral).status_code == 200, umbral
@@ -715,6 +727,25 @@ def test_fallo_interno_al_procesar_500_mensaje_fijo(cliente, limpio, monkeypatch
         assert "RuntimeError" not in r.text
     # El detalle va solo al registro del servidor.
     assert any("RuntimeError" in m for m in caplog.messages)
+
+
+def test_la_traza_del_500_va_al_registro_de_la_api(cliente, limpio, monkeypatch, caplog) -> None:
+    """Plan D-1 (cierre de la Ola 2): los libros traducen sus errores con `api.errores.rechazo`, la
+    frontera única. La traza del 500 queda en `silice.api`, el registro que `operacion.registro`
+    escribe en `silice.log`, con la ruta; no en un registro aparte."""
+    import api.rutas.libros as rutas
+
+    def _revienta(*_a, **_k):
+        raise RuntimeError(SECRETO)
+
+    monkeypatch.setattr(rutas, "procesar_libro", _revienta)
+    with caplog.at_level(logging.ERROR, logger="silice.api"):
+        r = _post(cliente, "/v1/libros/auditoria", limpio.datos)
+
+    assert r.status_code == 500
+    (registro,) = [x for x in caplog.records if x.name == "silice.api"]
+    assert "POST /v1/libros" in registro.getMessage()
+    assert registro.exc_info is not None and isinstance(registro.exc_info[1], RuntimeError)
 
 
 def test_fallo_interno_al_devolver_500_mensaje_fijo(cliente, limpio, monkeypatch) -> None:

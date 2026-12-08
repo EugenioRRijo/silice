@@ -10,7 +10,7 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from core import models
+from core import models, reloj
 from core.budget._modelo import _buscar, _parametros_de
 from core.budget.edicion import _exigir_codigo_libre, _exigir_respaldo, version_vigente
 from core.budget.instantanea import composiciones_revaloradas, plan_de_version
@@ -56,8 +56,8 @@ def declarar_moneda(
                       .where(models.Presupuesto.proyecto_id == proyecto.id)):
         raise ValueError("el proyecto ya tiene versiones: cambiar su moneda es convertir_version")
     fila = models.MonedaProyecto(proyecto_id=proyecto.id, moneda=exigir_moneda(moneda),
-                                 desde=ahora or datetime.now(), responsable=responsable.strip(),
-                                 fuente=fuente)
+                                 desde=ahora or reloj.ahora_sin_zona(),
+                                 responsable=responsable.strip(), fuente=fuente)
     session.add(fila)
     session.flush()
     return fila
@@ -97,7 +97,7 @@ def convertir_version(
                                   proyecto=origen.proyecto, lista=lista, parametros=parametros,
                                   pendientes=nuevo.pendientes, plan=plan, version_origen=origen,
                                   motivo="conversion", usuario=responsable)
-    momento = ahora or datetime.now()
+    momento = ahora or reloj.ahora_sin_zona()
     session.add(models.MonedaProyecto(proyecto_id=origen.proyecto_id, moneda=moneda, desde=momento,
                                       version_id=version.id, responsable=responsable,
                                       fuente=fuente))

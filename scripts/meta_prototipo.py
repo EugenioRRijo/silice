@@ -58,7 +58,7 @@ TITULOS: dict[str, str] = {
     "P4": "(P1) ModalidadManoObra existe en core.contracts.apu",
     "P5": "(P1) Los cinco APU de la linea base reproducen su precio unitario esperado",
     "P6": "(P1) Catalogo.reemplazar_composicion existe en core.catalog",
-    "P7": "(P2) aplicacion/composicion.py existe y no importa streamlit",
+    "P7": "(P2) aplicacion/composicion/ existe y no importa streamlit",
     "P9": "(P3) Existe tests/integration/test_composicion_extremo_a_extremo.py",
     "P11": "(P4) Ningun modulo de ml/ referencia el corpus simulado ni su generador",
     "P12": "(P5) Existe la bitacora del sprint en docs/bitacora/",
@@ -76,7 +76,7 @@ RUTA_FUENTES_README = RUTA_FUENTES / "README.md"
 RUTA_DOSSIER_G0 = RAIZ / "docs" / "dossier_g0.md"
 RUTA_CONTRACTS_APU = RAIZ / "core" / "contracts" / "apu.py"
 RUTA_CATALOGO_REPOSITORIO = RAIZ / "core" / "catalog" / "repositorio.py"
-RUTA_COMPOSICION = RAIZ / "aplicacion" / "composicion.py"
+RUTA_COMPOSICION = RAIZ / "aplicacion" / "composicion"
 RUTA_PRUEBA_EXTREMO_A_EXTREMO = (
     RAIZ / "tests" / "integration" / "test_composicion_extremo_a_extremo.py"
 )
@@ -217,12 +217,13 @@ def evaluar_p6_reemplazar_composicion(texto_catalogo: str | None) -> tuple[Estad
 
 
 def evaluar_p7_composicion(texto: str | None) -> tuple[Estado, str]:
-    """La composicion vive en `aplicacion/composicion.py` (antes `ui/composicion.py`)."""
+    """La composicion vive en el paquete `aplicacion/composicion/` (antes `ui/composicion.py` y,
+    hasta el 2026-12-06, el archivo unico `aplicacion/composicion.py`); `texto` une sus modulos."""
     if texto is None:
-        return Estado.PENDIENTE, "falta aplicacion/composicion.py"
+        return Estado.PENDIENTE, "falta aplicacion/composicion/"
     if re.search(r"^\s*(import\s+streamlit\b|from\s+streamlit\b)", texto, re.MULTILINE):
-        return Estado.FALLA, "aplicacion/composicion.py importa streamlit"
-    return Estado.OK, "aplicacion/composicion.py existe y no importa streamlit"
+        return Estado.FALLA, "aplicacion/composicion/ importa streamlit"
+    return Estado.OK, "aplicacion/composicion/ existe y no importa streamlit"
 
 
 def evaluar_p9_prueba_extremo_a_extremo(existe: bool) -> tuple[Estado, str]:
@@ -261,6 +262,12 @@ def evaluar_p12_bitacora(bitacoras: Sequence[str]) -> tuple[Estado, str]:
 
 def _leer(ruta: Path) -> str | None:
     return ruta.read_text(encoding="utf-8") if ruta.exists() else None
+
+
+def _leer_paquete(carpeta: Path) -> str | None:
+    """El texto de todos los modulos de un paquete, unidos; `None` si no hay ninguno."""
+    modulos = sorted(carpeta.glob("*.py")) if carpeta.is_dir() else []
+    return "\n".join(m.read_text(encoding="utf-8") for m in modulos) if modulos else None
 
 
 def _archivos_de_fuentes(raiz_fuentes: Path) -> tuple[str, ...]:
@@ -331,7 +338,7 @@ def _evaluar_metas(codigos: list[str]) -> list[Fila]:
         "P4": lambda: evaluar_p4_modalidad_mano_obra(_leer(RUTA_CONTRACTS_APU)),
         "P5": evaluar_p5_linea_base,
         "P6": lambda: evaluar_p6_reemplazar_composicion(_leer(RUTA_CATALOGO_REPOSITORIO)),
-        "P7": lambda: evaluar_p7_composicion(_leer(RUTA_COMPOSICION)),
+        "P7": lambda: evaluar_p7_composicion(_leer_paquete(RUTA_COMPOSICION)),
         "P9": lambda: evaluar_p9_prueba_extremo_a_extremo(RUTA_PRUEBA_EXTREMO_A_EXTREMO.exists()),
         "P11": lambda: evaluar_p11_ml_sin_corpus_simulado(
             generador_corpus.relative_to(RAIZ).as_posix() if generador_corpus else None,

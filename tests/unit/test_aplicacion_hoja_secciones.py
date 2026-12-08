@@ -344,6 +344,19 @@ def test_una_fila_sin_partida_se_ignora(_of001) -> None:
     assert hoja.plan_desde_filas(con_vacia, etiquetas) == hoja.plan_desde_filas(filas, etiquetas)
 
 
+def test_dos_periodos_con_la_misma_etiqueta_se_rechazan() -> None:
+    """L5 (auditoría de agy del 2026-11-15, anotada para el re-congelado): con dos «Dia 1» la
+    misma celda se leía dos veces, la partida sumaba 1 con 0,5 y el plan salía con el reparto
+    duplicado. La API ya lo rechaza (`EdicionPlan`, «etiquetas repetidas o reservadas»); la Hoja
+    también, con un texto para la persona."""
+    filas = [{"partida": "AF-LLAVE", "Dia 1": "0,5"}]
+    with pytest.raises(HojaInvalida) as error:
+        hoja.plan_desde_filas(filas, ["Dia 1", "Dia 1"])
+    assert str(error.value) == (
+        "plan: el período «Dia 1» está repetido: cada período lleva su propia etiqueta"
+    )
+
+
 def test_ti001_su_plan_de_10_periodos_se_reconstruye_con_las_fracciones_de_la_memoria(
     _ti001,
 ) -> None:

@@ -118,7 +118,7 @@ def test_p7_composicion_existe_falta_o_importa_streamlit():
     assert evaluar_p7_composicion("import json\n")[0] is Estado.OK
     assert evaluar_p7_composicion("x = 1\nimport streamlit as st\n")[0] is Estado.FALLA
     assert evaluar_p7_composicion("from streamlit import x\n")[0] is Estado.FALLA
-    assert "aplicacion/composicion.py" in evaluar_p7_composicion("x = 1\n")[1]
+    assert "aplicacion/composicion/" in evaluar_p7_composicion("x = 1\n")[1]
 
 
 def test_p8_y_p10_estan_retiradas_y_no_suman_ni_restan(capsys):

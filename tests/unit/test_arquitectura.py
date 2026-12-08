@@ -264,11 +264,19 @@ def test_produccion_respeta_su_regla(tmp_path):
 #: Streamlit (F8) pasan a sus destinos definitivos en `aplicacion/`.
 PROHIBIDOS_EN_LA_HOJA: dict[str, tuple[str, ...]] = {
     # RA-2: no escribe presupuestos (`core.budget`) ni toca SQL a mano. `core.catalog` ya no se
-    # vigila: `aplicacion/composicion.py` guarda la composicion (`guardar_composicion`) con el.
-    "aplicacion/composicion.py": ("streamlit", "pandas", "sqlalchemy", "core.budget"),
+    # vigila: `aplicacion/composicion/` guarda la composicion (`guardar_composicion`) con el.
+    # Desde el 2026-12-06 es un paquete: la regla vale para cada uno de sus modulos.
+    "aplicacion/composicion": ("streamlit", "pandas", "sqlalchemy", "core.budget"),
     # SF 1.8: la hoja orquesta el borrador y la elaboracion sin pintar (FR-5: sin Streamlit).
-    "aplicacion/hoja.py": ("streamlit", "pandas"),
+    # Desde AUD-E5 es un paquete: la regla vale para cada uno de sus modulos.
+    "aplicacion/hoja": ("streamlit", "pandas"),
 }
+
+
+def _modulos(ruta: str) -> list[Path]:
+    """Los `.py` de `ruta`: el archivo, o los modulos del paquete si es una carpeta."""
+    destino = RAIZ / ruta
+    return sorted(destino.glob("*.py")) if destino.is_dir() else [destino]
 
 
 def test_la_carpeta_ui_no_existe():
@@ -304,7 +312,8 @@ def _imports_de_ejecucion(ruta: Path) -> set[str]:
 def test_la_hoja_respeta_sus_importaciones_prohibidas(modulo):
     """INV-043 (criterio S, spec de cierre §4) y reglas de C3: cada modulo importa solo lo que su
     responsabilidad pide."""
-    importados = _imports_de_ejecucion(RAIZ / modulo)
+    importados = set().union(*(_imports_de_ejecucion(a) for a in _modulos(modulo)))
+    assert importados  # la guardia ve los modulos
     prohibidos = {
         nombre
         for nombre in importados
@@ -566,7 +575,9 @@ def test_ningun_submodulo_de_espacio_importa_el_paquete_raiz():
 
 def test_la_hoja_depende_de_adapters_espacio_y_este_no_depende_de_aplicacion():
     """La arista es aplicacion.hoja -> adapters.espacio y no existe la inversa: sin ciclo."""
-    de_hoja = {m for m in _imports(RAIZ / "aplicacion" / "hoja.py") if m.startswith("adapters")}
+    de_hoja = {
+        m for a in _modulos("aplicacion/hoja") for m in _imports(a) if m.startswith("adapters")
+    }
     assert de_hoja and all(
         m == "adapters.espacio" or m.startswith("adapters.espacio.") for m in de_hoja
     ), de_hoja
@@ -588,7 +599,7 @@ def test_la_capa_de_aplicacion_no_importa_interfaz_api_guiones_ni_pruebas():
     """RM-1, por archivo: tambien las importaciones perezosas (`_imports_de_ejecucion`)."""
     archivos = _archivos("aplicacion")
     assert RAIZ / "aplicacion" / "proyectos.py" in archivos  # la guardia no recorre una lista vacia
-    assert RAIZ / "aplicacion" / "hoja.py" in archivos  # la copia del Plan C (T10) tambien
+    assert RAIZ / "aplicacion" / "hoja" / "__init__.py" in archivos  # y el paquete de la Hoja
     prohibidos = sorted(
         f"{_ruta(archivo)}: {modulo}"
         for archivo in archivos
@@ -609,7 +620,7 @@ def test_importar_la_capa_de_aplicacion_no_carga_interfaz_api_guiones_ni_pruebas
         if archivo.name != "__init__.py"
     )
     assert "aplicacion.proyectos" in modulos
-    assert "aplicacion.hoja" in modulos  # T10, Plan C: la copia de la hoja no carga `ui`
+    assert "aplicacion.hoja.guardado" in modulos  # la Hoja (paquete desde AUD-E5) no carga `ui`
     codigo = (
         "import importlib, sys\n"
         f"for m in {modulos!r}: importlib.import_module(m)\n"
@@ -1320,6 +1331,13 @@ CICLOS_CONOCIDOS: dict[frozenset[str], str] = {
             "aplicacion.entrega",
             "aplicacion.frentes",
             "aplicacion.hoja",
+            # AUD-E5 (2026-12-06): el mismo ciclo, ahora con los modulos del paquete por los que
+            # pasa la arista de siempre, hoja -> aplicacion.vial (desde `hoja.versiones`)
+            "aplicacion.hoja.exportar",
+            "aplicacion.hoja.guardado",
+            "aplicacion.hoja.precios",
+            "aplicacion.hoja.trabajo",
+            "aplicacion.hoja.versiones",
             "aplicacion.hoja_partidas",
             "aplicacion.mercado",
             "aplicacion.mesa",
@@ -1762,12 +1780,9 @@ def _lineas_de_produccion(raiz: Path = RAIZ) -> dict[str, int]:
 #: Modulos que ya pasan del tope (2026-11-17, a802d728) -> sus lineas ese dia. Ninguno crece; la
 #: ola 4 los parte dejando una fachada que reexporta.
 MODULOS_GRANDES: dict[str, int] = {
-    "aplicacion/hoja.py": 3195,
     # 2026-11-27: la capa del marco pasó a recorrido_marco.py.
     "scripts/recorrido_ux_playwright.py": 2185,
     "scripts/fusion_verificar.py": 2124,
-    "adapters/hoja_empresa/reglas.py": 1145,
-    "aplicacion/composicion.py": 1469,
     "adapters/hoja_empresa/pdf.py": 1389,
     "adapters/hoja_empresa/escritor/calculos.py": 1317,
     "scripts/probar_precios_maprex.py": 1222,
@@ -2255,8 +2270,8 @@ def _definiciones(nombre: str, raiz: Path = RAIZ) -> list[str]:
 
 def test_una_sola_lectura_de_decimal_de_maquina():
     definiciones = _definiciones("decimal_desde_texto")
-    assert len(definiciones) == 1, f"una sola lectura en aplicacion/composicion.py: {definiciones}"
-    assert definiciones[0].startswith("aplicacion/composicion.py:")
+    assert len(definiciones) == 1, f"una sola lectura en aplicacion/composicion/: {definiciones}"
+    assert definiciones[0].startswith("aplicacion/composicion/tablas.py:")
 
 
 # --- Tarea 2.5: una sola politica de «rendimiento vigente» y una sola busqueda de obra ----------
@@ -2371,15 +2386,13 @@ def test_la_politica_de_vigencia_ve_la_falta(tmp_path):
     assert detectadas == fuentes
 
 
-#: Archivos que la repiten y no se pueden tocar (2026-11-17): `aplicacion/hoja.py` es un archivo
-#: del auditor del experimento congelado (`asistente/experimento/protocolo.json`, RS-9; Eugenio,
-#: 2026-10-18: el protocolo no se toca) y cambiarlo rompe
-#: `test_experimento_congelado_vigente.py`. Sale de aqui cuando se vuelva a congelar a proposito.
+#: Archivos que la repiten y no se pueden tocar (2026-11-17). `aplicacion/hoja.py` salio el
+#: 2026-12-06: `crear_primera_version` llama a `proyecto_por_nombre` (tras `medicion-v1`).
 #: 2026-11-18 (DS-50): `aplicacion/importaciones.py:168` (`select(Proyecto.id)`) y
 #: `aplicacion/mercado.py:475` (`exists()`) repiten la busqueda pidiendo una columna o la existencia
 #: de la obra; salen cuando llamen a `aplicacion.proyectos.proyecto_por_nombre`.
 BUSQUEDA_DE_OBRA_CONGELADA: frozenset[str] = frozenset(
-    {"aplicacion/hoja.py", "aplicacion/importaciones.py", "aplicacion/mercado.py"}
+    {"aplicacion/importaciones.py", "aplicacion/mercado.py"}
 )
 
 
@@ -2691,3 +2704,77 @@ def test_la_guardia_reconoce_los_routers_sin_cache():
         for nombre in ("entregas", "admin_empresa", "casos", "composicion")
     }
     assert vistos == {"entregas": True, "admin_empresa": True, "casos": True, "composicion": False}
+
+
+# --- AUD-E6 (H15), rebanada 1: el nucleo deja de importar infraestructura ----------------------
+
+#: Archivos de `core/` que importan `openpyxl` o `sqlalchemy` (perezosos incluidos; el detector es
+#: `_imports_con_linea`). Medida sobre ee6dc7b2: eran 30. `core/budget/excel.py` sale con la
+#: rebanada 1 (el nucleo describe el libro y un escritor de `aplicacion` lo guarda). Solo se achica:
+#: una entrada nueva falla; una que ya no importa infraestructura obliga a borrarla.
+NUCLEO_CON_INFRAESTRUCTURA = frozenset(
+    {
+        "core/budget/_modelo.py",
+        "core/budget/actualizacion.py",
+        "core/budget/cadena.py",
+        "core/budget/canonico.py",
+        "core/budget/control.py",
+        "core/budget/cotizacion.py",
+        "core/budget/decision.py",
+        "core/budget/edicion.py",
+        "core/budget/importacion.py",
+        "core/budget/instantanea.py",
+        "core/budget/moneda.py",
+        "core/budget/persistencia.py",
+        "core/budget/puente.py",
+        "core/budget/reajuste.py",
+        "core/budget/valuaciones.py",
+        "core/catalog/empresa.py",
+        "core/catalog/indices.py",
+        "core/catalog/moneda.py",
+        "core/catalog/origen.py",
+        "core/catalog/precios.py",
+        "core/catalog/rendimientos.py",
+        "core/catalog/repositorio.py",
+        "core/catalog/sesion.py",
+        "core/models/base.py",
+        "core/models/cadena.py",
+        "core/models/control.py",
+        "core/models/entidades.py",
+        "core/models/moneda.py",
+        "core/models/tipos.py",
+    }
+)
+_INFRAESTRUCTURA = frozenset({"openpyxl", "sqlalchemy"})
+
+
+def _nucleo_con_infraestructura(raiz: Path = RAIZ) -> set[str]:
+    return {
+        archivo.relative_to(raiz).as_posix()
+        for archivo in sorted((raiz / "core").rglob("*.py"))
+        if any(
+            modulo.split(".")[0] in _INFRAESTRUCTURA
+            for _, modulo in _imports_con_linea(archivo, raiz)
+        )
+    }
+
+
+def test_el_nucleo_no_importa_mas_infraestructura_que_su_linea_base():
+    nuevos = _nucleo_con_infraestructura() - NUCLEO_CON_INFRAESTRUCTURA
+    assert not nuevos, (
+        f"el nucleo importa openpyxl o sqlalchemy fuera de su linea base (AUD-E6): {sorted(nuevos)}"
+    )
+
+
+def test_la_linea_base_de_infraestructura_sin_sobrantes():
+    sobrantes = NUCLEO_CON_INFRAESTRUCTURA - _nucleo_con_infraestructura()
+    assert not sobrantes, (
+        f"ya no importan infraestructura; se borran de la lista: {sorted(sobrantes)}"
+    )
+
+
+def test_la_guardia_de_infraestructura_ve_el_import_perezoso(tmp_path):
+    (tmp_path / "core").mkdir()
+    archivo = tmp_path / "core" / "x.py"
+    archivo.write_text("def f():\n    from openpyxl import Workbook\n    return Workbook\n")
+    assert _nucleo_con_infraestructura(tmp_path) == {"core/x.py"}

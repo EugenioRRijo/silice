@@ -13,7 +13,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from core import models
+from core import models, reloj
 
 PERIODICIDADES = ("diaria", "mensual", "trimestral", "anual")
 SERIE_USD_COMPRA = "BCV-USD-COMPRA"
@@ -127,7 +127,7 @@ def registrar_importacion(
         return None
     importacion = models.ImportacionIndice(
         serie_id=serie.id, archivo=archivo, huella=huella, fuente=fuente,
-        fecha_descarga=fecha_descarga, fecha_importacion=ahora or datetime.now(),
+        fecha_descarga=fecha_descarga, fecha_importacion=ahora or reloj.ahora_sin_zona(),
         responsable=responsable, filas_leidas=filas_leidas, filas_rechazadas=filas_rechazadas,
         informe=informe)
     session.add(importacion)

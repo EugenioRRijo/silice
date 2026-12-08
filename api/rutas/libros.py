@@ -82,7 +82,7 @@ import unicodedata
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -101,11 +101,14 @@ from adapters.hoja_empresa.perfil_apu_por_hoja import (
     perfiles_apu_por_hoja,
 )
 from adapters.hoja_empresa.visual import LibroVisual, replicar_libro
+from api import sesion_web
 from api.dependencias import USUARIO_API, SesionDep
+from api.errores import rechazo
 from api.presentacion import exacto, exacto_o_nada, exacto_sin_ceros, monto, porcentaje
 from api.proteccion import LIMITE_CUERPO
 from api.rutas.libros_causas import CausaRaizRespuesta, causas_de_tabla
 from api.sesion_web import exigir_clave_o_sesion
+from aplicacion.cifras import CifraInvalida, decimal_de_maquina
 from aplicacion.nombres_reglas import nombre_de_regla
 from fusion.alertas import ContextoPrecios
 from fusion.apu_por_hoja import auditar_apu_por_hoja
@@ -440,14 +443,17 @@ def _fecha(texto: str | None, campo: str) -> date | None:
 
 
 def _umbral(texto: str | None) -> Decimal:
-    """La fracción de alerta (0 < u < 1); sin ella, 0.05. 422 si no es un decimal en ese rango."""
+    """La fracción de alerta (0 < u < 1); sin ella, 0.05. 422 si no es un decimal en ese rango.
+
+    Se lee con la regla única del decimal de máquina (`decimal_de_maquina`, plan D-1, tarea 5):
+    «5e-2», «+0.05», «.05» o «0.0_5» no son el contrato, aunque `Decimal` los aceptaría."""
     if texto is None or not texto.strip():
         return UMBRAL_POR_OMISION
     try:
-        valor = Decimal(texto.strip())
-    except InvalidOperation:
+        valor = decimal_de_maquina(texto)
+    except CifraInvalida:
         valor = None
-    if valor is None or not valor.is_finite() or not Decimal(0) < valor < Decimal(1):
+    if valor is None or not Decimal(0) < valor < Decimal(1):
         raise HTTPException(
             422,
             f"'umbral' debe ser un decimal con punto mayor que 0 y menor que 1 (0.05 = 5 %): "
@@ -522,15 +528,8 @@ ContextoDep = Annotated[ContextoPrecios, Depends(contexto_de_la_api)]
 
 
 def _rechazo(error: Exception, mensaje_fijo: str, que: str) -> HTTPException:
-    """Frontera: un error del usuario es 422 con su mensaje tal cual; cualquier otro es un fallo
-    del servidor, 500 con un mensaje fijo, y el detalle (con la traza) solo al registro.
-
-    Revisión de calidad V5: responder 422 a un defecto propio lo hacía pasar por error del cliente.
-    """
-    if isinstance(error, ERRORES_DEL_USUARIO):
-        return HTTPException(422, str(error))
-    LOG.error("%s: fallo inesperado (%s)", que, type(error).__name__, exc_info=error)
-    return HTTPException(500, mensaje_fijo)
+    """La frontera única (`api.errores.rechazo`) con los errores del usuario de los libros."""
+    return rechazo(error, del_usuario=ERRORES_DEL_USUARIO, mensaje_fijo=mensaje_fijo, que=que)
 
 
 async def _procesar(entrada: _Entrada, contexto: ContextoPrecios) -> ResultadoFusion:
@@ -572,7 +571,7 @@ UsuarioDep = Annotated[str, Depends(_usuario)]
 def _ahora() -> datetime:
     """La hora en que queda la fila del historial y la fecha de emisión del PDF de hallazgos. La
     auditoría nunca depende del reloj (misma petición, misma respuesta)."""
-    return datetime.now().replace(microsecond=0)
+    return sesion_web.ahora().replace(microsecond=0)
 
 
 def _guardar(registrar: Callable[[Session], object]) -> str | None:

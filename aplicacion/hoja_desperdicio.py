@@ -24,7 +24,8 @@ Límite conocido (en la bitácora): si después Componer vuelve a guardar la par
 manda y la versión de la Hoja deja de mostrar el desglose; la cantidad sigue siendo la correcta y
 nunca se muestra un desglose falso.
 
-`aplicacion/hoja.py` (congelado por el experimento) no cambia. Sin FastAPI; `Decimal` siempre.
+El paquete `aplicacion/hoja/` (congelado por el experimento) no cambia. Sin FastAPI; `Decimal`
+siempre.
 """
 
 from __future__ import annotations

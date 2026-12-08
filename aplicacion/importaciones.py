@@ -11,8 +11,8 @@ Cómo vive una importación (pregunta abierta 5 del plan):
   memoria, como «sin guardar». No se escribe nada en la base.
 * Al guardar la versión, `registrar_al_guardar` inserta una fila por cada una, con la versión que
   la guardó, **en la misma transacción** que la versión (`con_la_version` engancha el insert al
-  `commit` de `hoja.guardar_version` sin tocar `aplicacion/hoja.py`): si algo falla, no queda ni
-  la versión ni el registro (C2).
+  `commit` de `hoja.guardar_version` sin tocar el paquete `aplicacion/hoja/`): si algo falla, no
+  queda ni la versión ni el registro (C2).
 * Si el borrador se descarta, vence o se olvida, las importaciones se van con él: no llegaron a
   ninguna versión y no dejan rastro.
 
@@ -39,7 +39,7 @@ from aplicacion.tablas_importaciones import (
     crear_esquema_importaciones,
     hay_tabla_de_importaciones,
 )
-from core import models
+from core import models, reloj
 
 if TYPE_CHECKING:
     from aplicacion.hoja_borradores import BorradorVivo
@@ -141,7 +141,7 @@ def nueva(
     return ImportacionDeObra(
         tipo=tipo,
         archivo=nombre_de_archivo(archivo),
-        fecha_hora=ahora or datetime.now(),
+        fecha_hora=ahora or reloj.ahora_sin_zona(),
         usuario=usuario,
         resumen=resumen,
         version=None,

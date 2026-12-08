@@ -34,7 +34,7 @@ import sys
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -43,6 +43,7 @@ if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
 from aplicacion import hoja  # noqa: E402
+from core.reloj import ahora_sin_zona  # noqa: E402
 from scripts.generar_hoja_prueba import (  # noqa: E402
     PARAMETROS_PRUEBA,
     composiciones_de_prueba,
@@ -148,7 +149,7 @@ def main(argv: Sequence[str] | None = None, reloj: Callable[[], float] = time.pe
         "umbral_s": args.umbral,
         "cumple": cumple,
         "equipo": _equipo(),
-        "fecha": datetime.now().isoformat(timespec="seconds"),
+        "fecha": ahora_sin_zona().isoformat(timespec="seconds"),
     }
     args.salida.write_text(json.dumps(registro, indent=2, ensure_ascii=False), encoding="utf-8")
 
