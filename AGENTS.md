@@ -4,8 +4,9 @@ Este repositorio es **Sílice**, el sistema de APU del trabajo de grado de Eugen
 historia y muchos documentos que describen **fases ya cerradas**. Antes de opinar sobre el estado del
 proyecto, lee en este orden:
 
-1. **[docs/ESTADO.md](docs/ESTADO.md)**: qué está fusionado, qué vive en ramas, qué falta y qué espera
-   una decisión de Eugenio. Es la única fuente del estado técnico actual. Si otro documento lo contradice,
+1. **[docs/ESTADO.md](docs/ESTADO.md)**: qué está fusionado, qué vive en ramas, qué falta en lo técnico,
+   sellos y trinquetes. Es la única fuente del estado técnico actual (los pendientes de Eugenio viven fuera del
+   repositorio). Si otro documento lo contradice,
    manda `ESTADO.md`.
 2. **[NORMAS.md](NORMAS.md)**: la constitución (principios, cálculo, contratos, reglas, compuertas).
 3. **[README.md](README.md)** y **[docs/README.md](docs/README.md)**: arranque e índice de la documentación.

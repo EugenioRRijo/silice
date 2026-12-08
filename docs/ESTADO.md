@@ -4,7 +4,9 @@
 
 Los pendientes de Eugenio, el calendario de la tesis y las decisiones con personas viven fuera del repositorio, en el documento de Drive de Eugenio. Este archivo solo tiene el estado técnico.
 
-Esta página es la fuente única del estado técnico actual. Los planes y la [bitácora](bitacora/) cuentan cómo se llegó aquí; si dicen otra cosa, manda esta página. Las cifras de pruebas y de requisitos no se repiten aquí: viven en su fuente ([metodologia.md §5](metodologia.md)). Lo que esta página decía hasta el 2026-12-06 está en el [estado histórico](bitacora/2026-12-06-estado-historico.md); lo que quitó la versión del 2026-12-08 queda en el historial de git de este archivo.
+Esta página es la fuente única del estado técnico actual. Los planes y la [bitácora](bitacora/) cuentan cómo se llegó aquí; si dicen otra cosa, manda esta página. Las cifras de pruebas y de requisitos no se repiten aquí: viven en su fuente ([metodologia.md §5](metodologia.md)). Lo que esta página decía hasta el 2026-12-06 está en el [estado histórico](bitacora/2026-12-06-estado-historico.md); lo que quitó la versión del 2026-12-08 queda en el historial de git de este archivo. Las referencias «ESTADO §N» de
+bitácoras, CHANGELOG y comentarios de pruebas anteriores al 2026-12-08 usan la numeración vieja: búsquelas en el estado
+histórico.
 
 ## 1. Qué hay en `main`
 
