@@ -260,7 +260,7 @@ El guion copió formatos anteriores a las correcciones del 2026-11-27. Las tarje
    validan los 3 expertos junto con la prueba, como pide el guion.
 3. **El espacio de miles de A4** («1 265,00»). Rompe la regla de coma decimal y punto de miles, y la misma tarjeta
    muestra «1.265,00» en su primera línea. El texto viene de `adapters/hoja_empresa/reglas_contexto.py`, que está sellado
-   por `reglas-congeladas-2026-11-24` (`tests/unit/test_sellos_de_reglas.py:36`). **Recomendación:** medir así y
+   por `reglas-congeladas-2026-12-07` (`tests/unit/test_sellos_de_reglas.py:69`). **Recomendación:** medir así y
    declararlo. Cambiarlo exige un acta, porque toca un archivo sellado; también podría hacerse en una capa de presentación
    del front, pero sería una función nueva antes de medir. Mientras no haya decisión, la tarjeta reproduce la pantalla.
 4. **Actualizar el guion** (§«Las 6 alertas reales que se muestran») con los textos de este documento, para que las dos
