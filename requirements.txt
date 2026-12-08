@@ -2,7 +2,7 @@
 #    uv export --no-dev --extra ui --extra api --extra civil --extra ml --extra informes --no-hashes -o requirements.txt
 altair==6.2.2
     # via streamlit
-annotated-doc==0.0.5
+annotated-doc==0.0.7
     # via
     #   fastapi
     #   typer
