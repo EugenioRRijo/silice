@@ -267,7 +267,7 @@ starlette==1.6.0
     # via
     #   fastapi
     #   streamlit
-streamlit==1.62.0
+streamlit==1.68.0
     # via apu-system
 sympy==1.14.0
     # via torch
