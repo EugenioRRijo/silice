@@ -21,6 +21,10 @@ Fusionado desde el 2026-12-06, de más reciente a más antiguo:
 
 | PR | Qué trae | Unión |
 |---|---|---|
+| (este PR) | Retiro de los restos del prototipo portable (RS5-12): `requirements.txt`, `INICIAR_PROTOTIPO.bat` y `scripts/crear_paquete_portable.ps1`; los vigila `tests/unit/test_arquitectura_retiro.py` | — |
+| #206, #207, #209, #208, #197 | Dependabot menores: knip 5.88.1, uvicorn 0.55.0, jsdom 30.1.3, @carbon/charts-react 1.27.27 y typescript-eslint 8.74.0 | `695bd9ee`, `a7aa4865`, `87f9b13f`, `9d09c666`, `fa4b915f` |
+| #204 | Esta página solo con lo técnico; plan maestro, tabla 5.1 y tarjeta de comprensión al día | `30cb6dbd` |
+| #203, #196 | Dependabot ignora también GPU, el SDK de IA y la paleta hasta la defensa; @carbon/charts 1.27.27 | `c26a7033`, `b9f3fb1e` |
 | #193 | Dependabot sin versiones mayores ni `sentence-transformers` ni `huggingface-hub` hasta la defensa (`.github/dependabot.yml`, bloques `ignore`) | `55412806` |
 | #177 | Dependabot: setuptools 84.2.1 | `6c0a3594` |
 | #168 y #174 | Dependabot menores: setup-uv 10.4.2 y charset-normalizer 3.5.3 | `9e981256`, `22c717e0` |
@@ -49,9 +53,9 @@ Lo que quedó de D-1 y del carril del núcleo, y lo que falta, está en §7.
 
 ## 3. PR y ramas
 
-Comprobado el 2026-12-08 a las 10:50 (hora de Caracas) con `gh pr list --state open` (Dependabot abre PR nuevos cada semana: para el estado
-al día, vuelva a correr ese comando). Abiertos: #178 y #100 (abajo), #196 (@carbon/charts, parche) y #197
-(typescript-eslint, menor), que se fusionan si su CI sale en verde, y #203, que amplía la regla de Dependabot.
+Comprobado el 2026-12-08 por la tarde, tras fusionar #206, con `gh pr list --state open` (Dependabot abre PR nuevos cada
+semana: para el estado al día, vuelva a correr ese comando). Abiertos: #178 y #100 (abajo), y #205, #210, #211 y #212,
+que solo cambiaban `requirements.txt` y se cierran con este retiro.
 
 | PR | Qué trae | Estado |
 |---|---|---|
@@ -62,6 +66,7 @@ al día, vuelva a correr ese comando). Abiertos: #178 y #100 (abajo), #196 (@car
 - Fusionados: #168, #174 y #177 (menores), y #193 (la configuración que deja fuera las mayores y el motor de similitud hasta la defensa).
 - Cerrados sin fusionar: #167, #169, #170, #171, #172, #173, #175, #176 y #179. Las mayores se retoman después de defender. #175 (huggingface-hub) y #179 (sentence-transformers) tocan la similitud de partidas.
 - Abiertos por Dependabot justo después de #193 y cerrados el mismo día: #194 (@carbon/styles) y #195 (@carbon/colors), que cambian la interfaz que se medirá con personas; #198 (httpx2, solo pruebas, reescribe `uv.lock` con `revision = 5`); #199 (triton) y #201 (nvidia-cublas), de GPU y solo Linux, que Dependabot cambiaba en `requirements.txt` sin `uv.lock`; #200 (narwhals); y #202 (anthropic, el SDK del proveedor de IA del asistente). #203 los añade a la regla hasta la defensa.
+- Por la tarde: fusionados #197, #208, #209, #207 y #206, cada uno puesto al día con `main` y con su CI en verde antes de fusionar (#206 se rehízo con `@dependabot recreate` porque chocaba en `package-lock.json`). #205 (cuda-bindings), #210 (streamlit), #211 (numpy) y #212 (annotated-doc) solo tocaban `requirements.txt`, que ya no existe: se cierran sin fusionar.
 
 `.worktrees/` y `.claude/worktrees/` son copias de ramas de trabajo; no describen el programa actual ([AGENTS.md](../AGENTS.md)).
 
@@ -180,7 +185,7 @@ al día, vuelva a correr ese comando). Abiertos: #178 y #100 (abajo), #196 (@car
 4. Corrida con la API real, al final, con el tope de gasto de su diseño.
 5. Expedientes de `core/` de la lista de arriba.
 6. Etiqueta `v2.0-tesis` al cerrar el código terminado.
-7. Dependabot: #196 y #197 si su CI sale en verde; #178 cuando la CI de la interfaz pase; las mayores y lo que ignora `.github/dependabot.yml`, después de defender.
+7. Dependabot: #178 cuando la CI de la interfaz pase; las mayores y lo que ignora `.github/dependabot.yml`, después de defender.
 
 ## 8. Auditorías en paralelo
 
