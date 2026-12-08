@@ -21,7 +21,7 @@ Fusionado desde el 2026-12-06, de más reciente a más antiguo:
 
 | PR | Qué trae | Unión |
 |---|---|---|
-| (este PR) | Retiro de los restos del prototipo portable (RS5-12): `requirements.txt`, `INICIAR_PROTOTIPO.bat` y `scripts/crear_paquete_portable.ps1`; los vigila `tests/unit/test_arquitectura_retiro.py` | — |
+| #213 | Retiro de los restos del prototipo portable (RS5-12, decidida por Eugenio el 2026-12-08): `requirements.txt`, `INICIAR_PROTOTIPO.bat` y `scripts/crear_paquete_portable.ps1`; los vigila `tests/unit/test_arquitectura_retiro.py` | (al fusionar) |
 | #206, #207, #209, #208, #197 | Dependabot menores: knip 5.88.1, uvicorn 0.55.0, jsdom 30.1.3, @carbon/charts-react 1.27.27 y typescript-eslint 8.74.0 | `695bd9ee`, `a7aa4865`, `87f9b13f`, `9d09c666`, `fa4b915f` |
 | #204 | Esta página solo con lo técnico; plan maestro, tabla 5.1 y tarjeta de comprensión al día | `30cb6dbd` |
 | #203, #196 | Dependabot ignora también GPU, el SDK de IA y la paleta hasta la defensa; @carbon/charts 1.27.27 | `c26a7033`, `b9f3fb1e` |
@@ -54,7 +54,7 @@ Lo que quedó de D-1 y del carril del núcleo, y lo que falta, está en §7.
 ## 3. PR y ramas
 
 Comprobado el 2026-12-08 por la tarde, tras fusionar #206, con `gh pr list --state open` (Dependabot abre PR nuevos cada
-semana: para el estado al día, vuelva a correr ese comando). Abiertos: #178 y #100 (abajo), y #205, #210, #211 y #212,
+semana: para el estado al día, vuelva a correr ese comando). Abiertos: #178 y #100 (abajo), #213 (este retiro), y #205, #210, #211 y #212,
 que solo cambiaban `requirements.txt` y se cierran con este retiro.
 
 | PR | Qué trae | Estado |
