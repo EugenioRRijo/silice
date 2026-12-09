@@ -3,8 +3,8 @@ de `api/rutas/listas.py`, que solo traduce HTTP (lote 8 de validacion, 2026-12-0
 en la ruta). `api/rutas/presupuestos.py` (revalorar e importar) y `api/rutas/precios_empresa.py`
 usan de aqui la misma comprobacion del libro y la misma eleccion de desconocidos.
 
-`PrecioLeido` y `ResumenLista` son lo que estos casos de uso devuelven; la ruta los presenta sin
-entrar a `core.catalog`.
+Los desconocidos se devuelven como `PrecioLeido` de `core.catalog`; la ruta los presenta campo a
+campo, sin nombrar el tipo ni entrar a `core.catalog`.
 """
 
 from __future__ import annotations
@@ -33,15 +33,13 @@ if TYPE_CHECKING:
     from core import models
 
 __all__ = [
-    "SUFIJOS_EXCEL",
     "CargaDeLista",
-    "PrecioLeido",
     "cambios_de_precio",
     "cargar_lista_de_precios",
     "comprobar_libro_legible",
+    "desconocidos_del_archivo",
     "desconocidos_elegidos",
     "insumos_elegidos",
-    "desconocidos_del_archivo",
 ]
 
 

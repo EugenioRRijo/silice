@@ -194,8 +194,8 @@ def elaborar_sin_guardar(
     plan: Sequence[PeriodoPlan] | GeneradorPlan,
     lista: models.ListaPrecios | None,
 ) -> tuple[ResultadoElaboracion, dict[str, str]]:
-    """Elabora con `aplicacion.elaboracion.elaborar_desde_catalogo` (la misma logica que la
-    pagina de Streamlit) sin guardar nada. Devuelve el resultado y las partidas del catalogo
+    """Elabora con `aplicacion.elaboracion.elaborar_desde_catalogo` sin guardar nada (lo piden
+    `POST /presupuestos/calcular` y su Excel). Devuelve el resultado y las partidas del catalogo
     (codigo -> descripcion). Sin rendimiento estimado vigente, `RendimientosPorDeclarar`; si falta
     otra cosa (un precio, una unidad, la lista vigente), `CatalogoIncompleto`."""
     catalogo = Catalogo(sesion)

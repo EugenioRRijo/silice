@@ -1,7 +1,7 @@
-"""La Hoja frente al catalogo y la moneda del caso: lo que las rutas de la Hoja
-(`api/rutas/hoja.py`, `hoja_lecturas.py` y `hoja_cadena.py`) pedian al nucleo por su cuenta
-(lote 8 de validacion, 2026-12-09). Las rutas solo traducen HTTP; aqui se abre `Catalogo` sobre
-la sesion del caso.
+"""La Hoja frente al catalogo y la moneda del caso, para UC-15 («Editar la hoja del proyecto»,
+`docs/ERS.md`): lo que las rutas de la Hoja (`api/rutas/hoja.py`, `hoja_lecturas.py` y
+`hoja_cadena.py`) pedian al nucleo por su cuenta (lote 8 de validacion, 2026-12-09). Las rutas
+solo traducen HTTP; aqui se abre `Catalogo` sobre la sesion del caso.
 
 `moneda_del_proyecto` (la moneda declarada de la obra o, sin ella, la de su version vigente o la
 del sistema) es la de `core.budget.moneda`, reexportada con su mismo nombre para que las rutas no
