@@ -119,7 +119,7 @@ y #212, que solo cambiaban `requirements.txt`, se cerraron sin fusionar. Los lot
 |---|---|---|---|
 | Requisitos sin fila de trazabilidad (`RF_SIN_PRUEBA`) | 17 (eran 31 antes de #216 y 87 antes de #185) | 0 | `tests/unit/test_arquitectura.py:2216` |
 | Funciones con complejidad ciclomática mayor que 10 | 40 en `main`. **Cumplida**: 40 o menos y ninguna del producto por encima de 20 (`arrancar` bajó de 29 en #214). Línea base del trinquete actualizada al cerrar la ronda 3 (60 entradas → 40) | 40 o menos; ninguna del producto por encima de 20 | `scripts/trinquete_complejidad.json` |
-| Módulos del producto de más de 1.000 líneas (`MODULOS_GRANDES`) | 0: el diccionario está vacío. **Cumplida** (eran 9 antes de #220 y #221) | 0 | `tests/unit/test_arquitectura.py:1784` |
+| Módulos del producto de más de 1.000 líneas (`MODULOS_GRANDES`) | 0: el diccionario está vacío. **Cumplida** (9 antes de #215, que lo bajó a 8; #220 a 4 y #221 a 0) | 0 | `tests/unit/test_arquitectura.py:1784` |
 | Rutas que llegan al núcleo profundo (`NUCLEO_PROFUNDO_EN_RUTAS`) | 0. **Cumplida** (eran 21 antes de #218) | 0 | `tests/unit/test_arquitectura.py:1085` |
 | mypy estricto (`[tool.mypy] files`) | `aplicacion` (#224 y 13B), `api` (#223) y `seguridad`, con las excepciones selladas, congeladas y de librerías sin tipos de §4 | `core/`, `aplicacion/`, `api/`, `seguridad/` y `asistente/` | `pyproject.toml` |
 | Mutantes detectados en `core/costing/` y `core/verification/` | 98,6 % (209 de 212) | 80 % o más. **Cumplida** | §5, abajo |
