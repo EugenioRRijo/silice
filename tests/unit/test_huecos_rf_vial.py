@@ -148,7 +148,7 @@ def test_un_tramo_guardado_con_suministro_conserva_la_clave_y_se_lee_como_si(mot
 
 # --- RF-192: VR4 con el patron_banda del perfil local de la instalación --------------------------
 
-#: «banda de 8 a 10 km»: otra forma de escribirla que la del paquete («mayor de 8 km y hasta 10 km»).
+#: «banda de 8 a 10 km»: otra forma que la del paquete («mayor de 8 km y hasta 10 km»).
 PATRON_LOCAL = r"banda de (?P<minimo>[0-9]+(?:,[0-9]+)?) a (?P<maximo>[0-9]+(?:,[0-9]+)?) km"
 DESCRIPCION_LOCAL = "Transporte de mezcla asfáltica, banda de 8 a 10 km"
 DESCRIPCION_DEL_PAQUETE = "Transporte de mezcla asfáltica, mayor de 8 km y hasta 10 km"
