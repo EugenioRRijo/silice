@@ -1,7 +1,9 @@
 """Trinquete de mypy estricto (plan D-1, tarea 17): la lista `[tool.mypy] files` solo crece.
 
 Quitar un módulo de la lista dejaría la CI en verde sin vigilarlo; esta prueba lo impide. Lo mismo
-con las excepciones (`[[tool.mypy.overrides]]` con `ignore_errors`): solo se achican.
+con las excepciones: cada par (módulo, clave) de cada `[[tool.mypy.overrides]]` está en una lista
+cerrada que solo se achica, sea la clave `ignore_errors`, `follow_imports`, `disable_error_code`,
+`strict` u otra.
 """
 
 from __future__ import annotations
@@ -16,15 +18,19 @@ RAIZ = Path(__file__).resolve().parents[2]
 #: (`api/errores.py` quedó dentro de `api` en el lote 12 de validación).
 MYPY_ESTRICTO_MINIMO = {"aplicacion/cifras.py", "api/errores.py", "api", "seguridad"}
 
-#: Los módulos que mypy revisa sin reportar sus errores, cada uno con su porqué en `pyproject.toml`.
-#: Se quitan de aquí al sumarlos; nunca se añade uno sin decisión anotada.
-EXCEPCIONES_PERMITIDAS = {
-    "api.rutas.libros",
-}
+#: Los pares (módulo, clave) de los `[[tool.mypy.overrides]]`, cada uno con su porqué y su fin en
+#: `pyproject.toml`. Se quitan de aquí al retirarlos; nunca se añade uno sin decisión anotada.
+EXCEPCIONES_PERMITIDAS = frozenset(
+    {
+        ("api.rutas.libros", "ignore_errors"),  # sellado (SELLOS); hasta el re-congelado
+        ("openpyxl", "ignore_missing_imports"),  # sin tipos; hasta que entre types-openpyxl
+        ("openpyxl.*", "ignore_missing_imports"),
+    }
+)
 
 
-def _mypy() -> dict[str, object]:
-    pyproject = tomllib.loads((RAIZ / "pyproject.toml").read_text(encoding="utf-8"))
+def _mypy(raiz: Path = RAIZ) -> dict[str, object]:
+    pyproject = tomllib.loads((raiz / "pyproject.toml").read_text(encoding="utf-8"))
     return dict(pyproject["tool"]["mypy"])
 
 
@@ -32,15 +38,16 @@ def _cubierto(ruta: str, files: list[str]) -> bool:
     return any(ruta == f or ruta.startswith(f.rstrip("/") + "/") for f in files)
 
 
-def _sin_errores_reportados() -> set[str]:
-    overrides = _mypy().get("overrides", [])
+def _pares_de_overrides(raiz: Path = RAIZ) -> set[tuple[str, str]]:
+    """Cada (módulo, clave) de cada `[[tool.mypy.overrides]]`, salvo la clave `module` misma."""
+    overrides = _mypy(raiz).get("overrides", [])
     assert isinstance(overrides, list)
-    modulos: set[str] = set()
+    pares: set[tuple[str, str]] = set()
     for override in overrides:
-        if override.get("ignore_errors"):
-            modulo = override["module"]
-            modulos.update([modulo] if isinstance(modulo, str) else modulo)
-    return modulos
+        modulo = override["module"]
+        modulos = [modulo] if isinstance(modulo, str) else modulo
+        pares.update((m, clave) for m in modulos for clave in override if clave != "module")
+    return pares
 
 
 def test_mypy_sigue_en_modo_estricto() -> None:
@@ -62,10 +69,33 @@ def test_cubierto_ve_la_carpeta_y_no_el_prefijo() -> None:
 
 
 def test_las_excepciones_de_mypy_solo_se_achican() -> None:
-    nuevas = _sin_errores_reportados() - EXCEPCIONES_PERMITIDAS
-    assert not nuevas, f"excepciones de mypy sin decisión anotada: {sorted(nuevas)}"
+    nuevas = _pares_de_overrides() - EXCEPCIONES_PERMITIDAS
+    assert not nuevas, f"overrides de mypy sin decisión anotada: {sorted(nuevas)}"
+
+
+def test_la_lista_de_excepciones_no_guarda_las_ya_retiradas() -> None:
+    """Retirar un override sin quitarlo de aquí dejaría sitio para volver a ponerlo sin decisión."""
+    sobrantes = EXCEPCIONES_PERMITIDAS - _pares_de_overrides()
+    assert not sobrantes, f"quite de EXCEPCIONES_PERMITIDAS: {sorted(sobrantes)}"
 
 
 def test_no_hay_ignore_errors_global() -> None:
     assert "ignore_errors" not in _mypy()
     assert "ignore_missing_imports" not in _mypy()
+
+
+def test_un_override_nuevo_de_cualquier_clave_hace_fallar_la_guardia(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        "[tool.mypy]\nstrict = true\n\n"
+        '[[tool.mypy.overrides]]\nmodule = ["api.rutas.libros"]\nignore_errors = true\n\n'
+        '[[tool.mypy.overrides]]\nmodule = "api.x"\nfollow_imports = "skip"\n'
+        'disable_error_code = ["arg-type"]\n\n'
+        '[[tool.mypy.overrides]]\nmodule = ["api.y", "api.z.*"]\nstrict = false\n',
+        encoding="utf-8",
+    )
+    assert _pares_de_overrides(tmp_path) - EXCEPCIONES_PERMITIDAS == {
+        ("api.x", "follow_imports"),
+        ("api.x", "disable_error_code"),
+        ("api.y", "strict"),
+        ("api.z.*", "strict"),
+    }
