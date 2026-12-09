@@ -1081,11 +1081,7 @@ def _nucleo_profundo(archivo: Path, raiz: Path = RAIZ) -> dict[str, int]:
 #: Archivo de `api/rutas` -> modulos del nucleo que no son `core.contracts.*` ni
 #: `core.verification.texto` (2026-11-17, a802d728).
 NUCLEO_PROFUNDO_EN_RUTAS: dict[str, frozenset[str]] = {
-    "api/rutas/control.py": frozenset({"core.budget.control", "core.catalog"}),
-    "api/rutas/entregas.py": frozenset({"core.budget.canonico"}),
-    "api/rutas/reajuste.py": frozenset({"core.budget.reajuste"}),
     "api/rutas/rendimientos.py": frozenset({"core.catalog"}),
-    "api/rutas/revision.py": frozenset({"core.budget.comparacion"}),
 }
 
 
