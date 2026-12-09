@@ -22,7 +22,6 @@ from typing import TYPE_CHECKING
 
 from aplicacion import actualizacion as aplicacion_actualizacion
 from aplicacion import elaboracion as aplicacion_elaboracion
-from aplicacion.carga_de_listas import SUFIJOS_EXCEL
 from core.budget import (
     actualizar_precios,
     cargar_elaboracion,
@@ -39,6 +38,7 @@ from core.budget import (
     leer_presupuesto_tabular,
     plan_secuencial,
 )
+from core.budget.importacion import SUFIJOS_IMPORTABLES
 from core.budget.instantanea import composiciones_de_presupuesto
 from core.catalog import Catalogo, CatalogoIncompleto
 
@@ -211,9 +211,9 @@ def elaborar_sin_guardar(
 
 
 def exigir_importable(ruta: Path) -> None:
-    """Rechaza un archivo que no es un libro de Excel con el mensaje de `leer_presupuesto_tabular`
-    (los sufijos importables del nucleo son los de Excel), antes de leer nada."""
-    if ruta.suffix.lower() not in SUFIJOS_EXCEL:
+    """Rechaza un archivo que no es importable (`core.budget.importacion.SUFIJOS_IMPORTABLES`) con
+    el mensaje de `leer_presupuesto_tabular`, antes de leer nada."""
+    if ruta.suffix.lower() not in SUFIJOS_IMPORTABLES:
         leer_presupuesto_tabular(ruta)  # rechaza el sufijo antes de leer nada
 
 
