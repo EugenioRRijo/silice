@@ -37,14 +37,14 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from io import BytesIO
-from typing import Any, cast
+from typing import Any
 from xml.sax.saxutils import escape
 
 from aplicacion import frentes, hoja_vista
 from aplicacion.cifras import CifraInvalida, cifra_escrita, precision_para, texto_de_cifra
 from aplicacion.hoja_borradores import BorradorVivo
 from aplicacion.hoja_desperdicio import DesperdicioDeLinea, TrazasDePartida
-from aplicacion.hoja_vista import DetalleDeApu, FilaDePresupuesto, Monto, ResumenHoja
+from aplicacion.hoja_vista import FilaDePresupuesto, Monto, ResumenHoja
 from aplicacion.impuestos import ALICUOTA_IVA, con_iva
 from aplicacion.plural import plural
 
@@ -316,6 +316,19 @@ def _tabla(grupo: hoja_vista.GrupoDeApu, desperdicios: Sequence[DesperdicioDeLin
     )
 
 
+def _detalle_del_apu(
+    vivo: BorradorVivo, codigo: str, trazas: TrazasDePartida | None
+) -> hoja_vista.DetalleDeApu:
+    """El detalle del APU de `codigo`. La vista solo da None sin partidas y `codigo` sale de ella:
+    si aun así llega None, es un defecto del programa, no un dato de la persona."""
+    detalle = hoja_vista.vista_apu(vivo, codigo, trazas=trazas).detalle
+    if detalle is None:
+        raise RuntimeError(
+            f"La partida «{codigo}» no trae el detalle de su APU: no se puede armar el PDF."
+        )
+    return detalle
+
+
 def _apu(detalle: hoja_vista.DetalleDeApu, parametros: str) -> ApuDelPdf:
     return ApuDelPdf(
         codigo=detalle.codigo,
@@ -350,12 +363,8 @@ def documento_de_la_hoja(
                 f"La partida «{partida}» no tiene un APU valorado en este borrador."
             )
         parametros = _parametros(vivo)
-        # `codigos` sale de la misma vista con al menos una partida: su detalle nunca es None.
         apus = tuple(
-            _apu(
-                cast(DetalleDeApu, hoja_vista.vista_apu(vivo, codigo, trazas=trazas).detalle),
-                parametros,
-            )
+            _apu(_detalle_del_apu(vivo, codigo, trazas), parametros)
             for codigo in ([partida] if partida is not None else codigos)
         )
         fecha = vivo.borrador.fecha
