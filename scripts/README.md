@@ -93,6 +93,9 @@ corren **a mano**, en el equipo que tiene los libros; ninguno corre en la CI.
 | `anonimizar_verificacion.py` | la verificación del anonimizador: relee la SALIDA (XML crudo y binarios) y cuenta lo que sobrevive de cada dato, de lo que se quita y de las relaciones rotas; `anonimizar_libro.py` la reexporta (partida el 2026-12-09, lote 11 de validación) | 1.5 · V‑D3 |
 | `fusion_verificar.py` | aceptación de la 1.5 sobre los libros reales locales: hallazgos esperados por libro (causas raíz H1‑H18), P.U. y totales de Sílice, libro devuelto reabierto con openpyxl y L10 de los PDF simples; metas `OK`/`FALLA` sin nombres reales en la salida | 1.5 · spec §7 |
 | `fusion_verificar_formulas.py` | las ramas que una fórmula de Excel puede devolver (IF, IFERROR, IFNA, CHOOSE, IFS y SWITCH), sin evaluar nada; la usa `fusion_verificar.py` (partida el 2026-12-08, ronda 3 de validación) | 1.5 · spec §7 |
+| `fusion_verificar_base.py` | la base de `fusion_verificar.py`: tolerancias, valores documentados de las causas raíz, totales de cada libro, identificación de libros y PDF, expectativas, ayudantes de hallazgos y oráculos que leen el libro recibido con openpyxl; no evalúa ninguna meta; `fusion_verificar.py` la reexporta (partida el 2026-12-09, lote 11 de validación) | 1.5 · spec §7 |
+| `fusion_verificar_comprobaciones.py` | las comprobaciones de fondo de `fusion_verificar.py`: la evaluación de un libro y las metas L, F y C contra lo documentado; `fusion_verificar.py` la reexporta (partida el 2026-12-09, lote 11 de validación) | 1.5 · spec §7 |
+| `fusion_verificar_devolucion.py` | las comprobaciones de la devolución de `fusion_verificar.py`: reabre, sin referencias rotas ni INDIRECT ni vínculos, valores guardados y nombres de totales conservados y conjunto de hallazgos esperado; `fusion_verificar.py` la reexporta (partida el 2026-12-09, lote 11 de validación) | 1.5 · spec §7 |
 
 ## Guardias de la CI
 

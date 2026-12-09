@@ -1787,7 +1787,6 @@ def _lineas_de_produccion(raiz: Path = RAIZ) -> dict[str, int]:
 MODULOS_GRANDES: dict[str, int] = {
     # 2026-11-27: la capa del marco pasó a recorrido_marco.py.
     "scripts/recorrido_ux_playwright.py": 2185,
-    "scripts/fusion_verificar.py": 2081,
     "adapters/hoja_empresa/pdf.py": 1388,
     "adapters/hoja_empresa/escritor/calculos.py": 1317,
     "api/esquemas_hoja.py": 1042,
