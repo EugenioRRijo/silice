@@ -230,6 +230,13 @@ class Resumen:
     anexos: tuple[str, ...]
     entregable: bool = True  # False: sellada antes de VB-1; el mensaje de cadena lo explica
 
+    @property
+    def total_canonico(self) -> str:
+        """El total en el texto canónico de la cadena (`core.budget.canonico.texto_decimal`, sin
+        exponente), «0» si no hay; el mismo texto que firma la huella. La ruta de entregas lo
+        toma de aquí, sin entrar a `core.budget` (lote 8 de validación, 2026-12-09)."""
+        return canonico.texto_decimal(self.total) or "0"
+
 
 def resumen_de_entrega(
     session: Session, instalacion: Session, version: models.Presupuesto

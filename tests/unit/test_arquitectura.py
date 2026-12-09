@@ -1079,40 +1079,10 @@ def _nucleo_profundo(archivo: Path, raiz: Path = RAIZ) -> dict[str, int]:
 
 
 #: Archivo de `api/rutas` -> modulos del nucleo que no son `core.contracts.*` ni
-#: `core.verification.texto` (2026-11-17, a802d728).
-NUCLEO_PROFUNDO_EN_RUTAS: dict[str, frozenset[str]] = {
-    "api/rutas/aprobaciones.py": frozenset({"core.catalog"}),
-    "api/rutas/busqueda.py": frozenset({"core.catalog"}),
-    "api/rutas/catalogo.py": frozenset({"core.catalog"}),
-    "api/rutas/control.py": frozenset({"core.budget.control", "core.catalog"}),
-    "api/rutas/entregas.py": frozenset({"core.budget.canonico"}),
-    "api/rutas/hoja.py": frozenset({"core.budget.moneda", "core.catalog"}),
-    # Tarea 4.2: lo que salio de hoja.py con sus rutas (subconjuntos de la fila de hoja.py).
-    "api/rutas/hoja_cadena.py": frozenset({"core.catalog"}),
-    "api/rutas/hoja_lecturas.py": frozenset({"core.budget.moneda", "core.catalog"}),
-    "api/rutas/listas.py": frozenset({"core.catalog", "core.catalog.precios"}),
-    "api/rutas/mercado.py": frozenset(
-        {"core.catalog", "core.catalog.errores", "core.catalog.moneda"}
-    ),
-    "api/rutas/obras.py": frozenset({"core.catalog", "core.catalog.indices"}),
-    # Tarea 4.1: la fila de siempre de presupuestos.py, repartida entre sus cuatro modulos.
-    "api/rutas/presupuestos.py": frozenset(
-        {"core.budget", "core.catalog", "core.verification.informe"}
-    ),
-    "api/rutas/presupuestos_ayudas.py": frozenset(
-        {"core.budget", "core.budget.instantanea", "core.catalog", "core.verification.informe"}
-    ),
-    "api/rutas/presupuestos_calculo.py": frozenset({"core.verification.informe"}),
-    "api/rutas/presupuestos_escenarios.py": frozenset(
-        {"core.budget", "core.catalog", "core.verification.informe"}
-    ),
-    "api/rutas/proyectos.py": frozenset({"core.catalog"}),
-    "api/rutas/reajuste.py": frozenset({"core.budget.reajuste"}),
-    "api/rutas/rendimientos.py": frozenset({"core.catalog"}),
-    "api/rutas/revision.py": frozenset({"core.budget.comparacion"}),
-    "api/rutas/sesion.py": frozenset({"core.catalog"}),
-    "api/rutas/tablero.py": frozenset({"core.catalog"}),
-}
+#: `core.verification.texto` (2026-11-17, a802d728: 21 filas). En 0 desde el 2026-12-09 (lote 8
+#: de validacion): lo que las rutas pedian al nucleo vive en `aplicacion/`, y un tipo que solo
+#: nombra una firma va bajo `if TYPE_CHECKING:`. Queda vacio: una fila nueva hace fallar la guardia.
+NUCLEO_PROFUNDO_EN_RUTAS: dict[str, frozenset[str]] = {}
 
 
 def test_las_rutas_no_consultan_la_base():
@@ -1230,6 +1200,33 @@ def test_las_rutas_no_entran_al_nucleo_por_dentro_ve_la_falta(tmp_path):
         encoding="utf-8",
     )
     assert _nucleo_profundo(ruta, raiz=tmp_path) == {"core.budget.cadena": 3, "core.budget": 7}
+
+
+def _de_donde_viene(archivo: Path, nombre: str) -> list[str]:
+    """Los modulos de los que `archivo` importa `nombre` con `from ... import`."""
+    return [
+        nodo.module or ""
+        for nodo in ast.walk(ast.parse(archivo.read_text(encoding="utf-8")))
+        if isinstance(nodo, ast.ImportFrom) and any(a.name == nombre for a in nodo.names)
+    ]
+
+
+def test_catalogo_incompleto_entra_a_la_api_por_una_sola_puerta():
+    """Lote 8 (m3 de la revision de arquitectura, 2026-12-09): `api/` toma `CatalogoIncompleto` de
+    `aplicacion.errores_del_nucleo`, no de `core.catalog` ni de otro modulo de `aplicacion/` que lo
+    reexporte. Es la misma clase: los `except` y el manejador global no cambian. (No va en
+    `aplicacion.errores`: esta congelado como archivo del auditor del experimento.)"""
+    from aplicacion import errores_del_nucleo
+    from core.catalog import CatalogoIncompleto
+
+    otras = sorted(
+        f"{_ruta(archivo)}: {modulo}"
+        for archivo in sorted((RAIZ / "api").rglob("*.py"))
+        for modulo in _de_donde_viene(archivo, "CatalogoIncompleto")
+        if modulo != "aplicacion.errores_del_nucleo"
+    )
+    assert otras == []
+    assert errores_del_nucleo.CatalogoIncompleto is CatalogoIncompleto
 
 
 # --- Tarea 1.3: cero ciclos nuevos --------------------------------------------------------------
@@ -1652,8 +1649,8 @@ PRESENTACION_SUELTA_EN_API: dict[str, int] = {
     # `api/rutas/` pasan por `presentacion.exacto` (el mismo texto sin notacion cientifica;
     # `tests/unit/test_api_sin_notacion_cientifica.py`); queda la alicuota del IVA, una constante.
     "api/esquemas.py": 1,
-    # El de 2026-11-17 (`_advertencia`); los dos de A.7 salieron con DS-52.
-    "api/rutas/rendimientos.py": 1,
+    # `api/rutas/rendimientos.py` (el de 2026-11-17, `_advertencia`) salio el 2026-12-09 con la
+    # regla a `aplicacion/rendimientos.py`.
 }
 
 

@@ -2,17 +2,14 @@
 
 RF-25 (registro con trazabilidad a la ejecucion), RF-26 (historico con dispersion y propuesta) y
 RF-27 (advertencia cuando el valor se aparta del comportamiento observado, **sin impedir** el
-registro: la respuesta es 201 con el campo `advertencia`). La advertencia normativa es la del
-rango observado (`core.catalog.advertencia_rendimiento`); si el extra `ml` esta instalado y el
-historico alcanza, se enriquece con el veredicto del detector de anomalias de la Sesion I6.1
-(`ml.anomaly.evaluar_rendimiento`) -- import perezoso, mismo criterio que el adaptador IFC en
-`computos.py`: sin el extra, la ruta funciona igual con la advertencia de rango sola.
+registro: la respuesta es 201 con el campo `advertencia`). La regla y el registro viven en
+`aplicacion/rendimientos.py` (la advertencia de rango y, con el extra `ml`, el veredicto del
+detector de anomalias); esta ruta solo traduce HTTP.
 """
 
 from __future__ import annotations
 
-import importlib.util
-from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, status
 
@@ -31,18 +28,15 @@ from api.esquemas import (
 )
 from api.presentacion import exacto
 from aplicacion.elaboracion import ejecuciones
-from core.catalog import (
-    Catalogo,
-    DispersionRendimiento,
-    PropuestaRendimiento,
-    advertencia_rendimiento,
-    dispersion_rendimientos,
-    justificar_rendimiento,
-    proponer_rendimiento,
-    registrar_ejecucion,
-    registrar_rendimiento,
+from aplicacion.rendimientos import (
+    historico_de_rendimientos,
+    registrar_obra_ejecutada,
+    registrar_rendimiento_advertido,
 )
 from core.contracts.apu import Rendimiento, TipoRendimiento
+
+if TYPE_CHECKING:
+    from aplicacion.rendimientos import DispersionRendimiento, PropuestaRendimiento
 
 router = APIRouter(tags=["rendimientos"])
 
@@ -60,14 +54,13 @@ def crear_ejecucion(
     sesion: SesionDeEscrituraDep, peticion: EjecucionPeticion
 ) -> EjecucionRespuesta:
     """Registra una obra ejecutada (referencia unica) y confirma la transaccion."""
-    ejecucion = registrar_ejecucion(
+    ejecucion = registrar_obra_ejecutada(
         sesion,
         referencia=peticion.referencia,
         fecha_inicio=peticion.fecha_inicio,
         fecha_fin=peticion.fecha_fin,
         descripcion=peticion.descripcion,
     )
-    sesion.commit()
     return EjecucionRespuesta.model_validate(ejecucion)
 
 
@@ -82,12 +75,13 @@ def listar_ejecuciones(sesion: SesionDep) -> list[EjecucionRespuesta]:
 )
 def obtener_rendimientos(sesion: SesionDep, codigo: str) -> RendimientosRespuesta:
     """El historico de la partida con su dispersion y su propuesta (RF-26)."""
-    historico = Catalogo(sesion).rendimientos(codigo)  # KeyError -> 404 si la partida no existe
-    dispersion = dispersion_rendimientos(sesion, codigo)
+    leido = historico_de_rendimientos(sesion, codigo)  # KeyError -> 404 si la partida no existe
     return RendimientosRespuesta(
-        historico=[_a_rendimiento_respuesta(r) for r in historico],
-        dispersion=_a_dispersion_respuesta(dispersion) if dispersion is not None else None,
-        propuesta=propuesta_respuesta(proponer_rendimiento(sesion, codigo)),
+        historico=[_a_rendimiento_respuesta(r) for r in leido.historico],
+        dispersion=_a_dispersion_respuesta(leido.dispersion)
+        if leido.dispersion is not None
+        else None,
+        propuesta=propuesta_respuesta(leido.propuesta),
     )
 
 
@@ -120,35 +114,20 @@ def crear_rendimiento(
         raise ValueError(
             f"tipo de rendimiento desconocido: {peticion.tipo!r} (use 'estimado' o 'medido')"
         )
-
-    historico_previo = Catalogo(sesion).rendimientos(codigo)  # KeyError -> 404
-    dispersion_previa = dispersion_rendimientos(sesion, codigo)
-
-    registrado = registrar_rendimiento(
+    registrado = registrar_rendimiento_advertido(
         sesion,
-        codigo,
+        codigo,  # KeyError -> 404 si la partida no existe
         valor=valor,
         tipo=tipo,
         fecha=peticion.fecha,
         condiciones=peticion.condiciones,
         referencia_ejecucion=peticion.referencia_ejecucion,
+        justificacion=peticion.justificacion,
     )
-    advertencia = _advertencia(dispersion_previa, historico_previo, valor)
-    justificacion = None
-    if advertencia is not None and peticion.justificacion is not None:
-        try:
-            justificacion = justificar_rendimiento(
-                sesion, codigo, peticion.justificacion, advertencia, peticion.fecha
-            ).texto
-        except ValueError:  # ValueError del núcleo: requiere expediente
-            sesion.rollback()
-            raise
-    sesion.commit()
-
     return RegistroRendimientoRespuesta(
-        rendimiento=_a_rendimiento_respuesta(registrado),
-        advertencia=advertencia,
-        justificacion=justificacion,
+        rendimiento=_a_rendimiento_respuesta(registrado.rendimiento),
+        advertencia=registrado.advertencia,
+        justificacion=registrado.justificacion,
     )
 
 
@@ -168,42 +147,6 @@ def propuesta_respuesta(
         rendimiento=_a_rendimiento_respuesta(propuesta.rendimiento),
         dispersion=_a_dispersion_respuesta(propuesta.dispersion),
     )
-
-
-def _advertencia(
-    dispersion_previa: DispersionRendimiento | None,
-    historico_previo: list[Rendimiento],
-    valor: Decimal,
-) -> str | None:
-    """La advertencia de rango (normativa, RF-27) mas el veredicto del bosque si esta disponible."""
-    partes = []
-    por_rango = advertencia_rendimiento(dispersion_previa, valor)
-    if por_rango is not None:
-        partes.append(por_rango)
-
-    veredicto = _veredicto_bosque([r.valor for r in historico_previo], valor)
-    if veredicto is not None and veredicto.atipico:
-        partes.append(
-            "el detector de anomalias (Isolation Forest, Sesion I6.1) tambien lo marca "
-            f"atipico (puntaje {veredicto.puntaje:.3f})"
-        )
-    return "; ".join(partes) or None
-
-
-def _veredicto_bosque(valores_previos: list[Decimal], valor: Decimal):
-    """El veredicto de `ml.anomaly`, o `None` sin el extra `ml` o sin historico suficiente.
-
-    El extra se reconoce por `scikit-learn` (`importlib.util.find_spec`), no por `ml.anomaly`, que
-    se importa solo con `numpy`: el bosque importa `sklearn` al evaluar (ronda 1 de la pista A,
-    H3; el mismo criterio que `presupuestos._detector_de_atipicos`).
-    """
-    if importlib.util.find_spec("sklearn") is None:
-        return None
-    try:
-        from ml.anomaly import evaluar_rendimiento
-    except ImportError:
-        return None
-    return evaluar_rendimiento(valores_previos, valor)
 
 
 def _a_rendimiento_respuesta(rendimiento: Rendimiento) -> RendimientoRespuesta:

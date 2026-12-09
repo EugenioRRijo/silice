@@ -72,8 +72,8 @@ from aplicacion import (
     hoja_vista,
 )
 from aplicacion.errores import HojaInvalida
-from core.budget.moneda import moneda_del_proyecto
-from core.catalog import Catalogo, CatalogoIncompleto
+from aplicacion.errores_del_nucleo import CatalogoIncompleto
+from aplicacion.hoja_catalogo import antes_y_despues_del_caso, moneda_del_proyecto
 from seguridad.permisos import Accion, permitido
 
 router = APIRouter(prefix="/v1/hoja", tags=["hoja"], route_class=_RutaHoja)
@@ -101,7 +101,7 @@ def antes_y_despues(
         if base is None or codigo is None:
             return antes_y_despues_a_respuesta(base, codigo, moneda, [], SIN_LINEA_BASE)
         try:
-            filas = hoja_lineas_apu.antes_y_despues(sesion, nombre, Catalogo(sesion), codigo)
+            filas = antes_y_despues_del_caso(sesion, nombre, codigo)
         except hoja_lineas_apu.MonedasDistintas as distintas:
             return antes_y_despues_a_respuesta(base, codigo, moneda, [], str(distintas))
     # ValueError del núcleo: requiere expediente

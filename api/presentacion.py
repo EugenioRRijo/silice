@@ -10,6 +10,10 @@ los campos que vuelven tal cual (`aplicacion.cifras.texto_de_cifra`).
 `tests/unit/test_arquitectura.py::test_la_api_presenta_cifras_en_un_solo_sitio` prohíbe presentar
 por su cuenta en el resto de `api/`: un `quantize`, un `ROUND_HALF_*`, un `format(x, "f")` (o su
 forma `f"{x:f}"`), un `str(<Decimal>)` o una función privada `Decimal -> str` van aquí.
+
+`DECIMALES_PRESENTACION` (los dos decimales del sistema) se toma de aquí en `api/rutas/`: es el
+parámetro de esta presentación y así las rutas no entran a `core.verification.informe` (lote 8 de
+validación, 2026-12-09).
 """
 
 from __future__ import annotations

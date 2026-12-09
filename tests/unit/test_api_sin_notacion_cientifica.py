@@ -29,6 +29,7 @@ from api.rutas import (
     presupuestos_escenarios,
     rendimientos,
 )
+from aplicacion import carga_de_listas, catalogo_paginado, mesa, presupuestos_del_caso
 from aplicacion.mesa import Cifra
 from core.catalog import DispersionRendimiento, PrecioLeido
 from core.contracts.apu import Rendimiento, TipoRendimiento
@@ -52,9 +53,9 @@ def _leido(precio: Decimal) -> PrecioLeido:
 
 def test_vista_previa_de_lista_escribe_el_precio_en_notacion_fija(monkeypatch) -> None:
     monkeypatch.setattr(listas, "guardar_subida", lambda directorio, archivo: Path("x.csv"))
-    monkeypatch.setattr(listas, "comprobar_libro_legible", lambda ruta: None)
+    monkeypatch.setattr(carga_de_listas, "comprobar_libro_legible", lambda ruta: None)
     monkeypatch.setattr(
-        listas, "insumos_desconocidos", lambda sesion, ruta: [_leido(DIEZ_MILLONESIMA)]
+        carga_de_listas, "insumos_desconocidos", lambda sesion, ruta: [_leido(DIEZ_MILLONESIMA)]
     )
     respuesta = listas.vista_previa_de_lista(None, None)
     assert [d.precio for d in respuesta.desconocidos] == ["0.0000001"]
@@ -68,7 +69,7 @@ def test_cambios_de_precio_en_notacion_fija(monkeypatch) -> None:
         variacion=Decimal("-0.9999999999"),
         fecha=date(2026, 11, 19),
     )
-    monkeypatch.setattr(listas, "cambios_precio", lambda sesion, **filtros: [cambio])
+    monkeypatch.setattr(carga_de_listas, "cambios_precio", lambda sesion, **filtros: [cambio])
     (fila,) = listas.listar_cambios_precio(None)
     assert (fila.precio_anterior, fila.precio_nuevo, fila.variacion) == (
         "1000",
@@ -85,7 +86,7 @@ def test_cambios_de_precio_variacion_minima_en_notacion_fija(monkeypatch) -> Non
         variacion=DIEZ_MILLONESIMA,
         fecha=date(2026, 11, 19),
     )
-    monkeypatch.setattr(listas, "cambios_precio", lambda sesion, **filtros: [cambio])
+    monkeypatch.setattr(carga_de_listas, "cambios_precio", lambda sesion, **filtros: [cambio])
     (fila,) = listas.listar_cambios_precio(None)
     assert fila.variacion == "0.0000001"
 
@@ -109,7 +110,7 @@ def test_insumos_del_catalogo_con_su_precio_en_notacion_fija(monkeypatch) -> Non
                 )
             ]
 
-    monkeypatch.setattr(catalogo, "Catalogo", CatalogoDePrueba)
+    monkeypatch.setattr(catalogo_paginado, "Catalogo", CatalogoDePrueba)
     (insumo,) = catalogo.listar_insumos(None)
     assert insumo.precio_vigente == "1000"
 
@@ -135,11 +136,11 @@ def test_resumen_de_la_mesa_con_cifras_y_tasa_en_notacion_fija(monkeypatch) -> N
     cifras = SimpleNamespace(
         valor_ganado=cifra, avance=None, conversiones=[conversion], fuera_de_suma=[]
     )
-    monkeypatch.setattr(obras, "Catalogo", lambda sesion: None)
-    monkeypatch.setattr(obras, "obras_de_la_mesa", lambda sesion, cat, hoy: [])
-    monkeypatch.setattr(obras, "moneda_de_la_carpeta", lambda sesion, hoy: "Bs")
-    monkeypatch.setattr(obras, "cifras_de_la_mesa", lambda o, m, tasa: cifras)
-    monkeypatch.setattr(obras, "moneda_de_la_suma", lambda o, m: "Bs")
+    monkeypatch.setattr(mesa, "Catalogo", lambda sesion: None)
+    monkeypatch.setattr(mesa, "obras_de_la_mesa", lambda sesion, cat, hoy: [])
+    monkeypatch.setattr(mesa, "moneda_de_la_carpeta", lambda sesion, hoy: "Bs")
+    monkeypatch.setattr(mesa, "cifras_de_la_mesa", lambda o, m, tasa: cifras)
+    monkeypatch.setattr(mesa, "moneda_de_la_suma", lambda o, m: "Bs")
     respuesta = obras._resumen(None, date(2026, 11, 19))
     (de_la_mesa,) = respuesta.cifras
     assert (de_la_mesa.actual, de_la_mesa.meta, de_la_mesa.delta) == ("1000", "0.0000001", "100")
@@ -249,9 +250,9 @@ def test_los_parametros_de_la_base_de_escenarios_en_notacion_fija(monkeypatch) -
         presupuesto=SimpleNamespace(codigo="V-1", moneda="Bs", total=Decimal("1")), pendientes=[]
     )
     monkeypatch.setattr(presupuestos_escenarios, "_buscar_modelo", lambda s, c, p: modelo)
-    monkeypatch.setattr(presupuestos_escenarios, "Catalogo", lambda sesion: None)
+    monkeypatch.setattr(presupuestos_del_caso, "Catalogo", lambda sesion: None)
     monkeypatch.setattr(
-        presupuestos_escenarios, "cargar_elaboracion", lambda s, p, c, cat: elaboracion
+        presupuestos_del_caso, "cargar_elaboracion", lambda s, p, c, cat: elaboracion
     )
     respuesta = presupuestos_escenarios.base_de_escenarios(None, "V-1")
     assert respuesta.parametros == {

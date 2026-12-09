@@ -9,8 +9,9 @@ informe de la versión nueva los precios atípicos de la lista, UC-07 5) y UC-08
 (`POST /presupuestos/{codigo}/escenarios`, que declara los pendientes del base). Desde C6, también
 el paso 1 de UC-01 (`POST /proyectos`, INV-086) y el presupuesto tabular de un tercero de RF-24 y
 UC-05 (`POST /presupuestos/importar`, INV-076). Los montos se presentan siempre con dos decimales
-(`core.verification.informe.DECIMALES_PRESENTACION`), la misma cifra que usa `ui/app.py` y la
-exportación a Excel: esta capa no inventa su propio redondeo.
+(`DECIMALES_PRESENTACION`, por `api.presentacion`), la misma cifra que usa `ui/app.py` y la
+exportación a Excel: esta capa no inventa su propio redondeo. Lo que elabora, guarda, importa y
+revalora vive en `aplicacion/presupuestos_del_caso.py`; estas rutas solo traducen HTTP.
 """
 
 from __future__ import annotations
@@ -50,14 +51,13 @@ from api.esquemas_ola2 import (
     RevaloracionRespuesta,
     exigir_codigo,
 )
-from api.rutas.listas import SUFIJOS_EXCEL, _elegidos, comprobar_libro_legible
+from api.presentacion import DECIMALES_PRESENTACION
 from api.rutas.presupuestos_ayudas import (
     _QUIEN_EDITA,
     MAX_PENDIENTES_CON_PROPUESTAS,
     _a_item_computo,
     _buscar_modelo,
     _cargar,
-    _detector_de_atipicos,
     _filas_comparativo,
     _parametros_costo,
     _pendientes,
@@ -76,21 +76,10 @@ from api.rutas.presupuestos_escenarios import (
 )
 from api.rutas.rendimientos import propuesta_respuesta
 from aplicacion import actualizacion as aplicacion_actualizacion
-from aplicacion import elaboracion as aplicacion_elaboracion
+from aplicacion import presupuestos_del_caso
+from aplicacion.carga_de_listas import comprobar_libro_legible, desconocidos_elegidos
 from aplicacion.impuestos import con_iva
 from aplicacion.listas_para_armar import lista_por_nombre
-from core.budget import (
-    actualizar_precios,
-    cargar_presupuesto,
-    crear_proyecto,
-    elaborar,
-    exportar_excel,
-    guardar_presupuesto,
-    importar_presupuesto,
-    leer_presupuesto_tabular,
-)
-from core.catalog import Catalogo, CatalogoIncompleto, insumos_desconocidos
-from core.verification.informe import DECIMALES_PRESENTACION
 from core.verification.texto import formatear_decimal
 from seguridad.sesiones import SesionActiva
 
@@ -137,8 +126,9 @@ def crear_proyecto_de_presupuestos(
     no es de `Dominio`, es 422 sin crear nada. La interfaz no crea proyectos; por HTTP, solo esta
     ruta (los scripts de siembra de `scripts/` tambien los crean, directamente en la base).
     """
-    proyecto = crear_proyecto(sesion, peticion.nombre, peticion.descripcion, peticion.dominio)
-    sesion.commit()
+    proyecto = presupuestos_del_caso.crear_obra_de_presupuestos(
+        sesion, peticion.nombre, peticion.descripcion, peticion.dominio
+    )
     return ProyectoRespuesta.model_validate(proyecto)
 
 
@@ -171,21 +161,12 @@ def crear_presupuesto(
     proyecto = _proyecto(sesion, peticion.proyecto)
 
     items = [_a_item_computo(item) for item in peticion.items]
-    catalogo = Catalogo(sesion)
-    # UC-01, flujo 3a (INV-072): solo se piden composiciones de las partidas que existen; las
-    # demás las deja pendientes `elaborar`, en vez de abortar con el KeyError del catálogo (404).
-    descripciones = {partida.codigo: partida.descripcion for partida in catalogo.partidas()}
-    codigos = dict.fromkeys(
-        item.codigo_partida for item in items if item.codigo_partida in descripciones
-    )
+    # UC-01, flujo 3a (INV-072): solo las partidas que existen; las demás quedan pendientes. Si
+    # falta otra cosa que un rendimiento estimado, sube el `CatalogoIncompleto` (409 de siempre).
     try:
-        composiciones = catalogo.composiciones(codigos, fecha=peticion.fecha)
-    except CatalogoIncompleto:
-        por_declarar = aplicacion_elaboracion.rendimientos_por_declarar(
-            sesion, items, peticion.fecha
-        )
-        if not por_declarar:
-            raise  # falta otra cosa (un precio de la lista vigente): el 409 de siempre
+        preparada = presupuestos_del_caso.preparar_elaboracion(sesion, items, peticion.fecha)
+    except presupuestos_del_caso.RendimientosPorDeclarar as faltan:
+        por_declarar = faltan.por_declarar
         sin_estimado = ", ".join(entrada.codigo_partida for entrada in por_declarar)
         return JSONResponse(
             status_code=status.HTTP_409_CONFLICT,
@@ -207,32 +188,24 @@ def crear_presupuesto(
         )
     parametros = _parametros_costo(peticion)
 
-    resultado = elaborar(
-        items,
-        composiciones,
-        parametros,
-        peticion.codigo,
-        peticion.fecha,
-        peticion.moneda,
-        plan=_plan(peticion.plan),
-    )
-    guardar_presupuesto(
+    resultado = presupuestos_del_caso.elaborar_y_guardar(
         sesion,
-        resultado.presupuesto,
-        resultado.informe,
+        preparada,
+        items,
+        parametros,
+        codigo=peticion.codigo,
+        fecha=peticion.fecha,
+        moneda=peticion.moneda,
+        plan=_plan(peticion.plan),
         proyecto=proyecto,
-        lista=catalogo.lista_vigente(peticion.fecha),
-        parametros=parametros,
-        pendientes=resultado.pendientes,
         usuario=USUARIO_SIN_CLAVE if quien is None else quien.usuario,
     )
-    sesion.commit()
 
     return PresupuestoCreadoRespuesta(
         codigo=resultado.presupuesto.codigo,
         total=formatear_decimal(resultado.presupuesto.total, DECIMALES_PRESENTACION),
         hallazgos=len(resultado.informe.hallazgos),
-        pendientes=_pendientes(descripciones, resultado.pendientes),
+        pendientes=_pendientes(preparada.descripciones, resultado.pendientes),
     )
 
 
@@ -271,20 +244,14 @@ def importar_presupuesto_de_tercero(
     """
     with tempfile.TemporaryDirectory() as directorio:
         ruta = guardar_subida(directorio, archivo)
-        # los sufijos importables del núcleo son los de Excel (`SUFIJOS_IMPORTABLES`); sin
-        # entrar al núcleo por dentro, el rechazo y su mensaje son los de `leer_presupuesto_tabular`
-        if ruta.suffix.lower() not in SUFIJOS_EXCEL:
-            leer_presupuesto_tabular(ruta)  # rechaza el sufijo antes de leer nada
+        # el rechazo de un sufijo que no es de Excel y su mensaje son los de
+        # `leer_presupuesto_tabular`, antes de leer nada
+        presupuestos_del_caso.exigir_importable(ruta)
         comprobar_libro_legible(ruta)
         destino = _proyecto(sesion, proyecto)
-        try:
-            resultado = importar_presupuesto(
-                sesion, ruta, destino, usuario=USUARIO_SIN_CLAVE if quien is None else quien.usuario
-            )
-        # ValueError del núcleo: requiere expediente
-        except ValueError:
-            sesion.rollback()
-            raise
+        resultado = presupuestos_del_caso.importar_de_tercero(
+            sesion, ruta, destino, usuario=USUARIO_SIN_CLAVE if quien is None else quien.usuario
+        )
     sesion.commit()
 
     return PresupuestoCreadoRespuesta(
@@ -300,18 +267,14 @@ def importar_presupuesto_de_tercero(
 )
 def listar_presupuestos(sesion: SesionDep) -> list[PresupuestoConProyectoRespuesta]:
     """Códigos, totales y proyecto de todos los presupuestos guardados, ordenados por código."""
-    catalogo = Catalogo(sesion)
-    resumenes: list[PresupuestoConProyectoRespuesta] = []
-    for modelo in aplicacion_elaboracion.presupuestos_guardados(sesion):
-        presupuesto = cargar_presupuesto(sesion, modelo.proyecto.nombre, modelo.codigo, catalogo)
-        resumenes.append(
-            PresupuestoConProyectoRespuesta(
-                codigo=presupuesto.codigo,
-                total=formatear_decimal(presupuesto.total, DECIMALES_PRESENTACION),
-                proyecto=modelo.proyecto.nombre,
-            )
+    return [
+        PresupuestoConProyectoRespuesta(
+            codigo=presupuesto.codigo,
+            total=formatear_decimal(presupuesto.total, DECIMALES_PRESENTACION),
+            proyecto=obra,
         )
-    return resumenes
+        for presupuesto, obra in presupuestos_del_caso.presupuestos_reconstruidos(sesion)
+    ]
 
 
 @router.get("/presupuestos/{codigo}", response_model=PresupuestoDetalleRespuesta, dependencies=LEER)
@@ -366,7 +329,7 @@ def exportar_presupuesto_excel(
     descriptor, ruta_texto = tempfile.mkstemp(suffix=".xlsx")
     os.close(descriptor)  # exportar_excel abre la ruta por su cuenta (openpyxl.Workbook.save)
     try:
-        ruta = exportar_excel(presupuesto, informe, Path(ruta_texto))
+        ruta = presupuestos_del_caso.exportar_a_excel(presupuesto, informe, Path(ruta_texto))
     except BaseException:
         # Sin libro no hay respuesta ni `BackgroundTask` que borre el temporal: se borra aqui.
         Path(ruta_texto).unlink(missing_ok=True)
@@ -397,31 +360,31 @@ def actualizar_presupuesto(
     (`comparativo.insumos_afectados == 0`) no hay nada que confirmar (409, sin `commit`).
 
     UC-07, paso 5 (INV-099): pasa al núcleo el detector de precios atípicos de `ml.anomaly`
-    (`_detector_de_atipicos`); los que marque entran como hallazgos `ATIPICO` en el informe de la
-    versión nueva, que sirve `GET /presupuestos/{codigo_nuevo}/informe`. Sin el extra `ml`, o con
-    menos variaciones de las que el detector necesita, no hay atípicos que declarar.
+    (`aplicacion.actualizacion.detector_de_atipicos`); los que marque entran como hallazgos
+    `ATIPICO` en el informe de la versión nueva, que sirve
+    `GET /presupuestos/{codigo_nuevo}/informe`. Sin el extra `ml`, o con menos variaciones de las
+    que el detector necesita, no hay atípicos que declarar.
     """
     modelo = _buscar_modelo(sesion, codigo, proyecto)
     lista_nueva = lista_por_nombre(sesion, peticion.lista)
     if lista_nueva is None:
         raise LookupError(f"no hay ninguna lista de precios {peticion.lista!r}")
 
-    _nuevo, comparativo = actualizar_precios(
-        sesion,
-        modelo.proyecto.nombre,
-        codigo,
-        lista_nueva,
-        peticion.codigo_nuevo,
-        detectar_atipicos=_detector_de_atipicos(),
-        usuario=USUARIO_SIN_CLAVE if quien is None else quien.usuario,
-    )
-    if comparativo.insumos_afectados == 0:
+    try:
+        comparativo = presupuestos_del_caso.actualizar_con_lista(
+            sesion,
+            modelo.proyecto.nombre,
+            codigo,
+            lista_nueva,
+            peticion.codigo_nuevo,
+            usuario=USUARIO_SIN_CLAVE if quien is None else quien.usuario,
+        )
+    except presupuestos_del_caso.SinCambiosDePrecio:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="ningún insumo cambió de precio entre la lista anterior y la nueva: no hay "
             "nada que confirmar (UC-02, flujo 3a)",
-        )
-    sesion.commit()
+        ) from None
 
     return ComparativoRespuesta(
         total_anterior=formatear_decimal(comparativo.total_anterior, DECIMALES_PRESENTACION),
@@ -462,7 +425,7 @@ def revalorar_presupuesto(
     with tempfile.TemporaryDirectory() as directorio:
         ruta = guardar_subida(directorio, archivo)
         comprobar_libro_legible(ruta)
-        elegidos = _elegidos(insumos_desconocidos(sesion, ruta), dar_de_alta or (), ruta.name)
+        elegidos = desconocidos_elegidos(sesion, ruta, dar_de_alta or ())
         try:
             resultado = aplicacion_actualizacion.revalorar(
                 sesion,
@@ -476,7 +439,7 @@ def revalorar_presupuesto(
                 },
                 ruta,
                 dar_de_alta=elegidos,
-                detector=_detector_de_atipicos(),
+                detector=aplicacion_actualizacion.detector_de_atipicos(),
                 usuario=USUARIO_SIN_CLAVE if quien is None else quien.usuario,
             )
         except SQLAlchemyError as error:

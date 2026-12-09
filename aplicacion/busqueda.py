@@ -19,10 +19,14 @@ línea base) quedan para el plan de autocompletado.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from core.catalog import Catalogo
 from core.contracts.dominio import Dominio
 from core.verification.texto import normalizar_texto
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 __all__ = [
     "LARGO_MAXIMO",
@@ -31,6 +35,7 @@ __all__ = [
     "LIMITE_POR_OMISION",
     "PartidaHallada",
     "buscar_partidas",
+    "buscar_partidas_del_caso",
     "rango",
 ]
 
@@ -113,3 +118,10 @@ def buscar_partidas(
         for partida in elegidas
     ]
     return halladas, len(candidatas) > limite
+
+
+def buscar_partidas_del_caso(
+    sesion: Session, q: str, dominio: Dominio | None, limite: int
+) -> tuple[list[PartidaHallada], bool]:
+    """`buscar_partidas` en el catálogo del caso abierto en `sesion` (`GET /v1/buscar/partidas`)."""
+    return buscar_partidas(Catalogo(sesion), q, dominio, limite)

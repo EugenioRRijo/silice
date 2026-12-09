@@ -39,7 +39,7 @@ from aplicacion.control import (
     parametros_actuales,
 )
 from aplicacion.hoja_partidas import pendientes_sin_calculo
-from aplicacion.listas_para_armar import describir
+from aplicacion.listas_para_armar import describir, moneda_de_la_carpeta
 from aplicacion.mercado import pendientes_de_mercado
 from aplicacion.obras import SIN_FICHA, fichas
 from aplicacion.plural import plural
@@ -49,6 +49,7 @@ from core import models
 from core.budget.moneda import moneda_del_proyecto
 from core.budget.valuaciones import linea_base_vigente, valuaciones_registradas
 from core.catalog import Catalogo
+from core.catalog.indices import TasaNoDisponible, tasa_aplicable
 from core.catalog.moneda import convertir
 from core.contracts.verificacion import Severidad
 
@@ -64,6 +65,7 @@ __all__ = [
     "GrupoPendientes",
     "ObraEnMesa",
     "Pendiente",
+    "ResumenDeLaMesa",
     "Siguiente",
     "TasaDelBcv",
     "cifras_de_la_mesa",
@@ -77,6 +79,8 @@ __all__ = [
     "plural",
     "precios_sin_referencia",
     "precios_viejos",
+    "resumen_de_la_mesa",
+    "tasa_del_bcv",
     "versiones_vigentes",
 ]
 
@@ -491,6 +495,40 @@ def cifras_de_la_mesa(
             detalle=_detalle_del_avance(obras),
         )
     return CifrasMesa(valor_ganado, avance, tuple(conversiones), tuple(fuera))
+
+
+def tasa_del_bcv(sesion: Session) -> Callable[[date], TasaDelBcv | None]:
+    """La tasa del BCV que rige a cada fecha (`tasa_aplicable`: la más reciente, a lo sumo 7 días
+    antes, S1-R2), o `None` si no hay: la que `cifras_de_la_mesa` usa para convertir."""
+
+    def tasa(fecha: date) -> TasaDelBcv | None:
+        try:
+            aplicable = tasa_aplicable(sesion, fecha)
+        except TasaNoDisponible:
+            return None
+        return TasaDelBcv(aplicable.valor, aplicable.fecha)
+
+    return tasa
+
+
+@dataclass(frozen=True)
+class ResumenDeLaMesa:
+    """El resumen de la mesa de una carpeta (`GET /v1/obras/resumen`): la moneda de la suma, las
+    cifras de las obras en curso y las obras, cada una con su etapa."""
+
+    moneda: str | None
+    cifras: CifrasMesa
+    obras: list[ObraEnMesa]
+
+
+def resumen_de_la_mesa(sesion: Session, hoy: date) -> ResumenDeLaMesa:
+    """Las obras de la carpeta (`obras_de_la_mesa`) con sus cifras en la moneda de la carpeta
+    (`cifras_de_la_mesa`, con la tasa del BCV de cada corte). Salió de `api/rutas/obras.py`
+    (lote 8 de validación, 2026-12-09)."""
+    obras = obras_de_la_mesa(sesion, Catalogo(sesion), hoy)
+    de_la_carpeta = moneda_de_la_carpeta(sesion, hoy)
+    cifras = cifras_de_la_mesa(obras, de_la_carpeta, tasa_del_bcv(sesion))
+    return ResumenDeLaMesa(moneda_de_la_suma(obras, de_la_carpeta), cifras, obras)
 
 
 # --- pendientes -----------------------------------------------------------------------------------
