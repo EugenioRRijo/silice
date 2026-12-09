@@ -87,6 +87,8 @@ corren **a mano**, en el equipo que tiene los libros; ninguno corre en la CI.
 | Script | Qué hace | Sesión o dominio |
 |---|---|---|
 | `anonimizar_libro.py` | copia anonimizada de un libro real `.xlsx`: descubre en la PORTADA cliente, contratista, ubicación, firmas y RIF y los sustituye en celdas, fórmulas, comentarios, encabezados, validaciones y propiedades; trabaja sobre el ZIP/XML y conserva los valores guardados; sustituye las imágenes (logos) por un PNG neutro y quita hipervínculos, vínculos externos (con su ruta de red), listas literales de validación y vínculos externos; relee la salida y la borra si sobrevive algún dato | 1.5 · V‑D3 |
+| `anonimizar_base.py` | las constantes, los patrones, los escapes de XML y el `Dato` descubierto que comparten el anonimizador y su verificación; no lee ni escribe libros; `anonimizar_libro.py` los reexporta (partida el 2026-12-09, lote 11 de validación) | 1.5 · V‑D3 |
+| `anonimizar_verificacion.py` | la verificación del anonimizador: relee la SALIDA (XML crudo y binarios) y cuenta lo que sobrevive de cada dato, de lo que se quita y de las relaciones rotas; `anonimizar_libro.py` la reexporta (partida el 2026-12-09, lote 11 de validación) | 1.5 · V‑D3 |
 | `fusion_verificar.py` | aceptación de la 1.5 sobre los libros reales locales: hallazgos esperados por libro (causas raíz H1‑H18), P.U. y totales de Sílice, libro devuelto reabierto con openpyxl y L10 de los PDF simples; metas `OK`/`FALLA` sin nombres reales en la salida | 1.5 · spec §7 |
 | `fusion_verificar_formulas.py` | las ramas que una fórmula de Excel puede devolver (IF, IFERROR, IFNA, CHOOSE, IFS y SWITCH), sin evaluar nada; la usa `fusion_verificar.py` (partida el 2026-12-08, ronda 3 de validación) | 1.5 · spec §7 |
 
