@@ -417,15 +417,12 @@ _LETRA, _NEGRITA = "SiliceVera", "SiliceVera-Negrita"
 _CERROJO_DE_LETRAS = threading.Lock()
 
 
-# reportlab no trae tipos y `types-reportlab` no está entre las dependencias: la primera
-# importación de cada módulo suyo en este archivo lleva `# type: ignore[import-untyped]` (mypy
-# avisa una vez por módulo) y `_Numerado` hereda de un `Canvas` sin tipos (`misc`).
 def _registrar_letras() -> None:
     """La letra Vera que trae reportlab (licencia de Bitstream Vera), incrustada: dibuja las
     tildes, «m³» y «≤», que la Helvetica de la norma PDF no tiene (simulación de la bitácora).
     Segura entre hilos: solo uno la registra."""
-    from reportlab.pdfbase import pdfmetrics  # type: ignore[import-untyped]
-    from reportlab.pdfbase.ttfonts import TTFont  # type: ignore[import-untyped]
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
 
     if _LETRA in pdfmetrics.getRegisteredFontNames():
         return
@@ -454,8 +451,8 @@ class _Estilos:
 
 
 def _estilos() -> _Estilos:
-    from reportlab.lib.enums import TA_RIGHT  # type: ignore[import-untyped]
-    from reportlab.lib.styles import ParagraphStyle  # type: ignore[import-untyped]
+    from reportlab.lib.enums import TA_RIGHT
+    from reportlab.lib.styles import ParagraphStyle
 
     normal = ParagraphStyle("normal", fontName=_LETRA, fontSize=8, leading=10)
     # un código largo se parte en su guion, no a media palabra (D3)
@@ -474,7 +471,7 @@ def _estilos() -> _Estilos:
 
 
 def _parrafo(texto: str, estilo: Any) -> Any:
-    from reportlab.platypus import Paragraph  # type: ignore[import-untyped]
+    from reportlab.platypus import Paragraph
 
     return Paragraph(_NUMERO_Y_PORCIENTO.sub(_ESPACIO_DURO, escape(_limpio(texto))), estilo)
 
@@ -489,7 +486,7 @@ def _titulos(textos: Sequence[str], desde: int, estilos: _Estilos) -> list[Any]:
 
 
 def _estilo_base_de_tabla() -> list[tuple[object, ...]]:
-    from reportlab.lib import colors  # type: ignore[import-untyped]
+    from reportlab.lib import colors
 
     return [
         ("FONT", (0, 0), (-1, -1), _LETRA, 7.5),
@@ -567,7 +564,7 @@ def _filas_de_los_grupos(
 
 def _presupuesto_del_pdf(documento: DocumentoPdf, moneda: str, estilos: _Estilos) -> list[Any]:
     from reportlab.lib import colors
-    from reportlab.lib.units import cm  # type: ignore[import-untyped]
+    from reportlab.lib.units import cm
     from reportlab.platypus import KeepTogether, Spacer, Table, TableStyle
 
     # simulación de D3: el código y la unidad «unidad» caben enteros; los montos se ciñen
@@ -615,7 +612,7 @@ def _fila_de_linea_de_apu(
 
 
 def _tabla_del_apu(t: TablaDeApu, estilos: _Estilos) -> list[Any]:
-    from reportlab.lib.pagesizes import letter  # type: ignore[import-untyped]
+    from reportlab.lib.pagesizes import letter
     from reportlab.lib.units import cm
     from reportlab.platypus import Spacer, Table, TableStyle
 
@@ -675,7 +672,7 @@ def _lienzo_numerado(pie: str) -> type:
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import letter
     from reportlab.lib.units import cm
-    from reportlab.pdfgen.canvas import Canvas  # type: ignore[import-untyped]
+    from reportlab.pdfgen.canvas import Canvas
 
     class _Numerado(Canvas):  # type: ignore[misc]  # `Canvas` no tiene tipos: es Any
         def __init__(self, *args: object, **kwargs: object) -> None:

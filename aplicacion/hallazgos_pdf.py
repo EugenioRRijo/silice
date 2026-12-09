@@ -149,13 +149,10 @@ def _mas_filas(n: int) -> str:
     )
 
 
-# reportlab no trae tipos y `types-reportlab` no está entre las dependencias: la primera
-# importación de cada módulo suyo en este archivo lleva `# type: ignore[import-untyped]` (mypy
-# avisa una vez por módulo) y `_Numerado` hereda de un `Canvas` sin tipos (`misc`).
 def _pie(libro: str, libre: float) -> str:
     """«Sílice · {libro} · hallazgos de la auditoría» en `libre` puntos como máximo: si no cabe,
     se recorta solo el nombre del libro (con «…») y se conserva el resto."""
-    from reportlab.pdfbase.pdfmetrics import stringWidth  # type: ignore[import-untyped]
+    from reportlab.pdfbase.pdfmetrics import stringWidth
 
     prefijo, sufijo = "Sílice · ", " · hallazgos de la auditoría"
 
@@ -178,20 +175,14 @@ def _pie(libro: str, libre: float) -> str:
 
 def pdf_de_hallazgos(informe: InformeDeHallazgos) -> bytes:
     """El PDF del informe, en carta vertical."""
-    from reportlab.lib import colors  # type: ignore[import-untyped]
-    from reportlab.lib.enums import TA_RIGHT  # type: ignore[import-untyped]
-    from reportlab.lib.pagesizes import letter  # type: ignore[import-untyped]
-    from reportlab.lib.styles import ParagraphStyle  # type: ignore[import-untyped]
-    from reportlab.lib.units import cm  # type: ignore[import-untyped]
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_RIGHT
+    from reportlab.lib.pagesizes import letter
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import cm
     from reportlab.pdfbase.pdfmetrics import stringWidth
-    from reportlab.pdfgen.canvas import Canvas  # type: ignore[import-untyped]
-    from reportlab.platypus import (  # type: ignore[import-untyped]
-        Paragraph,
-        SimpleDocTemplate,
-        Spacer,
-        Table,
-        TableStyle,
-    )
+    from reportlab.pdfgen.canvas import Canvas
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
     _registrar_letras()
     normal = ParagraphStyle("normal", fontName=_LETRA, fontSize=8, leading=10)
