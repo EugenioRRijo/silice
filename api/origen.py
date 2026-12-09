@@ -19,7 +19,9 @@ def origen_propio(request: Request) -> bool:
     """True si `Origin` es `http://<Host>` (sin distinguir mayúsculas). Falso si falta."""
     origen = request.headers.get("origin")
     anfitrion = request.headers.get("host")
-    return bool(origen and anfitrion) and origen.lower() == f"http://{anfitrion}".lower()
+    if not origen or not anfitrion:
+        return False
+    return origen.lower() == f"http://{anfitrion}".lower()
 
 
 def origen_ajeno(request: Request) -> bool:

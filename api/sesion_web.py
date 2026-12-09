@@ -40,7 +40,10 @@ from operacion.base_datos import ErrorDeBase
 from operacion.instalacion import sesion_de_instalacion
 from seguridad import claves_api, sesiones
 from seguridad.permisos import ROL_DE_LO_SENSIBLE, Accion, PermisoDenegado, Sensible, exigir
-from seguridad.sesiones import COOKIE, SesionActiva
+
+# `COOKIE as COOKIE` lo reexporta: api.dependencias y las rutas de sesión lo toman de aquí.
+from seguridad.sesiones import COOKIE as COOKIE
+from seguridad.sesiones import SesionActiva
 
 CABECERA_CSRF = "X-Silice-CSRF"
 METODOS_SEGUROS = frozenset({"GET", "HEAD"})
@@ -82,7 +85,10 @@ def sesion_vigente(request: Request) -> tuple[str, SesionActiva] | None:
     ficha = request.cookies.get(COOKIE)
     if not ficha:
         return None
-    guardada = getattr(request.state, _VIGENTE, None)
+    # Solo esta función escribe `_VIGENTE` en `request.state`, siempre con esta forma.
+    guardada: tuple[str, tuple[str, SesionActiva] | None] | None = getattr(
+        request.state, _VIGENTE, None
+    )
     if guardada is not None and guardada[0] == ficha:
         return guardada[1]
     vigente = _validar(ficha)

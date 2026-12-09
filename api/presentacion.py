@@ -21,7 +21,7 @@ from __future__ import annotations
 from decimal import Decimal, InvalidOperation
 
 from aplicacion.cifras import texto_de_cifra
-from core.verification.informe import DECIMALES_PRESENTACION
+from core.verification.informe import DECIMALES_PRESENTACION as DECIMALES_PRESENTACION
 from core.verification.texto import formatear_decimal
 
 
