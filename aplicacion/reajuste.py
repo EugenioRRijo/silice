@@ -31,6 +31,7 @@ from core.budget import TablaExportable, cargar_elaboracion, exportar_hoja
 from core.budget.puente import PeriodoDelEstudio, estudio_con_valuaciones, periodos_declarados
 from core.budget.reajuste import (
     AVISO_USD_BS,
+    COMPONENTES,
     Clausula,
     Componente,
     Ejecutado,
@@ -231,6 +232,25 @@ REMEDIO_USD_BS = (
 def avisos_con_remedio(avisos: Sequence[str]) -> list[str]:
     """Los avisos del estudio; el de un índice en Bs en un proyecto en USD, con su salida."""
     return [f"{a}. {REMEDIO_USD_BS}" if a == AVISO_USD_BS else a for a in avisos]
+
+
+#: Las opciones de la cláusula que ofrece la pantalla (`GET /v1/reajuste/contexto`): los
+#: mecanismos y las estructuras del núcleo por su valor, y los componentes de la fórmula en su
+#: orden. Viven aquí para que la ruta no entre a `core.budget.reajuste` (lote 8, 2026-12-09).
+MECANISMOS = tuple(m.value for m in Mecanismo)
+ESTRUCTURAS = tuple(e.value for e in Estructura)
+COMPONENTES_DE_LA_FORMULA = COMPONENTES
+
+
+def esta_cerrado(resultado: ResultadoEstudio) -> bool:
+    """El estudio cubre solo períodos cerrados: se guarda como definitivo y puede reemplazar a
+    los parciales anteriores."""
+    return resultado.estado is EstadoEstudio.CERRADO
+
+
+def esta_parcial(resultado: ResultadoEstudio) -> bool:
+    """El último período aún no cierra: el estudio es «parcial al corte»."""
+    return resultado.estado is EstadoEstudio.PARCIAL
 
 
 def _rotulo(campo: str) -> str:

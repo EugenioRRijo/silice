@@ -46,7 +46,6 @@ from aplicacion import aprobaciones
 from aplicacion import entrega as logica
 from aplicacion.equipo import operacion_sensible_permitida
 from aplicacion.proyectos import proyecto_por_nombre
-from core.budget import canonico
 from operacion.instalacion import sesion_de_instalacion
 from operacion.version import version as version_de_silice
 from paquete.formato import PaqueteRechazado
@@ -164,7 +163,7 @@ def resumen(sesion: SesionDep, proyecto: str, version: str) -> ResumenRespuesta:
         proyecto=proyecto,
         version=datos.codigo,
         moneda=elegida.moneda,
-        total=canonico.texto_decimal(datos.total) or "0",
+        total=datos.total_canonico,
         total_texto=exacto_sin_ceros(Decimal(monto(datos.total))),
         hallazgos_total=sum(datos.hallazgos_por_severidad.values()),
         hallazgos_por_severidad=dict(sorted(datos.hallazgos_por_severidad.items())),

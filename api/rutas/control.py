@@ -34,7 +34,7 @@ from __future__ import annotations
 import re
 import tempfile
 from datetime import date
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 from zipfile import BadZipFile
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
@@ -60,15 +60,21 @@ from api.sin_cache import RutaSinCache
 from api.sin_eco import RutaSinEco
 from aplicacion import control as logica
 from aplicacion.causas import CAUSAS, atrasos
-from aplicacion.control_corte import ultimo_corte
+from aplicacion.control_al_corte import (
+    ControlAlCorte,
+    calcular_al_corte,
+    control_por_omision,
+    registrar_y_controlar_del_caso,
+)
 from aplicacion.control_costos import filas_de_costos
 from aplicacion.control_hallazgos import hallazgos_de_valuaciones
 from aplicacion.precios_declarados import precios_convertidos
 from aplicacion.proyectos import resolver_proyecto
-from core.budget.control import ResultadoControl
-from core.catalog import Catalogo
 from seguridad.permisos import Accion
 from seguridad.sesiones import SesionActiva
+
+if TYPE_CHECKING:
+    from core.budget.control import ResultadoControl
 
 CONTROLAR = Depends(exigir_clave_o_sesion(Accion.CONTROL_DE_OBRA))
 DECIDIR = Depends(exigir_clave_o_sesion(Accion.DECIDIR_RECUPERACION))
@@ -90,14 +96,6 @@ router = APIRouter(
 
 Activa = Annotated[SesionActiva | None, CONTROLAR]
 Fila = dict[str, str]
-
-#: Cómo se nombran por fuera los métodos de precios del corte (S1; los declarados, MP-7).
-METODOS = {
-    "ninguno": logica.METODO_NINGUNO,
-    "comprobacion": logica.METODO_COMPROBACION,
-    "escalatoria": logica.METODO_ESCALATORIA,
-    "declarados": logica.METODO_DECLARADOS,
-}
 
 
 def hoy() -> date:
@@ -146,40 +144,10 @@ class Precios(BaseModel):
     fuente: str = ""
 
 
-def _precios(
-    sesion: Session,
-    proyecto: str,
-    catalogo: Catalogo,
-    datos: Precios,
-    corte: date | None,
-    dia: date,
-):
-    if datos.metodo not in METODOS:
-        raise logica.ControlInvalido(
-            f"método de precios {datos.metodo!r} desconocido; use " + ", ".join(METODOS)
-        )
-    elegido = logica.PrecioElegido(
-        METODOS[datos.metodo], datos.version, datos.km, datos.r, datos.fuente
-    )
-    # La perspectiva es la de la línea base al corte (antes, «costo» fijo: con una línea base en
-    # la perspectiva precio, el desvío comparaba costo directo con precio unitario).
-    perspectiva = logica.perspectiva_de_la_linea_base(sesion, proyecto, corte, hoy=dia)
-    return logica.precios_del_corte(sesion, proyecto, catalogo, elegido, perspectiva, corte=corte)
-
-
-def _calcular(
-    sesion: Session, proyecto: str, corte: str | None, datos: Precios
-) -> tuple[Catalogo, ResultadoControl]:
-    catalogo = Catalogo(sesion)
+def _calcular(sesion: Session, proyecto: str, corte: str | None, datos: Precios) -> ControlAlCorte:
+    """El control al corte pedido (`aplicacion.control_al_corte`) con el reloj de la API."""
     dia = hoy()
-    # sin corte elegido, el de la última valuación, nunca después de hoy: el mismo para los
-    # precios y para el cálculo (prueba en vivo del 2026-11-18)
-    al_corte = _corte(corte) or ultimo_corte(sesion, proyecto, dia)
-    precios = _precios(sesion, proyecto, catalogo, datos, al_corte, dia)
-    resultado = logica.calcular_el_control(
-        sesion, proyecto, catalogo, corte=al_corte, precios=precios, hoy=dia
-    )
-    return catalogo, resultado
+    return calcular_al_corte(sesion, proyecto, _corte(corte), precios=datos.model_dump(), hoy=dia)
 
 
 # --- línea base y parámetros -----------------------------------------------------------------
@@ -440,7 +408,7 @@ def valuaciones(sesion: SesionDep, proyecto: str) -> ValuacionesRespuesta:
     dia = hoy()
     if logica.hay_valuaciones(sesion, proyecto):
         try:
-            resultado = logica.calcular_el_control(sesion, proyecto, Catalogo(sesion), hoy=dia)
+            resultado = control_por_omision(sesion, proyecto, hoy=dia)
             filas = logica.filas_de_valuaciones(resultado)
         except logica.ControlInvalido as error:
             aviso = str(error)
@@ -502,10 +470,9 @@ def registrar_valuacion(
         }
         for linea in peticion.lineas
     ]
-    resultado = logica.registrar_y_controlar(
+    resultado = registrar_y_controlar_del_caso(
         sesion,
         peticion.proyecto,
-        Catalogo(sesion),
         numero=peticion.numero,
         desde=peticion.desde,
         hasta=peticion.hasta,
@@ -731,9 +698,9 @@ def calculo(
         return CalculoRespuesta(estado="sin_linea_base")
     if not logica.hay_valuaciones(sesion, proyecto):
         return CalculoRespuesta(estado="sin_valuaciones")
-    _, resultado = _calcular(
+    resultado = _calcular(
         sesion, proyecto, corte, Precios(metodo=metodo, version=version, km=km, r=r, fuente=fuente)
-    )
+    ).resultado
     ind, rep = resultado.indicadores, resultado.reproyeccion
     moneda = resultado.instantanea.moneda
     equilibrio = resultado.equilibrio_proyectado
@@ -838,17 +805,17 @@ class OpcionesRespuesta(BaseModel):
 
 def _opciones(sesion: Session, peticion: PeticionOpciones):
     peticion.proyecto = _existe(sesion, peticion.proyecto)
-    catalogo, resultado = _calcular(sesion, peticion.proyecto, peticion.corte, peticion.precios)
+    calculado = _calcular(sesion, peticion.proyecto, peticion.corte, peticion.precios)
     todas = logica.calcular_las_opciones(
-        resultado, objetivo=peticion.objetivo, horas_previas=peticion.horas_previas
+        calculado.resultado, objetivo=peticion.objetivo, horas_previas=peticion.horas_previas
     )
-    return catalogo, resultado, todas
+    return calculado, todas
 
 
 @router.post("/recuperacion/opciones", response_model=OpcionesRespuesta)
 def opciones(sesion: SesionDep, peticion: PeticionOpciones) -> OpcionesRespuesta:
     """Las opciones de recuperación a pedido (UC-20 4); no escribe nada."""
-    _, _, todas = _opciones(sesion, peticion)
+    _, todas = _opciones(sesion, peticion)
     return OpcionesRespuesta(
         opciones=[
             OpcionRespuesta(
@@ -885,7 +852,7 @@ def elegir(
     Recalcula las opciones con los mismos parámetros: la elección no depende de un cálculo previo
     guardado en el servidor.
     """
-    catalogo, resultado, todas = _opciones(sesion, peticion)
+    calculado, todas = _opciones(sesion, peticion)
     elegida = next((o for o in todas if o.nombre == peticion.opcion), None)
     if elegida is None:
         raise logica.ControlInvalido(
@@ -893,9 +860,9 @@ def elegir(
         )
     codigo = logica.elegir_opcion(
         sesion,
-        resultado,
+        calculado.resultado,
         elegida,
-        catalogo,
+        calculado.catalogo,
         fuente=peticion.fuente,
         responsable=_responsable(activa),
         declaracion_independencia=peticion.declaracion_independencia,
