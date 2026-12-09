@@ -96,11 +96,17 @@ def crear_rendimiento(
 ) -> RegistroRendimientoRespuesta:
     """RF-25 + RF-27: registra el rendimiento y advierte si se aparta de lo observado.
 
-    La advertencia nunca impide: con un valor valido la respuesta es 201 con el registro hecho y
-    la transaccion confirmada, haya advertencia o no. La unica excepcion que trae UC-06 4a es una
-    justificacion en blanco junto a una advertencia (422: el `ValueError` del nucleo, con el
-    rendimiento deshecho). Sin advertencia la justificacion se ignora: el cliente no sabe de
-    antemano si la habra (`aplicacion.rendimientos.registrar_rendimiento_advertido`).
+    La advertencia se evalua contra el comportamiento observado ANTES de este registro (el valor
+    nuevo no participa de su propio rango) y nunca impide: con un valor valido la respuesta es 201
+    con el registro hecho y la transaccion confirmada, haya advertencia o no. La unica excepcion
+    que trae UC-06 4a es una justificacion en blanco junto a una advertencia (422, ver abajo).
+
+    UC-06, flujo 4a (INV-093): si hubo advertencia y la peticion trae `justificacion`, se registra
+    con `justificar_rendimiento`, que la liga al ultimo rendimiento de la partida, el que esta
+    misma peticion acaba de registrar en su transaccion (revision de arquitectura de C6, N-5). Sin
+    advertencia la justificacion se ignora: el cliente no sabe de antemano si la habra, y
+    rechazarla impediria un registro que RF-27 no impide. Si el nucleo la rechaza (en blanco), se
+    deshace tambien el rendimiento y la respuesta es 422: la peticion es una sola operacion.
     """
     valor = decimal_desde_texto(peticion.valor, "valor")
     tipo = _TIPOS.get(peticion.tipo)

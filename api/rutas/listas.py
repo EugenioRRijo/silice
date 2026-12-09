@@ -125,8 +125,8 @@ def listar_cambios_precio(
 ) -> list[CambioRespuesta]:
     """Historial de `CambioPrecio`, filtrable por descripcion de insumo y rango de fecha.
 
-    La consulta vive una sola vez en `core.catalog.cambios_precio`
-    (`aplicacion.carga_de_listas.cambios_de_precio`); esta ruta solo serializa.
+    La consulta vive una sola vez en `core.catalog.cambios_precio` (la misma que usa
+    `ui/paginas/historico.py`); esta ruta solo serializa.
     """
     return [
         CambioRespuesta(
