@@ -127,6 +127,11 @@ EMBUDO = {
     "abrir_version": "responsable",
     # Lote 8 de validacion (2026-12-09): la ruta R2 abre con el catalogo del caso por aqui
     "abrir_version_del_caso": "responsable",
+    # Lote 8 de validacion (2026-12-09): los casos de uso de `aplicacion.presupuestos_del_caso` que
+    # guardan por la ruta; reciben el usuario de la sesion y lo pasan al embudo
+    "elaborar_y_guardar": "usuario",
+    "actualizar_con_lista": "usuario",
+    "importar_de_tercero": "usuario",
     # S1 y S2 (bitácora S3-2, «Llamadores»): la conversión de moneda y la decisión de recuperación
     "convertir_version": "responsable",
     "aplicar_decision": "responsable",
@@ -144,6 +149,10 @@ LLAMADORES = {
     ("aplicacion/presupuestos_del_caso.py", "guardar_presupuesto"),
     ("aplicacion/presupuestos_del_caso.py", "actualizar_precios"),
     ("aplicacion/presupuestos_del_caso.py", "importar_presupuesto"),
+    # ... y la ruta le pasa el usuario de la sesion (o el de la clave) a cada caso de uso
+    ("api/rutas/presupuestos.py", "elaborar_y_guardar"),
+    ("api/rutas/presupuestos.py", "actualizar_con_lista"),
+    ("api/rutas/presupuestos.py", "importar_de_tercero"),
     ("scripts/generar_resultados_ml.py", "guardar_presupuesto"),
     ("scripts/generar_resultados_ml.py", "actualizar_precios"),
     ("scripts/medir_rnf03.py", "guardar_presupuesto"),
