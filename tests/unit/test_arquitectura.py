@@ -2014,18 +2014,21 @@ EN_HOJA_CADENA = frozenset(
         "router",
     }
 )
+#: Lote 12 de validación (2026-12-09): las partidas a mano salen a `hoja_partidas`, con su `router`.
+EN_HOJA_PARTIDAS = frozenset({"agregar_partida", "quitar_partida", "router"})
 
 
 def test_rutas_hoja_reparte_lo_mismo():
     """`api/rutas/hoja.py` no es fachada: sus hermanos (`hoja_exportar`, `hoja_libro`, `hoja_plano`)
     toman de el la clase de ruta y los ayudantes, y reexportarlos cerraria un ciclo. Lo que se
     fija es el reparto: ningun nombre publico nace ni se pierde, y cada uno vive donde se dice."""
-    casas = ("hoja", "hoja_lecturas", "hoja_cadena")
+    casas = ("hoja", "hoja_lecturas", "hoja_cadena", "hoja_partidas")
     definidos = {m: _definidos(RAIZ / "api" / "rutas" / f"{m}.py") for m in casas}
     assert set().union(*definidos.values()) == PUBLICOS_DE_RUTAS_HOJA
     assert definidos["hoja_lecturas"] == EN_HOJA_LECTURAS
     assert definidos["hoja_cadena"] == EN_HOJA_CADENA
-    quedan = PUBLICOS_DE_RUTAS_HOJA - EN_HOJA_LECTURAS - EN_HOJA_CADENA
+    assert definidos["hoja_partidas"] == EN_HOJA_PARTIDAS
+    quedan = PUBLICOS_DE_RUTAS_HOJA - EN_HOJA_LECTURAS - EN_HOJA_CADENA - EN_HOJA_PARTIDAS
     assert definidos["hoja"] == quedan | {"router"}
 
 
