@@ -79,19 +79,6 @@ files = ["aplicacion/cifras.py", "api", "seguridad"]
 module = ["api.rutas.libros"]
 ignore_errors = true
 
-# `api.esquemas_hoja` lo parte otro lote ahora (rama feature/validacion-modulos-producto) en estos
-# módulos. Hoy no tiene errores; el override evita que la partición tropiece con este lote. Se
-# quita cuando ese PR esté en main y sus módulos pasen mypy.
-[[tool.mypy.overrides]]
-module = [
-    "api.esquemas_hoja",
-    "api.esquemas_hoja_base",
-    "api.esquemas_hoja_edicion",
-    "api.esquemas_hoja_versiones",
-    "api.esquemas_hoja_vistas",
-]
-ignore_errors = true
-
 # openpyxl no trae tipos y `types-openpyxl` no está entre las dependencias: se importa sin tipos
 # (en `api` solo `InvalidFileException`). Se quita al añadir `types-openpyxl` al grupo `dev`.
 [[tool.mypy.overrides]]

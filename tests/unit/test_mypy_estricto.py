@@ -20,11 +20,6 @@ MYPY_ESTRICTO_MINIMO = {"aplicacion/cifras.py", "api/errores.py", "api", "seguri
 #: Se quitan de aquí al sumarlos; nunca se añade uno sin decisión anotada.
 EXCEPCIONES_PERMITIDAS = {
     "api.rutas.libros",
-    "api.esquemas_hoja",
-    "api.esquemas_hoja_base",
-    "api.esquemas_hoja_edicion",
-    "api.esquemas_hoja_versiones",
-    "api.esquemas_hoja_vistas",
 }
 
 
