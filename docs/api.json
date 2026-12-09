@@ -8047,118 +8047,6 @@
         }
       }
     },
-    "/v1/hoja/borradores/{id}/partidas": {
-      "post": {
-        "tags": [
-          "hoja"
-        ],
-        "summary": "Agregar Partida",
-        "description": "Tarea 9: agrega al borrador una partida del catálogo (`codigo`) con su cantidad, su cálculo\n(«cómo se midió», con coma decimal) y su nota; responde la clave del renglón nuevo.\n\nSolo cambia el borrador en memoria. La partida que no está en el catálogo, 404; la cifra o el\ncálculo, 422 con el texto de su regla; `rev` viejo, 409; sin lista para valorar la obra (en\nblanco: sin lista para armar o, en la otra moneda, sin tasa del BCV de los últimos 7 días),\n409 con ese texto. Si queda pendiente con la lista de la versión, entra y `aviso` dice qué\nfalta y qué hacer (`elaboracion.agregar`). Nada de esto deja el borrador a medias.",
-        "operationId": "agregar_partida_v1_hoja_borradores__id__partidas_post",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 16,
-              "maxLength": 64,
-              "pattern": "^[A-Za-z0-9_-]+$",
-              "title": "Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AgregarPartida"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PartidaAgregadaRespuesta"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/hoja/borradores/{id}/partidas/quitar": {
-      "post": {
-        "tags": [
-          "hoja"
-        ],
-        "summary": "Quitar Partida",
-        "description": "Tarea 9: quita del borrador el renglón `clave` (con su cantidad escrita y su nota). Solo los\nrenglones de la versión: uno del espacio, 422 («cámbiela en Espacio y metrajes»).",
-        "operationId": "quitar_partida_v1_hoja_borradores__id__partidas_quitar_post",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 16,
-              "maxLength": 64,
-              "pattern": "^[A-Za-z0-9_-]+$",
-              "title": "Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/QuitarPartida"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PartidaQuitadaRespuesta"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/v1/hoja/borradores/{id}/espacio": {
       "put": {
         "tags": [
@@ -8746,6 +8634,118 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/EdicionApuRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/hoja/borradores/{id}/partidas": {
+      "post": {
+        "tags": [
+          "hoja"
+        ],
+        "summary": "Agregar Partida",
+        "description": "Tarea 9: agrega al borrador una partida del catálogo (`codigo`) con su cantidad, su cálculo\n(«cómo se midió», con coma decimal) y su nota; responde la clave del renglón nuevo.\n\nSolo cambia el borrador en memoria. La partida que no está en el catálogo, 404; la cifra o el\ncálculo, 422 con el texto de su regla; `rev` viejo, 409; sin lista para valorar la obra (en\nblanco: sin lista para armar o, en la otra moneda, sin tasa del BCV de los últimos 7 días),\n409 con ese texto. Si queda pendiente con la lista de la versión, entra y `aviso` dice qué\nfalta y qué hacer (`elaboracion.agregar`). Nada de esto deja el borrador a medias.",
+        "operationId": "agregar_partida_v1_hoja_borradores__id__partidas_post",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgregarPartida"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartidaAgregadaRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/hoja/borradores/{id}/partidas/quitar": {
+      "post": {
+        "tags": [
+          "hoja"
+        ],
+        "summary": "Quitar Partida",
+        "description": "Tarea 9: quita del borrador el renglón `clave` (con su cantidad escrita y su nota). Solo los\nrenglones de la versión: uno del espacio, 422 («cámbiela en Espacio y metrajes»).",
+        "operationId": "quitar_partida_v1_hoja_borradores__id__partidas_quitar_post",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuitarPartida"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartidaQuitadaRespuesta"
                 }
               }
             }
