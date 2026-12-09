@@ -307,7 +307,7 @@ describe("Componer en el panel: Esc en «Código» tras elegir una partida exist
     const { panel } = await conLaPartidaElegida("", "Relleno viejo de la obra");
     expect(within(panel).getByLabelText("Descripción")).toHaveValue("Relleno compactado ficticio");
     expect(document.getElementById("componer-cabecera-aviso")?.textContent).toBe(
-      "Se cambió la descripción «Relleno viejo de la obra» por la del catálogo, «Relleno compactado ficticio».",
+      "Se cambió la descripción «Relleno viejo de la obra» por la del catálogo, «Relleno compactado ficticio». La descripción y la unidad quedaron bloqueadas: la partida ya existe.",
     );
   });
 
