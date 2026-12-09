@@ -360,25 +360,49 @@ describe("Inicio › Resumen: el avance y las tablas accesibles", () => {
   });
 });
 
+// La cartera (`useCarga`) y los pendientes (`usePendientes`) son dos peticiones independientes: la tabla sale en
+// cuanto llegan los pendientes y las obras SIN problemas («Ninguno») entran cuando llega la cartera. Una espera
+// síncrona de esa fila falló una vez en la CI de main (corrida 48405585797) cuando los pendientes llegaron primero.
+// Cada orden de llegada se fuerza aquí con una compuerta, así la carrera ya no depende del reloj ni del equipo.
+type Primero = "la cartera" | "los pendientes";
+
 describe("Inicio › Resumen: «Problemas abiertos por obra»", () => {
-  test("agrupa los pendientes por obra con su palabra («bloquea» / «aviso»), muestra «Ninguno» donde no hay y enlaza a la bandeja", async () => {
-    pendientes = lista(CEMENTO, PRECIOS);
-    montar();
-    const b = await bloque("Problemas abiertos por obra");
-    const tabla = await within(b).findByRole("table", { name: "Problemas abiertos de cada obra, con su gravedad" });
+  test.each<Primero>(["la cartera", "los pendientes"])(
+    "agrupa los pendientes por obra con su palabra («bloquea» / «aviso»), muestra «Ninguno» donde no hay y enlaza a la bandeja, llegue primero %s",
+    async (primero) => {
+      pendientes = lista(CEMENTO, PRECIOS);
+      let soltar!: () => void;
+      const compuerta = new Promise<void>((resolver) => {
+        soltar = resolver;
+      });
+      const retenida = (respuesta: Respondedor): Respondedor => async (...args) => {
+        await compuerta;
+        return respuesta(...args)!;
+      };
+      if (primero === "la cartera") pendientes = retenida(pendientes);
+      else cartera = retenida(cartera);
 
-    const casa = within(tabla).getByRole("link", { name: "Casa Demo" }).closest("tr")!;
-    expect(casa).toHaveTextContent("1 bloquea");
+      montar();
+      const b = await bloque("Problemas abiertos por obra");
+      if (primero === "la cartera") await screen.findByText("Vista general · corte al 05/11/2026");
+      else await within(b).findByRole("table", { name: "Problemas abiertos de cada obra, con su gravedad" });
+      soltar();
 
-    const torre = within(tabla).getByRole("link", { name: "Torre B" }).closest("tr")!;
-    expect(torre).toHaveTextContent("1 aviso");
+      // «Galpón Sur» viene de la cartera: se espera, no se supone ya presente.
+      const galpon = (await within(b).findByRole("link", { name: "Galpón Sur" })).closest("tr")!;
+      expect(galpon).toHaveTextContent("Ninguno");
+      const tabla = within(b).getByRole("table", { name: "Problemas abiertos de cada obra, con su gravedad" });
 
-    const galpon = within(tabla).getByRole("link", { name: "Galpón Sur" }).closest("tr")!;
-    expect(galpon).toHaveTextContent("Ninguno");
+      const casa = within(tabla).getByRole("link", { name: "Casa Demo" }).closest("tr")!;
+      expect(casa).toHaveTextContent("1 bloquea");
 
-    expect(within(b).getByText(/Suman 1 bloquea · 1 aviso\./)).toBeInTheDocument();
-    expect(within(b).getByRole("link", { name: "Ir a la bandeja de pendientes (2)" })).toHaveAttribute("href", "/inicio/pendientes");
-  });
+      const torre = within(tabla).getByRole("link", { name: "Torre B" }).closest("tr")!;
+      expect(torre).toHaveTextContent("1 aviso");
+
+      expect(within(b).getByText(/Suman 1 bloquea · 1 aviso\./)).toBeInTheDocument();
+      expect(within(b).getByRole("link", { name: "Ir a la bandeja de pendientes (2)" })).toHaveAttribute("href", "/inicio/pendientes");
+    },
+  );
 
   test("sin pendientes dice que ninguna obra tiene problemas abiertos hoy y no ofrece ir a la bandeja", async () => {
     pendientes = lista();
