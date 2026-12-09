@@ -144,7 +144,7 @@ def calcado():
 
 
 def test_el_origen_inyectado_trae_lo_que_la_prueba_dice(calcado):
-    """Guardia del propio oráculo: si la inyección no llegó al libro de origen, lo demás no prueba."""
+    """Guardia del oráculo: si la inyección no llegó al libro de origen, lo demás no prueba."""
     (wf, _), _ = calcado
     for hoja, (rango, fila, alto) in INYECCION.items():
         assert [str(r) for r in wf[hoja].merged_cells.ranges] == [rango]
@@ -197,7 +197,7 @@ def test_cada_celda_del_origen_esta_en_la_misma_posicion_con_su_valor_y_su_estil
                 _rgb(o),
                 o.number_format,
             ), (hoja, ref)
-    # Cuántas celdas se compararon (a mano, contando las del libro limpio): el recorrido no es vacío.
+    # Cuántas celdas se compararon (cuenta a mano del libro limpio): el recorrido no es vacío.
     minimo = {"PORTADA": 14, "MEDICIONES": 5, "INSUMOS": 20, "PRESUPUESTO": 40}[hoja]
     assert celdas >= minimo, (hoja, celdas)
 
@@ -242,7 +242,7 @@ def test_reglas_evaluadas_se_escriben_con_codigo_regla_y_conteo_de_hallazgos():
         ),
     )
     ws, wsv = wf["AUDITORÍA"], wv["AUDITORÍA"]
-    # Filas: hallazgos 13-15, nota 16, sección en la 18 (fin + 3), encabezado en la 19, reglas 20-22.
+    # Filas: hallazgos 13-15, nota 16, sección en la 18 (fin + 3), encabezado 19, reglas 20-22.
     assert ws["A18"].value == "REGLAS EVALUADAS"
     assert [ws.cell(19, c).value for c in (1, 2, 3)] == ["Código", "Regla", "Hallazgos"]
     assert [(ws.cell(f, 1).value, ws.cell(f, 2).value) for f in (20, 21, 22)] == [
@@ -250,8 +250,8 @@ def test_reglas_evaluadas_se_escriben_con_codigo_regla_y_conteo_de_hallazgos():
         ("L6", "Parámetro global"),
         ("L7", "Precio unitario fuera de rango"),
     ]
-    # El conteo es una fórmula sobre los códigos de la tabla y su valor guardado es el de la cuenta a
-    # mano: L4 dos, L6 uno, L7 ninguno.
+    # El conteo es una fórmula sobre los códigos de la tabla y su valor guardado es el de la
+    # cuenta a mano: L4 dos, L6 uno, L7 ninguno.
     assert ws["C20"].value == '=COUNTIF($A$13:$A$15,"L4")'
     assert [wsv.cell(f, 3).value for f in (20, 21, 22)] == [2, 1, 0]
     # La sección siguiente empieza dos filas después de la última regla.
@@ -261,7 +261,7 @@ def test_reglas_evaluadas_se_escriben_con_codigo_regla_y_conteo_de_hallazgos():
 def test_sin_reglas_evaluadas_la_seccion_dice_raya():
     wf, _ = _auditoria()
     ws = wf["AUDITORÍA"]
-    # Sin hallazgos: «Sin hallazgos.» en la 13, nota en la 14, sección en la 16, encabezado en la 17.
+    # Sin hallazgos: «Sin hallazgos.» en la 13, nota en la 14, sección en la 16, encabezado 17.
     assert ws["A16"].value == "REGLAS EVALUADAS"
     assert [ws.cell(17, c).value for c in (1, 2, 3)] == ["Código", "Regla", "Hallazgos"]
     assert ws["A18"].value == "—"

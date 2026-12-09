@@ -35,11 +35,12 @@ def sesion(tmp_path: Path) -> Iterator[Session]:
                     Insumo(
                         codigo="MAT-1", tipo="material", descripcion="Cemento gris", unidad="saco"
                     ),
+                    Insumo(codigo="EQ-1", tipo="equipo", descripcion="Compactador", unidad="dia"),
                     Insumo(
-                        codigo="EQ-1", tipo="equipo", descripcion="Compactador", unidad="dia"
-                    ),
-                    Insumo(
-                        codigo="MO-1", tipo="mano_obra", descripcion="Albañil de primera", unidad="dia"
+                        codigo="MO-1",
+                        tipo="mano_obra",
+                        descripcion="Albañil de primera",
+                        unidad="dia",
                     ),
                 ]
             )
