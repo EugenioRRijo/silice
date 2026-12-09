@@ -15,6 +15,7 @@ interface Props {
   invalido?: boolean;
   textoInvalido?: string;
   deshabilitado?: boolean;
+  soloLectura?: boolean; // se ve y se alcanza con el teclado, pero no se edita (la cabecera de una partida elegida, RF-168)
   tamano?: "sm" | "md";
 }
 
@@ -34,6 +35,7 @@ export function CampoDeUnidad({
   invalido,
   textoInvalido,
   deshabilitado,
+  soloLectura,
   tamano = "sm",
 }: Props) {
   const buscar = useMemo(() => buscadorDeUnidades(), []);
@@ -62,6 +64,7 @@ export function CampoDeUnidad({
       invalido={invalido}
       textoInvalido={textoInvalido}
       deshabilitado={deshabilitado}
+      soloLectura={soloLectura}
       tamano={tamano}
     />
   );

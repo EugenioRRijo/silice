@@ -107,6 +107,8 @@ describe("Componer una partida", () => {
       const metodo = init?.method ?? "GET";
       const cuerpo = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null;
       llamadas.push({ ruta, metodo, cuerpo });
+      if (ruta.startsWith("/v1/buscar/partidas?")) return json({ rotulo: "Partidas del catálogo", resultados: [], hay_mas: false });
+      if (ruta.startsWith("/v1/consulta/partidas_viales?")) return json({ tabla: "partidas_viales", resultados: [], hay_mas: false });
       if (ruta === "/v1/composicion/opciones") return json({ dominios: ["civil", "telecom"], modalidades: ["JORNAL", "DESTAJO"] });
       if (ruta === "/v1/composicion/evaluar") return evaluacion(cuerpo ?? {});
       if (ruta.startsWith("/v1/composicion/partidas/")) return partida();
@@ -153,6 +155,13 @@ describe("Componer una partida", () => {
   }
 
   const ESPERA = { timeout: 3000 };
+
+  // RF-168: un código escrito a mano solo se guarda si se confirma como partida nueva («Usar «X» como código»); tecleado
+  // y sin confirmar, Guardar espera. Los códigos que estas pruebas guardan son los de una partida nueva.
+  async function ponerCodigo(usuario: ReturnType<typeof userEvent.setup>, codigo: string) {
+    await usuario.type(screen.getByLabelText("Código"), codigo);
+    await usuario.click(await screen.findByRole("option", { name: `Usar «${codigo}» como código` }, ESPERA));
+  }
 
   test("trae las etiquetas de la página clásica y el aviso de formulario vacío", async () => {
     montar();
@@ -301,7 +310,7 @@ describe("Componer una partida", () => {
     const usuario = userEvent.setup();
     evaluacion = () => json(valida("29.70", { requiere_justificacion: true, advertencias: [{ tipo: "rendimiento", texto: "Aviso de rendimiento." }] }));
     montar();
-    await usuario.type(screen.getByLabelText("Código"), "FIC-1");
+    await ponerCodigo(usuario, "FIC-1");
     await usuario.type(screen.getByLabelText("Condiciones del rendimiento"), "Condiciones ficticias");
     await screen.findByLabelText(/Justificación de la advertencia/, {}, ESPERA);
     await usuario.type(screen.getByLabelText(/Justificación de la advertencia/), "Cuadrilla reforzada");
@@ -349,7 +358,7 @@ describe("Componer una partida", () => {
 
   async function componerYGuardar(codigo = "FIC-1") {
     const usuario = userEvent.setup();
-    await usuario.type(screen.getByLabelText("Código"), codigo);
+    await ponerCodigo(usuario, codigo);
     await usuario.type(screen.getByLabelText("Descripción"), "Muro ficticio");
     await usuario.type(screen.getByLabelText("Condiciones del rendimiento"), "Condiciones ficticias");
     await usuario.click(screen.getByRole("button", { name: "Guardar composición" }));
@@ -389,7 +398,7 @@ describe("Componer una partida", () => {
   test("en una obra, al guardar dice que aún no está en el presupuesto y el paso siguiente es el único principal, con el foco", async () => {
     const usuario = userEvent.setup();
     montarEnObra();
-    await usuario.type(screen.getByLabelText("Código"), "FIC-1");
+    await ponerCodigo(usuario, "FIC-1");
     await usuario.type(screen.getByLabelText("Descripción"), "Muro ficticio");
     await usuario.type(screen.getByLabelText("Condiciones del rendimiento"), "Condiciones ficticias");
     await usuario.click(screen.getByRole("button", { name: "Guardar composición" }));
@@ -404,7 +413,7 @@ describe("Componer una partida", () => {
   test("«Agregar … al presupuesto» lleva al Presupuesto de la obra con la partida guardada", async () => {
     const usuario = userEvent.setup();
     montarEnObra();
-    await usuario.type(screen.getByLabelText("Código"), "FIC-1");
+    await ponerCodigo(usuario, "FIC-1");
     await usuario.type(screen.getByLabelText("Descripción"), "Muro ficticio");
     await usuario.type(screen.getByLabelText("Condiciones del rendimiento"), "Condiciones ficticias");
     await usuario.click(screen.getByRole("button", { name: "Guardar composición" }));
@@ -417,7 +426,7 @@ describe("Componer una partida", () => {
   test("fuera de una obra el guardado no ofrece llevarla a un presupuesto", async () => {
     const usuario = userEvent.setup();
     montar();
-    await usuario.type(screen.getByLabelText("Código"), "FIC-1");
+    await ponerCodigo(usuario, "FIC-1");
     await usuario.type(screen.getByLabelText("Condiciones del rendimiento"), "Condiciones ficticias");
     await usuario.click(screen.getByRole("button", { name: "Guardar composición" }));
     await screen.findByText(/Composición guardada/, {}, ESPERA);
@@ -525,7 +534,7 @@ describe("Componer una partida", () => {
     const usuario = userEvent.setup();
     guardado = () => json({ detail: "La composición no es válida: falta un precio." }, 422);
     montar();
-    await usuario.type(screen.getByLabelText("Código"), "FIC-1");
+    await ponerCodigo(usuario, "FIC-1");
     await usuario.type(screen.getByLabelText("Condiciones del rendimiento"), "Condiciones ficticias");
     await usuario.click(screen.getByRole("button", { name: "Guardar composición" }));
     expect(await screen.findByText("La composición no es válida: falta un precio.", {}, ESPERA)).toBeInTheDocument();
