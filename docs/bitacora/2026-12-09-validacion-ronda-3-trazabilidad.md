@@ -6,8 +6,8 @@ de producto cambió.
 
 ## Cifra
 
-`RF_SIN_PRUEBA` (`tests/unit/test_arquitectura.py`) baja de 31 a 18: los 12 números reservados y RF-189 ganaron fila. Quedan
-RF-168 y la cadena con IA (RF-226 a RF-242, 17).
+`RF_SIN_PRUEBA` (`tests/unit/test_arquitectura.py`) baja de 31 a 18: los 12 números reservados y RF-189 ganaron fila. Quedaban
+RF-168 y la cadena con IA (RF-226 a RF-242, 17); RF-168 se cerró después, el mismo día (ver «RF-168: cerrado»).
 
 ## Método
 
@@ -53,9 +53,20 @@ rechaza cambiarla con 422 (`tests/unit/test_api_composicion.py::test_guardar_con
 `tests/unit/test_composicion.py::test_otra_descripcion_no_reemplaza_y_dice_la_registrada`), pero los campos «Descripción» y «Unidad» siguen
 editables en pantalla: el diseño (P-18) los daba por bloqueados. El rechazo llega al guardar, no al teclear.
 
+### RF-168: cerrado (2026-12-09)
+
+D-3 de P-18 cerrada por Eugenio el 2026-12-09: bloquear la cabecera y confirmar la partida nueva; RF-168 cumplido. Lo construyó `feature/rf168-componer`: la descripción y la unidad de una partida elegida de la lista quedan de solo lectura, con su motivo, y un código tecleado sin elegir ni confirmar («Usar «X» como código») deja «Guardar composición» deshabilitado con el motivo a la vista. La fila de RF-168 está en `docs/plan_pruebas.md` §8.0k y `RF_SIN_PRUEBA` baja a 17 (solo la cadena con IA).
+
+Decisiones de alcance que el revisor pidió dejar escritas:
+
+- Con el código vacío, «Guardar composición» sigue habilitado: el «sin elegir» del ERS habla de un código escrito, y el servidor es la red de seguridad.
+- Un código que llega por `codigoInicial` (la URL `?codigo=` o el panel «Agregar partida») no se bloquea aunque la partida exista: ya viene decidido del paso anterior y el servidor protege con 422.
+- Corrección del revisor, mismo día: al volver al código de la partida elegida, el bloqueo restituye la descripción y la unidad del catálogo (antes podían quedar las que se escribieron entre tanto); un código tecleado que coincide con una partida ya devuelta por la búsqueda y se pulsa «Usar «X» como código» se elige como si fuera de la lista (cabecera del catálogo y bloqueada); y la región viva de la cabecera anuncia que la descripción y la unidad quedaron bloqueadas.
+- Deuda: un código tecleado que existe en el catálogo pero que la búsqueda aún no devolvió (no se abrió la lista) se confirma como partida nueva; si su cabecera difiere de la registrada, el servidor responde 422 al guardar. El diseño P-18 lo resolvía al salir del campo con `partida(codigo)`; no se hizo para no rediseñar.
+
 ## Lo que queda
 
-- RF-168 (hallazgo de arriba) y RF-226 a RF-242 (cadena con IA, sin construir): 18.
+- RF-226 a RF-242 (cadena con IA, sin construir): 17. RF-168 se cerró el mismo día (arriba).
 - Los huecos de la ronda 2 que no entraban en este lote siguen abiertos (21 de 24): RF-107, 108, 167, 177, 178, 181, 184, 191, 192,
   193, 197, 198, 200, 205, 208, 209, 210, 211, 212, 213 y 214.
 - RF-187 conserva una cláusula revisada leyendo: que la redacción de cada definición sea fiel a cómo usa Sílice el término. Las cifras,
