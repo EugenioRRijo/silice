@@ -15,12 +15,12 @@ se cierra sin guardar la version ni las altas.
 from __future__ import annotations
 
 import importlib.util
-from collections.abc import Collection, Mapping
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, TypedDict
 
 from sqlalchemy import select
 
@@ -42,6 +42,19 @@ if TYPE_CHECKING:
     from core.budget import ResultadoElaboracion
 
 CERO = Decimal(0)
+
+
+class ParametrosRevaloracion(TypedDict):
+    """Lo que `revalorar` lee de la forma: la obra y el presupuesto base, la versión nueva y la
+    lista que se crea (nombre, moneda y vigencia)."""
+
+    proyecto: str
+    codigo: str
+    codigo_nuevo: str
+    nombre: str
+    moneda: str
+    vigencia: date
+
 
 #: Columnas del comparativo que se presentan con los dos decimales del sistema.
 COLUMNAS_NUMERICAS = (
@@ -126,7 +139,7 @@ def detector_de_atipicos() -> DetectorAtipicos | None:
 
 def revalorar(
     sesion: Session,
-    parametros: Mapping[str, object],
+    parametros: ParametrosRevaloracion,
     archivo: Path,
     *,
     dar_de_alta: Collection[PrecioLeido] = (),

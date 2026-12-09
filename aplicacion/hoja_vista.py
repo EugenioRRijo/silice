@@ -25,7 +25,7 @@ import functools
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
-from typing import Concatenate
+from typing import Concatenate, cast
 
 from adapters.espacio import Espacio
 from adapters.espacio.conexion import con_conexion
@@ -152,10 +152,12 @@ def _con_el_cerrojo[**P, T](
         with vivo.cerrojo:
             return vista(vivo, *args, **kwargs)
 
-    return con_cerrojo
+    # `con_cerrojo` recibe `vivo` por posición como `vista`; mypy solo no lo acepta porque también
+    # admite `vivo=` por nombre (y `functools.wraps` lo envuelve en `_Wrapped`).
+    return cast("Callable[Concatenate[BorradorVivo, P], T]", con_cerrojo)
 
 
-def calculo(vivo: BorradorVivo) -> tuple[hoja.ResultadoHoja, list]:
+def calculo(vivo: BorradorVivo) -> tuple[hoja.ResultadoHoja, list[hoja.CambioEditado]]:
     """El resultado y los cambios (celdas y desgloses, anexo A.6) del borrador vivo, por `rev`."""
     with vivo.cerrojo:
         if vivo.calculo is None or vivo.calculo[0] != vivo.rev:

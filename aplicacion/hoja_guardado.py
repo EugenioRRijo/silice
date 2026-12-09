@@ -80,7 +80,7 @@ from aplicacion.hoja_edicion import BorradorYaGuardado, SinListaDeLaObra
 from aplicacion.listas_para_armar import SinListaParaArmar, lista_para_el_proyecto
 from aplicacion.plan_rendimientos import PlanDemasiadoLargo, plan_que_cabe
 from aplicacion.plural import plural
-from core import reloj
+from core import models, reloj
 from core.catalog import Catalogo
 
 __all__ = [
@@ -166,7 +166,9 @@ def _ahora() -> datetime:
     return reloj.ahora_sin_zona().replace(microsecond=0)
 
 
-def _mensaje(codigo: str, cambios: int, total: hoja_vista.Monto, proyecto: str, primera: bool):
+def _mensaje(
+    codigo: str, cambios: int, total: hoja_vista.Monto, proyecto: str, primera: bool
+) -> str:
     if primera:
         return (
             f"Se guardó la primera versión {codigo} de la obra {proyecto} (total {total.texto}). "
@@ -438,7 +440,7 @@ def _primera(
 
 
 def _con_plan_que_cabe(
-    sesion: Session, borrador: hoja.Borrador, lista
+    sesion: Session, borrador: hoja.Borrador, lista: models.ListaPrecios
 ) -> tuple[hoja.Borrador, str]:
     """El borrador de la primera version con su plan y el aviso de la unidad (vacio por dias).
 

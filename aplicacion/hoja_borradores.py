@@ -51,6 +51,7 @@ from core.reloj import ahora_sin_zona
 
 if TYPE_CHECKING:
     from aplicacion.desperdicio import TrazaDesperdicio
+    from aplicacion.hoja import CambioEditado, ResultadoHoja
     from aplicacion.importaciones import ImportacionDeObra
 
 POR_FICHA = 4
@@ -124,7 +125,7 @@ class BorradorVivo:
     rev: int = 0
     guardado_como: str | None = None
     vigente_al_abrir: str | None = None
-    calculo: tuple[int, Any, list] | None = None
+    calculo: tuple[int, ResultadoHoja, list[CambioEditado]] | None = None
     #: Lo importado a este borrador (plano fusionado, cómputo llevado) y aún sin guardar: sale en
     #: el registro de la obra como «sin guardar» y se escribe con la versión (F4, Tarea 10).
     importaciones: tuple[ImportacionDeObra, ...] = ()

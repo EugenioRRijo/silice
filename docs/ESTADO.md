@@ -63,7 +63,7 @@ Lo que quedó de D-1 y del carril del núcleo, y lo que falta, está en §7.
 
 Comprobado el 2026-12-09 a las 13:45 (hora de Caracas), con `gh pr list --state open` (Dependabot abre PR nuevos cada
 semana: para el estado al día, vuelva a correr ese comando). Abiertos: #178 y #100 (abajo). #213 se fusionó el 2026-12-08, y #205, #210, #211
-y #212, que solo cambiaban `requirements.txt`, se cerraron sin fusionar. El lote 12 (`feature/validacion-mypy-api`) es el PR #223.
+y #212, que solo cambiaban `requirements.txt`, se cerraron sin fusionar. Los lotes de mypy se fusionaron: 12 (#223, `api/`), 13A (#224) y 13B (`aplicacion/`).
 
 | PR | Qué trae | Estado |
 |---|---|---|
@@ -89,7 +89,7 @@ y #212, que solo cambiaban `requirements.txt`, se cerraron sin fusionar. El lote
 | `feature/auditoria-tutor-ci` (`dc9e4ab5`; solo local) | R8 (Actions fijadas por SHA y vigilancia de dependencias) y la CI de R13 | Contenida en `main` (#166, `5197bb16`) |
 
 **Worktrees:**
-- `.worktrees/sf`: hoy en `feature/validacion-mypy-api`, el lote 12 (#223).
+- `.worktrees/sf`: hoy en `feature/validacion-mypy-aplicacion-a`, el lote 13A (#224, fusionado).
 - `.worktrees/tanda`: hoy en `docs/estado-ronda-3`, la actualización de esta página.
 - Los datos de los worktrees retirados el 2026-12-02 están fuera del repositorio, en una carpeta local.
 
@@ -103,7 +103,8 @@ y #212, que solo cambiaban `requirements.txt`, se cerraron sin fusionar. El lote
 - **Mutación:** pasadas 1 y 2 en `core/costing/` y `core/verification/` cerradas en #192 (§5).
 - **Validación, ronda 3:** los lotes 4 a 11 están fusionados (#214 a #221). Quedan:
   - **Lote 12** (#223): `api/` entero en mypy estricto; solo queda fuera `api.rutas.libros`, sellado (y `openpyxl`, sin tipos). La guardia `tests/unit/test_mypy_estricto.py` compara todos los overrides con una lista cerrada que solo se achica.
-  - **mypy estricto fuera de `api/`:** `aplicacion/` tiene 295 errores y `core/` tiene 160 (con expediente). Medido el 2026-12-09 con `uv run mypy aplicacion` y `uv run mypy core`.
+  - **Lotes 13A (#224) y 13B:** `aplicacion/` entero en mypy estricto (271 archivos con `api/` y `seguridad/`). Excepciones vigiladas por `tests/unit/test_mypy_estricto.py`: los sellados de `aplicacion/hoja/` (`trabajo`, `espacio`, `versiones`, `elaborar`, `plan`) y los congelados de `aplicacion/composicion/` (`ayudas`, `tablas`, `guardado`) hasta el re-congelado; y `openpyxl`, `reportlab`, `defusedxml` y `pandas`, sin tipos, hasta añadir sus paquetes de tipos al grupo `dev`.
+  - **mypy estricto pendiente:** `core/` (160 errores, con expediente) y `asistente/`.
   - **Complejidad fuera de `adapters/espacio/`:** lo que falta, por encima de 10, está en `operacion/lanzador.py`, y `adapters/espacio/` espera al próximo re-congelado (§7).
 - **Trazabilidad:** 17 requisitos sin fila en el plan de pruebas (RF-226 a RF-242, la cadena con IA, que tendrá fila al construirse).
 - **Capacidades A (cotizaciones) y B (sentido de los APU):** especificaciones aprobadas en `docs/especificaciones/` ([A](especificaciones/2026-12-02-capacidad-a-design.md), [B](especificaciones/2026-12-02-capacidad-b-design.md)). Sin construir.
@@ -120,7 +121,7 @@ y #212, que solo cambiaban `requirements.txt`, se cerraron sin fusionar. El lote
 | Funciones con complejidad ciclomática mayor que 10 | 40 en `main`. **Cumplida**: 40 o menos y ninguna del producto por encima de 20 (`arrancar` bajó de 29 en #214). Línea base del trinquete actualizada al cerrar la ronda 3 (60 entradas → 40) | 40 o menos; ninguna del producto por encima de 20 | `scripts/trinquete_complejidad.json` |
 | Módulos del producto de más de 1.000 líneas (`MODULOS_GRANDES`) | 0: el diccionario está vacío. **Cumplida** (eran 9 antes de #220 y #221) | 0 | `tests/unit/test_arquitectura.py:1784` |
 | Rutas que llegan al núcleo profundo (`NUCLEO_PROFUNDO_EN_RUTAS`) | 0. **Cumplida** (eran 21 antes de #218) | 0 | `tests/unit/test_arquitectura.py:1085` |
-| mypy estricto (`[tool.mypy] files`) | `aplicacion/cifras.py`, `api` (entero, salvo `api.rutas.libros`, sellado) y `seguridad` (#223) | `core/`, `aplicacion/`, `api/`, `seguridad/` y `asistente/` | `pyproject.toml` |
+| mypy estricto (`[tool.mypy] files`) | `aplicacion` (#224 y 13B), `api` (#223) y `seguridad`, con las excepciones selladas, congeladas y de librerías sin tipos de §4 | `core/`, `aplicacion/`, `api/`, `seguridad/` y `asistente/` | `pyproject.toml` |
 | Mutantes detectados en `core/costing/` y `core/verification/` | 98,6 % (209 de 212) | 80 % o más. **Cumplida** | §5, abajo |
 | Informe de calidad ISO/IEC 25010 | `docs/calidad_iso25010.md`, con las ocho características como secciones | Cada característica comprobada | — |
 
@@ -193,7 +194,7 @@ y #212, que solo cambiaban `requirements.txt`, se cerraron sin fusionar. El lote
 - Los de arriba que tocan reglas selladas (`_num` y los mensajes del núcleo) esperan a un re-congelado.
 
 **Lo siguiente técnico**
-1. mypy estricto de `aplicacion/` (295 errores; `aplicacion/hoja/*` está sellado) y de `core/` (160, con expediente).
+1. mypy estricto de `core/` (160 errores, con expediente) y de `asistente/` (junto con las capacidades A y B).
 2. Llevar a 0 los 17 requisitos sin prueba (RF-226 a RF-242, al construirse la cadena con IA).
 3. H01 a H22 de la auditoría técnica, y el informe ISO/IEC 25010 con la evidencia de cada característica.
 4. Construir las capacidades A y B, con sus pantallas.

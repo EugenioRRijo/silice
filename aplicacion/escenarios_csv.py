@@ -39,7 +39,7 @@ _MARCA_UTF8 = "\ufeff"
 
 
 def csv_de_escenarios(
-    filas: Iterable[Mapping[str, object]], *, presentar: Callable[[Decimal], str]
+    filas: Iterable[Mapping[str, Decimal | str]], *, presentar: Callable[[Decimal], str]
 ) -> bytes:
     """El CSV (UTF-8 con marca, `;`) de las filas de la tabla de escenarios: el nombre
     neutralizado contra fórmulas y las tres cifras con `presentar`."""

@@ -16,6 +16,7 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from typing import cast
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -173,9 +174,9 @@ def filas_comparativo(sesion: Session, proyecto: str) -> list[dict[str, object]]
         .order_by(models.Presupuesto.id)
     )
     motivos = dict(
-        sesion.execute(
-            select(models.VersionOrigen.presupuesto_id, models.VersionOrigen.motivo)
-        ).all()
+        sesion.execute(select(models.VersionOrigen.presupuesto_id, models.VersionOrigen.motivo))
+        .tuples()  # solo para el tipo: en ejecución devuelve el mismo resultado
+        .all()
     )
     filas: list[dict[str, object]] = []
     for modelo in versiones:
@@ -376,7 +377,8 @@ def filas_de_curvas(
                             "Orden": orden,
                             "Periodo": str(punto["Periodo"]),
                             "Serie": serie,
-                            "Acumulado": float(valor),
+                            # `curva_pv_ev_ac` guarda un Decimal (o `None`) en PV, EV y AC.
+                            "Acumulado": float(cast(Decimal, valor)),
                         }
                     )
         return filas

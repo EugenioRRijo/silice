@@ -336,7 +336,9 @@ def editar_parametros(
     return cambiar_borrador(sesion, huella, id, rev, construir)
 
 
-def _canonico(plan: Sequence[PeriodoPlan]) -> tuple:
+def _canonico(
+    plan: Sequence[PeriodoPlan],
+) -> tuple[tuple[str, tuple[tuple[str, Decimal], ...]], ...]:
     """Un plan sin importar el orden de las partidas dentro de un periodo (la matriz las ordena
     por partida; el plan guardado, como se fueron escribiendo)."""
     return tuple((etiqueta, tuple(sorted(reparto))) for etiqueta, reparto in plan)
@@ -581,7 +583,7 @@ def _insumo_de_la_lista(
     return hoja.FilaInsumo(insumo.codigo, insumo.descripcion, insumo.unidad or "", precio)
 
 
-def _lineas_del_rubro(composicion, tipo: str) -> int | None:
+def _lineas_del_rubro(composicion: ComposicionAPU, tipo: str) -> int | None:
     """Cuantas lineas tiene el rubro `tipo` del APU, o `None` si no es un tipo de linea."""
     grupos = {
         "material": composicion.materiales,
@@ -648,7 +650,7 @@ def _cifra_de_linea(texto: str, nombre: str, falta: str) -> Decimal:
         raise HojaInvalida(f"{nombre} no se entiende como número. {MENSAJE_CIFRA}") from None
 
 
-def _apu_de_la_version(vivo: BorradorVivo, partida: str):
+def _apu_de_la_version(vivo: BorradorVivo, partida: str) -> ComposicionAPU:
     """El APU de `partida` en el borrador de una version guardada (`SinVersionGuardada`,
     `PartidaSinApu`)."""
     if vivo.abierta is None:
@@ -855,7 +857,9 @@ def borradores_para_retomar(huella: str, caso: str) -> list[tuple[BorradorVivo, 
     ]
 
 
-def _de_la_version(huella: str, caso: str, proyecto: str, version: str | None):
+def _de_la_version(
+    huella: str, caso: str, proyecto: str, version: str | None
+) -> list[BorradorVivo]:
     return [
         vivo
         for vivo, _ in borradores_para_retomar(huella, caso)

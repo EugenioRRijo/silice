@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from types import ModuleType
-from typing import Literal
+from typing import TYPE_CHECKING, Literal, cast
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -37,6 +37,9 @@ from core import models
 from core.budget.presupuesto import CODIGO_ATIPICO
 from core.catalog.origen import OrigenEfectivo, origenes_efectivos
 from core.contracts.verificacion import Hallazgo, Severidad
+
+if TYPE_CHECKING:  # `ml` es un extra: en ejecución se carga perezoso (`_cargar_series`)
+    from ml.anomaly.series import PuntoDePrecio, ResultadoDeSerie
 
 __all__ = [
     "AVISO_SIN_ML",
@@ -125,7 +128,7 @@ def puntos_del_insumo(
     codigo: str,
     series: ModuleType | None = None,
     origenes: dict[int, dict[int, OrigenEfectivo]] | None = None,
-) -> list:
+) -> list[PuntoDePrecio]:
     """Los `PuntoDePrecio` del insumo `codigo`, uno por observación de cada lista que no es de
     proyecto, por fecha del precio y nombre de la lista.
 
@@ -154,7 +157,7 @@ def puntos_del_insumo(
         if lista.id not in origenes:
             origenes[lista.id] = origenes_efectivos(session, lista)
         del_insumo[lista.id] = origenes[lista.id][precio_id]
-    puntos = []
+    puntos: list[PuntoDePrecio] = []
     for _, lista, base_id in filas:
         o = del_insumo[lista.id]
         if base_id is not None and _es_heredado(o, del_insumo.get(base_id)):
@@ -168,7 +171,7 @@ def puntos_del_insumo(
 
 
 def hallazgos_de_la_serie(
-    codigo: str, resultado, series: ModuleType | None = None
+    codigo: str, resultado: ResultadoDeSerie, series: ModuleType | None = None
 ) -> list[Hallazgo]:
     """Un hallazgo ADVERTENCIA por variación atípica, con su monto en porcentaje. `series` es el
     módulo que entregó `cargar_series` (de él sale `tramo`)."""
@@ -269,11 +272,13 @@ def variaciones_atipicas(
     for h in busqueda.hallazgos:
         codigo, id_variacion = h.origen_ids[0].rsplit("|", 1)
         desde, hasta = tramo(id_variacion)
+        # `hallazgos_de_la_serie`, la única fuente de estos hallazgos, siempre fija el valor.
+        valor = cast(Decimal, h.valor_observado)
         salida.append(
             VariacionAtipica(
                 insumo=codigo,
-                porcentaje=_porcentaje(h.valor_observado),
-                porcentaje_exacto=_porcentaje_exacto(h.valor_observado),
+                porcentaje=_porcentaje(valor),
+                porcentaje_exacto=_porcentaje_exacto(valor),
                 desde=desde,
                 hasta=hasta,
                 severidad=h.severidad,

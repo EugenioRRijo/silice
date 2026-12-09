@@ -357,7 +357,10 @@ def _lo_que_pasa(calculo: CalculoGuardado | None) -> dict[str, Any]:
     """Lo que `calculo` deja para el mes siguiente; un calculo de la version 1 no dejaba nada."""
     if calculo is None:
         return {}
-    return json.loads(calculo.instantanea)["resultado"].get("pasa_al_mes_siguiente", {})
+    pasa: dict[str, Any] = json.loads(calculo.instantanea)["resultado"].get(
+        "pasa_al_mes_siguiente", {}
+    )
+    return pasa
 
 
 def _exigir_el_mes_que_recibe(sesion_ins: Session, periodo: str) -> None:
@@ -479,10 +482,11 @@ def _precios_comprados(
             "calcular."
         )
     otra_unidad = [
-        f"{c} es por {filas[c].insumo.unidad} y la receta lo pide por {u}"
+        f"{c} es por {unidad} y la receta lo pide por {u}"
         for c in codigos
+        if (unidad := filas[c].insumo.unidad)
         for u in sorted(unidades[c])
-        if filas[c].insumo.unidad and not unidades_equivalentes(filas[c].insumo.unidad, u)
+        if not unidades_equivalentes(unidad, u)
     ]
     if otra_unidad:
         raise ErrorDeCalculo(f"En la lista {vigencia}, {'; '.join(otra_unidad)}.")
@@ -543,7 +547,9 @@ def _receta_json(receta: Receta, toneladas: Decimal) -> dict[str, Any]:
     }
 
 
-def _costo_json(r: CostoRegistrado, convertido: Decimal, eq: Equivalencia | None) -> dict:
+def _costo_json(
+    r: CostoRegistrado, convertido: Decimal, eq: Equivalencia | None
+) -> dict[str, object]:
     c = r.costo
     return {
         "id": r.id,

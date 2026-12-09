@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
     from core import models
+    from ml.anomaly import VeredictoRendimiento
 
 __all__ = [
     "DispersionRendimiento",
@@ -165,7 +166,9 @@ def _advertencia(
     return "; ".join(partes) or None
 
 
-def _veredicto_bosque(valores_previos: list[Decimal], valor: Decimal):
+def _veredicto_bosque(
+    valores_previos: list[Decimal], valor: Decimal
+) -> VeredictoRendimiento | None:
     """El veredicto de `ml.anomaly`, o `None` sin el extra `ml` (`aplicacion.actualizacion.
     hay_extra_ml`) o sin historico suficiente."""
     if not hay_extra_ml():
