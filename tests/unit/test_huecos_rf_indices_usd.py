@@ -92,10 +92,9 @@ def test_un_responsable_en_el_cuerpo_no_cambia_a_quien_firma_la_serie() -> None:
         },
         headers=protegida(ficha),
     )
-    guardadas = _importaciones("FIC-INPC-USD")
-    # O el servidor lo ignora o lo rechaza, pero nunca firma con lo que dijo el cuerpo.
-    assert r.status_code in (200, 422)
-    assert [g.responsable for g in guardadas] in ([], ["Admin de Prueba <admin>"])
+    # El servidor ignora el campo que no conoce y firma con la persona de la sesión.
+    assert r.status_code == 200, r.text
+    assert [g.responsable for g in _importaciones("FIC-INPC-USD")] == ["Admin de Prueba <admin>"]
     assert "Otra Persona" not in r.text
 
 
