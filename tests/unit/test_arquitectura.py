@@ -2218,22 +2218,14 @@ def _rangos_de_rf(*rangos: tuple[int, int]) -> frozenset[str]:
     return frozenset(f"RF-{n}" for desde, hasta in rangos for n in range(desde, hasta + 1))
 
 
-#: RF del ERS sin fila en `docs/plan_pruebas.md` §8 (2026-12-07, ronda 2): 31 de 191 (antes 87).
-#: Reservados sin definir, RF-168 y RF-189 (una cláusula sin prueba) y la cadena con IA.
+#: RF del ERS sin fila en `docs/plan_pruebas.md` §8 (2026-12-09, ronda 3): 18 de 191
+#: (antes 31; 87 antes de la ronda 2). Los doce números reservados sin requisito tienen su
+#: fila en §8.0l y RF-189 la suya en §8.0k. Quedan RF-168, porque su cláusula «un código
+#: escrito sin elegir ni confirmar no se guarda» no se cumple (Componer guarda un código bien
+#: formado tecleado a mano; hallazgo de
+#: `docs/bitacora/2026-12-09-validacion-ronda-3-trazabilidad.md`), y la cadena con IA.
 RF_SIN_PRUEBA: frozenset[str] = _rangos_de_rf(
-    (119, 119),
-    (126, 126),
-    (137, 137),
-    (140, 140),
-    (147, 147),
-    (155, 156),
-    (159, 159),
-    (161, 161),
-    (166, 166),
     (168, 168),
-    (189, 189),
-    (202, 202),
-    (204, 204),
     # Cadena con IA (enmienda del ERS del 2026-12-02, renumerada el 2026-12-03 porque
     # feature/front-b1 tomó RF-215 a RF-225): propuestos, se construyen en la Etapa 3;
     # RF-234 y RF-235 quedan reservados sin usar, pero el ERS los nombra.

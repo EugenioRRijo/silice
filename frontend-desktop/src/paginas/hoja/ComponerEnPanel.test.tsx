@@ -63,6 +63,10 @@ describe("Componer en el panel: Esc no vuelve «tecleado» lo que puso el catál
       const url = new URL(ruta, "http://x");
       if (ruta === "/v1/composicion/opciones") return json({ dominios: ["civil"], modalidades: ["jornal"] });
       if (ruta === "/v1/composicion/evaluar") return json(VACIA);
+      if (ruta === "/v1/composicion/prever") return json({ lista: CON_LISTA.lista, lista_nueva: false, variantes: [] });
+      if (ruta === "/v1/composicion/guardar") {
+        return json({ precio_unitario: "5.04", mensaje: "Composición guardada para la partida Z-100.", justificada: false, avisos: [] });
+      }
       if (ruta.startsWith("/v1/composicion/partidas/")) {
         return json({ existe: false, tablas: { materiales: [], equipos: [], mano_obra: [] }, rendimiento_propuesto: null, hay_historial: false });
       }
@@ -90,12 +94,12 @@ describe("Componer en el panel: Esc no vuelve «tecleado» lo que puso el catál
     olvidarFormularios();
   });
 
-  async function abrirPanel() {
+  async function abrirPanel(partida = { codigo: "", descripcion: "" }) {
     const valor: Aplicacion = { sesion: SESION, proyecto: null, caso: null, recargarProyectos: vi.fn(), alExpirar: vi.fn() };
     render(
       <ContextoAplicacion.Provider value={valor}>
         <MemoryRouter>
-          <ComponerEnPanel partida={{ codigo: "", descripcion: "" }} alCerrar={vi.fn()} alGuardar={vi.fn()} />
+          <ComponerEnPanel partida={partida} alCerrar={vi.fn()} alGuardar={vi.fn()} />
         </MemoryRouter>
       </ContextoAplicacion.Provider>,
     );
@@ -187,6 +191,29 @@ describe("Componer en el panel: Esc no vuelve «tecleado» lo que puso el catál
     expect(screen.getByRole("complementary", { name: "Componer una partida" })).toBeInTheDocument();
     await userEvent.tab();
     expect(precio()).toHaveValue("5,04");
+  });
+
+  // RF-201, «es el número completo el que viaja», con prueba directa: lo que se lee «5,04» es la lectura de la celda; lo que
+  // se evalúa y se guarda es el número de 28 cifras del catálogo, sin que la persona haya entrado en la celda ni la haya tocado.
+  test("el precio que se lee «5,04» viaja completo al evaluar y al guardar", async () => {
+    const EXACTO = "5,041157684630738522954091816";
+    const enviado = (ruta: string) => {
+      const llamadas = fetchFalso.mock.calls.filter(([entrada]) => String(entrada) === ruta);
+      expect(llamadas.length, ruta).toBeGreaterThan(0);
+      const cuerpo = JSON.parse(String(llamadas.at(-1)![1]?.body)) as { materiales: { precio: string }[] };
+      return cuerpo.materiales.map((m) => m.precio);
+    };
+    const panel = await abrirPanel({ codigo: "Z-100", descripcion: "Muro ficticio" });
+    await elegir("cemento c", /Cemento convertido ficticio/);
+    await waitFor(() => expect(precio()).toHaveValue("5,04"));
+    await userEvent.type(within(panel).getByLabelText("Condiciones del rendimiento"), "Condiciones ficticias");
+
+    await waitFor(() => expect(enviado("/v1/composicion/evaluar")).toEqual([EXACTO]), { timeout: 3000 });
+    await userEvent.click(within(panel).getByRole("button", { name: "Guardar composición" }));
+    await waitFor(() => expect(fetchFalso.mock.calls.some(([entrada]) => String(entrada) === "/v1/composicion/guardar")).toBe(true), { timeout: 3000 });
+    expect(enviado("/v1/composicion/prever")).toEqual([EXACTO]);
+    expect(enviado("/v1/composicion/guardar")).toEqual([EXACTO]);
+    expect(precio()).toHaveValue("5,04"); // y la celda sigue leyéndose con dos decimales
   });
 });
 
