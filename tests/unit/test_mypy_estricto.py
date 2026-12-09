@@ -25,6 +25,11 @@ EXCEPCIONES_PERMITIDAS = frozenset(
         ("api.rutas.libros", "ignore_errors"),  # sellado (SELLOS); hasta el re-congelado
         ("openpyxl", "ignore_missing_imports"),  # sin tipos; hasta que entre types-openpyxl
         ("openpyxl.*", "ignore_missing_imports"),
+        # sin tipos; hasta que entren types-defusedxml y pandas-stubs (lote 13B)
+        ("defusedxml", "ignore_missing_imports"),
+        ("defusedxml.*", "ignore_missing_imports"),
+        ("pandas", "ignore_missing_imports"),
+        ("pandas.*", "ignore_missing_imports"),
     }
 )
 

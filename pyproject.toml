@@ -85,6 +85,14 @@ ignore_errors = true
 module = ["openpyxl", "openpyxl.*"]
 ignore_missing_imports = true
 
+# Lo mismo con defusedxml y pandas (lote 13B, `aplicacion`): `types-defusedxml` y `pandas-stubs` no
+# están en el grupo `dev`. Se usan sin tipos `DefusedXmlException`, `ParseError` y `fromstring`
+# (`aplicacion/trasplante_valores.py`) y `DataFrame` (`aplicacion/presupuestos_del_caso.py`). Se
+# quitan al añadir esos paquetes de tipos al grupo `dev`.
+[[tool.mypy.overrides]]
+module = ["defusedxml", "defusedxml.*", "pandas", "pandas.*"]
+ignore_missing_imports = true
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"
