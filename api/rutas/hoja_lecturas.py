@@ -71,12 +71,8 @@ from aplicacion import (
     hoja_lineas_apu,
     hoja_vista,
 )
-from aplicacion.errores import HojaInvalida
-from aplicacion.hoja_catalogo import (
-    CatalogoIncompleto,
-    antes_y_despues_del_caso,
-    moneda_de_la_obra,
-)
+from aplicacion.errores import CatalogoIncompleto, HojaInvalida
+from aplicacion.hoja_catalogo import antes_y_despues_del_caso, moneda_de_la_obra
 from seguridad.permisos import Accion, permitido
 
 router = APIRouter(prefix="/v1/hoja", tags=["hoja"], route_class=_RutaHoja)

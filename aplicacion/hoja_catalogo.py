@@ -6,11 +6,10 @@ la sesion del caso.
 Vive fuera de `aplicacion/hoja/`, que esta sellado (`tests/unit/test_sellos_de_reglas.py`): solo
 lo llama, sin cambiarlo.
 
-`CatalogoIncompleto` se nombra desde aqui porque es el error que lanzan estos casos de uso y los de
-guardar y crear versiones de la Hoja cuando al catalogo le falta una composicion, un precio o un
-rendimiento vigente. Las rutas de la Hoja lo traducen con su propio texto («No se guardó nada: …»,
-«No se pudo comparar: …»), no con el 409 generico de `api/errores.py`; lo importan de aqui para no
-entrar a `core.catalog`.
+Estos casos de uso, y los de guardar y crear versiones de la Hoja, lanzan `CatalogoIncompleto`
+cuando al catalogo le falta una composicion, un precio o un rendimiento vigente. Las rutas de la
+Hoja lo toman de `aplicacion.errores` y lo traducen con su propio texto («No se guardó nada: …»,
+«No se pudo comparar: …»), no con el 409 generico de `api/errores.py`.
 """
 
 from __future__ import annotations
@@ -20,7 +19,7 @@ from typing import TYPE_CHECKING
 
 from aplicacion import hoja, hoja_lineas_apu
 from core.budget.moneda import moneda_del_proyecto
-from core.catalog import Catalogo, CatalogoIncompleto
+from core.catalog import Catalogo
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -28,7 +27,6 @@ if TYPE_CHECKING:
     from core import models
 
 __all__ = [
-    "CatalogoIncompleto",
     "abrir_version_del_caso",
     "antes_y_despues_del_caso",
     "moneda_de_la_obra",

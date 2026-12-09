@@ -1202,6 +1202,32 @@ def test_las_rutas_no_entran_al_nucleo_por_dentro_ve_la_falta(tmp_path):
     assert _nucleo_profundo(ruta, raiz=tmp_path) == {"core.budget.cadena": 3, "core.budget": 7}
 
 
+def _de_donde_viene(archivo: Path, nombre: str) -> list[str]:
+    """Los modulos de los que `archivo` importa `nombre` con `from ... import`."""
+    return [
+        nodo.module or ""
+        for nodo in ast.walk(ast.parse(archivo.read_text(encoding="utf-8")))
+        if isinstance(nodo, ast.ImportFrom) and any(a.name == nombre for a in nodo.names)
+    ]
+
+
+def test_catalogo_incompleto_entra_a_la_api_por_una_sola_puerta():
+    """Lote 8 (m3 de la revision de arquitectura, 2026-12-09): `api/` toma `CatalogoIncompleto` de
+    `aplicacion.errores` (RM-1), no de `core.catalog` ni de otro modulo de `aplicacion/` que lo
+    reexporte. Es la misma clase: los `except` y el manejador global no cambian."""
+    from aplicacion import errores
+    from core.catalog import CatalogoIncompleto
+
+    otras = sorted(
+        f"{_ruta(archivo)}: {modulo}"
+        for archivo in sorted((RAIZ / "api").rglob("*.py"))
+        for modulo in _de_donde_viene(archivo, "CatalogoIncompleto")
+        if modulo != "aplicacion.errores"
+    )
+    assert otras == []
+    assert errores.CatalogoIncompleto is CatalogoIncompleto
+
+
 # --- Tarea 1.3: cero ciclos nuevos --------------------------------------------------------------
 #
 # Los grafos de 1.3 miran el programa: `tests` y `scripts` quedan fuera porque importan todo por

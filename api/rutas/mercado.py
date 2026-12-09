@@ -70,10 +70,10 @@ from api.sesion_web import ahora, exigir_clave_o_sesion
 from api.sin_cache import RutaSinCache
 from api.sin_eco import RutaSinEco
 from aplicacion.cifras import CifraInvalida, cifra_escrita, decimal_de_maquina
+from aplicacion.errores import CatalogoIncompleto
 from aplicacion.listas_para_armar import SinListaParaArmar
 from aplicacion.mercado import (
     CarpetaSinMoneda,
-    CatalogoIncompleto,
     NoExiste,
     ObservacionAnulada,
     ReglaDeMercado,

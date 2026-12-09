@@ -120,9 +120,9 @@ from aplicacion import (
 )
 from aplicacion.desperdicio import quien_guardo_el_desglose, trazas_vigentes
 from aplicacion.entrega import con_anexos_de_cadena
-from aplicacion.errores import HojaInvalida
+from aplicacion.errores import CatalogoIncompleto, HojaInvalida
 from aplicacion.hoja_borradores import BorradorInexistente, BorradorVivo, RevDesactualizado
-from aplicacion.hoja_catalogo import CatalogoIncompleto, abrir_version_del_caso, moneda_de_la_obra
+from aplicacion.hoja_catalogo import abrir_version_del_caso, moneda_de_la_obra
 from aplicacion.proyectos import resolver_proyecto
 from seguridad.permisos import Accion, permitido
 from seguridad.sesiones import SesionActiva

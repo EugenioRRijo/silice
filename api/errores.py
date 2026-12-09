@@ -23,7 +23,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
-from core.catalog import CatalogoIncompleto
+from aplicacion.errores import CatalogoIncompleto
 
 LOG = logging.getLogger("silice.api")
 
