@@ -27,6 +27,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
+from typing import cast
 from xml.sax.saxutils import escape
 
 from aplicacion.cifras import texto_de_cifra
@@ -148,15 +149,18 @@ def _mas_filas(n: int) -> str:
     )
 
 
+# reportlab no trae tipos y `types-reportlab` no está entre las dependencias: la primera
+# importación de cada módulo suyo en este archivo lleva `# type: ignore[import-untyped]` (mypy
+# avisa una vez por módulo) y `_Numerado` hereda de un `Canvas` sin tipos (`misc`).
 def _pie(libro: str, libre: float) -> str:
     """«Sílice · {libro} · hallazgos de la auditoría» en `libre` puntos como máximo: si no cabe,
     se recorta solo el nombre del libro (con «…») y se conserva el resto."""
-    from reportlab.pdfbase.pdfmetrics import stringWidth
+    from reportlab.pdfbase.pdfmetrics import stringWidth  # type: ignore[import-untyped]
 
     prefijo, sufijo = "Sílice · ", " · hallazgos de la auditoría"
 
     def ancho(texto: str) -> float:
-        return stringWidth(texto, _LETRA, _TAMANO_DEL_PIE)
+        return cast(float, stringWidth(texto, _LETRA, _TAMANO_DEL_PIE))  # reportlab sin tipos
 
     nombre = _limpio(libro)
     if ancho(prefijo + nombre + sufijo) <= libre:
@@ -174,14 +178,20 @@ def _pie(libro: str, libre: float) -> str:
 
 def pdf_de_hallazgos(informe: InformeDeHallazgos) -> bytes:
     """El PDF del informe, en carta vertical."""
-    from reportlab.lib import colors
-    from reportlab.lib.enums import TA_RIGHT
-    from reportlab.lib.pagesizes import letter
-    from reportlab.lib.styles import ParagraphStyle
-    from reportlab.lib.units import cm
+    from reportlab.lib import colors  # type: ignore[import-untyped]
+    from reportlab.lib.enums import TA_RIGHT  # type: ignore[import-untyped]
+    from reportlab.lib.pagesizes import letter  # type: ignore[import-untyped]
+    from reportlab.lib.styles import ParagraphStyle  # type: ignore[import-untyped]
+    from reportlab.lib.units import cm  # type: ignore[import-untyped]
     from reportlab.pdfbase.pdfmetrics import stringWidth
-    from reportlab.pdfgen.canvas import Canvas
-    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    from reportlab.pdfgen.canvas import Canvas  # type: ignore[import-untyped]
+    from reportlab.platypus import (  # type: ignore[import-untyped]
+        Paragraph,
+        SimpleDocTemplate,
+        Spacer,
+        Table,
+        TableStyle,
+    )
 
     _registrar_letras()
     normal = ParagraphStyle("normal", fontName=_LETRA, fontSize=8, leading=10)
@@ -207,7 +217,7 @@ def pdf_de_hallazgos(informe: InformeDeHallazgos) -> bytes:
     ]
 
     libro = _acotar(informe.libro, TOPE_DEL_LIBRO)
-    historia: list = [
+    historia: list[object] = [
         p(TITULO, titulo),
         p(libro, subtitulo),
         Spacer(1, 4),
@@ -276,19 +286,19 @@ def pdf_de_hallazgos(informe: InformeDeHallazgos) -> bytes:
     reservado = stringWidth("Página 9999 de 9999", _LETRA, _TAMANO_DEL_PIE)
     pie = _pie(informe.libro, letter[0] - 3 * cm - reservado - 12)
 
-    class _Numerado(Canvas):
+    class _Numerado(Canvas):  # type: ignore[misc]  # `Canvas` no tiene tipos: es Any
         """«Página n de N»: las páginas se guardan y se numeran al final, cuando ya se sabe N."""
 
-        def __init__(self, *args, **kwargs):
+        def __init__(self, *args: object, **kwargs: object) -> None:
             super().__init__(*args, **kwargs)
-            self._paginas: list[dict] = []
+            self._paginas: list[dict[str, object]] = []
 
-        def showPage(self):  # noqa: N802 (la API de reportlab)
+        def showPage(self) -> None:  # noqa: N802 (la API de reportlab)
             # la foto del estado no lleva la lista de fotos: sería cuadrático en páginas
             self._paginas.append({k: v for k, v in self.__dict__.items() if k != "_paginas"})
             self._startPage()
 
-        def save(self):
+        def save(self) -> None:
             total = len(self._paginas)
             for numero, estado in enumerate(self._paginas, start=1):
                 self.__dict__.update(estado)

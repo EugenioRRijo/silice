@@ -37,14 +37,14 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from io import BytesIO
-from typing import Any
+from typing import Any, cast
 from xml.sax.saxutils import escape
 
 from aplicacion import frentes, hoja_vista
 from aplicacion.cifras import CifraInvalida, cifra_escrita, precision_para, texto_de_cifra
 from aplicacion.hoja_borradores import BorradorVivo
 from aplicacion.hoja_desperdicio import DesperdicioDeLinea, TrazasDePartida
-from aplicacion.hoja_vista import FilaDePresupuesto, Monto
+from aplicacion.hoja_vista import DetalleDeApu, FilaDePresupuesto, Monto, ResumenHoja
 from aplicacion.impuestos import ALICUOTA_IVA, con_iva
 from aplicacion.plural import plural
 
@@ -230,7 +230,7 @@ def _auditoria(resumen: hoja_vista.ResumenHoja) -> str:
     return f"Auditoría de Sílice: {lista}."
 
 
-def _notas(vivo: BorradorVivo, resumen, pendientes: int) -> tuple[str, ...]:
+def _notas(vivo: BorradorVivo, resumen: ResumenHoja, pendientes: int) -> tuple[str, ...]:
     notas = []
     if vivo.version is not None and resumen.cambios:
         notas.append(
@@ -350,8 +350,12 @@ def documento_de_la_hoja(
                 f"La partida «{partida}» no tiene un APU valorado en este borrador."
             )
         parametros = _parametros(vivo)
+        # `codigos` sale de la misma vista con al menos una partida: su detalle nunca es None.
         apus = tuple(
-            _apu(hoja_vista.vista_apu(vivo, codigo, trazas=trazas).detalle, parametros)
+            _apu(
+                cast(DetalleDeApu, hoja_vista.vista_apu(vivo, codigo, trazas=trazas).detalle),
+                parametros,
+            )
             for codigo in ([partida] if partida is not None else codigos)
         )
         fecha = vivo.borrador.fecha
@@ -404,12 +408,15 @@ _LETRA, _NEGRITA = "SiliceVera", "SiliceVera-Negrita"
 _CERROJO_DE_LETRAS = threading.Lock()
 
 
+# reportlab no trae tipos y `types-reportlab` no está entre las dependencias: la primera
+# importación de cada módulo suyo en este archivo lleva `# type: ignore[import-untyped]` (mypy
+# avisa una vez por módulo) y `_Numerado` hereda de un `Canvas` sin tipos (`misc`).
 def _registrar_letras() -> None:
     """La letra Vera que trae reportlab (licencia de Bitstream Vera), incrustada: dibuja las
     tildes, «m³» y «≤», que la Helvetica de la norma PDF no tiene (simulación de la bitácora).
     Segura entre hilos: solo uno la registra."""
-    from reportlab.pdfbase import pdfmetrics
-    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.pdfbase import pdfmetrics  # type: ignore[import-untyped]
+    from reportlab.pdfbase.ttfonts import TTFont  # type: ignore[import-untyped]
 
     if _LETRA in pdfmetrics.getRegisteredFontNames():
         return
@@ -438,8 +445,8 @@ class _Estilos:
 
 
 def _estilos() -> _Estilos:
-    from reportlab.lib.enums import TA_RIGHT
-    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.enums import TA_RIGHT  # type: ignore[import-untyped]
+    from reportlab.lib.styles import ParagraphStyle  # type: ignore[import-untyped]
 
     normal = ParagraphStyle("normal", fontName=_LETRA, fontSize=8, leading=10)
     # un código largo se parte en su guion, no a media palabra (D3)
@@ -458,7 +465,7 @@ def _estilos() -> _Estilos:
 
 
 def _parrafo(texto: str, estilo: Any) -> Any:
-    from reportlab.platypus import Paragraph
+    from reportlab.platypus import Paragraph  # type: ignore[import-untyped]
 
     return Paragraph(_NUMERO_Y_PORCIENTO.sub(_ESPACIO_DURO, escape(_limpio(texto))), estilo)
 
@@ -472,8 +479,8 @@ def _titulos(textos: Sequence[str], desde: int, estilos: _Estilos) -> list[Any]:
     ]
 
 
-def _estilo_base_de_tabla() -> list[tuple]:
-    from reportlab.lib import colors
+def _estilo_base_de_tabla() -> list[tuple[object, ...]]:
+    from reportlab.lib import colors  # type: ignore[import-untyped]
 
     return [
         ("FONT", (0, 0), (-1, -1), _LETRA, 7.5),
@@ -505,11 +512,11 @@ def _encabezado_del_pdf(e: Encabezado, estilos: _Estilos) -> list[Any]:
 
 def _filas_de_los_grupos(
     grupos: Sequence[Grupo], estilos: _Estilos
-) -> tuple[list[list], list[tuple]]:
+) -> tuple[list[list[object]], list[tuple[object, ...]]]:
     """Las filas de la tabla del presupuesto (título, renglones y subtotal de cada grupo) y los
     estilos que piden; sin ningún renglón en ningún grupo, la fila que lo dice."""
-    filas: list[list] = []
-    estilo: list[tuple] = []
+    filas: list[list[object]] = []
+    estilo: list[tuple[object, ...]] = []
     if not any(g.renglones for g in grupos):
         filas.append([_parrafo(SIN_RENGLONES, estilos.celda), "", "", "", "", "", ""])
         estilo.append(("SPAN", (0, 1), (-1, 1)))
@@ -551,7 +558,7 @@ def _filas_de_los_grupos(
 
 def _presupuesto_del_pdf(documento: DocumentoPdf, moneda: str, estilos: _Estilos) -> list[Any]:
     from reportlab.lib import colors
-    from reportlab.lib.units import cm
+    from reportlab.lib.units import cm  # type: ignore[import-untyped]
     from reportlab.platypus import KeepTogether, Spacer, Table, TableStyle
 
     # simulación de D3: el código y la unidad «unidad» caben enteros; los montos se ciñen
@@ -589,7 +596,9 @@ def _presupuesto_del_pdf(documento: DocumentoPdf, moneda: str, estilos: _Estilos
     return [tabla, Spacer(1, 8), KeepTogether([totales]), Spacer(1, 8), *notas]
 
 
-def _fila_de_linea_de_apu(fila: Sequence[str], unidad: int | None, estilos: _Estilos) -> list:
+def _fila_de_linea_de_apu(
+    fila: Sequence[str], unidad: int | None, estilos: _Estilos
+) -> list[object]:
     return [
         _parrafo(c, estilos.celda) if i == 0 else unidad_escrita(c) if i == unidad else c
         for i, c in enumerate(fila)
@@ -597,13 +606,13 @@ def _fila_de_linea_de_apu(fila: Sequence[str], unidad: int | None, estilos: _Est
 
 
 def _tabla_del_apu(t: TablaDeApu, estilos: _Estilos) -> list[Any]:
-    from reportlab.lib.pagesizes import letter
+    from reportlab.lib.pagesizes import letter  # type: ignore[import-untyped]
     from reportlab.lib.units import cm
     from reportlab.platypus import Spacer, Table, TableStyle
 
     ancho = letter[0] - 3 * cm
     columnas = len(t.columnas)
-    filas: list[list] = [_titulos(t.columnas, 1, estilos)]
+    filas: list[list[object]] = [_titulos(t.columnas, 1, estilos)]
     unidad = t.columnas.index("Unidad") if "Unidad" in t.columnas else None
     estilo = _estilo_base_de_tabla() + [("ALIGN", (1, 0), (-1, -1), "RIGHT")]
     if not t.filas:
@@ -657,18 +666,18 @@ def _lienzo_numerado(pie: str) -> type:
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import letter
     from reportlab.lib.units import cm
-    from reportlab.pdfgen.canvas import Canvas
+    from reportlab.pdfgen.canvas import Canvas  # type: ignore[import-untyped]
 
-    class _Numerado(Canvas):
-        def __init__(self, *args, **kwargs):
+    class _Numerado(Canvas):  # type: ignore[misc]  # `Canvas` no tiene tipos: es Any
+        def __init__(self, *args: object, **kwargs: object) -> None:
             super().__init__(*args, **kwargs)
-            self._paginas: list[dict] = []
+            self._paginas: list[dict[str, object]] = []
 
-        def showPage(self):  # noqa: N802 (la API de reportlab)
+        def showPage(self) -> None:  # noqa: N802 (la API de reportlab)
             self._paginas.append(dict(self.__dict__))
             self._startPage()
 
-        def save(self):
+        def save(self) -> None:
             total = len(self._paginas)
             for numero, estado in enumerate(self._paginas, start=1):
                 self.__dict__.update(estado)
