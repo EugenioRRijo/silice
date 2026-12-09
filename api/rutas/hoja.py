@@ -53,12 +53,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import date
 from functools import partial
-from typing import TYPE_CHECKING, Annotated, Any, TypedDict, cast
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
 
 from api.acceso_modulos import ModuloEdificacion
 from api.admin_acceso import cuenta_con
@@ -105,6 +104,7 @@ from api.esquemas_hoja import (
     vista_presupuesto_a_respuesta,
 )
 from api.esquemas_hoja_partidas import PartidaAgregadaRespuesta
+from api.rutas import hoja_tipos
 from api.sesion_web import exigir_clave_o_sesion
 from api.sin_cache import RutaSinCache
 from api.sin_eco import RutaSinEco, sin_eco
@@ -128,10 +128,6 @@ from aplicacion.hoja_catalogo import abrir_version_del_caso, moneda_del_proyecto
 from aplicacion.proyectos import resolver_proyecto
 from seguridad.permisos import Accion, permitido
 from seguridad.sesiones import SesionActiva
-
-if TYPE_CHECKING:
-    from api.esquemas_hoja import BaseAbiertaRespuesta, ResumenHojaRespuesta
-    from core import models
 
 MENSAJE_FORMA = "Los datos de la hoja no tienen la forma esperada: escriba cada celda como texto."
 MENSAJE_SOLO_CUENTA = (
@@ -265,7 +261,7 @@ IdDeBorrador = Annotated[str, Path(min_length=16, max_length=64, pattern=r"^[A-Z
 CodigoDePartida = Annotated[str, Path(min_length=1, max_length=500)]
 
 
-def _proyecto(sesion: Session, referencia: str) -> models.Proyecto:
+def _proyecto(sesion: SesionDep, referencia: str) -> hoja_tipos.Obra:
     encontrado = resolver_proyecto(sesion, referencia)
     if encontrado is None:
         raise HTTPException(
@@ -279,9 +275,7 @@ def _hoy() -> date:
     return date.today()
 
 
-def _version_guardada(
-    sesion: Session, proyecto: str, version: str
-) -> tuple[str, models.ListaPrecios]:
+def _version_guardada(sesion: SesionDep, proyecto: str, version: str) -> hoja_tipos.NombreYLista:
     """El nombre del proyecto y la lista de precios de una version GUARDADA; 404 con los textos de
     la clasica si el proyecto o la version no existen (H:1572)."""
     nombre = _proyecto(sesion, proyecto).nombre
@@ -315,7 +309,7 @@ def _mas_nueva(vivo: BorradorVivo, vigente: str | None) -> str | None:
 
 
 def _vista_apu(
-    sesion: Session, vivo: BorradorVivo, partida: str | None, buscar: str | None = None
+    sesion: SesionDep, vivo: BorradorVivo, partida: str | None, buscar: str | None = None
 ) -> hoja_vista.VistaApu:
     """La vista del APU (R7) con el desperdicio de la base del caso y quién guardó el desglose que
     se ve (F5 vial, punto 1; DS-48g), la misma al leer y en cada edición (E6 y las líneas)."""
@@ -323,15 +317,7 @@ def _vista_apu(
     return hoja_vista.vista_apu(vivo, partida, buscar, trazas=trazas, guardado=guardado)
 
 
-class _CuerpoDeBorrador(TypedDict):
-    """Lo común de `BorradorHojaRespuesta` y `BorradorAbierto` (R2 y R3)."""
-
-    id: str
-    base: BaseAbiertaRespuesta
-    resumen: ResumenHojaRespuesta
-
-
-def _respuesta(sesion: Session, vivo: BorradorVivo) -> _CuerpoDeBorrador:
+def _respuesta(sesion: SesionDep, vivo: BorradorVivo) -> hoja_tipos.CuerpoDeBorrador:
     vigente = hoja.codigo_vigente(sesion, vivo.proyecto)
     mas_nueva = _mas_nueva(vivo, vigente)
     return {
@@ -444,7 +430,7 @@ def abrir_borrador(
 
 
 def _abrir_borrador(
-    datos: BorradorNuevo, request: Request, activa: SesionActiva, sesion: Session
+    datos: BorradorNuevo, request: Request, activa: SesionActiva, sesion: SesionDep
 ) -> BorradorAbierto | JSONResponse:
     """El cuerpo de R2, con la sesión que le toque a la cuenta (la normal o `sin_escribir`)."""
     try:
@@ -558,7 +544,7 @@ def _respuesta_de_edicion(error: Exception) -> HTTPException:
 
 
 def _editar(
-    sesion: Session,
+    sesion: SesionDep,
     vivo: BorradorVivo,
     editar: Callable[[], BorradorVivo],
     vista_de: Callable[[BorradorVivo], Any],
@@ -652,7 +638,7 @@ def agregar_partida(
     409 con ese texto. Si queda pendiente con la lista de la versión, entra y `aviso` dice qué
     falta y qué hacer (`elaboracion.agregar`). Nada de esto deja el borrador a medias."""
     vivo = _vivo(request, activa, id)
-    clave: list[str | None] = []
+    clave: list[str | None] = []  # [0] la clave, siempre str (el ignore del retorno); [1] el aviso
 
     def editar() -> BorradorVivo:
         editado, *nueva = elaboracion.agregar(
@@ -670,12 +656,7 @@ def agregar_partida(
 
     resumen, _ = _editar(sesion, vivo, editar, lambda _editado: None)
     return PartidaAgregadaRespuesta(
-        rev=resumen.rev,
-        resumen=resumen_a_respuesta(resumen),
-        # `cast` seguro: `elaboracion.agregar` devuelve la clave del renglón como `str`; solo el
-        # aviso puede ser `None`.
-        clave=cast(str, clave[0]),
-        aviso=clave[1],
+        rev=resumen.rev, resumen=resumen_a_respuesta(resumen), clave=clave[0], aviso=clave[1]  # type: ignore[arg-type]
     )
 
 
