@@ -1,6 +1,6 @@
 # Estado técnico del proyecto
 
-**Actualizado:** 2026-12-08 · lo mantiene el orquestador (Claude) al fusionar un PR o cerrar una fase.
+**Actualizado:** 2026-12-09 · lo mantiene el orquestador (Claude) al fusionar un PR o cerrar una fase.
 
 Los pendientes de Eugenio, el calendario de la tesis y las decisiones con personas viven fuera del repositorio, en el documento de Drive de Eugenio. Este archivo solo tiene el estado técnico.
 
@@ -10,7 +10,7 @@ Las referencias «ESTADO §N» de bitácoras, CHANGELOG y comentarios de pruebas
 
 ## 1. Qué hay en `main`
 
-`origin/main` está en `55412806` (2026-12-08, fusión del PR #193). Es **el programa completo**:
+`origin/main` está en `a2f82669` (2026-12-09, fusión del PR #221). Es **el programa completo**:
 - la API FastAPI (`api/`) y la interfaz React (`frontend-desktop/`), en un solo proceso Uvicorn;
 - los módulos Auditoría, Presupuestos y obras, y Producción;
 - el instalador con huella SHA-256 firmada.
@@ -21,7 +21,15 @@ Fusionado desde el 2026-12-06, de más reciente a más antiguo:
 
 | PR | Qué trae | Unión |
 |---|---|---|
-| #213 | Retiro de los restos del prototipo portable (RS5-12, decidida por Eugenio el 2026-12-08): `requirements.txt`, `INICIAR_PROTOTIPO.bat` y `scripts/crear_paquete_portable.ps1`; los vigila `tests/unit/test_arquitectura_retiro.py` | (al fusionar) |
+| #221 | Validación, lote 10: los cuatro módulos grandes del producto se parten (`MODULOS_GRANDES` de 4 a 0); la complejidad baja de 41 a 40 | `a2f82669` |
+| #220 | Validación, lote 11: los cuatro scripts grandes bajan de 1.000 líneas (`MODULOS_GRANDES` de 8 a 4) | `128e3a1f` |
+| #218 | Validación, lote 8: ninguna ruta de la API entra al núcleo por dentro (`NUCLEO_PROFUNDO_EN_RUTAS` de 21 a 0), con cinco casos de uso nuevos en `aplicacion/`. `CatalogoIncompleto` tiene una sola puerta, `aplicacion/errores_del_nucleo.py` (no `aplicacion/errores.py`, que está congelado) | `68423361` |
+| #219 | RF-168 en Componer: la cabecera de una partida elegida se bloquea y un código sin confirmar no se guarda. Cierra D-3 de P-18 (`RF_SIN_PRUEBA` de 18 a 17) | `f88656c0` |
+| #217 | Validación, lote 7: prueba automática para 21 cláusulas del ERS que no la tenían. Ninguna falló | `2312b4eb` |
+| #216 | Validación, lote 6: trazabilidad (`RF_SIN_PRUEBA` de 31 a 18), con §8.0l «Números reservados sin requisito» y el hallazgo RF-168 | `285f8f8b` |
+| #215 | Validación, lote 5: complejidad de fixtures, guardias y scripts (de 53 a 41; `MODULOS_GRANDES` de 9 a 8) | `59ad9d48` |
+| #214 | Validación, lote 4: complejidad del lanzador, respaldo, protección, ventana y PDF (de 61 a 53). Se revirtieron los refactors de `adapters/espacio/{geometria,modelo,reglas}.py`, que están en `archivos_del_auditor` del congelado del experimento | `7fdf6f3d` |
+| #213 | Retiro de los restos del prototipo portable (RS5-12, decidida el 2026-12-08): `requirements.txt`, `INICIAR_PROTOTIPO.bat` y `scripts/crear_paquete_portable.ps1`; los vigila `tests/unit/test_arquitectura_retiro.py` | `3c0448ac` |
 | #206, #207, #209, #208, #197 | Dependabot menores: knip 5.88.1, uvicorn 0.55.0, jsdom 30.1.3, @carbon/charts-react 1.27.27 y typescript-eslint 8.74.0 | `695bd9ee`, `a7aa4865`, `87f9b13f`, `9d09c666`, `fa4b915f` |
 | #204 | Esta página solo con lo técnico; plan maestro, tabla 5.1 y tarjeta de comprensión al día | `30cb6dbd` |
 | #203, #196 | Dependabot ignora también GPU, el SDK de IA y la paleta hasta la defensa; @carbon/charts 1.27.27 | `c26a7033`, `b9f3fb1e` |
@@ -53,9 +61,9 @@ Lo que quedó de D-1 y del carril del núcleo, y lo que falta, está en §7.
 
 ## 3. PR y ramas
 
-Comprobado el 2026-12-08 por la tarde, tras fusionar #206, con `gh pr list --state open` (Dependabot abre PR nuevos cada
-semana: para el estado al día, vuelva a correr ese comando). Abiertos: #178 y #100 (abajo), #213 (este retiro), y #205, #210, #211 y #212,
-que solo cambiaban `requirements.txt` y se cierran con este retiro.
+Comprobado el 2026-12-09 a las 13:45 (hora de Caracas), con `gh pr list --state open` (Dependabot abre PR nuevos cada
+semana: para el estado al día, vuelva a correr ese comando). Abiertos: #178 y #100 (abajo). #213 se fusionó el 2026-12-08, y #205, #210, #211
+y #212, que solo cambiaban `requirements.txt`, se cerraron sin fusionar. El lote 12 (`feature/validacion-mypy-api`) no tiene PR: está en curso (§4).
 
 | PR | Qué trae | Estado |
 |---|---|---|
@@ -81,9 +89,9 @@ que solo cambiaban `requirements.txt` y se cierran con este retiro.
 | `feature/auditoria-tutor-ci` (`dc9e4ab5`; solo local) | R8 (Actions fijadas por SHA y vigilancia de dependencias) y la CI de R13 | Contenida en `main` (#166, `5197bb16`) |
 
 **Worktrees:**
-- `.worktrees/sf`: hoy en `feature/validacion-mypy` (`aba499aa`), contenida en `main`.
-- `.worktrees/tanda`: hoy en `feature/sellado-tras-medicion` (`5127b320`), contenida en `main`.
-- Los datos de los worktrees retirados el 2026-12-02 están fuera del repositorio, en la carpeta local de Eugenio.
+- `.worktrees/sf`: hoy en `feature/validacion-mypy-api`, el lote 12 en curso; no contenida en `main`.
+- `.worktrees/tanda`: hoy en `docs/estado-ronda-3`, la actualización de esta página.
+- Los datos de los worktrees retirados el 2026-12-02 están fuera del repositorio, en una carpeta local.
 
 **Ramas contenidas en `main`** (su trabajo está en `main`; se pueden borrar sin perder nada):
 - **En `main` (10):** `docs/plan-f6`, `feature/f6-t7-cartera`, `feature/integracion-fases`, `feature/lector-topes`, `feature/manual-f4`, `feature/tanda-2026-11-12`, `feature/tanda-detalles`, `feature/ventana-v4`, `feature/vial-16c` y `fix/ventana-arbitro`.
@@ -93,8 +101,11 @@ que solo cambiaban `requirements.txt` y se cierran con este retiro.
 ## 4. Trabajo técnico en curso
 
 - **Mutación:** pasadas 1 y 2 en `core/costing/` y `core/verification/` cerradas en #192 (§5).
-- **Validación, ronda 3 de complejidad:** lotes 4 a 7 (módulos grandes y rutas que llegan al núcleo profundo).
-- **Trazabilidad:** 31 requisitos sin fila en el plan de pruebas.
+- **Validación, ronda 3:** los lotes 4 a 11 están fusionados (#214 a #221). Quedan:
+  - **Lote 12, en curso** (`feature/validacion-mypy-api`, en `.worktrees/sf`; sin PR ni fusión). Mete `api/` entero en mypy estricto; solo queda fuera `api.rutas.libros`, sellado. Ya pasó revisión y se corrigen sus menores.
+  - **mypy estricto fuera de `api/`:** `aplicacion/` tiene 295 errores y `core/` tiene 160 (con expediente). Medido el 2026-12-09 con `uv run mypy aplicacion` y `uv run mypy core`.
+  - **Complejidad fuera de `adapters/espacio/`:** lo que falta, por encima de 10, está en `operacion/lanzador.py`, y `adapters/espacio/` espera al próximo re-congelado (§7).
+- **Trazabilidad:** 17 requisitos sin fila en el plan de pruebas (RF-226 a RF-242, la cadena con IA, que tendrá fila al construirse).
 - **Capacidades A (cotizaciones) y B (sentido de los APU):** especificaciones aprobadas en `docs/especificaciones/` ([A](especificaciones/2026-12-02-capacidad-a-design.md), [B](especificaciones/2026-12-02-capacidad-b-design.md)). Sin construir.
 - **Front:** reabierto solo para las pantallas de A y B y la de miembros. El resto del plan del front está en §7.
 - **Corrida con la API real:** es el último paso. Diseño y tope de gasto en [corrida-api-design](especificaciones/2026-12-02-corrida-api-design.md).
@@ -103,13 +114,13 @@ que solo cambiaban `requirements.txt` y se cierran con este retiro.
 
 ## 5. Trinquetes y metas técnicas
 
-| Meta | Hoy (2026-12-08) | Objetivo | Dónde se vigila |
+| Meta | Hoy (2026-12-09) | Objetivo | Dónde se vigila |
 |---|---|---|---|
-| Requisitos sin fila de trazabilidad (`RF_SIN_PRUEBA`) | 31 (eran 87 antes de #185) | 0 | `tests/unit/test_arquitectura.py:2219` |
-| Funciones con complejidad ciclomática mayor que 10 | 61 en `main` | 40 o menos; ninguna del producto por encima de 20 | `scripts/trinquete_complejidad.json` |
-| Módulos del producto de más de 1.000 líneas (`MODULOS_GRANDES`) | 9 (4 del producto y 5 de `scripts/`) | 0 | `tests/unit/test_arquitectura.py:1782` |
-| Rutas que llegan al núcleo profundo (`NUCLEO_PROFUNDO_EN_RUTAS`) | 21 | 0 | `tests/unit/test_arquitectura.py:1083` |
-| mypy estricto (`[tool.mypy] files`) | 3 entradas: `aplicacion/cifras.py`, `api/errores.py` y `seguridad` | `core/`, `aplicacion/`, `api/`, `seguridad/` y `asistente/` | `pyproject.toml` |
+| Requisitos sin fila de trazabilidad (`RF_SIN_PRUEBA`) | 17 (eran 31 antes de #216 y 87 antes de #185) | 0 | `tests/unit/test_arquitectura.py:2216` |
+| Funciones con complejidad ciclomática mayor que 10 | 40 en `main`. **Cumplida**: 40 o menos y ninguna del producto por encima de 20 (`arrancar` bajó de 29 en #214). Línea base del trinquete actualizada al cerrar la ronda 3 (60 entradas → 40) | 40 o menos; ninguna del producto por encima de 20 | `scripts/trinquete_complejidad.json` |
+| Módulos del producto de más de 1.000 líneas (`MODULOS_GRANDES`) | 0: el diccionario está vacío. **Cumplida** (eran 9 antes de #220 y #221) | 0 | `tests/unit/test_arquitectura.py:1784` |
+| Rutas que llegan al núcleo profundo (`NUCLEO_PROFUNDO_EN_RUTAS`) | 0. **Cumplida** (eran 21 antes de #218) | 0 | `tests/unit/test_arquitectura.py:1085` |
+| mypy estricto (`[tool.mypy] files`) | 3 entradas en `main`: `aplicacion/cifras.py`, `api/errores.py` y `seguridad`. El lote 12 (en curso) añade `api/` | `core/`, `aplicacion/`, `api/`, `seguridad/` y `asistente/` | `pyproject.toml` |
 | Mutantes detectados en `core/costing/` y `core/verification/` | 98,6 % (209 de 212) | 80 % o más. **Cumplida** | §5, abajo |
 | Informe de calidad ISO/IEC 25010 | `docs/calidad_iso25010.md`, con las ocho características como secciones | Cada característica comprobada | — |
 
@@ -129,7 +140,7 @@ que solo cambiaban `requirements.txt` y se cierran con este retiro.
 
 - El denominador de `precios` pasa de 26 a 37. La causa esperada es que las pruebas nuevas ejecutan líneas de `core/verification/precios.py` que antes no corrían, porque la herramienta solo genera mutantes en líneas ejecutadas; no se contó mutante por mutante. Por eso las dos pasadas no comparten denominador.
 - Hay 3 sobrevivientes equivalentes, revisados a mano, que no cambian ningún resultado: `core/verification/reglas.py:456`, `core/verification/reglas.py:714` y `core/verification/texto.py:224` (este último solo para decimales ≥ 0). El denominador no descuenta equivalentes, así que la cifra es una cota inferior ([esqueleto de resultados](tesis/2026-11-23-esqueleto-capitulo-resultados.md), Tabla 5.1).
-- El informe de mutación y sus registros viven fuera del repositorio, en la carpeta local de Eugenio. El repositorio solo guarda las pruebas.
+- El informe de mutación y sus registros viven fuera del repositorio, en una carpeta local. El repositorio solo guarda las pruebas.
 
 ## 6. Reglas de trabajo de los agentes
 
@@ -143,12 +154,16 @@ que solo cambiaban `requirements.txt` y se cierran con este retiro.
   - `cd frontend-desktop; npm run lint; npx vitest run --maxWorkers=3`
 - **Los datos reales no van al repositorio** (NORMAS §1). Las pruebas usan casos construidos.
 - **Coma decimal y punto de miles** en toda entrada y salida numérica.
-- **Fusión:** Claude abre cada PR y lo fusiona en `main` solo con la CI en verde, avisando a Eugenio antes de cada fusión. El trabajo nuevo vive en ramas `feature/*`, con su PR.
+- **Fusión:** Claude abre cada PR y lo fusiona en `main` solo con la CI en verde, con aviso previo a cada fusión ([AGENTS.md](../AGENTS.md)). El trabajo nuevo vive en ramas `feature/*`, con su PR.
 - **Antigravity** trabaja en solo lectura por defecto (`.claude/agents/silice-antigravity.md`, `scripts/mcp_antigravity.py`, `.mcp.json`). Sus permisos viven fuera del repositorio.
 
 ## 7. Deuda técnica conocida y lo siguiente técnico
 
 **Deuda conocida**
+- **Tope de `api/rutas/hoja.py`.** Mide 999 líneas en `main` (`wc -l`, 2026-12-09), a una del tope de 1.000 que vigila `tests/unit/test_arquitectura.py:1765`. La rama del lote 12 tiene 1.000 líneas y no lo parte: hay que partirlo antes del siguiente cambio grande en ese archivo.
+- **Divergencia con Excel en el COUNTIF de la réplica.** `COUNTIF(rango,"<>")` cuenta también las celdas vacías, y Excel no. Está fijada en `tests/unit/test_hoja_empresa_criterio_caracterizacion.py:72` (`('"<>"', 9)`) y no está corregida.
+- **Complejidad pendiente en `adapters/espacio/`.** #214 revirtió los refactors de `geometria.py`, `modelo.py` y `reglas.py` porque están en `archivos_del_auditor` del congelado del experimento. Quedan en `scripts/trinquete_complejidad.json` (`_segmentos_de_fuente` 17, `_hallazgos_r8` 16, `_exigir_referencias` 12, `_hallazgos_r9` 11) hasta el próximo re-congelado.
+- **RF-168, código sin confirmar.** Un código que existe en el catálogo pero que la búsqueda aún no devolvió se confirma como partida nueva. Si su cabecera difiere de la registrada, el servidor responde 422 al guardar. Ver la [bitácora de la ronda 3](bitacora/2026-12-09-validacion-ronda-3-trazabilidad.md).
 - **Reloj único.** El programa toma la hora de Caracas con `date.today()` o `datetime.now()` del equipo en 18 líneas de producto (`api/rutas/hoja.py:274`, `api/rutas/hoja_llevar.py:122`, `api/rutas/vial.py:240`, `api/rutas/presupuestos.py:528`, `api/rutas/precios_empresa.py:369`, `aplicacion/precios_empresa.py:190`, `aplicacion/control_corte.py:25`, `aplicacion/listas_para_armar.py:144`, `aplicacion/vial.py:656`, `produccion/inventario.py:64` y `:330`, `operacion/primer_arranque.py:93` y `:106`, `operacion/eventos_perdidos.py:162`, `operacion/lanzador.py:369`, `operacion/respaldo.py:207` y `:368`, `fusion/proceso.py:593`). Un equipo fuera de UTC−4 da otro día solo en las horas que su desfase cruza la medianoche de Caracas. Quedan 3 líneas en `core/catalog/repositorio.py:107`, `:133` y `:143`, que necesitan expediente (AUD-E2 y H07).
 - **AUD-E4, huella de hallazgos** (`aplicacion/huella_hallazgo.py`, en `main` desde #189). Tiene colisiones conocidas: dos insumos de R11 o R12 usados por las mismas partidas, un insumo con varios R12 en la misma versión, insumos sin partidas, y el aviso de tolerancia de `BalanceVolumetrico`. Las dos primeras están fijadas por `tests/integration/test_huella_hallazgo.py`; la del aviso no. Corregirlo toca `core/verification/`, así que hace falta un expediente nuevo antes de construir P2.
 - **AUD-E6, rebanada 2** (PRAGMA de SQLite): unos 192 archivos cambiarían de import. Queda después de la rebanada 3 (repositorios).
@@ -157,8 +172,8 @@ que solo cambiaban `requirements.txt` y se cierran con este retiro.
 - **Tildes para el próximo re-congelado.** La nota que las anotaba no consta en el acta del re-congelado ni en #189: hay que revisar las tildes de `aplicacion/hoja/` antes del siguiente re-congelado. La referencia antigua a la línea 422 de `aplicacion/hoja.py` ya no vale, porque el archivo se partió (#189).
 - **Auditoría técnica, copias y R14 y R15:** preparar las copias v2 del SQL propuesto y del documento al tutor (H01, H04 y H05) es una tarea técnica pendiente. R14 y R15 van después de defender.
 - **D-1 pendiente:** la tarea 26 (TLS en la red local y cookie `Secure`) hay que probarla en la ventana real del programa. La tarea 17 está en parte: `scripts/medicion_ia` sigue fuera de `[tool.mypy] files`.
-- **Ventana de escritorio:** RNF-08 y RF-98 dicen «0 conexiones salientes», pero WebView2 abre conexiones a servicios de Microsoft ([bitácora V0](bitacora/2026-11-06-ventana-v0.md)). RF-98 mide la ventana, y la excepción no está declarada en el ERS. La prueba de la ventana (V5) va en el equipo de Eugenio y en el de la empresa.
-- **`aplicacion/revision.py`:** 999 líneas (comprobado el 2026-12-08). La guardia tiene tope en 1.000; conviene partirlo antes del siguiente cambio.
+- **Ventana de escritorio:** RNF-08 y RF-98 dicen «0 conexiones salientes», pero WebView2 abre conexiones a servicios de Microsoft ([bitácora V0](bitacora/2026-11-06-ventana-v0.md)). RF-98 mide la ventana, y la excepción no está declarada en el ERS. La prueba de la ventana (V5) se hace a mano en un equipo real, fuera de la CI.
+- **`aplicacion/revision.py`:** 999 líneas (comprobado el 2026-12-09, sin cambios). La guardia tiene tope en 1.000; conviene partirlo antes del siguiente cambio.
 - **Front, después de medir:** el [plan del front tras medir](planes/2026-11-25-plan-front-tras-medir.md) (unos 170 hallazgos de cinco auditorías) y lo que la rama del front dejó para después: B1-11; B1-12, solo si editar una celda con 500 filas tarda más de 200 ms; el plazo «Responder antes del» en las notificaciones; el código por correo (SMTP, C9b); una familia propia para cada insumo; y los gráficos de Riesgo, Mercado histórico y Producción en oscuro.
 - **Mejoras anotadas, sin fecha:**
   - «Versiones» y «Revisar» siguen sin el insumo en el rótulo del desglose (DS-75).
@@ -179,13 +194,14 @@ que solo cambiaban `requirements.txt` y se cierran con este retiro.
 - Los de arriba que tocan reglas selladas (`_num` y los mensajes del núcleo) esperan a un re-congelado.
 
 **Lo siguiente técnico**
-1. Ronda 3 de complejidad, lotes 4 a 7: de 61 a 40 o menos.
-2. Llevar los 31 requisitos sin prueba a 0.
-3. Construir las capacidades A y B, con sus pantallas.
-4. Corrida con la API real, al final, con el tope de gasto de su diseño.
-5. Expedientes de `core/` de la lista de arriba.
-6. Etiqueta `v2.0-tesis` al cerrar el código terminado.
-7. Dependabot: #178 cuando la CI de la interfaz pase; las mayores y lo que ignora `.github/dependabot.yml`, después de defender.
+1. Lote 12 (mypy estricto de `api/`): abrir su PR, pasar la CI y fusionarlo. Después, mypy de `aplicacion/` (295 errores) y de `core/` (160, con expediente).
+2. Llevar a 0 los 17 requisitos sin prueba (RF-226 a RF-242, al construirse la cadena con IA).
+3. H01 a H22 de la auditoría técnica, y el informe ISO/IEC 25010 con la evidencia de cada característica.
+4. Construir las capacidades A y B, con sus pantallas.
+5. Corrida con la API real, al final, con el tope de gasto de su diseño.
+6. Expedientes de `core/` de la lista de arriba, y #100 (`NUC-E1`) con el suyo antes de fusionar. Complejidad de `adapters/espacio/` en el próximo re-congelado.
+7. Etiqueta `v2.0-tesis` al cerrar el código terminado.
+8. Dependabot: #178 cuando la CI de la interfaz pase; las mayores y lo que ignora `.github/dependabot.yml`, después de defender.
 
 ## 8. Auditorías en paralelo
 
