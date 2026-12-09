@@ -985,3 +985,242 @@ def test_fmt_deja_intacto_el_contexto_del_calculo():
 def test_fmt_de_un_infinito_no_lanza(valor):
     """El `_fmt` anterior devolvía el texto del infinito; calcular los decimales antes lanzaba."""
     assert modulo_pdf._fmt(Decimal(valor)) == valor
+
+
+# --- Caracterización previa al refactor de `_regla_notas` y `leer_totales_impresos` ---------------
+# (lote 4, ronda 3). Los textos son los de la conducta actual, con coma decimal y punto de miles.
+
+
+def _de_notas(datos: bytes) -> list[tuple]:
+    """Los hallazgos de L10 que salen de las notas (precio pendiente y nota que contradice)."""
+    return [
+        (h.severidad, h.origen_ids, h.impacto, h.valor_observado, h.valor_esperado, h.descripcion)
+        for h in reglas_pdf_simple(leer_pdf_simple(datos, NOMBRE))
+        if h.descripcion.split(": ", 1)[0] in (PENDIENTE, NOTA)
+    ]
+
+
+_PRECIO_FIRME = "precio pendiente entregado como firme: "
+_COMO_FIRME = "; el total lo suma como precio firme"
+_DECLARA = (
+    "nota que contradice el total: una nota declara la mano de obra como el {pct} % del "
+    "presupuesto total y ningún renglón la incluye: la mano de obra declarada no está en el total"
+)
+_CIFRA = (
+    "; el TOTAL PRESUPUESTO (1.570,01) no la incluye. Lectura mínima: {pct} % del total impreso "
+    "= {impacto} (si el % es sobre el total con mano de obra, es más)"
+)
+
+
+def test_l10_por_confirmar_cuenta_como_pendiente_y_el_monto_va_entre_parentesis():
+    datos = limpio(
+        presupuesto=(FRISO_P, replace(PINTURA_P, resaltado=True)), notas=("Precio por confirmar",)
+    )
+    assert _de_notas(datos) == [
+        (
+            ADVERTENCIA,
+            (f"{P2}:item2",),
+            None,
+            D("125.01"),
+            None,
+            _PRECIO_FIRME
+            + "ítem 2 «Pintura de caucho» (125,01) está resaltado y una nota dice que ese precio "
+            "está «en veremos»" + _COMO_FIRME,
+        )
+    ]
+
+
+def test_l10_sin_resaltado_en_el_presupuesto_se_miran_los_computos_y_sin_total_no_hay_monto():
+    computos = limpio(
+        computos=(FRISO_C, replace(PINTURA_C, resaltado=True)), notas=("Pendiente de aprobación",)
+    )
+    sin_total = limpio(
+        presupuesto=(FRISO_P, replace(PINTURA_P, resaltado=True, total="")), notas=("en veremos",)
+    )
+    for datos, origen in ((computos, f"{P1}:item2"), (sin_total, f"{P2}:item2")):
+        assert _de_notas(datos) == [
+            (
+                ADVERTENCIA,
+                (origen,),
+                None,
+                None,
+                None,
+                _PRECIO_FIRME
+                + "ítem 2 «Pintura de caucho» está resaltado y una nota dice que ese precio está "
+                "«en veremos»" + _COMO_FIRME,
+            )
+        ]
+
+
+def test_l10_varios_resaltados_sin_nota_dan_un_info_cada_uno_en_orden():
+    datos = limpio(
+        presupuesto=(replace(FRISO_P, resaltado=True), replace(PINTURA_P, resaltado=True))
+    )
+    assert _de_notas(datos) == [
+        (
+            INFO,
+            (f"{P2}:item{n}",),
+            None,
+            None,
+            None,
+            _PRECIO_FIRME + f"ítem {n} «{nombre}» está resaltado y ninguna nota explica por qué",
+        )
+        for n, nombre in ((1, "Friso liso de paredes"), (2, "Pintura de caucho"))
+    ]
+
+
+def test_l10_nota_de_mano_de_obra_repetida_o_con_otra_grafia_cuenta_una_vez():
+    datos = limpio(
+        notas=(
+            "La mano de obra será el 50 % del presupuesto total",
+            "la mano de obra sera el 50 % del presupuesto total",
+        )
+    )
+    assert _de_notas(datos) == [
+        (
+            ERROR,
+            (NOTAS, f"{P2}:total"),
+            D("785.01"),
+            D("1570.01"),
+            D("2355.02"),
+            _DECLARA.format(pct="50") + _CIFRA.format(pct="50", impacto="785,01"),
+        )
+    ]
+
+
+def test_l10_mano_de_obra_sin_total_impreso_no_calcula_lectura_minima():
+    datos = limpio(
+        total_presupuesto=None, notas=("La mano de obra será el 20 % del presupuesto total",)
+    )
+    assert _de_notas(datos) == [
+        (ERROR, (NOTAS, f"{P2}:total"), None, None, None, _DECLARA.format(pct="20"))
+    ]
+
+
+def test_l10_cada_nota_de_mano_de_obra_da_su_error_y_el_porcentaje_decimal_se_lee_con_coma():
+    dos = limpio(notas=("Mano de obra 10 %", "Mano de obra 5 %"))
+    assert [(h[3], h[2], h[5]) for h in _de_notas(dos)] == [
+        (
+            D("1570.01"),
+            D("157.00"),
+            _DECLARA.format(pct="10") + _CIFRA.format(pct="10", impacto="157"),
+        ),
+        (
+            D("1570.01"),
+            D("78.50"),
+            _DECLARA.format(pct="5") + _CIFRA.format(pct="5", impacto="78,50"),
+        ),
+    ]
+    coma = limpio(notas=("La mano de obra es el 12,5 % del total",))
+    (hallazgo,) = _de_notas(coma)
+    assert (hallazgo[2], hallazgo[4]) == (D("196.25"), D("1766.26"))
+    assert hallazgo[5] == _DECLARA.format(pct="12,50") + _CIFRA.format(
+        pct="12,50", impacto="196,25"
+    )
+    assert _de_notas(limpio(notas=("La mano de obra no está incluida",))) == []
+
+
+def test_l10_nota_de_miscelaneos_sin_renglon_avisa_una_sola_vez_aunque_haya_dos_notas():
+    aviso = (
+        ADVERTENCIA,
+        (NOTAS,),
+        None,
+        None,
+        None,
+        "nota que contradice el total: una nota habla de los misceláneos y el presupuesto no "
+        "tiene renglón de misceláneos (¿nota copiada de otro presupuesto?)",
+    )
+    assert _de_notas(limpio(notas=("Misceláneos 5 % incluidos", "Micelaneos aparte"))) == [aviso]
+    con_renglon = limpio(
+        presupuesto=(FRISO_P, replace(PINTURA_P, descripcion="Misceláneos")),
+        notas=("Misceláneos 5 % incluidos",),
+    )
+    assert _de_notas(con_renglon) == []
+    sin_presupuesto = pdf_simple((FRISO_C,), "5", (), None, ("Misceláneos 5 %",))
+    assert _de_notas(sin_presupuesto) == []
+
+
+def _pdf_de_lineas(paginas: Sequence[Sequence[str]]) -> bytes:
+    """PDF ficticio con cada línea de texto tal cual, una por renglón, una lista por página."""
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf)
+    for lineas in paginas:
+        c.setFont("Helvetica", 10)
+        for k, linea in enumerate(lineas):
+            c.drawString(40, 760 - 16 * k, linea)
+        c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+_SUB = "TOTAL COSTO DE LA OBRA (SUB-TOTAL SIN IVA)"
+_TOT = "TOTAL PRESUPUESTO (USD)"
+_FORMA = ("subtotal", "iva", "total", "paginas", "pagina", "bloques", "opcion", "nota")
+
+
+def _totales(paginas: Sequence[Sequence[str]]) -> tuple:
+    t = leer_totales_impresos(_pdf_de_lineas(paginas), NOMBRE)
+    return tuple(getattr(t, campo) for campo in _FORMA)
+
+
+def test_l11_el_monto_puede_estar_en_la_linea_siguiente_y_los_porcentajes_se_saltan():
+    siguiente = [[_SUB, "$4,358.21", "IVA 16%", "$697.31", _TOT, "$5,055.52"]]
+    assert _totales(siguiente) == (D("4358.21"), D("697.31"), D("5055.52"), 1, 1, 1, "", "")
+    con_porcentaje = [[_SUB + " $100.00", "IVA 16% $16.00 100.0%", _TOT + " $116.00"]]
+    assert _totales(con_porcentaje) == (D("100.00"), D("16.00"), D("116.00"), 1, 1, 1, "", "")
+
+
+def test_l11_sin_bloque_de_totales_lo_dice_y_un_rotulo_sin_monto_no_abre_bloque():
+    sin = (None, None, None, 2, None, 0, "", "sin bloque de totales")
+    assert _totales([["nada que ver"], ["otra pagina"]]) == sin
+    assert _totales([["IVA 16%"]]) == (None, None, None, 1, None, 0, "", "sin bloque de totales")
+
+
+def test_l11_la_portada_repetida_cuenta_como_un_bloque_y_se_toma_la_ultima_pagina():
+    bloque = [_SUB + " $100.00", "IVA 16% $16.00", _TOT + " $116.00"]
+    assert _totales([bloque, bloque]) == (D("100.00"), D("16.00"), D("116.00"), 2, 2, 1, "", "")
+
+
+def test_l11_un_campo_repetido_o_un_iva_antes_del_subtotal_abren_otro_bloque():
+    dos_totales = _totales([[_TOT + " $100.00", _TOT + " $200.00"]])
+    assert dos_totales == (
+        None,
+        None,
+        D("200.00"),
+        1,
+        1,
+        2,
+        "",
+        "el PDF trae 2 bloques de totales distintos: sin rótulo (p. 1: sin IVA —), sin rótulo "
+        "(p. 1: sin IVA —); se toma el último (p. 1)",
+    )
+    iva_primero = _totales([["IVA 16% $50.00", _SUB + " $300.00"]])
+    assert iva_primero == (
+        D("300.00"),
+        None,
+        None,
+        1,
+        1,
+        2,
+        "",
+        "el PDF trae 2 bloques de totales distintos: sin rótulo (p. 1: sin IVA —), sin rótulo "
+        "(p. 1: sin IVA 300); se toma el último (p. 1)",
+    )
+
+
+def test_l11_dos_opciones_distintas_dicen_cual_se_toma_y_en_que_pagina():
+    paginas = [
+        ["OPCIÓN A", _SUB + " $100.00", _TOT + " $116.00"],
+        ["OPCIÓN B", _SUB + " $200.00", _TOT + " $232.00"],
+    ]
+    assert _totales(paginas) == (
+        D("200.00"),
+        None,
+        D("232.00"),
+        2,
+        2,
+        2,
+        "OPCIÓN B",
+        "el PDF trae 2 bloques de totales distintos: OPCIÓN A (p. 1: sin IVA 100), OPCIÓN B "
+        "(p. 2: sin IVA 200); se toma el último (p. 2)",
+    )

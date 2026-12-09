@@ -186,3 +186,109 @@ def test_el_cuerpo_por_partes_de_mas_del_tope_en_una_ruta_con_cuerpo_json_es_413
 
 def test_el_tope_de_la_api_es_20_mib() -> None:
     assert proteccion.LIMITE_CUERPO == 20_971_520
+
+
+# --- Caracterización previa al refactor de `LimiteDeCuerpo.__call__` (lote 4, ronda 3) -----------
+
+
+async def _correr(app, scope: dict, mensajes: list[dict]) -> tuple[list[dict], int]:
+    """Llama al ASGI a mano: devuelve lo que se envió y cuántos mensajes de entrada se leyeron."""
+    enviados: list[dict] = []
+    pendientes = list(mensajes)
+    leidos = 0
+
+    async def receive() -> dict:
+        nonlocal leidos
+        leidos += 1
+        return pendientes.pop(0)
+
+    async def send(mensaje: dict) -> None:
+        enviados.append(mensaje)
+
+    await app(scope, receive, send)
+    return enviados, leidos
+
+
+def _cuerpo_de(mensajes: list[dict]) -> bytes:
+    return b"".join(m.get("body", b"") for m in mensajes if m["type"] == "http.response.body")
+
+
+def test_content_length_mentiroso_o_ilegible_no_evita_el_conteo_de_bytes() -> None:
+    import asyncio
+
+    async def lee_todo(scope, receive, send):
+        total = 0
+        while True:
+            mensaje = await receive()
+            total += len(mensaje.get("body", b""))
+            if not mensaje.get("more_body"):
+                break
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": str(total).encode()})
+
+    app = proteccion.LimiteDeCuerpo(lee_todo, limite=10)
+    llegada = [
+        {"type": "http.request", "body": b"x" * 6, "more_body": True},
+        {"type": "http.request", "body": b"x" * 5, "more_body": False},
+    ]
+    for declarado in (b"5", b"abc", b"-1", b""):  # miente (5), no es número, negativo o vacío
+        scope = {"type": "http", "headers": [(b"content-length", declarado)]}
+        enviados, _ = asyncio.run(_correr(app, scope, list(llegada)))
+        assert enviados[0]["status"] == 413, declarado
+        assert _cuerpo_de(enviados) == '{"detalle":"El envío pasa del máximo de 20 MB."}'.encode()
+    sin_cabecera = {"type": "http", "headers": []}
+    enviados, _ = asyncio.run(_correr(app, sin_cabecera, list(llegada)))
+    assert enviados[0]["status"] == 413
+
+
+def test_un_content_length_declarado_de_mas_se_rechaza_sin_leer_el_cuerpo() -> None:
+    import asyncio
+
+    async def no_debe_correr(scope, receive, send):  # pragma: no cover - no debe llamarse
+        raise AssertionError("la aplicación no debe verse")
+
+    app = proteccion.LimiteDeCuerpo(no_debe_correr, limite=10)
+    scope = {"type": "http", "headers": [(b"content-length", b"11")]}
+    enviados, leidos = asyncio.run(_correr(app, scope, []))
+    assert leidos == 0 and enviados[0]["status"] == 413
+    exacto = {"type": "http", "headers": [(b"content-length", b"10")]}
+    with pytest.raises(AssertionError):  # 10 = límite: sí llega a la aplicación
+        asyncio.run(_correr(app, exacto, []))
+
+
+def test_lo_que_no_es_http_pasa_sin_contar_nada() -> None:
+    import asyncio
+
+    vistos: list[str] = []
+
+    async def aplicacion(scope, receive, send):
+        vistos.append(scope["type"])
+        mensaje = await receive()
+        vistos.append(str(len(mensaje["bytes"])))
+
+    app = proteccion.LimiteDeCuerpo(aplicacion, limite=1)
+    asyncio.run(
+        _correr(
+            app,
+            {"type": "websocket", "headers": []},
+            [{"type": "websocket.receive", "bytes": b"xxxx"}],
+        )
+    )
+    assert vistos == ["websocket", "4"]
+
+
+def test_si_la_respuesta_ya_empezo_al_pasarse_del_tope_no_se_inyecta_un_413() -> None:
+    import asyncio
+
+    async def empieza_y_lee(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        while True:
+            mensaje = await receive()
+            if not mensaje.get("more_body"):
+                break
+
+    app = proteccion.LimiteDeCuerpo(empieza_y_lee, limite=3)
+    llegada = [{"type": "http.request", "body": b"xxxx", "more_body": False}]
+    enviados, _ = asyncio.run(_correr(app, {"type": "http", "headers": []}, llegada))
+    assert [m["type"] for m in enviados] == ["http.response.start"]
+    assert enviados[0]["status"] == 200  # lo ya enviado se respeta: no hay segundo start

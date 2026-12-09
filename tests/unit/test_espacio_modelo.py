@@ -310,3 +310,116 @@ def test_el_modelo_no_usa_float():
     import adapters.espacio.modelo as modelo
 
     assert "float(" not in Path(modelo.__file__).read_text(encoding="utf-8")
+
+
+# --- Caracterización previa al refactor de `_exigir_referencias` (lote 4, ronda 3) --------------
+
+
+def _fuente(**cambios):
+    datos = {
+        "id": "F",
+        "especialidad": Especialidad.AGUA,
+        "tipo": TipoFuente.MONTANTE_AGUA,
+        "ambiente_id": "A",
+        "posicion": Coord(D("0"), D("0"), D("0")),
+        "origen_id": "O1",
+    }
+    datos.update(cambios)
+    return Fuente(**datos)
+
+
+def _circuito(**cambios):
+    datos = {
+        "id": "C1",
+        "tablero": "T1",
+        "numero": 1,
+        "conductores": (1, 1, 1),
+        "calibre": "12 AWG",
+        "puntos_maximos": 8,
+        "orden": (),
+    }
+    datos.update(cambios)
+    return Circuito(**datos)
+
+
+def _espacio_con(**filas):
+    base = {"origenes": (_origen(),), "ambientes": (_ambiente(),)}
+    return Espacio(**{**base, **filas})
+
+
+@pytest.mark.parametrize(
+    ("filas", "mensaje"),
+    [
+        (
+            {"fuentes": (_fuente(ambiente_id="Z"),)},
+            "la fuente 'F' cita un ambiente inexistente: 'Z'",
+        ),
+        ({"puntos": (_punto(ambiente_id="Z"),)}, "el punto 'P' cita un ambiente inexistente: 'Z'"),
+        ({"puntos": (_punto(fuente_id="F9"),)}, "el punto 'P' cita una fuente inexistente: 'F9'"),
+        (
+            {"puntos": (_punto(circuito_id="C9"),)},
+            "el punto 'P' cita un circuito inexistente: 'C9'",
+        ),
+        (
+            {"circuitos": (_circuito(orden=("P1", "P9")),), "puntos": (_punto(id="P1"),)},
+            "el circuito 'C1' cita un punto inexistente: 'P9'",
+        ),
+        (
+            {"recorridos": (Recorrido(id="R", punto_id="X", modo=ModoRecorrido.PROPUESTO),)},
+            "el recorrido 'R' cita un punto inexistente: 'X'",
+        ),
+        (
+            {"recorridos": (Recorrido(id="R", circuito_id="C9", modo=ModoRecorrido.PROPUESTO),)},
+            "el recorrido 'R' cita un circuito inexistente: 'C9'",
+        ),
+    ],
+)
+def test_cada_referencia_inexistente_dice_quien_cita_que_y_cual(filas, mensaje):
+    with pytest.raises(ValueError) as error:
+        _espacio_con(**filas)
+    assert str(error.value) == mensaje
+
+
+def test_las_referencias_existentes_y_las_opcionales_vacias_se_aceptan():
+    espacio = _espacio_con(
+        fuentes=(_fuente(),),
+        circuitos=(_circuito(orden=("P",)),),
+        puntos=(_punto(fuente_id="F", circuito_id="C1"),),
+        recorridos=(
+            Recorrido(id="R1", punto_id="P", modo=ModoRecorrido.PROPUESTO),
+            Recorrido(id="R2", circuito_id="C1", modo=ModoRecorrido.PROPUESTO),
+        ),
+    )
+    assert len(espacio.recorridos) == 2
+    assert _espacio_con(puntos=(_punto(),)).puntos[0].fuente_id is None  # sin fuente ni circuito
+
+
+def test_con_varias_referencias_rotas_gana_la_primera_en_el_orden_de_la_revision():
+    """Orden: fuentes, puntos (ambiente, fuente, circuito), circuitos y recorridos."""
+    roto = {
+        "fuentes": (_fuente(ambiente_id="Z"),),
+        "puntos": (_punto(ambiente_id="Y", fuente_id="F9", circuito_id="C9"),),
+        "circuitos": (_circuito(orden=("P9",)),),
+        "recorridos": (Recorrido(id="R", punto_id="X", modo=ModoRecorrido.PROPUESTO),),
+    }
+    esperados = [
+        "la fuente 'F' cita un ambiente inexistente: 'Z'",
+        "el punto 'P' cita un ambiente inexistente: 'Y'",
+        "el punto 'P' cita una fuente inexistente: 'F9'",
+        "el punto 'P' cita un circuito inexistente: 'C9'",
+        "el circuito 'C1' cita un punto inexistente: 'P9'",
+        "el recorrido 'R' cita un punto inexistente: 'X'",
+    ]
+    arreglos = [
+        {},
+        {"fuentes": ()},
+        {"fuentes": (_fuente(),), "puntos": (_punto(fuente_id="F9", circuito_id="C9"),)},
+        {"fuentes": (_fuente(),), "puntos": (_punto(circuito_id="C9"),)},
+        {"fuentes": (_fuente(),), "puntos": ()},
+        {"fuentes": (_fuente(),), "puntos": (), "circuitos": ()},
+    ]
+    for esperado, arreglo in zip(esperados, arreglos, strict=True):
+        filas = {**roto, **arreglo}
+        with pytest.raises(ValueError) as error:
+            _espacio_con(**filas)
+        assert str(error.value) == esperado

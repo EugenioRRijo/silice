@@ -37,6 +37,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from io import BytesIO
+from typing import Any
 from xml.sax.saxutils import escape
 
 from aplicacion import frentes, hoja_vista
@@ -290,9 +291,7 @@ def _parametros(vivo: BorradorVivo) -> str:
     )
 
 
-def _tabla(
-    grupo: hoja_vista.GrupoDeApu, desperdicios: Sequence[DesperdicioDeLinea]
-) -> TablaDeApu:
+def _tabla(grupo: hoja_vista.GrupoDeApu, desperdicios: Sequence[DesperdicioDeLinea]) -> TablaDeApu:
     """Un rubro del APU. En Materiales con alguna traza, como la pestaña APU: «Cantidad» es la
     neta de la línea con traza, y tras ella van «Desperdicio (%)» y «Cantidad con desperdicio» (la
     que multiplica el precio); una línea sin traza deja esas dos vacías."""
@@ -424,48 +423,59 @@ def _limpio(texto: str) -> str:
     return _PROHIBIDOS.sub("�", texto)
 
 
-def pdf_en_bytes(documento: DocumentoPdf) -> bytes:
-    """El PDF del documento, en carta vertical. Todo texto de la persona se escapa: un «<b>» en una
-    descripción se ve tal cual, no se interpreta."""
-    from reportlab.lib import colors
-    from reportlab.lib.enums import TA_RIGHT
-    from reportlab.lib.pagesizes import letter
-    from reportlab.lib.styles import ParagraphStyle
-    from reportlab.lib.units import cm
-    from reportlab.pdfgen.canvas import Canvas
-    from reportlab.platypus import (
-        KeepTogether,
-        PageBreak,
-        Paragraph,
-        SimpleDocTemplate,
-        Spacer,
-        Table,
-        TableStyle,
-    )
+@dataclass(frozen=True, slots=True)
+class _Estilos:
+    """Los estilos de párrafo del PDF (reportlab se importa al armarlos, no al cargar el módulo)."""
 
-    _registrar_letras()
-    e = documento.encabezado
-    moneda = _limpio(e.moneda)
+    normal: Any
+    celda: Any
+    negrita: Any
+    derecha: Any
+    titulo_derecha: Any
+    titulo: Any
+    subtitulo: Any
+    rotulo: Any
+
+
+def _estilos() -> _Estilos:
+    from reportlab.lib.enums import TA_RIGHT
+    from reportlab.lib.styles import ParagraphStyle
+
     normal = ParagraphStyle("normal", fontName=_LETRA, fontSize=8, leading=10)
     # un código largo se parte en su guion, no a media palabra (D3)
     celda = ParagraphStyle("celda", parent=normal, fontSize=7.5, leading=9, embeddedHyphenation=1)
     negrita = ParagraphStyle("negrita", parent=celda, fontName=_NEGRITA)
-    derecha = ParagraphStyle("derecha", parent=celda, alignment=TA_RIGHT)
-    titulo_derecha = ParagraphStyle("titulo_derecha", parent=negrita, alignment=TA_RIGHT)
-    titulo = ParagraphStyle("titulo", parent=normal, fontName=_NEGRITA, fontSize=15, leading=19)
-    subtitulo = ParagraphStyle("sub", parent=normal, fontName=_NEGRITA, fontSize=11, leading=14)
-    rotulo = ParagraphStyle("rotulo", parent=normal, fontName=_NEGRITA, fontSize=9, leading=12)
+    return _Estilos(
+        normal=normal,
+        celda=celda,
+        negrita=negrita,
+        derecha=ParagraphStyle("derecha", parent=celda, alignment=TA_RIGHT),
+        titulo_derecha=ParagraphStyle("titulo_derecha", parent=negrita, alignment=TA_RIGHT),
+        titulo=ParagraphStyle("titulo", parent=normal, fontName=_NEGRITA, fontSize=15, leading=19),
+        subtitulo=ParagraphStyle("sub", parent=normal, fontName=_NEGRITA, fontSize=11, leading=14),
+        rotulo=ParagraphStyle("rotulo", parent=normal, fontName=_NEGRITA, fontSize=9, leading=12),
+    )
 
-    def p(texto: str, estilo=celda) -> Paragraph:
-        return Paragraph(_NUMERO_Y_PORCIENTO.sub(_ESPACIO_DURO, escape(_limpio(texto))), estilo)
 
-    def titulos(textos: Sequence[str], desde: int) -> list[Paragraph]:
-        """Los encabezados de una tabla como párrafos: se parten en líneas en vez de pisar la
-        columna vecina; a la derecha desde la columna `desde`, como sus cifras."""
-        return [p(x, titulo_derecha if i >= desde else negrita) for i, x in enumerate(textos)]
+def _parrafo(texto: str, estilo: Any) -> Any:
+    from reportlab.platypus import Paragraph
 
-    ancho = letter[0] - 3 * cm
-    base = [
+    return Paragraph(_NUMERO_Y_PORCIENTO.sub(_ESPACIO_DURO, escape(_limpio(texto))), estilo)
+
+
+def _titulos(textos: Sequence[str], desde: int, estilos: _Estilos) -> list[Any]:
+    """Los encabezados de una tabla como párrafos: se parten en líneas en vez de pisar la columna
+    vecina; a la derecha desde la columna `desde`, como sus cifras."""
+    return [
+        _parrafo(x, estilos.titulo_derecha if i >= desde else estilos.negrita)
+        for i, x in enumerate(textos)
+    ]
+
+
+def _estilo_base_de_tabla() -> list[tuple]:
+    from reportlab.lib import colors
+
+    return [
         ("FONT", (0, 0), (-1, -1), _LETRA, 7.5),
         ("FONT", (0, 0), (-1, 0), _NEGRITA, 7.5),
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e0e0e0")),
@@ -475,140 +485,181 @@ def pdf_en_bytes(documento: DocumentoPdf) -> bytes:
         ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
     ]
 
-    def encabezado() -> list:
-        partes = [
-            p(e.titulo, titulo),
-            p(e.obra, subtitulo),
-            Spacer(1, 4),
-            p(e.version, normal),
-            p(f"Fecha del presupuesto: {e.fecha}", normal),
-            p(f"Emitido el {e.emitido}", normal),
-            p(f"Moneda: {e.moneda}", normal),
-        ]
-        partes += [p(nota, normal) for nota in e.notas]
-        return [*partes, Spacer(1, 10)]
 
-    def presupuesto() -> list:
-        # simulación de D3: el código y la unidad «unidad» caben enteros; los montos se ciñen
-        anchos = [0.8 * cm, 3.0 * cm, 5.6 * cm, 1.5 * cm, 1.9 * cm, 2.9 * cm, 2.8 * cm]
-        filas: list[list] = [
-            titulos(
-                [
-                    "N°",
-                    "Código",
-                    "Descripción",
-                    "Unidad",
-                    "Cantidad",
-                    f"Precio unitario ({moneda})",
-                    f"Total ({moneda})",
-                ],
-                desde=4,
-            )
-        ]
-        estilo = list(base) + [("ALIGN", (4, 0), (-1, -1), "RIGHT")]
-        hay = any(g.renglones for g in documento.grupos)
-        if not hay:
-            filas.append([p(SIN_RENGLONES), "", "", "", "", "", ""])
-            estilo.append(("SPAN", (0, 1), (-1, 1)))
-        for grupo in documento.grupos if hay else ():
-            if grupo.titulo:
-                filas.append([p(grupo.titulo, negrita), "", "", "", "", "", ""])
-                estilo.append(("SPAN", (0, len(filas) - 1), (-1, len(filas) - 1)))
-            for r in grupo.renglones:
-                filas.append(
-                    [
-                        r.numero,
-                        p(r.partida),
-                        p(r.descripcion),
-                        p(unidad_escrita(r.unidad)),
-                        p(r.cantidad, derecha),
-                        r.precio_unitario,
-                        r.total,
-                    ]
-                )
-            if grupo.subtotal is not None:
-                filas.append(
-                    [
-                        p(_rotulo_del_subtotal(grupo.titulo), negrita),
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        grupo.subtotal,
-                    ]
-                )
-                n = len(filas) - 1
-                estilo += [("SPAN", (0, n), (-2, n)), ("FONT", (-1, n), (-1, n), _NEGRITA, 7.5)]
-        tabla = Table(filas, colWidths=anchos, repeatRows=1)
-        tabla.setStyle(TableStyle(estilo))
-        totales = Table(
-            [
-                [p(t.concepto, negrita), p(f"{t.monto} {moneda}", derecha)]
-                for t in documento.totales
-            ],
-            colWidths=[5 * cm, 4 * cm],
-            hAlign="RIGHT",
-        )
-        totales.setStyle(TableStyle([("LINEABOVE", (0, -1), (-1, -1), 0.75, colors.black)]))
-        notas = [p(n, normal) for n in documento.notas_finales]
-        return [tabla, Spacer(1, 8), KeepTogether([totales]), Spacer(1, 8), *notas]
+def _encabezado_del_pdf(e: Encabezado, estilos: _Estilos) -> list[Any]:
+    from reportlab.platypus import Spacer
 
-    def apu(a: ApuDelPdf) -> list:
-        partes = [
-            p(TITULO_APU, subtitulo),
-            p(f"{a.codigo} · {a.descripcion}", rotulo),
-            p(
-                f"Unidad: {unidad_escrita(a.unidad)} · Rendimiento: {a.rendimiento} "
-                f"{unidad_escrita(a.unidad)} por día",
-                normal,
-            ),
-            p(a.parametros, normal),
-            Spacer(1, 6),
-        ]
-        for t in a.tablas:
-            columnas = len(t.columnas)
-            filas: list[list] = [titulos(t.columnas, desde=1)]
-            unidad = t.columnas.index("Unidad") if "Unidad" in t.columnas else None
-            estilo = list(base) + [("ALIGN", (1, 0), (-1, -1), "RIGHT")]
-            if not t.filas:
-                filas.append([p(SIN_LINEAS)] + [""] * (columnas - 1))
-                estilo.append(("SPAN", (0, 1), (-1, 1)))
-            filas += [
+    normal = estilos.normal
+    partes = [
+        _parrafo(e.titulo, estilos.titulo),
+        _parrafo(e.obra, estilos.subtitulo),
+        Spacer(1, 4),
+        _parrafo(e.version, normal),
+        _parrafo(f"Fecha del presupuesto: {e.fecha}", normal),
+        _parrafo(f"Emitido el {e.emitido}", normal),
+        _parrafo(f"Moneda: {e.moneda}", normal),
+    ]
+    partes += [_parrafo(nota, normal) for nota in e.notas]
+    return [*partes, Spacer(1, 10)]
+
+
+def _filas_de_los_grupos(
+    grupos: Sequence[Grupo], estilos: _Estilos
+) -> tuple[list[list], list[tuple]]:
+    """Las filas de la tabla del presupuesto (título, renglones y subtotal de cada grupo) y los
+    estilos que piden; sin ningún renglón en ningún grupo, la fila que lo dice."""
+    filas: list[list] = []
+    estilo: list[tuple] = []
+    if not any(g.renglones for g in grupos):
+        filas.append([_parrafo(SIN_RENGLONES, estilos.celda), "", "", "", "", "", ""])
+        estilo.append(("SPAN", (0, 1), (-1, 1)))
+        return filas, estilo
+    for grupo in grupos:
+        # el índice de fila cuenta la de encabezado que antecede a `filas`
+        if grupo.titulo:
+            filas.append([_parrafo(grupo.titulo, estilos.negrita), "", "", "", "", "", ""])
+            n = len(filas)
+            estilo.append(("SPAN", (0, n), (-1, n)))
+        for r in grupo.renglones:
+            filas.append(
                 [
-                    p(c) if i == 0 else unidad_escrita(c) if i == unidad else c
-                    for i, c in enumerate(f)
+                    r.numero,
+                    _parrafo(r.partida, estilos.celda),
+                    _parrafo(r.descripcion, estilos.celda),
+                    _parrafo(unidad_escrita(r.unidad), estilos.celda),
+                    _parrafo(r.cantidad, estilos.derecha),
+                    r.precio_unitario,
+                    r.total,
                 ]
-                for f in t.filas
-            ]
-            filas.append([p(POR_UNIDAD, negrita)] + [""] * (columnas - 2) + [f"{t.subtotal}"])
-            n = len(filas) - 1
+            )
+        if grupo.subtotal is not None:
+            filas.append(
+                [
+                    _parrafo(_rotulo_del_subtotal(grupo.titulo), estilos.negrita),
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    grupo.subtotal,
+                ]
+            )
+            n = len(filas)
             estilo += [("SPAN", (0, n), (-2, n)), ("FONT", (-1, n), (-1, n), _NEGRITA, 7.5)]
-            resto = (ancho - 7.5 * cm) / max(columnas - 1, 1)
-            tabla = Table(filas, colWidths=[7.5 * cm] + [resto] * (columnas - 1), repeatRows=1)
-            tabla.setStyle(TableStyle(estilo))
-            partes += [p(t.rotulo, rotulo), tabla, Spacer(1, 6)]
-        cierre = Table(
-            [[p(c.concepto, celda), p(f"{c.monto} {moneda}", derecha)] for c in a.cierre],
-            colWidths=[6 * cm, 4 * cm],
-            hAlign="RIGHT",
-        )
-        cierre.setStyle(TableStyle([("LINEABOVE", (0, -1), (-1, -1), 0.75, colors.black)]))
-        return [*partes, p("Cierre", rotulo), cierre]
+    return filas, estilo
 
-    historia = encabezado()
-    if documento.grupos or documento.totales:
-        historia += presupuesto()
-    for n, a in enumerate(documento.apus):
-        if n or documento.grupos or documento.totales:
-            historia.append(PageBreak())
-        historia += apu(a)
 
-    pie = _limpio(f"Sílice · {e.obra} · {e.version}")
+def _presupuesto_del_pdf(documento: DocumentoPdf, moneda: str, estilos: _Estilos) -> list[Any]:
+    from reportlab.lib import colors
+    from reportlab.lib.units import cm
+    from reportlab.platypus import KeepTogether, Spacer, Table, TableStyle
+
+    # simulación de D3: el código y la unidad «unidad» caben enteros; los montos se ciñen
+    anchos = [0.8 * cm, 3.0 * cm, 5.6 * cm, 1.5 * cm, 1.9 * cm, 2.9 * cm, 2.8 * cm]
+    encabezados = _titulos(
+        [
+            "N°",
+            "Código",
+            "Descripción",
+            "Unidad",
+            "Cantidad",
+            f"Precio unitario ({moneda})",
+            f"Total ({moneda})",
+        ],
+        4,
+        estilos,
+    )
+    filas_de_grupos, estilo_de_grupos = _filas_de_los_grupos(documento.grupos, estilos)
+    estilo = _estilo_base_de_tabla() + [("ALIGN", (4, 0), (-1, -1), "RIGHT")] + estilo_de_grupos
+    tabla = Table([encabezados, *filas_de_grupos], colWidths=anchos, repeatRows=1)
+    tabla.setStyle(TableStyle(estilo))
+    totales = Table(
+        [
+            [
+                _parrafo(t.concepto, estilos.negrita),
+                _parrafo(f"{t.monto} {moneda}", estilos.derecha),
+            ]
+            for t in documento.totales
+        ],
+        colWidths=[5 * cm, 4 * cm],
+        hAlign="RIGHT",
+    )
+    totales.setStyle(TableStyle([("LINEABOVE", (0, -1), (-1, -1), 0.75, colors.black)]))
+    notas = [_parrafo(n, estilos.normal) for n in documento.notas_finales]
+    return [tabla, Spacer(1, 8), KeepTogether([totales]), Spacer(1, 8), *notas]
+
+
+def _fila_de_linea_de_apu(fila: Sequence[str], unidad: int | None, estilos: _Estilos) -> list:
+    return [
+        _parrafo(c, estilos.celda) if i == 0 else unidad_escrita(c) if i == unidad else c
+        for i, c in enumerate(fila)
+    ]
+
+
+def _tabla_del_apu(t: TablaDeApu, estilos: _Estilos) -> list[Any]:
+    from reportlab.lib.pagesizes import letter
+    from reportlab.lib.units import cm
+    from reportlab.platypus import Spacer, Table, TableStyle
+
+    ancho = letter[0] - 3 * cm
+    columnas = len(t.columnas)
+    filas: list[list] = [_titulos(t.columnas, 1, estilos)]
+    unidad = t.columnas.index("Unidad") if "Unidad" in t.columnas else None
+    estilo = _estilo_base_de_tabla() + [("ALIGN", (1, 0), (-1, -1), "RIGHT")]
+    if not t.filas:
+        filas.append([_parrafo(SIN_LINEAS, estilos.celda)] + [""] * (columnas - 1))
+        estilo.append(("SPAN", (0, 1), (-1, 1)))
+    filas += [_fila_de_linea_de_apu(f, unidad, estilos) for f in t.filas]
+    filas.append(
+        [_parrafo(POR_UNIDAD, estilos.negrita)] + [""] * (columnas - 2) + [f"{t.subtotal}"]
+    )
+    n = len(filas) - 1
+    estilo += [("SPAN", (0, n), (-2, n)), ("FONT", (-1, n), (-1, n), _NEGRITA, 7.5)]
+    resto = (ancho - 7.5 * cm) / max(columnas - 1, 1)
+    tabla = Table(filas, colWidths=[7.5 * cm] + [resto] * (columnas - 1), repeatRows=1)
+    tabla.setStyle(TableStyle(estilo))
+    return [_parrafo(t.rotulo, estilos.rotulo), tabla, Spacer(1, 6)]
+
+
+def _apu_del_pdf(a: ApuDelPdf, moneda: str, estilos: _Estilos) -> list[Any]:
+    from reportlab.lib import colors
+    from reportlab.lib.units import cm
+    from reportlab.platypus import Spacer, Table, TableStyle
+
+    partes = [
+        _parrafo(TITULO_APU, estilos.subtitulo),
+        _parrafo(f"{a.codigo} · {a.descripcion}", estilos.rotulo),
+        _parrafo(
+            f"Unidad: {unidad_escrita(a.unidad)} · Rendimiento: {a.rendimiento} "
+            f"{unidad_escrita(a.unidad)} por día",
+            estilos.normal,
+        ),
+        _parrafo(a.parametros, estilos.normal),
+        Spacer(1, 6),
+    ]
+    for t in a.tablas:
+        partes += _tabla_del_apu(t, estilos)
+    cierre = Table(
+        [
+            [_parrafo(c.concepto, estilos.celda), _parrafo(f"{c.monto} {moneda}", estilos.derecha)]
+            for c in a.cierre
+        ],
+        colWidths=[6 * cm, 4 * cm],
+        hAlign="RIGHT",
+    )
+    cierre.setStyle(TableStyle([("LINEABOVE", (0, -1), (-1, -1), 0.75, colors.black)]))
+    return [*partes, _parrafo("Cierre", estilos.rotulo), cierre]
+
+
+def _lienzo_numerado(pie: str) -> type:
+    """El lienzo que numera «Página n de N»: guarda las páginas y las dibuja al final, cuando ya
+    se sabe N."""
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import letter
+    from reportlab.lib.units import cm
+    from reportlab.pdfgen.canvas import Canvas
 
     class _Numerado(Canvas):
-        """«Página n de N»: las páginas se guardan y se numeran al final, cuando ya se sabe N."""
-
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)
             self._paginas: list[dict] = []
@@ -628,6 +679,28 @@ def pdf_en_bytes(documento: DocumentoPdf) -> bytes:
                 super().showPage()
             super().save()
 
+    return _Numerado
+
+
+def pdf_en_bytes(documento: DocumentoPdf) -> bytes:
+    """El PDF del documento, en carta vertical. Todo texto de la persona se escapa: un «<b>» en una
+    descripción se ve tal cual, no se interpreta."""
+    from reportlab.lib.pagesizes import letter
+    from reportlab.lib.units import cm
+    from reportlab.platypus import PageBreak, SimpleDocTemplate
+
+    _registrar_letras()
+    e = documento.encabezado
+    moneda = _limpio(e.moneda)
+    estilos = _estilos()
+    historia = _encabezado_del_pdf(e, estilos)
+    if documento.grupos or documento.totales:
+        historia += _presupuesto_del_pdf(documento, moneda, estilos)
+    for n, a in enumerate(documento.apus):
+        if n or documento.grupos or documento.totales:
+            historia.append(PageBreak())
+        historia += _apu_del_pdf(a, moneda, estilos)
+    pie = _limpio(f"Sílice · {e.obra} · {e.version}")
     salida = BytesIO()
     SimpleDocTemplate(
         salida,
@@ -639,5 +712,5 @@ def pdf_en_bytes(documento: DocumentoPdf) -> bytes:
         title=_limpio(f"{e.titulo} · {e.obra}"),
         author="Sílice",
         creator="Sílice",
-    ).build(historia, canvasmaker=_Numerado)
+    ).build(historia, canvasmaker=_lienzo_numerado(pie))
     return salida.getvalue()

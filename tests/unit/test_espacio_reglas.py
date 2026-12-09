@@ -554,3 +554,135 @@ def test_of001_bano_con_drenaje_conjunto_exacto_de_hallazgos():
         "esp_puntos:P2",
         "esp_segmentos:F1|0.000,0.000,0.000|0.000,0.000,2.500",
     ]
+
+
+# --- Caracterización previa al refactor de `_hallazgos_r8` y `_hallazgos_r9` (lote 4, ronda 3) --
+
+
+@pytest.mark.parametrize(
+    ("sobre", "detalle"),
+    [
+        (SobrescrituraSegmento(clave=CLAVE_VERTICAL, diametro='3/4"'), " (diametro 3/4)"),
+        (SobrescrituraSegmento(clave=CLAVE_VERTICAL, empotrado=False), " (empotrado no)"),
+        (SobrescrituraSegmento(clave=CLAVE_VERTICAL, empotrado=True), " (empotrado si)"),
+        (SobrescrituraSegmento(clave=CLAVE_VERTICAL), ""),
+    ],
+)
+def test_r8_la_sobrescritura_dice_solo_lo_que_fijo(sobre, detalle):
+    assert r8(minimo(sobrescrituras=(sobre,))) == [
+        hallazgo(
+            "R8",
+            Severidad.ADVERTENCIA,
+            f"esp_segmentos:{CLAVE_VERTICAL}",
+            f"segmento {CLAVE_VERTICAL}: fijado a mano{detalle}",
+        )
+    ]
+
+
+def test_r8_orden_de_emision_ambientes_fuentes_puntos_circuitos_y_sobrescrituras():
+    base = minimo()
+    supuestos = {
+        "ambientes": tuple(replace(f, origen_id="SUP") for f in base.ambientes),
+        "fuentes": tuple(replace(f, origen_id="SUP") for f in base.fuentes),
+        "puntos": tuple(replace(f, origen_id="SUP") for f in base.puntos),
+    }
+    sobre = SobrescrituraSegmento(clave=CLAVE_VERTICAL, empotrado=True)
+    espacio = replace(base, **supuestos, sobrescrituras=(sobre,))
+    assert [h.origen_ids[0] for h in r8(espacio)] == [
+        "esp_ambientes:A",
+        "esp_fuentes:F",
+        "esp_puntos:P",
+        f"esp_segmentos:{CLAVE_VERTICAL}",
+    ]
+
+
+def test_r8_sin_origen_registrado_la_fila_solo_da_el_error_aunque_tenga_altura_pendiente():
+    pendiente = punto(origen="NO-EXISTE", especificaciones={"altura": "pendiente"})
+    assert r8(minimo(puntos=(pendiente,))) == [
+        hallazgo(
+            "R8",
+            Severidad.ERROR,
+            "esp_puntos:P",
+            "punto P: origen no registrado (origen_id 'NO-EXISTE')",
+        )
+    ]
+
+
+@pytest.mark.parametrize(("alto", "avisa"), [("2.5", True), ("2.50", True), ("2.6", False)])
+def test_r8_ambiente_importado_sin_altura_avisa_solo_mientras_siga_el_alto_provisional(alto, avisa):
+    plano = OrigenMedida(
+        id="PLA",
+        tipo=TipoOrigen.LEVANTAMIENTO,
+        referencia={"fecha": "2026-10-01", "responsable": "EP", "altura": "pendiente"},
+    )
+    base = minimo()
+    ambiente = replace(base.ambientes[0], origen_id="PLA", alto=D(alto))
+    esperado = (
+        [
+            hallazgo(
+                "R8",
+                Severidad.ADVERTENCIA,
+                "esp_ambientes:A",
+                "ambiente A: altura pendiente; la medida vertical es provisional",
+            )
+        ]
+        if avisa
+        else []
+    )
+    assert r8(replace(base, origenes=(*base.origenes, plano), ambientes=(ambiente,))) == esperado
+
+
+def test_r8_origen_incompleto_y_desaparecida_dan_dos_hallazgos_en_ese_orden():
+    desaparecida = OrigenMedida(
+        id="DES",
+        tipo=TipoOrigen.LEVANTAMIENTO,
+        referencia={"fecha": "2026-10-01", "importacion": "desaparecida"},
+    )
+    base = minimo()
+    espacio = replace(base, origenes=(*base.origenes, desaparecida), puntos=(punto(origen="DES"),))
+    assert r8(espacio) == [
+        hallazgo(
+            "R8",
+            Severidad.ERROR,
+            "esp_puntos:P",
+            "punto P: origen sin referencia (origen DES: falta «responsable»)",
+        ),
+        hallazgo(
+            "R8",
+            Severidad.ADVERTENCIA,
+            "esp_puntos:P",
+            "punto P: ya no esta en el plano (origen DES); revisarla o retirarla",
+        ),
+    ]
+
+
+def test_r9_un_recorrido_sin_ambiente_que_lo_acote_no_se_compara_con_ninguna_altura():
+    from adapters.espacio import Circuito
+
+    circuito = Circuito(
+        id="C1",
+        tablero="NO-ES-FUENTE",
+        numero=1,
+        conductores=(1, 1, 1),
+        calibre="12 AWG",
+        puntos_maximos=8,
+        orden=(),
+    )
+    alto = Recorrido(
+        id="RA",
+        circuito_id="C1",
+        modo=ModoRecorrido.DECLARADO,
+        tramos=(tramo(1, SuperficieTramo.PARED, ("0", "0", "0"), ("0", "0", "9")),),
+    )
+    assert r9(minimo(circuitos=(circuito,), recorridos=(alto,))) == []
+
+
+def test_r9_las_alturas_van_antes_que_las_longitudes_aunque_el_recorrido_corto_vaya_primero():
+    corto = _recorrido_con_hueco("1.001")
+    corto = replace(corto, id="R1-corto", punto_id="P")
+    alto = replace(_recorrido_con_techo("2.6"), id="R2-alto")
+    hallazgos = r9(minimo(recorridos=(corto, alto)))
+    assert [(h.origen_ids[0], h.valor_observado) for h in hallazgos] == [
+        ("esp_recorridos:R2-alto", D("2.6")),
+        ("esp_recorridos:R1-corto", D("1.999")),
+    ]

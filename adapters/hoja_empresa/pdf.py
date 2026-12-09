@@ -1061,6 +1061,70 @@ def _notas_unicas(pdf: PdfSimple) -> list[str]:
     return list(vistas)
 
 
+def _hallazgos_de_pendientes(pdf: PdfSimple, notas: list[str]) -> list[Hallazgo]:
+    pendientes = [n for n in notas if "en veremos" in n or "pendiente" in n or "por confirmar" in n]
+    resaltados = [r for r in pdf.presupuesto if r.resaltado] or [
+        r for r in pdf.computos if r.resaltado
+    ]
+    if not pendientes:
+        return [
+            _hallazgo(
+                _SUB_PENDIENTE,
+                Severidad.INFO,
+                f"{_nombre_renglon(r)} está resaltado y ninguna nota explica por qué",
+                [_origen(pdf, r)],
+            )
+            for r in resaltados
+        ]
+    hallazgos = [
+        _hallazgo(
+            _SUB_PENDIENTE,
+            Severidad.ADVERTENCIA,
+            f"{_nombre_renglon(r)}{f' ({_fmt(r.total)})' if r.total is not None else ''} está "
+            f"resaltado y una nota dice que ese precio está «en veremos»; el total lo suma como "
+            f"precio firme",
+            [_origen(pdf, r)],
+            observado=r.total,
+        )
+        for r in resaltados
+    ]
+    if not resaltados:
+        hallazgos.append(
+            _hallazgo(
+                _SUB_PENDIENTE,
+                Severidad.ADVERTENCIA,
+                "una nota dice que hay un precio «en veremos» y ningún renglón está "
+                "resaltado: no se puede saber cuál es",
+                [f"PDF:{pdf.nombre}:notas"],
+            )
+        )
+    return hallazgos
+
+
+def _nota_de_mano_de_obra(pdf: PdfSimple, pct: Decimal) -> Hallazgo:
+    impacto = observado = esperado = None
+    cifra = ""
+    if pdf.total_impreso is not None:
+        impacto = (pdf.total_impreso * pct / 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        observado, esperado = pdf.total_impreso, pdf.total_impreso + impacto
+        cifra = (
+            f"; el TOTAL PRESUPUESTO ({_fmt(pdf.total_impreso)}) no la incluye. Lectura "
+            f"mínima: {_fmt(pct)} % del total impreso = {_fmt(impacto)} (si el % es sobre "
+            f"el total con mano de obra, es más)"
+        )
+    return _hallazgo(
+        _SUB_NOTA,
+        Severidad.ERROR,
+        f"una nota declara la mano de obra como el {_fmt(pct)} % del presupuesto total "
+        f"y ningún renglón la incluye: la mano de obra declarada no está en el total"
+        f"{cifra}",
+        [f"PDF:{pdf.nombre}:notas", _origen_total(pdf, pdf.presupuesto)],
+        impacto=impacto,
+        observado=observado,
+        esperado=esperado,
+    )
+
+
 def _regla_notas(pdf: PdfSimple) -> list[Hallazgo]:
     """H15: notas que cambian el sentido del total.
 
@@ -1069,94 +1133,26 @@ def _regla_notas(pdf: PdfSimple) -> list[Hallazgo]:
       incluye. El impacto es la lectura mínima (el % sobre el total impreso).
     - Una nota sobre misceláneos sin renglón de misceláneos: nota copiada de otro presupuesto.
     """
-    hallazgos: list[Hallazgo] = []
     notas = _notas_unicas(pdf)
-    pendientes = [n for n in notas if "en veremos" in n or "pendiente" in n or "por confirmar" in n]
-    resaltados = [r for r in pdf.presupuesto if r.resaltado] or [
-        r for r in pdf.computos if r.resaltado
-    ]
-    if pendientes:
-        for r in resaltados:
-            monto = f" ({_fmt(r.total)})" if r.total is not None else ""
-            hallazgos.append(
-                _hallazgo(
-                    _SUB_PENDIENTE,
-                    Severidad.ADVERTENCIA,
-                    f"{_nombre_renglon(r)}{monto} está resaltado y una nota dice que ese "
-                    f"precio está «en veremos»; el total lo suma como precio firme",
-                    [_origen(pdf, r)],
-                    observado=r.total,
-                )
-            )
-        if not resaltados:
-            hallazgos.append(
-                _hallazgo(
-                    _SUB_PENDIENTE,
-                    Severidad.ADVERTENCIA,
-                    "una nota dice que hay un precio «en veremos» y ningún renglón está "
-                    "resaltado: no se puede saber cuál es",
-                    [f"PDF:{pdf.nombre}:notas"],
-                )
-            )
-    elif resaltados:
-        for r in resaltados:
-            hallazgos.append(
-                _hallazgo(
-                    _SUB_PENDIENTE,
-                    Severidad.INFO,
-                    f"{_nombre_renglon(r)} está resaltado y ninguna nota explica por qué",
-                    [_origen(pdf, r)],
-                )
-            )
-
+    hallazgos = _hallazgos_de_pendientes(pdf, notas)
     descripciones = [_normalizar(r.descripcion) for r in pdf.presupuesto]
-    hay_mano_obra = any("mano de obra" in d for d in descripciones)
-    for nota in notas:
-        porcentaje = _RE_PORCENTAJE.search(nota)
-        if "mano de obra" not in nota or porcentaje is None or hay_mano_obra:
-            continue
-        pct = _numero(porcentaje.group(1))
-        if pct is None:
-            continue
-        impacto = observado = esperado = None
-        cifra = ""
-        if pdf.total_impreso is not None:
-            impacto = (pdf.total_impreso * pct / 100).quantize(
-                Decimal("0.01"), rounding=ROUND_HALF_UP
-            )
-            observado, esperado = pdf.total_impreso, pdf.total_impreso + impacto
-            cifra = (
-                f"; el TOTAL PRESUPUESTO ({_fmt(pdf.total_impreso)}) no la incluye. Lectura "
-                f"mínima: {_fmt(pct)} % del total impreso = {_fmt(impacto)} (si el % es sobre "
-                f"el total con mano de obra, es más)"
-            )
+    if not any("mano de obra" in d for d in descripciones):
+        buscados = ((n, _RE_PORCENTAJE.search(n)) for n in notas if "mano de obra" in n)
+        pcts = [_numero(m.group(1)) for _, m in buscados if m is not None]
+        hallazgos += [_nota_de_mano_de_obra(pdf, pct) for pct in pcts if pct is not None]
+
+    palabras = ("micelaneo", "miscelaneo")
+    sin_renglon = not any(m in d for d in descripciones for m in palabras)
+    if pdf.presupuesto and sin_renglon and any(m in n for n in notas for m in palabras):
         hallazgos.append(
             _hallazgo(
                 _SUB_NOTA,
-                Severidad.ERROR,
-                f"una nota declara la mano de obra como el {_fmt(pct)} % del presupuesto total "
-                f"y ningún renglón la incluye: la mano de obra declarada no está en el total"
-                f"{cifra}",
-                [f"PDF:{pdf.nombre}:notas", _origen_total(pdf, pdf.presupuesto)],
-                impacto=impacto,
-                observado=observado,
-                esperado=esperado,
+                Severidad.ADVERTENCIA,
+                "una nota habla de los misceláneos y el presupuesto no tiene renglón de "
+                "misceláneos (¿nota copiada de otro presupuesto?)",
+                [f"PDF:{pdf.nombre}:notas"],
             )
         )
-    hay_miscelaneos = any("micelaneo" in d or "miscelaneo" in d for d in descripciones)
-    if pdf.presupuesto and not hay_miscelaneos:
-        for nota in notas:
-            if "micelaneo" in nota or "miscelaneo" in nota:
-                hallazgos.append(
-                    _hallazgo(
-                        _SUB_NOTA,
-                        Severidad.ADVERTENCIA,
-                        "una nota habla de los misceláneos y el presupuesto no tiene renglón de "
-                        "misceláneos (¿nota copiada de otro presupuesto?)",
-                        [f"PDF:{pdf.nombre}:notas"],
-                    )
-                )
-                break
     return hallazgos
 
 
@@ -1257,6 +1253,38 @@ class _Bloque:
     total: Decimal | None = None
 
 
+def _campo_y_monto(linea: str, siguiente: str | None) -> tuple[str, Decimal] | None:
+    """El campo de totales que rotula la línea y su monto (en ella o en la siguiente), o `None`."""
+    normal = _normalizar(linea)
+    for campo, patron in (("subtotal", _RE_SUBTOTAL), ("total", _RE_TOTAL), ("iva", _RE_IVA)):
+        if (encontrado := patron.search(normal)) is not None:
+            # `_normalizar` conserva la longitud salvo por acentos: el monto se busca tras el rótulo
+            monto = _monto_tras(normal, encontrado.end())
+            if monto is None and siguiente is not None:
+                monto = _monto_tras(_normalizar(siguiente), 0)
+            return None if monto is None else (campo, monto)
+    return None
+
+
+def _bloques_de_totales(doc: Any) -> list[_Bloque]:
+    bloques: list[_Bloque] = []
+    opcion = ""
+    for num, page in enumerate(doc.pages, start=1):
+        lineas = [_limpiar(t) for t in (page.extract_text() or "").splitlines()]
+        for k, linea in enumerate(lineas):
+            if _RE_OPCION.match(_normalizar(linea)):
+                opcion = linea
+                continue
+            hallado = _campo_y_monto(linea, lineas[k + 1] if k + 1 < len(lineas) else None)
+            if hallado is None:
+                continue
+            campo, monto = hallado
+            if campo == "subtotal" or not bloques or getattr(bloques[-1], campo) is not None:
+                bloques.append(_Bloque(pagina=num, opcion=opcion))
+            setattr(bloques[-1], campo, monto)
+    return bloques
+
+
 def leer_totales_impresos(datos: bytes, nombre: str) -> TotalesImpresos:
     """Lee el bloque de totales de un PDF impreso desde el libro.
 
@@ -1265,38 +1293,9 @@ def leer_totales_impresos(datos: bytes, nombre: str) -> TotalesImpresos:
     total se agregan al bloque abierto. La portada repite el bloque del resumen: bloques iguales
     cuentan como uno. Se devuelve el ÚLTIMO bloque (el definitivo cuando hay varias opciones).
     """
-    bloques: list[_Bloque] = []
-    opcion = ""
     with _abrir(datos, nombre) as doc:
         paginas = len(doc.pages)
-        for num, page in enumerate(doc.pages, start=1):
-            lineas = [_limpiar(t) for t in (page.extract_text() or "").splitlines()]
-            for k, linea in enumerate(lineas):
-                normal = _normalizar(linea)
-                if _RE_OPCION.match(normal):
-                    opcion = linea
-                    continue
-                campo, encontrado = None, None
-                for nombre_campo, patron in (
-                    ("subtotal", _RE_SUBTOTAL),
-                    ("total", _RE_TOTAL),
-                    ("iva", _RE_IVA),
-                ):
-                    if (encontrado := patron.search(normal)) is not None:
-                        campo = nombre_campo
-                        break
-                if campo is None or encontrado is None:
-                    continue
-                # `_normalizar` conserva la longitud salvo por acentos; se busca el monto desde el
-                # final del rótulo en el texto normalizado, que tiene las mismas cifras.
-                monto = _monto_tras(normal, encontrado.end())
-                if monto is None and k + 1 < len(lineas):
-                    monto = _monto_tras(_normalizar(lineas[k + 1]), 0)
-                if monto is None:
-                    continue
-                if campo == "subtotal" or not bloques or getattr(bloques[-1], campo) is not None:
-                    bloques.append(_Bloque(pagina=num, opcion=opcion))
-                setattr(bloques[-1], campo, monto)
+        bloques = _bloques_de_totales(doc)
     if not bloques:
         return TotalesImpresos(nombre, None, None, None, paginas, nota="sin bloque de totales")
     distintos: dict[tuple[Decimal | None, ...], _Bloque] = {}

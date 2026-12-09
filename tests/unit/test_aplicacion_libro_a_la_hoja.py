@@ -11,6 +11,8 @@ Datos ficticios: hojas «APU 1» a «APU 3» con parámetros construidos.
 
 from __future__ import annotations
 
+from dataclasses import replace
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -78,3 +80,78 @@ def test_si_ningun_campo_rotulado_difiere_el_mensaje_no_se_rompe(
 )
 def test_pct_escribe_la_cifra_con_coma_y_punto_de_miles(fraccion, esperado):
     assert libro_a_la_hoja._pct(fraccion) == esperado
+
+
+# --- Caracterización previa al refactor de `llevar_libro_a_la_hoja` (lote 4, ronda 3) -----------
+# Las dos primeras comprobaciones salen antes de tocar la base: la sesión y el proyecto no se
+# usan, y si algo los usara la prueba fallaría con un `AttributeError`.
+
+
+def _llevar(libro: libro_a_la_hoja.LibroParaLlevar):
+    return libro_a_la_hoja.llevar_libro_a_la_hoja(
+        None,  # type: ignore[arg-type]
+        "huella",
+        "caso",
+        None,  # type: ignore[arg-type]
+        libro,
+        responsable="ana",
+        hoy=date(2026, 12, 8),
+    )
+
+
+def _con_apu(hoja: str, numero: int | None, cantidad: Decimal | None) -> ApuDelLibro:
+    return replace(
+        _apu(hoja),
+        numero=numero,
+        cantidad=cantidad,
+        celda_cantidad=None if cantidad is None else f"{hoja}!E4",
+    )
+
+
+def test_un_libro_sin_ningun_renglon_que_llevar_dice_cual_es_el_motivo() -> None:
+    mensaje = (
+        "Ningún renglón del libro se puede llevar: ninguno tiene su hoja de APU y su cantidad."
+    )
+    sin_nada = libro_a_la_hoja.LibroParaLlevar("libro.xlsx", ())
+    with pytest.raises(libro_a_la_hoja.LibroSinRenglones) as error:
+        _llevar(sin_nada)
+    assert str(error.value) == mensaje
+    # sin presupuesto: un APU sin cantidad no se lleva
+    sin_cantidad = libro_a_la_hoja.LibroParaLlevar("libro.xlsx", (_con_apu("APU 1", 1, None),))
+    with pytest.raises(libro_a_la_hoja.LibroSinRenglones, match="Ningún renglón"):
+        _llevar(sin_cantidad)
+    # con presupuesto: el renglón sin APU enlazado o sin cantidad tampoco se lleva
+    renglones = (
+        libro_a_la_hoja.RenglonDelLibro("FRENTE A", 7, D(3), "FRENTE A!E4"),
+        libro_a_la_hoja.RenglonDelLibro("FRENTE A", 1, None, "FRENTE A!E5"),
+    )
+    con_presupuesto = libro_a_la_hoja.LibroParaLlevar(
+        "libro.xlsx", (_con_apu("APU 1", 1, D(2)),), renglones
+    )
+    with pytest.raises(libro_a_la_hoja.LibroSinRenglones, match="Ningún renglón"):
+        _llevar(con_presupuesto)
+
+
+@pytest.mark.parametrize("frente", ["Sin frente", "(SIN FRENTE)", "  sin   frénte "])
+def test_un_frente_reservado_se_rechaza_antes_de_tocar_la_base(frente: str) -> None:
+    sin_presupuesto = libro_a_la_hoja.LibroParaLlevar(
+        "libro.xlsx", (_con_apu("APU 1", 1, D(2)),), frente=frente
+    )
+    with pytest.raises(libro_a_la_hoja.FrenteReservado) as error:
+        _llevar(sin_presupuesto)
+    assert str(error.value) == libro_a_la_hoja.MENSAJE_RESERVADO
+    con_presupuesto = libro_a_la_hoja.LibroParaLlevar(
+        "libro.xlsx",
+        (_con_apu("APU 1", 1, D(2)),),
+        (libro_a_la_hoja.RenglonDelLibro(frente, 1, D(2), f"{frente}!E4"),),
+    )
+    with pytest.raises(libro_a_la_hoja.FrenteReservado):
+        _llevar(con_presupuesto)
+
+
+def test_con_frente_normal_se_llega_a_la_base_y_alli_falla_esta_sesion_de_mentira() -> None:
+    normal = libro_a_la_hoja.LibroParaLlevar(
+        "libro.xlsx", (_con_apu("APU 1", 1, D(2)),), frente="Frente norte"
+    )
+    with pytest.raises(AttributeError):  # la sesión es `None`: ya pasó las dos comprobaciones
+        _llevar(normal)
