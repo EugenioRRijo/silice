@@ -22,7 +22,9 @@ const debeSubir = (e: unknown) => esAborto(e) || (e instanceof ErrorDeApi && e.e
 
 // Las partidas del catálogo (la búsqueda de «Partida» en «Agregar partida») y las partidas viales de Sílice
 // (`GET /v1/consulta/partidas_viales`), en dos grupos. Si una de las dos falla, la otra se sigue ofreciendo.
-function buscadorDeCodigos() {
+// `vistas` recuerda las partidas del catálogo que la búsqueda ya devolvió, por código (MENOR 2 del revisor: un código tecleado que
+// coincide con una de ellas es esa partida, no una nueva).
+function buscadorDeCodigos(vistas: Map<string, PartidaHallada>) {
   const delCatalogo = buscadorDePartidas();
   const viales = buscadorDeConsulta("partidas_viales");
   return async (q: string, senal: AbortSignal, limite: number): Promise<Grupos> => {
@@ -34,6 +36,7 @@ function buscadorDeCodigos() {
     const grupos: Grupos = [];
     if (catalogo.status === "fulfilled") {
       for (const g of catalogo.value) {
+        for (const o of g.opciones) vistas.set(o.valor.codigo, o.valor);
         grupos.push({ ...g, opciones: g.opciones.map((o) => ({ ...o, valor: { codigo: o.valor.codigo, partida: o.valor } })) });
       }
     }
@@ -74,7 +77,8 @@ interface Props {
 // (`CampoConBusqueda`): se busca por la descripción o el código y se elige; uno propio se puede usar tal cual solo si
 // tiene forma de código. Mientras se escribe es una búsqueda, así que el formato se reclama al dejar el campo.
 export function CampoDelCodigo({ texto, alCambiar, alElegirDelCatalogo, alElegirVial, alConfirmar, alExpirar }: Props): JSX.Element {
-  const [buscar] = useState(buscadorDeCodigos);
+  const [vistas] = useState(() => new Map<string, PartidaHallada>());
+  const [buscar] = useState(() => buscadorDeCodigos(vistas));
   const [revisado, setRevisado] = useState(false);
   // El último código confirmado (D16): elegir una opción de la lista llena la descripción, la unidad y las tablas de esa partida,
   // así que es la base del Esc del panel (`data-valor-confirmado`): lo tecleado después vuelve al código elegido y la partida
@@ -104,7 +108,16 @@ export function CampoDelCodigo({ texto, alCambiar, alElegirDelCatalogo, alElegir
           alConfirmar(opcion.valor.codigo);
         }
       }}
-      valorPropio={bienFormado ? { rotulo: (t) => `Usar «${t}» como código`, alUsar: (t) => { setConfirmado(t); alCambiar(t); alConfirmar(t); } } : undefined}
+      valorPropio={bienFormado ? { rotulo: (t) => `Usar «${t}» como código`, alUsar: (t) => {
+        setConfirmado(t);
+        // Un código que ya está en el catálogo se elige (cabecera del catálogo y bloqueada); uno propio es partida nueva.
+        const existente = vistas.get(t);
+        if (existente !== undefined) alElegirDelCatalogo(existente);
+        else {
+          alCambiar(t);
+          alConfirmar(t);
+        }
+      } } : undefined}
       vacio={{
         titulo: "¿No lo encuentra?",
         pasos: "Pruebe con otra palabra de la descripción o escriba un código propio, por ejemplo «E-411».",

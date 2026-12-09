@@ -41,7 +41,7 @@ import type {
 } from "./cliente";
 import { ContextoDelBorradorAbierto, rutaDeVista } from "../../comun/borradorAbierto";
 import { ParametrosDelPrecio, esAvisoDeParametros, valoresDe } from "./ParametrosDelPrecio";
-import { AYUDA_CONDICIONES, AYUDA_DESCRIPCION, ayudaDeLaCabeceraBloqueada, ayudaDelConsumo, ayudaDelRendimiento } from "./ayudas";
+import { AYUDA_CONDICIONES, AYUDA_DESCRIPCION, AVISO_CABECERA_BLOQUEADA, ayudaDeLaCabeceraBloqueada, ayudaDelConsumo, ayudaDelRendimiento } from "./ayudas";
 import type { OrigenDeParametros } from "./ParametrosDelPrecio";
 import "./componer.scss";
 import { DialogoVariantes } from "./DialogoVariantes";
@@ -231,7 +231,9 @@ export function ComponerPartida({ codigoInicial, descripcionInicial = "", nivelD
   // (es el de «Componer una partida nueva con el código …» del panel). Un código tecleado y distinto está «escrito, sin
   // confirmar»: Guardar espera. Si lo elegido es una partida existente del catálogo, su cabecera queda bloqueada en pantalla.
   // Cambiar el código a otro lo suelta todo; volver a escribir el mismo es volver a la elección (como el Esc del panel).
-  const [eleccion, setEleccion] = useState<{ codigo: string; existente: boolean } | null>(() =>
+  // De una partida existente se guardan también su descripción y su unidad del catálogo: al volver a su código, el bloqueo se reactiva
+  // y esos son los valores que se leen, no lo que se escribió mientras el código era otro.
+  const [eleccion, setEleccion] = useState<{ codigo: string; existente: boolean; descripcion?: string; unidad?: string } | null>(() =>
     codigoInicial.trim() === "" ? null : { codigo: codigoInicial.trim(), existente: false },
   );
   const codigoEscrito = cabecera.codigo.trim();
@@ -258,9 +260,9 @@ export function ComponerPartida({ codigoInicial, descripcionInicial = "", nivelD
     }
     delCatalogo.current.codigo = p.codigo;
     retirado.current = {};
-    setEleccion({ codigo: p.codigo.trim(), existente: true });
+    setEleccion({ codigo: p.codigo.trim(), existente: true, descripcion: p.descripcion, unidad: p.unidad });
     cambiarCabecera(parcial);
-    setAvisoDeCabecera(avisos.join(" "));
+    setAvisoDeCabecera([...avisos, AVISO_CABECERA_BLOQUEADA].join(" "));
   };
   // E2E-3: una partida vial de Sílice pone su código y su descripción y su unidad donde estén vacías (o donde siga lo que puso
   // otra partida elegida); lo tecleado no se pisa: la partida es nueva en el catálogo y su nombre lo decide quien compone.
@@ -286,6 +288,14 @@ export function ComponerPartida({ codigoInicial, descripcionInicial = "", nivelD
   // Cualquier cambio del codigo que no sea elegir una partida del catalogo o una vial (teclear, «Usar … como codigo»).
   const cambiarCodigo = (codigo: string) => {
     const parcial: Partial<Cabecera> = { codigo };
+    // MAYOR 1 del revisor: volver al código de la partida existente elegida reactiva el bloqueo, y con él su cabecera del catálogo
+    // completa; lo que se escribió entre tanto no se conserva (el servidor lo rechazaría con 422).
+    if (eleccion?.existente && codigo.trim() === eleccion.codigo) {
+      retirado.current = {};
+      cambiarCabecera({ codigo, descripcion: eleccion.descripcion ?? "", unidad: eleccion.unidad ?? "" });
+      setAvisoDeCabecera(AVISO_CABECERA_BLOQUEADA);
+      return;
+    }
     for (const campo of ["descripcion", "unidad"] as const) {
       if (codigo === delCatalogo.current.codigo) {
         const devuelto = retirado.current[campo];

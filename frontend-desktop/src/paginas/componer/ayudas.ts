@@ -15,6 +15,10 @@ export function ayudaDeLaCabeceraBloqueada(campo: "descripción" | "unidad"): st
   return `Esta partida ya existe: su ${campo} no se cambia desde aquí. Si quiere otra, cambie el código.`;
 }
 
+// Lo que anuncia la región viva de la cabecera al elegir (o volver a) una partida existente: el campo pasa a solo lectura sin que
+// nadie lo toque, y quien no ve la pantalla debe enterarse.
+export const AVISO_CABECERA_BLOQUEADA = "La descripción y la unidad quedaron bloqueadas: la partida ya existe.";
+
 export const AYUDA_CONDICIONES =
   "Obligatorio. Diga cómo se logra ese rendimiento; por ejemplo: «cuadrilla de un albañil y un ayudante, a poca altura y con el material a pie de obra».";
 
