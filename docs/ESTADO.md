@@ -117,7 +117,7 @@ y #212, que solo cambiaban `requirements.txt`, se cerraron sin fusionar. El lote
 | Meta | Hoy (2026-12-09) | Objetivo | Dónde se vigila |
 |---|---|---|---|
 | Requisitos sin fila de trazabilidad (`RF_SIN_PRUEBA`) | 17 (eran 31 antes de #216 y 87 antes de #185) | 0 | `tests/unit/test_arquitectura.py:2216` |
-| Funciones con complejidad ciclomática mayor que 10 | 40 en `main`. **Cumplida** (40 o menos). Falta: ninguna del producto por encima de 20; hoy `operacion/lanzador.py::arrancar` tiene 29 | 40 o menos; ninguna del producto por encima de 20 | `scripts/trinquete_complejidad.json` |
+| Funciones con complejidad ciclomática mayor que 10 | 40 en `main`. **Cumplida**: 40 o menos y ninguna del producto por encima de 20 (`arrancar` bajó de 29 en #214). Línea base del trinquete actualizada al cerrar la ronda 3 (60 entradas → 40) | 40 o menos; ninguna del producto por encima de 20 | `scripts/trinquete_complejidad.json` |
 | Módulos del producto de más de 1.000 líneas (`MODULOS_GRANDES`) | 0: el diccionario está vacío. **Cumplida** (eran 9 antes de #220 y #221) | 0 | `tests/unit/test_arquitectura.py:1784` |
 | Rutas que llegan al núcleo profundo (`NUCLEO_PROFUNDO_EN_RUTAS`) | 0. **Cumplida** (eran 21 antes de #218) | 0 | `tests/unit/test_arquitectura.py:1085` |
 | mypy estricto (`[tool.mypy] files`) | 3 entradas en `main`: `aplicacion/cifras.py`, `api/errores.py` y `seguridad`. El lote 12 (en curso) añade `api/` | `core/`, `aplicacion/`, `api/`, `seguridad/` y `asistente/` | `pyproject.toml` |
@@ -199,7 +199,7 @@ y #212, que solo cambiaban `requirements.txt`, se cerraron sin fusionar. El lote
 3. H01 a H22 de la auditoría técnica, y el informe ISO/IEC 25010 con la evidencia de cada característica.
 4. Construir las capacidades A y B, con sus pantallas.
 5. Corrida con la API real, al final, con el tope de gasto de su diseño.
-6. Expedientes de `core/` de la lista de arriba, y #100 (`NUC-E1`) con el suyo antes de fusionar. Complejidad de `operacion/lanzador.py::arrancar` (29) y de `adapters/espacio/` en el próximo re-congelado.
+6. Expedientes de `core/` de la lista de arriba, y #100 (`NUC-E1`) con el suyo antes de fusionar. Complejidad de `adapters/espacio/` en el próximo re-congelado.
 7. Etiqueta `v2.0-tesis` al cerrar el código terminado.
 8. Dependabot: #178 cuando la CI de la interfaz pase; las mayores y lo que ignora `.github/dependabot.yml`, después de defender.
 
