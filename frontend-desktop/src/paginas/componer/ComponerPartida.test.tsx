@@ -213,6 +213,12 @@ describe("ComponerPartida (Tarea 9)", () => {
       await u.click(within(lista).getByRole("option", { name: nombre }));
     }
 
+    // RF-168: con la partida elegida de la lista, la descripción y la unidad no se editan; para escribirlas a mano se cambia
+    // antes el código (se teclea un carácter), que es lo que las desbloquea.
+    async function desbloquear(u: ReturnType<typeof userEvent.setup>) {
+      await u.type(screen.getByRole("combobox", { name: "Código" }), "9");
+    }
+
     test("FIC-02 y luego FIC-03: la descripción y la unidad son las de FIC-03", async () => {
       const u = userEvent.setup();
       montar(2);
@@ -234,6 +240,7 @@ describe("ComponerPartida (Tarea 9)", () => {
       await elegirPartida(u, "compact", /FIC-02/);
       expect(aviso().textContent).toBe("");
       const descripcion = screen.getByLabelText("Descripción");
+      await desbloquear(u);
       await u.clear(descripcion);
       await u.type(descripcion, "Relleno de la esquina norte");
 
@@ -249,6 +256,7 @@ describe("ComponerPartida (Tarea 9)", () => {
       montar(2);
       await elegirPartida(u, "compact", /FIC-02/);
       const unidad = screen.getByLabelText("Unidad");
+      await desbloquear(u);
       await u.clear(unidad);
       await u.type(unidad, "ml");
 
@@ -311,6 +319,7 @@ describe("ComponerPartida (Tarea 9)", () => {
       montar(2);
       await elegirPartida(u, "compact", /FIC-02/);
       const descripcion = screen.getByLabelText("Descripción");
+      await desbloquear(u);
       await u.clear(descripcion);
       await u.type(descripcion, "Relleno de la esquina norte");
       await u.type(screen.getByRole("combobox", { name: "Código" }), "9");
@@ -357,6 +366,7 @@ describe("ComponerPartida (Tarea 9)", () => {
       montar(2);
       await elegirPartida(u, "compact", /FIC-02/);
       const descripcion = screen.getByLabelText("Descripción");
+      await desbloquear(u);
       await u.clear(descripcion);
       await u.type(descripcion, "Relleno de la esquina norte");
       await elegirPartida(u, "piedra", /FIC-03/);
@@ -464,6 +474,146 @@ describe("ComponerPartida (Tarea 9)", () => {
     expect(codigo).toHaveValue("C-000.000.002");
     expect(screen.getByLabelText("Descripción")).toHaveValue("Base granular compactada");
     expect(screen.getByLabelText("Unidad")).toHaveValue("m3");
+  });
+
+  // RF-168 (ERS): «Al elegir una partida existente en Componer, su cabecera se rellena y no se edita; un código escrito sin elegir
+  // ni confirmar no se guarda». D-3 del diseño P-18, cerrada por Eugenio el 2026-12-09: la cabecera de una partida elegida queda
+  // bloqueada en pantalla (antes solo el servidor la rechazaba con 422) y un código tecleado se guarda solo si se elige de la
+  // lista o se confirma como partida nueva con «Usar «X» como código».
+  describe("RF-168: la cabecera de una partida elegida y el código sin confirmar", () => {
+    const BLOQUEADA_DESCRIPCION = "Esta partida ya existe: su descripción no se cambia desde aquí. Si quiere otra, cambie el código.";
+    const BLOQUEADA_UNIDAD = "Esta partida ya existe: su unidad no se cambia desde aquí. Si quiere otra, cambie el código.";
+    const SIN_CONFIRMAR_Z100 =
+      "Para guardar, elija en «Código» una partida de la lista o use «Usar «Z-100» como código» para crearla como partida nueva.";
+
+    const guardar = () => screen.getByRole("button", { name: "Guardar composición" });
+    const codigo = () => screen.getByRole("combobox", { name: "Código" });
+    // Lo que viajó a `POST /v1/composicion/guardar`.
+    const guardados = () =>
+      fetchFalso.mock.calls
+        .filter(([ruta]) => String(ruta) === "/v1/composicion/guardar")
+        .map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
+
+    async function elegirDeLaLista(u: ReturnType<typeof userEvent.setup>, buscado: string, nombre: RegExp) {
+      await u.type(codigo(), buscado);
+      const lista = await screen.findByRole("listbox", { name: "Código" }, ESPERA);
+      await u.click(within(lista).getByRole("option", { name: nombre }));
+    }
+
+    test("con una partida elegida de la lista, la descripción y la unidad no se pueden editar y dicen por qué", async () => {
+      const u = userEvent.setup();
+      montar(2);
+      await elegirDeLaLista(u, "compact", /FIC-02/);
+      const descripcion = screen.getByLabelText("Descripción");
+      const unidad = screen.getByLabelText("Unidad");
+      expect(descripcion).toHaveAttribute("readonly");
+      expect(unidad).toHaveAttribute("readonly");
+      expect(descripcion).toHaveAccessibleDescription(BLOQUEADA_DESCRIPCION);
+      expect(unidad).toHaveAccessibleDescription(BLOQUEADA_UNIDAD);
+      // Solo lectura, no deshabilitados: se alcanzan con el teclado y un lector los anuncia con su valor.
+      expect(descripcion).toBeEnabled();
+      expect(unidad).toBeEnabled();
+      await u.click(descripcion);
+      expect(descripcion).toHaveFocus();
+      await u.keyboard("zzz");
+      expect(descripcion).toHaveValue("Relleno compactado ficticio");
+      await u.tab();
+      expect(unidad).toHaveFocus();
+      await u.keyboard("zzz");
+      expect(unidad).toHaveValue("m3");
+    });
+
+    test("al cambiar el código de la partida elegida, la descripción y la unidad vuelven a poder editarse", async () => {
+      const u = userEvent.setup();
+      montar(2);
+      await elegirDeLaLista(u, "compact", /FIC-02/);
+      expect(screen.getByLabelText("Descripción")).toHaveAttribute("readonly");
+      await u.type(codigo(), "9");
+      const descripcion = screen.getByLabelText("Descripción");
+      const unidad = screen.getByLabelText("Unidad");
+      expect(descripcion).not.toHaveAttribute("readonly");
+      expect(unidad).not.toHaveAttribute("readonly");
+      expect(descripcion).not.toHaveAccessibleDescription(BLOQUEADA_DESCRIPCION);
+      await u.type(descripcion, "Mi relleno");
+      await u.type(unidad, "ml");
+      expect(descripcion).toHaveValue("Mi relleno");
+      expect(unidad).toHaveValue("ml");
+    });
+
+    test("un código tecleado sin elegir ni confirmar deja Guardar deshabilitado y dice por qué", async () => {
+      const u = userEvent.setup();
+      montar(2);
+      await u.type(codigo(), "Z-100");
+      await screen.findByRole("option", { name: "Usar «Z-100» como código" }, ESPERA);
+      await u.type(screen.getByLabelText("Condiciones del rendimiento"), "Condiciones ficticias");
+      expect(guardar()).toBeDisabled();
+      expect(screen.getByText(SIN_CONFIRMAR_Z100)).toBeVisible();
+      expect(guardados()).toEqual([]);
+    });
+
+    test("«Usar «Z-100» como código» habilita Guardar, quita el motivo y el guardado lleva ese código", async () => {
+      const u = userEvent.setup();
+      montar(2);
+      await u.type(codigo(), "Z-100");
+      await u.type(screen.getByLabelText("Condiciones del rendimiento"), "Condiciones ficticias");
+      expect(guardar()).toBeDisabled();
+      expect(screen.getByText(SIN_CONFIRMAR_Z100)).toBeInTheDocument();
+      await u.click(codigo());
+      await u.keyboard("{ArrowDown}");
+      await u.click(await screen.findByRole("option", { name: "Usar «Z-100» como código" }, ESPERA));
+      expect(guardar()).toBeEnabled();
+      expect(screen.queryByText(SIN_CONFIRMAR_Z100)).toBeNull();
+      await u.click(guardar());
+      await waitFor(() => expect(guardados()).toHaveLength(1), ESPERA);
+      expect(guardados()[0]).toMatchObject({ codigo: "Z-100", condiciones: "Condiciones ficticias" });
+    });
+
+    test("una partida elegida de la lista se guarda sin confirmar nada más, con su descripción y su unidad", async () => {
+      const u = userEvent.setup();
+      montar(2);
+      await elegirDeLaLista(u, "compact", /FIC-02/);
+      await u.type(screen.getByLabelText("Condiciones del rendimiento"), "Condiciones ficticias");
+      expect(guardar()).toBeEnabled();
+      expect(screen.queryByText(/Para guardar, elija en «Código»/)).toBeNull();
+      await u.click(guardar());
+      await waitFor(() => expect(guardados()).toHaveLength(1), ESPERA);
+      expect(guardados()[0]).toMatchObject({ codigo: "FIC-02", descripcion: "Relleno compactado ficticio", unidad: "m3" });
+    });
+
+    test("una partida vial elegida de la lista se guarda sin confirmar y su cabecera se puede editar", async () => {
+      const u = userEvent.setup();
+      montar(2);
+      await elegirDeLaLista(u, "granular", /C-000\.000\.002/);
+      await u.type(screen.getByLabelText("Condiciones del rendimiento"), "Condiciones ficticias");
+      expect(screen.getByLabelText("Descripción")).not.toHaveAttribute("readonly");
+      expect(guardar()).toBeEnabled();
+      await u.click(guardar());
+      await waitFor(() => expect(guardados()).toHaveLength(1), ESPERA);
+      expect(guardados()[0]).toMatchObject({ codigo: "C-000.000.002" });
+    });
+
+    test("cambiar el código de una partida elegida pierde la elección: Guardar espera a que se elija o se confirme", async () => {
+      const u = userEvent.setup();
+      montar(2);
+      await elegirDeLaLista(u, "compact", /FIC-02/);
+      await u.type(screen.getByLabelText("Condiciones del rendimiento"), "Condiciones ficticias");
+      expect(guardar()).toBeEnabled();
+      await u.type(codigo(), "9");
+      expect(codigo()).toHaveValue("FIC-029");
+      expect(guardar()).toBeDisabled();
+      expect(
+        screen.getByText("Para guardar, elija en «Código» una partida de la lista o use «Usar «FIC-029» como código» para crearla como partida nueva."),
+      ).toBeInTheDocument();
+    });
+
+    test("el código con que llega la pantalla ya fue decidido en el paso anterior: no pide confirmarlo", async () => {
+      const u = userEvent.setup();
+      montar(2, "Z-99");
+      await u.type(screen.getByLabelText("Condiciones del rendimiento"), "Condiciones ficticias");
+      expect(screen.getByLabelText("Descripción")).not.toHaveAttribute("readonly");
+      expect(guardar()).toBeEnabled();
+      expect(screen.queryByText(/Para guardar, elija en «Código»/)).toBeNull();
+    });
   });
 
   test("un código mal formado se dice al salir del campo, no se ofrece tal cual y no deja guardar; uno bien formado sí", async () => {
