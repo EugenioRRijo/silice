@@ -23,7 +23,7 @@ from pathlib import Path
 import pdfplumber
 import pytest
 
-from aplicacion import hoja
+from aplicacion import hoja, hoja_vista
 from aplicacion.desperdicio import TrazaDesperdicio
 from aplicacion.hoja_borradores import Registro
 from aplicacion.presupuesto_pdf import (
@@ -275,6 +275,20 @@ def test_con_partida_solo_va_su_apu_y_sin_ella_es_partida_sin_apu(_of001):
     assert documento.encabezado.titulo == "Análisis de precio unitario"
     with pytest.raises(PartidaSinApu, match="NO-EXISTE"):
         documento_de_la_hoja(_vivo(_of001), HOY, partida="NO-EXISTE")
+
+
+def test_un_apu_sin_detalle_es_un_defecto_y_no_un_pdf_a_medias(_of001, monkeypatch):
+    """La vista solo da un detalle None sin partidas, y `codigos` sale de ella: si aun así llega
+    None, es un defecto del programa y se dice, en vez de seguir con un APU vacío (lote 13A)."""
+    original = hoja_vista.vista_apu
+
+    def sin_detalle(vivo, partida=None, *args, **kwargs):
+        vista = original(vivo, partida, *args, **kwargs)
+        return replace(vista, detalle=None) if partida is not None else vista
+
+    monkeypatch.setattr(hoja_vista, "vista_apu", sin_detalle)
+    with pytest.raises(RuntimeError, match="«AF-LLAVE» no trae el detalle de su APU"):
+        documento_de_la_hoja(_vivo(_of001), HOY, partida="AF-LLAVE")
 
 
 def test_un_borrador_sin_version_lo_dice():

@@ -33,12 +33,13 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
-from openpyxl import Workbook
 from sqlalchemy import select
+from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.orm import Session
 
+from aplicacion.revision_plantilla import plantilla_uc05
 from aplicacion.subidas import nombre_seguro
 from auditoria.reauditoria import (
     LIMITE_SEGUNDOS,
@@ -63,21 +64,9 @@ from core.budget.comparacion import (
     revalorar,
 )
 from core.budget.excel import TablaExportable, exportar_hoja
-from core.budget.importacion import (
-    COLUMNAS_APU,
-    COLUMNAS_CURVA,
-    COLUMNAS_DATOS,
-    COLUMNAS_INSUMOS,
-    COLUMNAS_PRESUPUESTO,
-    HOJA_APU,
-    HOJA_CURVA,
-    HOJA_DATOS,
-    HOJA_INSUMOS,
-    HOJA_PRESUPUESTO,
-    leer_presupuesto_tabular,
-)
+from core.budget.importacion import PresupuestoImportado, leer_presupuesto_tabular
 from core.catalog.sesion import OPCION_INMEDIATA
-from core.verification import REGLAS, auditar
+from core.verification import REGLAS, InformeAuditoria, auditar
 from core.verification.texto import formatear_decimal
 from paquete import modelo as paq
 from paquete.formato import JsonRechazado, PaqueteRechazado
@@ -245,7 +234,9 @@ def precios_de_lista(session: Session, lista: models.ListaPrecios) -> list[Preci
             select(models.ReferenciaPrecio.precio_id, models.ReferenciaPrecio.referencia)
             .join(models.PrecioInsumo, models.PrecioInsumo.id == models.ReferenciaPrecio.precio_id)
             .where(models.PrecioInsumo.lista_id == lista.id)
-        ).all()
+        )
+        .tuples()  # solo tipos: en ejecución devuelve el mismo resultado
+        .all()
     )
     return [
         PrecioDeLista(p.insumo.codigo, referencias.get(p.id, ""), p.precio) for p in lista.precios
@@ -385,7 +376,7 @@ def banner_de_version(r: Recibido, fecha: Callable[[str], str] = _iso) -> str:
     return f"{inicio}; es la primera que recibe de esta obra."
 
 
-def _buscar_empresa(instalacion: Session):
+def _buscar_empresa(instalacion: Session) -> Callable[[str], EmpresaConocida | None]:
     def buscar(huella: str) -> EmpresaConocida | None:
         fila = instalacion.scalars(
             select(EmpresaRegistrada)
@@ -452,7 +443,7 @@ def _sin_datos_minimos(v: Verificacion) -> Verificacion:
     )
 
 
-def _texto_minimo(manifiesto: dict, clave: str) -> str:
+def _texto_minimo(manifiesto: Mapping[str, Any], clave: str) -> str:
     """El campo `clave` del manifiesto si es un texto con algo escrito; si no, `ValueError` (o
     `KeyError` si falta): un `null`, un número u objeto o un texto vacío no identifican la obra,
     la versión ni el paquete, y con `str()` se registrarían como «None» o «»."""
@@ -462,14 +453,23 @@ def _texto_minimo(manifiesto: dict, clave: str) -> str:
     return valor
 
 
-def _datos_minimos(m: dict, cadena: dict) -> tuple[datetime, str, str, str, list[list[str]]]:
+#: Emisión, obra, código, id del paquete y [código, huella] de cada eslabón.
+type _DatosMinimos = tuple[datetime, str, str, str, list[list[str]]]
+
+
+def _datos_minimos(m: Mapping[str, Any], cadena: Mapping[str, Any]) -> _DatosMinimos:
     """Emisión, obra, código, id y [código, huella] de cada eslabón; `KeyError`, `ValueError` o
     `TypeError` si el manifiesto o la cadena no traen lo mínimo."""
     textos = (_texto_minimo(m, k) for k in ("proyecto", "codigo", "paquete_id"))
-    return (_emitido(m), *textos, [[e["codigo"], e["huella_eslabon"]] for e in cadena["eslabones"]])
+    datos = (
+        _emitido(m),
+        *textos,
+        [[e["codigo"], e["huella_eslabon"]] for e in cadena["eslabones"]],
+    )
+    return cast(_DatosMinimos, datos)  # `textos` da justo tres: uno por clave
 
 
-def _sin_emision_ni_obra(m: dict) -> bool:
+def _sin_emision_ni_obra(m: Mapping[str, Any]) -> bool:
     """True si el manifiesto no trae una emisión ni una obra legibles."""
     try:
         _emitido(m)
@@ -480,9 +480,15 @@ def _sin_emision_ni_obra(m: dict) -> bool:
 
 
 def _como_ya_recibido(
-    v: Verificacion, existente: Mapping[str, Any], m: Mapping[str, Any], anexos_huellas, previos
+    v: Verificacion,
+    existente: Mapping[str, Any],
+    m: Mapping[str, Any],
+    cadena: Mapping[str, Any],
+    anexos_huellas: Mapping[str, Sequence[str]],
+    previos: Sequence[Mapping[str, Any]],
 ) -> Recibido:
-    ant = evaluar_anterioridad(m, v.cadena, anexos_huellas, v.sha256, previos)
+    """`cadena` es `v.cadena` ya comprobada: `recibir` devuelve antes si no la hay."""
+    ant = evaluar_anterioridad(m, cadena, anexos_huellas, v.sha256, previos)
     return Recibido(
         v,
         existente["id"],
@@ -502,7 +508,8 @@ def _tomar_escritura_inmediata(caso: Session) -> None:
     if caso.in_transaction():
         caso.rollback()
     conn = caso.connection()
-    if conn.connection.dbapi_connection.isolation_level is None:
+    # Tras `caso.connection()` la conexión está tomada del pool: su `dbapi_connection` no es None.
+    if cast(DBAPIConnection, conn.connection.dbapi_connection).isolation_level is None:
         conn.exec_driver_sql("ROLLBACK")
         conn.exec_driver_sql("BEGIN IMMEDIATE")
 
@@ -538,7 +545,7 @@ def recibir(
     anexos_huellas = _huellas_de_anexos(v.archivos)
     if (existente := paq.buscar_por_huella(caso, v.sha256)) is not None:
         previos = paq.paquetes_del_proyecto(caso, proyecto, huella_clave)
-        return _como_ya_recibido(v, existente, m, anexos_huellas, previos)
+        return _como_ya_recibido(v, existente, m, v.cadena, anexos_huellas, previos)
     carpeta_paquetes.mkdir(parents=True, exist_ok=True)
     archivo = _nombre_de_archivo(nombre)
     ruta = carpeta_paquetes / f"{v.sha256}-{archivo}"
@@ -552,7 +559,7 @@ def recibir(
         if existente is not None:
             caso.rollback()
             tmp.unlink(missing_ok=True)
-            return _como_ya_recibido(v, existente, m, anexos_huellas, previos)
+            return _como_ya_recibido(v, existente, m, v.cadena, anexos_huellas, previos)
         anterioridad = evaluar_anterioridad(m, v.cadena, anexos_huellas, v.sha256, previos)
         avisos = (*v.avisos, *anterioridad.avisos)
         identificador = paq.registrar_recibido(
@@ -690,7 +697,7 @@ def tablas_de_revision(
     v: Verificacion,
     r: Reauditoria,
     diferencia: Diferencia | None,
-    cambios: Sequence[dict],
+    cambios: Sequence[dict[str, str]],
 ) -> tuple[TablaExportable, ...]:
     """Las hojas Verificación, Hallazgos, Diferencias y Cambios (todo texto con el escape de M-1
     de `exportar_hoja`)."""
@@ -772,7 +779,10 @@ def excel_de_presupuesto(r: Reauditoria, *, extras: Sequence[TablaExportable] = 
 
 
 def excel_de_revision(
-    v: Verificacion, r: Reauditoria, diferencia: Diferencia | None, cambios: Sequence[dict]
+    v: Verificacion,
+    r: Reauditoria,
+    diferencia: Diferencia | None,
+    cambios: Sequence[dict[str, str]],
 ) -> bytes:
     return excel_de_presupuesto(r, extras=tablas_de_revision(v, r, diferencia, cambios))
 
@@ -780,57 +790,7 @@ def excel_de_revision(
 # --- presupuesto externo en Excel (UC-05, 23d) y su plantilla ---------------------------------
 
 
-def plantilla_uc05() -> bytes:
-    """La plantilla descargable del formato UC-05: las cinco hojas de `core.budget.importacion`
-    (su fuente única) y una fila de ejemplo en cada una."""
-    libro = Workbook()
-    datos = libro.active
-    datos.title = HOJA_DATOS
-    filas = {
-        HOJA_DATOS: [
-            COLUMNAS_DATOS,
-            ("codigo", "EJ-001"),
-            ("fecha", "2026-11-01"),
-            ("moneda", "USD"),
-            ("dominio", "civil"),
-            ("fcas", "6.00"),
-            ("bono_alimentacion", "1.00"),
-            ("administracion", "0.15"),
-            ("utilidad", "0.10"),
-        ],
-        HOJA_PRESUPUESTO: [
-            COLUMNAS_PRESUPUESTO,
-            (
-                "EJ-P1",
-                "Relleno de ejemplo",
-                "m3",
-                "20",
-                "FILA-1",
-                "largo * ancho * alto",
-                '{"largo": 5, "ancho": 4, "alto": 1}',
-                "{}",
-            ),
-        ],
-        HOJA_APU: [COLUMNAS_APU, ("EJ-P1", "Relleno de ejemplo", "m3", "8")],
-        HOJA_INSUMOS: [
-            COLUMNAS_INSUMOS,
-            ("EJ-P1", "material", "Arena", "m3", "1.00", "14.00", "", ""),
-            ("EJ-P1", "equipo", "Compactadora", "", "1", "71.00", "0.10", ""),
-            ("EJ-P1", "mano de obra", "Obrero", "", "2", "10.25", "", "jornal"),
-        ],
-        HOJA_CURVA: [COLUMNAS_CURVA, ("Día 1 [EJ-P1]", "836.7975", "836.7975")],
-    }
-    for nombre, lineas in filas.items():
-        hoja = datos if nombre == HOJA_DATOS else libro.create_sheet(nombre)
-        for linea in lineas:
-            hoja.append(list(linea))
-    with tempfile.TemporaryDirectory() as carpeta:
-        ruta = Path(carpeta) / "plantilla.xlsx"
-        libro.save(ruta)
-        return ruta.read_bytes()
-
-
-def auditar_excel_externo(ruta: Path):
+def auditar_excel_externo(ruta: Path) -> tuple[PresupuestoImportado, InformeAuditoria]:
     """UC-05 sin persistir: lee SOLO valores (nunca fórmulas ni vínculos externos) y audita en
     memoria con `REGLAS`. Siempre «no verificado»: un Excel no trae cadena ni firma."""
     importado = leer_presupuesto_tabular(ruta)
@@ -951,7 +911,7 @@ class Analisis:
     reauditoria: Reauditoria | None
     previa: EntregaAnterior | None
     diferencia: Diferencia | None
-    cambios: tuple[dict, ...]
+    cambios: tuple[dict[str, str], ...]
     armo: tuple[str, ...]  # versiones en que quien revisa figura como quien armó
 
 

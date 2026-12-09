@@ -106,26 +106,6 @@ module = [
 ]
 ignore_errors = true
 
-# TEMPORAL: los módulos del lote 13A, que corrige otra rama (feature/validacion-mypy-aplicacion-a)
-# en paralelo. Están aquí solo para que esta rama pase `uv run mypy` sola; se quitan al fusionar
-# el lote 13A (el que fusione segundo los retira de aquí y de EXCEPCIONES_PERMITIDAS).
-[[tool.mypy.overrides]]
-module = [
-    "aplicacion.casos",
-    "aplicacion.presupuesto_pdf",
-    "aplicacion.revision",
-    "aplicacion.hallazgos_pdf",
-    "aplicacion.reajuste",
-    "aplicacion.precios_empresa",
-    "aplicacion.indices_usd",
-    "aplicacion.control",
-    "aplicacion.control_calculo",
-    "aplicacion.control_comun",
-    "aplicacion.control_linea_base",
-    "aplicacion.control_parametros",
-]
-ignore_errors = true
-
 # openpyxl no trae tipos y `types-openpyxl` no está entre las dependencias: se importa sin tipos
 # (en `api` solo `InvalidFileException`). Se quita al añadir `types-openpyxl` al grupo `dev`.
 [[tool.mypy.overrides]]
@@ -138,6 +118,13 @@ ignore_missing_imports = true
 # quitan al añadir esos paquetes de tipos al grupo `dev`.
 [[tool.mypy.overrides]]
 module = ["defusedxml", "defusedxml.*", "pandas", "pandas.*"]
+ignore_missing_imports = true
+
+# reportlab no trae tipos y `types-reportlab` no está entre las dependencias: se importa sin tipos
+# (en `aplicacion` solo los PDF del presupuesto y de los hallazgos). Se quita al añadir
+# `types-reportlab` al grupo `dev`, en un lote aparte.
+[[tool.mypy.overrides]]
+module = ["reportlab", "reportlab.*"]
 ignore_missing_imports = true
 
 [tool.ruff]

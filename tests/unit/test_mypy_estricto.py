@@ -33,19 +33,6 @@ EXCEPCIONES_PERMITIDAS = frozenset(
         ("aplicacion.composicion.ayudas", "ignore_errors"),
         ("aplicacion.composicion.tablas", "ignore_errors"),
         ("aplicacion.composicion.guardado", "ignore_errors"),
-        # TEMPORALES: los del lote 13A (otra rama); se quitan al fusionarlo
-        ("aplicacion.casos", "ignore_errors"),
-        ("aplicacion.presupuesto_pdf", "ignore_errors"),
-        ("aplicacion.revision", "ignore_errors"),
-        ("aplicacion.hallazgos_pdf", "ignore_errors"),
-        ("aplicacion.reajuste", "ignore_errors"),
-        ("aplicacion.precios_empresa", "ignore_errors"),
-        ("aplicacion.indices_usd", "ignore_errors"),
-        ("aplicacion.control", "ignore_errors"),
-        ("aplicacion.control_calculo", "ignore_errors"),
-        ("aplicacion.control_comun", "ignore_errors"),
-        ("aplicacion.control_linea_base", "ignore_errors"),
-        ("aplicacion.control_parametros", "ignore_errors"),
         ("openpyxl", "ignore_missing_imports"),  # sin tipos; hasta que entre types-openpyxl
         ("openpyxl.*", "ignore_missing_imports"),
         # sin tipos; hasta que entren types-defusedxml y pandas-stubs (lote 13B)
@@ -53,6 +40,8 @@ EXCEPCIONES_PERMITIDAS = frozenset(
         ("defusedxml.*", "ignore_missing_imports"),
         ("pandas", "ignore_missing_imports"),
         ("pandas.*", "ignore_missing_imports"),
+        ("reportlab", "ignore_missing_imports"),  # sin tipos; hasta que entre types-reportlab
+        ("reportlab.*", "ignore_missing_imports"),
     }
 )
 

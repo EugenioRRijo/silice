@@ -101,7 +101,9 @@ def parametros_desde_filas(filas: Sequence[Mapping[str, object]]) -> ParametrosC
         else:
             leidos[campo] = texto
     try:
-        return ParametrosControl(**leidos)
+        # Cada valor tiene el tipo de su campo (el `isinstance` sobre `muestra`, arriba), pero el
+        # nombre del campo es un texto: mypy no puede casar un `dict` dinámico con cada argumento.
+        return ParametrosControl(**leidos)  # type: ignore[arg-type]
     except ValueError as error:
         raise ControlInvalido(str(error)) from None
 
