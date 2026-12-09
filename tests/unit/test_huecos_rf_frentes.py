@@ -38,6 +38,9 @@ from tests.fixtures.sesion_web import (
 
 D = Decimal
 CENTAVO = D("0.005")
+#: Lo que lee la persona cuando el renglón no es de su presupuesto: escrito aquí y no tomado de la
+#: constante del producto (`frentes.MENSAJE_RENGLON`): si allá cambia, la prueba debe caer.
+MENSAJE_RENGLON = "Ese renglón no está en el presupuesto o sale del espacio: vuelva a cargarlo."
 
 
 def _sin_apu(cantidad: str = "5", n: int = 3):
@@ -164,7 +167,7 @@ def test_un_renglon_que_existe_pero_sale_del_espacio_es_422_y_no_cambia_nada(of0
     clave = vista["filas"][0]["clave"]  # un renglón que ESTÁ en el presupuesto
     rev = cliente.get(f"/v1/hoja/borradores/{id_}").json()["resumen"]["rev"]
     r = _poner_frente(cliente, ficha, id_, rev, clave)
-    assert (r.status_code, r.json()["detalle"]) == (422, frentes.MENSAJE_RENGLON)
+    assert (r.status_code, r.json()["detalle"]) == (422, MENSAJE_RENGLON)
     despues = cliente.get(f"/v1/hoja/borradores/{id_}/vistas/frentes").json()
     assert [(f["frente"], f["renglones"]) for f in despues["frentes"]] == [(None, 30)]
     assert despues["con_frentes"] is False
@@ -179,4 +182,4 @@ def test_poner_frentes_solo_acepta_las_claves_de_los_renglones_propios() -> None
     assert frentes.frente_de(ok.items_base[0]) == "Frente A"
     with pytest.raises(HojaInvalida) as error:
         frentes.poner_frentes(borrador, {"OBRA-02|FILA-2": "Frente A"})
-    assert str(error.value) == frentes.MENSAJE_RENGLON
+    assert str(error.value) == MENSAJE_RENGLON
