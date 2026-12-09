@@ -2210,7 +2210,7 @@ def _rangos_de_rf(*rangos: tuple[int, int]) -> frozenset[str]:
     return frozenset(f"RF-{n}" for desde, hasta in rangos for n in range(desde, hasta + 1))
 
 
-#: RF del ERS sin fila en `docs/plan_pruebas.md` §8 (2026-12-09, ronda 3): 17 de 191
+#: RF del ERS sin fila en `docs/plan_pruebas.md` §8 (2026-12-09, ronda 3): 17 de 221
 #: (antes 18; 31 antes de la ronda 3 y 87 antes de la 2). Los doce números reservados sin
 #: requisito tienen su fila en §8.0l y RF-189 la suya en §8.0k. RF-168 la ganó el mismo día,
 #: cuando Eugenio cerró D-3 del diseño P-18 y Componer pasó a cumplir su cláusula «un código
