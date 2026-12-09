@@ -28,8 +28,13 @@ from fastapi.testclient import TestClient
 
 from api import caso_web, dependencias
 from api.main import app
+from core.catalog import abrir_sesion, crear_motor
 from operacion import config
+from operacion.base_datos import preparar_base
+from scripts.seed import sembrar
+from tests.fixtures.apu_linea_base import APU_TUBERIA
 from tests.fixtures.claves_api import cliente_de_prueba
+from tests.fixtures.filas_composicion import filas_equipos, filas_mano_obra, filas_materiales
 from tests.fixtures.hoja_en_base import NOMBRE_OF001, plantilla_of001
 from tests.fixtures.sesion_web import (
     con_cuenta,
@@ -37,9 +42,48 @@ from tests.fixtures.sesion_web import (
     plantilla_con_cuentas,
     protegida,
 )
-from tests.unit import test_api_composicion as composicion
 
-NUEVA = composicion.NUEVA
+NUEVA = "PRUEBA-01-NUEVA"
+CONDICIONES = "condiciones de prueba de la ola 3: no provienen de una ejecucion medida"
+PARAMETROS_DE_OBRA = {
+    "fcas": "5,5",
+    "bono_alimentacion": "2",
+    "administracion": "0,12",
+    "utilidad": "0,15",
+}
+
+
+def _cuerpo(codigo: str = NUEVA) -> dict:
+    """La composición de la tubería de la línea base (10,19 con los parámetros de omisión)."""
+    return {
+        "codigo": codigo,
+        "descripcion": "Partida de prueba",
+        "unidad": APU_TUBERIA.unidad,
+        "dominio": "civil",
+        "rendimiento": "100",
+        "materiales": filas_materiales(APU_TUBERIA),
+        "equipos": filas_equipos(APU_TUBERIA),
+        "mano_obra": filas_mano_obra(APU_TUBERIA),
+    }
+
+
+def _guardar_cuerpo(**extra) -> dict:
+    return {**_cuerpo(), "fecha": "2026-05-01", "condiciones": CONDICIONES, **extra}
+
+
+def _caso(ruta: Path) -> Path:
+    """Una base del caso con la línea base sembrada, hecha con las migraciones."""
+    preparar_base(ruta)
+    motor = crear_motor(f"sqlite:///{ruta.as_posix()}")
+    try:
+        with abrir_sesion(motor) as sesion:
+            sembrar(sesion)
+            sesion.commit()
+    finally:
+        motor.dispose()
+    return ruta
+
+
 OMISION = ["6,00", "1,00", "0,15", "0,10"]
 DE_TI001 = ["6,00", "5,8100", "0,15", "0,10"]
 CLAVES = ["fcas", "bono_alimentacion", "administracion", "utilidad"]
@@ -84,11 +128,9 @@ def _guardar_en_una_copia(
     dependencias.cerrar_motores()
     monkeypatch.setenv(dependencias.VARIABLE_BASE, f"sqlite:///{copia.as_posix()}")
     with cliente_de_prueba() as cliente:
-        respuesta = cliente.post(
-            "/v1/composicion/guardar", json=composicion._guardar_cuerpo(**extra)
-        )
+        respuesta = cliente.post("/v1/composicion/guardar", json=_guardar_cuerpo(**extra))
         assert respuesta.status_code == 200, respuesta.text
-        reevaluada = cliente.post("/v1/composicion/evaluar", json=composicion._cuerpo(NUEVA))
+        reevaluada = cliente.post("/v1/composicion/evaluar", json=_cuerpo(NUEVA))
     dependencias.cerrar_motores()
     return {"guardado": respuesta.json(), "reevaluada": reevaluada.json()}, _volcado(copia)
 
@@ -96,13 +138,13 @@ def _guardar_en_una_copia(
 def test_guardar_con_parametros_de_ensayo_deja_la_base_como_sin_ellos(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    base = composicion._caso(tmp_path / "base.db")
+    base = _caso(tmp_path / "base.db")
     sin, volcado_sin = _guardar_en_una_copia(base, tmp_path / "sin.db", monkeypatch)
     con, volcado_con = _guardar_en_una_copia(
         base,
         tmp_path / "con.db",
         monkeypatch,
-        parametros=composicion.PARAMETROS_DE_OBRA,
+        parametros=PARAMETROS_DE_OBRA,
     )
     # Lo que ve la persona sí cambia: el precio del mensaje de guardado (10,19 y 10,34)...
     assert sin["guardado"]["precio_unitario"] == "10.19"
@@ -153,7 +195,7 @@ def test_los_parametros_de_la_obra_abierta_cambian_el_precio_de_componer_como_el
     cliente, ficha, id_ = of001_abierta
     campos = cliente.get(f"/v1/hoja/borradores/{id_}/vistas/parametros").json()["campos"]
     de_la_obra = {c["clave"]: c["valor"] for c in campos}
-    cuerpo = composicion._cuerpo(NUEVA)
+    cuerpo = _cuerpo(NUEVA)
     sin = cliente.post("/v1/composicion/evaluar", json=cuerpo, headers=protegida(ficha)).json()
     con = cliente.post(
         "/v1/composicion/evaluar",

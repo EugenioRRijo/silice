@@ -1,8 +1,9 @@
 """Huecos de la ronda 3 en el plan por rendimientos por HTTP: RF-198 (el 422 de un plan que no cabe)
 y RF-193 («ni en meses cabe» por el guardado y el 422; un plan ya elegido se guarda sin aviso).
 
-Se parte de la obra y las rutas de `tests/unit/test_plan_rendimientos.py` (la vivienda ficticia en
-Bs, `navegador` entra como Ana). Oráculos a mano con la partida OBRA-01 de 4,5 por día:
+Se parte de la obra y las rutas de la vivienda ficticia de `tests/fixtures/obra_vivienda.py` en Bs
+(`navegador` entra como Ana, como en `test_plan_rendimientos.py`). Oráculos a mano con la
+partida OBRA-01 de 4,5 por día:
 
 - 2.250 ÷ 4,5 = 500 días: cabe en la matriz de 500 períodos por días (frontera); 2.254,5 ÷ 4,5 = 501
   días no cabe (501 períodos) y por semanas son 501 ÷ 5 = 100,2 → 101 semanas.
@@ -12,20 +13,95 @@ Bs, `navegador` entra como Ana). Oráculos a mano con la partida OBRA-01 de 4,5 
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from datetime import date, datetime
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from aplicacion import hoja
+from api import caso_web, dependencias
+from api.main import app
+from api.rutas import hoja as rutas_hoja
+from aplicacion import hoja, hoja_borradores
+from aplicacion.listas_para_armar import declarar_moneda_de_la_carpeta
 from core import models
+from core.budget import crear_proyecto
+from core.budget.moneda import declarar_moneda
 from core.catalog import Catalogo, abrir_sesion, crear_motor
+from core.contracts.dominio import Dominio
 from operacion import config
-from tests.fixtures.sesion_web import protegida
-from tests.unit import test_plan_rendimientos as plan
+from operacion.base_datos import preparar_base
+from tests.fixtures.obra_vivienda import sembrar_catalogo
+from tests.fixtures.sesion_web import (
+    con_cuenta,
+    copiar_instalacion,
+    plantilla_con_cuentas,
+    protegida,
+)
 
-DEMASIADO_LARGO = plan.DEMASIADO_LARGO
-OBRA = plan.OBRA
-_borrador_con_la_vivienda = plan._borrador_con_la_vivienda
-_rendimientos = plan._rendimientos
-navegador = plan.navegador  # el mismo fixture: la instalación con cuentas y la vivienda en Bs
+OBRA = "Vivienda Demo 80 m2"
+ANA = "Ana <ana>"
+HOY = date(2026, 11, 2)
+DEMASIADO_LARGO = (
+    "El plan desde los rendimientos tendría 501 períodos y la matriz admite 500: elija semanas o "
+    "meses, o más cuadrillas."
+)
+
+
+@pytest.fixture
+def navegador(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[TestClient, str]]:
+    """La instalación con cuentas y la vivienda ficticia en Bs como caso por defecto; Ana entra."""
+    monkeypatch.delenv(dependencias.VARIABLE_BASE, raising=False)
+    monkeypatch.setattr(rutas_hoja, "_hoy", lambda: HOY)
+    copiar_instalacion(plantilla_con_cuentas(tmp_path / "instalacion"))
+    ruta = config.ruta_caso_por_defecto()
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    preparar_base(ruta)
+    motor = crear_motor(f"sqlite:///{ruta.as_posix()}")
+    try:
+        with abrir_sesion(motor) as sesion:
+            sembrar_catalogo(sesion)
+            declarar_moneda_de_la_carpeta(
+                sesion, "Bs", responsable=ANA, ahora=datetime(2026, 11, 2, 8, 0)
+            )
+            proyecto = crear_proyecto(sesion, OBRA, dominio=Dominio.CIVIL)
+            declarar_moneda(sesion, proyecto, "Bs", responsable=ANA)
+            sesion.commit()
+    finally:
+        motor.dispose()
+    caso_web.olvidar_todo()
+    hoja_borradores.olvidar_todo()
+    yield con_cuenta(app, "ana")
+    caso_web.olvidar_todo()
+    hoja_borradores.olvidar_todo()
+    dependencias.cerrar_motores()
+
+
+def _borrador_con_la_vivienda(navegador: TestClient, ficha: str, cantidades: dict[str, str]):
+    """Abre un borrador en blanco de la vivienda y le agrega cada partida con su cantidad."""
+    respuesta = navegador.post(
+        "/v1/hoja/borradores", json={"proyecto": OBRA, "version": None}, headers=protegida(ficha)
+    )
+    assert respuesta.status_code == 201, respuesta.text
+    id_, rev = respuesta.json()["id"], 0
+    for codigo, cantidad in cantidades.items():
+        agregada = navegador.post(
+            f"/v1/hoja/borradores/{id_}/partidas",
+            json={"rev": rev, "codigo": codigo, "cantidad": cantidad, "calculo": "", "nota": ""},
+            headers=protegida(ficha),
+        )
+        assert agregada.status_code == 200, agregada.text
+        rev = agregada.json()["rev"]
+    return id_, rev
+
+
+def _rendimientos(navegador: TestClient, ficha: str, id_: str, cuerpo: dict):
+    return navegador.post(
+        f"/v1/hoja/borradores/{id_}/plan/rendimientos", json=cuerpo, headers=protegida(ficha)
+    )
+
 
 SIN_PLAN_EN_MESES = (
     "El plan desde los rendimientos tendría 501 períodos y la matriz admite 500: asigne más "

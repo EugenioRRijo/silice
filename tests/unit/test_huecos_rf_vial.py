@@ -24,17 +24,18 @@ from sqlalchemy import Engine, select
 from adapters.vial.constantes import PARTIDAS_VIALES
 from adapters.vial.derivacion import derivar_tramos
 from adapters.vial.modelo import Capa, Tramo
-from adapters.vial.reglas import auditar_vial
+from adapters.vial.reglas import ESPEC_BANDA_KM, auditar_vial
 from adapters.vial.tabular import leer_tramos
 from aplicacion import vial
 from aplicacion.tablas_vial import TramoGuardado
 from core import models
 from core.catalog import abrir_sesion, crear_motor
+from core.contracts import Dominio, ItemComputo, OrigenTipo
+from core.contracts.apu import ComposicionAPU, ResultadoAPU
+from core.contracts.presupuesto import PartidaPresupuestada, Presupuesto
 from core.contracts.verificacion import Severidad
 from operacion.base_datos import preparar_base
 from tests.fixtures.carpeta_aprobaciones import sembrar_vivienda
-from tests.unit.test_vial_banda_descripcion import BANDA, CAPA, _presupuesto
-from tests.unit.test_vial_banda_descripcion import _tramo as _tramo_de_banda
 
 D = Decimal
 COD = {clave: datos[0] for clave, datos in PARTIDAS_VIALES.items()}
@@ -43,6 +44,53 @@ CABECERA = (
     "tramo;progresiva_ini_km;progresiva_fin_km;ancho_m;distancia_planta_km;elemento;tipo;"
     "espesor_m;densidad_t_m3;dosis_l_m2;lineas"
 )
+
+CAPA = "tramo:B1:capa:1"
+BANDA = COD["transporte_mezcla_banda"]
+
+
+def _tramo_de_banda(distancia: str | None = "9") -> Tramo:
+    """Tramo B1 de 0 a 1 km, ancho 5 m, carpeta de 0,01 m a 2,4 t/m3 (120 t), con transporte por
+    banda y, si se dice, a `distancia` km de la planta."""
+    return Tramo(
+        "B1",
+        D("0"),
+        D("1"),
+        D("5"),
+        (Capa("carpeta", D("0.01"), D("2.4"), None),),
+        distancia_planta_km=None if distancia is None else D(distancia),
+        transporte="banda",
+    )
+
+
+def _presupuesto(descripcion: str, banda: str | None = None) -> Presupuesto:
+    """Un presupuesto de una sola partida de transporte por banda (120 t) cuyo APU dice
+    `descripcion`; `banda` es la directiva del renglón, si la declara."""
+    item = ItemComputo(
+        BANDA,
+        "Transporte de mezcla asfáltica desde la planta, por banda de distancia, tramo B1",
+        "t",
+        D("120"),
+        CAPA,
+        OrigenTipo.MANUAL,
+        Dominio.CIVIL,
+        especificaciones={} if banda is None else {ESPEC_BANDA_KM: banda},
+    )
+    cero = D("0")
+    return Presupuesto(
+        "VIA-TEST",
+        date(2026, 11, 13),
+        "Bs",
+        (
+            PartidaPresupuestada(
+                item,
+                ComposicionAPU(BANDA, descripcion, "t", D("1")),
+                ResultadoAPU(cero, cero, cero, cero, cero, D("1")),
+            ),
+        ),
+    )
+
+
 FILA = "T1;0;1;1;;capa;riego_adherencia;;;0,40;"
 
 

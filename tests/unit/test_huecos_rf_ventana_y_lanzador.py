@@ -14,20 +14,42 @@ servidor manda la misma CSP a un WebView2 que a un navegador cualquiera.
 from __future__ import annotations
 
 import logging
+import re
 import subprocess
 import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
 from api import interfaz
 from api.main import app
-from operacion import config, lanzador, registro
+from operacion import config, lanzador, registro, ventana
 from tests.fixtures.claves_api import ANFITRION, CABECERA, IP_LOCAL, crear_clave_de_prueba
-from tests.unit.test_iss import PARAMETROS, _secciones, _sin_directivas
-from tests.unit.test_ventana import Motor, _abrir
+
+RAIZ = Path(__file__).resolve().parents[2]
+ISS = RAIZ / "instalador" / "silice.iss"
+PARAMETROS = "-E -s -B -X utf8 -m operacion"  # las banderas de aislamiento de los accesos
+
+
+def _iconos_del_iss() -> list[str]:
+    """Las líneas de la sección [Icons] de `silice.iss`, con los atajos `#define` sustituidos como
+    los ve Inno Setup (la compilación real la hace la CI)."""
+    texto = ISS.read_text(encoding="utf-8-sig")
+    atajos = dict(re.findall(r'^#define (\w+) "(.*)"$', texto, re.M))
+    for nombre, valor in atajos.items():
+        texto = texto.replace("{#" + nombre + "}", valor.replace('""', '"'))
+    iconos: list[str] = []
+    en_iconos = False
+    for linea in texto.splitlines():
+        if re.match(r"^\[[A-Za-z]+\]$", linea.strip()):
+            en_iconos = linea.strip() == "[Icons]"
+        elif en_iconos and linea.strip() and not linea.strip().startswith((";", "#")):
+            iconos.append(linea.strip())
+    return iconos
+
 
 URL_DE_LA_INTERFAZ = "http://127.0.0.1:8501/app/"
 CODIGO = "ABCD-EFGH-IJKL-MNOP-QRST"
@@ -132,7 +154,7 @@ class Arranque:
 
 
 def test_el_acceso_que_arranca_y_el_que_detiene_dejan_la_consola_minimizada() -> None:
-    iconos = _sin_directivas(_secciones()["Icons"])
+    iconos = _iconos_del_iss()
     [arrancar] = [i for i in iconos if i.startswith('Name: "{autoprograms}\\Sílice";')]
     [detener] = [i for i in iconos if i.startswith('Name: "{autoprograms}\\Detener Sílice";')]
     assert f'Parameters: "{PARAMETROS} arrancar"' in arrancar and "runminimized" in arrancar
@@ -221,11 +243,69 @@ def test_la_ventana_y_el_navegador_abren_la_misma_url(entorno: dict[str, str]) -
     assert en_navegador.navegador == [URL_DE_LA_INTERFAZ]
 
 
-def test_la_ventana_carga_la_url_del_servidor_y_no_pone_html_propio() -> None:
-    motor = Motor()
-    _abrir(motor)
+class _Evento:
+    def __init__(self) -> None:
+        self.puesto = False
+        self.manejadores: list = []
+
+    def set(self) -> None:
+        self.puesto = True
+
+    def is_set(self) -> bool:
+        return self.puesto
+
+    def wait(self, timeout: float | None = None) -> bool:
+        return self.puesto
+
+    def __iadd__(self, manejador):
+        self.manejadores.append(manejador)
+        return self
+
+
+class _Motor:
+    """pywebview de mentira con la forma justa que usa `ventana.abrir`: una ventana que carga y
+    se cierra enseguida. Anota con qué se creó y con qué se arrancó."""
+
+    def __init__(self) -> None:
+        self.settings: dict = {}
+        self.creadas: list[tuple[str, str | None, dict]] = []
+        self.arranques: list[dict] = []
+        self.ventana = SimpleNamespace(
+            events=SimpleNamespace(
+                initialized=_Evento(), shown=_Evento(), loaded=_Evento(), closed=_Evento()
+            ),
+            load_html=lambda *_a: None,
+            destroy=lambda: None,
+        )
+
+    def create_window(self, title, url=None, **opciones):
+        self.creadas.append((title, url, opciones))
+        return self.ventana
+
+    def start(self, func=None, *args, **opciones) -> None:
+        self.arranques.append(opciones)
+        eventos = self.ventana.events
+        for manejador in eventos.initialized.manejadores:
+            manejador("edgechromium")
+        eventos.shown.set()
+        eventos.loaded.set()
+        eventos.closed.set()
+        if func is not None:
+            func()
+
+
+def test_la_ventana_carga_la_url_del_servidor_y_no_pone_html_propio(tmp_path: Path) -> None:
+    motor = _Motor()
+    ventana.abrir(
+        URL_DE_LA_INTERFAZ,
+        lambda: True,
+        motor=motor,
+        perfil=tmp_path / "perfil",
+        icono=Path(__file__),
+        fijar_identificador=lambda _identificador: None,
+    )
     ((_titulo, url, opciones),) = motor.creadas
-    assert url == "http://127.0.0.1:8501/app/"
+    assert url == URL_DE_LA_INTERFAZ
     assert "html" not in opciones and "http_server" not in opciones
     assert motor.arranques[0]["http_server"] is False  # sin servidor propio de pywebview
 

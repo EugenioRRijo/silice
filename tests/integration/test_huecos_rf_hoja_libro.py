@@ -17,11 +17,22 @@ de la carpeta, con los oráculos de la memoria de cálculo del libro ficticio
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from datetime import date
 from decimal import Decimal
+from pathlib import Path
 
+import pytest
+from fastapi.testclient import TestClient
+
+from api import caso_web, dependencias
+from api.main import app
+from api.rutas import hoja as rutas_hoja
 from aplicacion import hoja_borradores
+from core.budget.moneda import declarar_moneda
+from core.budget.persistencia import crear_proyecto
 from core.catalog import Catalogo, abrir_sesion, crear_motor
-from core.contracts import OrigenTipo
+from core.contracts import Dominio, OrigenTipo
 from core.contracts.apu import (
     ComposicionAPU,
     LineaEquipo,
@@ -30,12 +41,82 @@ from core.contracts.apu import (
     ParametrosCosto,
 )
 from operacion import config
-from tests.integration import test_api_hoja_libro as base
+from operacion.base_datos import preparar_base
+from tests.fixtures.carpeta_aprobaciones import sembrar_vivienda
+from tests.fixtures.libro_apu_por_hoja import libro_apu, libro_presupuesto_por_hojas
+from tests.fixtures.sesion_web import (
+    con_cuenta,
+    copiar_instalacion,
+    plantilla_con_cuentas,
+    protegida,
+)
 
 D = Decimal
-_plantillas = base._plantillas  # los mismos fixtures: la carpeta de la vía, sin versiones
-_entorno = base._entorno
-ana = base.ana
+HOY = date(2026, 10, 31)
+VIA = "Vía ficticia por frentes"
+FRENTES = ["FRENTE A", "FRENTE B"]
+
+
+def _carpeta(ruta: Path) -> Path:
+    """La carpeta en Bs de la vivienda, más una obra de la vía sin versiones."""
+    preparar_base(ruta)
+    motor = crear_motor(f"sqlite:///{ruta.as_posix()}")
+    try:
+        with abrir_sesion(motor) as s:
+            sembrar_vivienda(s)
+            via = crear_proyecto(s, VIA, dominio=Dominio.CIVIL)
+            declarar_moneda(s, via, "Bs", responsable="Ana <ana>")
+            s.commit()
+    finally:
+        motor.dispose()
+    return ruta
+
+
+@pytest.fixture(scope="module")
+def _plantillas(tmp_path_factory) -> dict[str, Path]:
+    carpeta = tmp_path_factory.mktemp("plantillas_huecos_hoja_libro")
+    return {"instalacion": plantilla_con_cuentas(carpeta), "via.db": _carpeta(carpeta / "via.db")}
+
+
+@pytest.fixture(autouse=True)
+def _entorno(_plantillas: dict[str, Path], monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.delenv(dependencias.VARIABLE_BASE, raising=False)
+    copiar_instalacion(_plantillas["instalacion"])
+    casos = config.carpeta_casos()
+    casos.mkdir(parents=True, exist_ok=True)
+    (casos / "via.db").write_bytes(_plantillas["via.db"].read_bytes())
+    dependencias.cerrar_motores()
+    caso_web.olvidar_todo()
+    hoja_borradores.olvidar_todo()
+    monkeypatch.setattr(rutas_hoja, "_hoy", lambda: HOY)
+    yield
+    hoja_borradores.olvidar_todo()
+    caso_web.olvidar_todo()
+    dependencias.cerrar_motores()
+
+
+@pytest.fixture
+def ana() -> tuple[TestClient, str]:
+    navegador, ficha = con_cuenta(app, "ana")
+    elegida = navegador.post(
+        "/v1/casos/actual", json={"nombre": "via.db"}, headers=protegida(ficha)
+    )
+    assert elegida.status_code == 200, elegida.text
+    return navegador, ficha
+
+
+def _llevar(cuenta):
+    """Lleva el libro de APU y su presupuesto de dos frentes a la obra de la vía."""
+    navegador, ficha = cuenta
+    return navegador.post(
+        "/v1/hoja/libro",
+        files={
+            "libro": ("obra_a.xlsx", libro_apu()),
+            "presupuesto": ("frentes.xlsx", libro_presupuesto_por_hojas()),
+        },
+        data={"proyecto": VIA, "moneda": "Bs", "hoja_presupuesto": FRENTES},
+        headers=protegida(ficha),
+    )
 
 
 def _vivo(id_: str):
@@ -43,7 +124,7 @@ def _vivo(id_: str):
 
 
 def test_cada_renglon_llevado_es_tabular_con_el_origen_de_la_celda_de_su_cantidad(ana) -> None:
-    id_ = base._llevar(ana).json()["borrador_id"]
+    id_ = _llevar(ana).json()["borrador_id"]
     items = _vivo(id_).borrador.items_base
     assert len(items) == 10
     assert {i.origen_tipo for i in items} == {OrigenTipo.TABULAR}
@@ -60,18 +141,18 @@ def test_cada_renglon_llevado_es_tabular_con_el_origen_de_la_celda_de_su_cantida
 
 
 def test_los_porcentajes_del_libro_son_los_del_borrador(ana) -> None:
-    id_ = base._llevar(ana).json()["borrador_id"]
+    id_ = _llevar(ana).json()["borrador_id"]
     assert _vivo(id_).borrador.parametros == ParametrosCosto(
         fcas=D("2.50"), bono_alimentacion=D("0"), administracion=D("0.15"), utilidad=D("0.10")
     )
 
 
 def test_la_composicion_del_catalogo_es_la_del_apu_del_libro(ana) -> None:
-    base._llevar(ana)
+    _llevar(ana)
     motor = crear_motor(f"sqlite:///{(config.carpeta_casos() / 'via.db').as_posix()}")
     try:
         with abrir_sesion(motor) as sesion:
-            hallada = Catalogo(sesion).composicion("VF-001", fecha=base.HOY)
+            hallada = Catalogo(sesion).composicion("VF-001", fecha=HOY)
     finally:
         motor.dispose()
     assert hallada == ComposicionAPU(

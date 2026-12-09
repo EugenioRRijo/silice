@@ -32,7 +32,6 @@ from aplicacion.hoja_borradores import Registro
 from aplicacion.presupuesto_pdf import _auditoria, documento_de_la_hoja, pdf_en_bytes
 from core.catalog import Catalogo, abrir_sesion, crear_motor
 from tests.fixtures.hoja_en_base import NOMBRE_OF001, plantilla_of001
-from tests.unit.test_presupuesto_pdf import _documento
 
 EMISION = date(2026, 12, 9)
 CARTA = (612, 792)
@@ -59,7 +58,9 @@ def of001(tmp_path_factory):
         motor.dispose()
     vivo = Registro().crear("f", "caso", NOMBRE_OF001, "001", abierta.borrador, abierta)
     documento = documento_de_la_hoja(vivo, EMISION)
-    return SimpleNamespace(abierta=abierta, documento=documento, pdf=pdf_en_bytes(documento))
+    return SimpleNamespace(
+        abierta=abierta, vivo=vivo, documento=documento, pdf=pdf_en_bytes(documento)
+    )
 
 
 # --- el resumen de la auditoría en el encabezado -------------------------------------------------
@@ -109,8 +110,9 @@ def test_todas_las_paginas_son_carta_vertical(of001) -> None:
     assert {(p.width, p.height) for p in paginas} == {CARTA}
 
 
-def test_el_documento_corto_tambien_es_carta() -> None:
-    assert {(p.width, p.height) for p in _paginas(pdf_en_bytes(_documento()))} == {CARTA}
+def test_el_pdf_de_un_solo_apu_tambien_es_carta(of001) -> None:
+    documento = documento_de_la_hoja(of001.vivo, EMISION, partida="AF-LLAVE")
+    assert {(p.width, p.height) for p in _paginas(pdf_en_bytes(documento))} == {CARTA}
 
 
 def test_todo_el_texto_va_en_vera_incrustada(of001) -> None:

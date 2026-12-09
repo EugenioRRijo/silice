@@ -31,7 +31,7 @@ solo donde queda algo (RF-107, RF-181, RF-184, RF-209).
 | 210 | TABULAR por renglón; porcentajes y composición del catálogo | `tests/integration/test_huecos_rf_hoja_libro.py::test_cada_renglon_llevado_es_tabular_con_el_origen_de_la_celda_de_su_cantidad`, `::test_los_porcentajes_del_libro_son_los_del_borrador`, `::test_la_composicion_del_catalogo_es_la_del_apu_del_libro` |
 | 211 | Renglón pendiente contado aparte, sin sumar | `tests/unit/test_huecos_rf_frentes.py::test_el_renglon_pendiente_se_cuenta_en_su_frente_pero_no_suma`, `::test_un_pendiente_solo_en_el_grupo_sin_frente_da_total_cero_y_se_cuenta`, `::test_quitar_el_pendiente_no_cambia_ningun_subtotal` |
 | 212 | R4 no lee `_frente`; 422 de un renglón que existe y no es propio | `tests/unit/test_huecos_rf_frentes.py::test_r4_no_lee_el_frente_aunque_diga_una_medida_que_el_apu_no_trae`, `::test_el_frente_no_cambia_nada_de_lo_que_audita_la_hoja`, `::test_un_renglon_que_existe_pero_sale_del_espacio_es_422_y_no_cambia_nada`, `::test_poner_frentes_solo_acepta_las_claves_de_los_renglones_propios` |
-| 213 | Resumen de auditoría, carta, Vera incrustada, fecha de emisión | `tests/unit/test_huecos_rf_presupuesto_pdf.py::test_el_resumen_de_la_auditoria_dice_cada_severidad_con_su_numero`, `::test_el_resumen_va_en_el_encabezado_antes_de_la_tabla_y_con_las_cifras_de_la_hoja`, `::test_todas_las_paginas_son_carta_vertical`, `::test_el_documento_corto_tambien_es_carta`, `::test_todo_el_texto_va_en_vera_incrustada`, `::test_la_fecha_de_emision_es_la_de_hoy_y_no_la_del_presupuesto`, `::test_otro_dia_de_emision_cambia_solo_el_emitido` |
+| 213 | Resumen de auditoría, carta, Vera incrustada, fecha de emisión | `tests/unit/test_huecos_rf_presupuesto_pdf.py::test_el_resumen_de_la_auditoria_dice_cada_severidad_con_su_numero`, `::test_el_resumen_va_en_el_encabezado_antes_de_la_tabla_y_con_las_cifras_de_la_hoja`, `::test_todas_las_paginas_son_carta_vertical`, `::test_el_pdf_de_un_solo_apu_tambien_es_carta`, `::test_todo_el_texto_va_en_vera_incrustada`, `::test_la_fecha_de_emision_es_la_de_hoy_y_no_la_del_presupuesto`, `::test_otro_dia_de_emision_cambia_solo_el_emitido` |
 | 214 | Responsable = persona de la sesión; valor con la tasa de compra; identidad (RNF-14) | `tests/unit/test_huecos_rf_indices_usd.py::test_el_responsable_guardado_es_la_persona_de_la_sesion`, `::test_un_responsable_en_el_cuerpo_no_cambia_a_quien_firma_la_serie`, `::test_con_la_tasa_de_compra_el_valor_en_usd_y_el_estudio_son_los_de_esa_tasa`, `::test_el_estudio_con_la_serie_en_usd_guardada_no_cambia_si_despues_se_revisa_el_indice` |
 
 ## Hallazgos de conducta (el código no cumple el ERS)
@@ -58,6 +58,9 @@ Ninguno. Todas las cláusulas se cumplen hoy; ninguna prueba se escribió para a
    prueba cuenta los hijos vivos al volver de `arrancar`, antes de su propia limpieza. Una prueba de este grupo tardaba 120 s
    mientras el hijo se agotaba solo; ahora la espera se corta con un Ctrl+C simulado (todas juntas, unos 20 s).
 8. **RF-209.** Queda un hueco de front (Vitest), fuera del alcance de este lote.
+9. **INV-052.** `test_ningun_modulo_de_prueba_importa_de_otro_modulo_de_prueba` prohíbe que una prueba importe de otra:
+   los montajes que necesitaban (la carpeta de la vía, la vivienda en Bs, el reajuste en USD, la composición de la tubería,
+   el lector de `silice.iss`) están copiados en cada archivo nuevo. Si un día se prefiere compartirlos, van a `tests/fixtures/`.
 
 ## Comprobaciones
 
