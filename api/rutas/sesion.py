@@ -75,8 +75,8 @@ from sqlalchemy.orm import Session
 from api import caso_web
 from api.dependencias import (
     SesionInstalacionDep,
-    obtener_motor,
     ruta_de_url,
+    sesion_de_la_carpeta,
     url_de_ruta,
     url_del_proceso,
 )
@@ -106,7 +106,6 @@ from aplicacion.eleccion import (
 )
 from aplicacion.entorno import modo_entrega_activo
 from aplicacion.proyectos import resolver_proyecto
-from core.catalog import abrir_sesion
 from operacion.base_datos import ErrorDeBase, RutaDeCasoRechazada, listar_casos, resolver_caso
 from operacion.instalacion import sesion_de_instalacion
 from seguridad import cuentas, eventos, limites, sesiones
@@ -214,8 +213,7 @@ def _carpeta_en_la_lista(caso: str) -> Path | None:
 def _buscar_obra(carpeta: Path | None, proyecto: str) -> bool:
     """La obra está en `carpeta` (`None` = la del proceso). Levanta lo que impida abrirla."""
     url = url_del_proceso() if carpeta is None else url_de_ruta(carpeta)
-    motor = obtener_motor(url)
-    with abrir_sesion(motor) as sesion:
+    with sesion_de_la_carpeta(url) as sesion:
         return resolver_proyecto(sesion, proyecto) is not None
 
 

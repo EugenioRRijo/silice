@@ -66,6 +66,7 @@ from api.dependencias import (
     carpeta_de_la_peticion,
     obtener_motor,
     ruta_de_url,
+    sesion_de_la_carpeta,
     url_de_ruta,
     url_del_proceso,
 )
@@ -83,7 +84,6 @@ from aplicacion.aprobaciones import (
 from aplicacion.eleccion import recordar_caso
 from aplicacion.indice_aprobaciones import FilaIndice
 from aplicacion.mesa import dias_habiles_entre
-from core.catalog import abrir_sesion
 from operacion.base_datos import RutaDeCasoRechazada, listar_casos, resolver_caso
 from operacion.instalacion import sesion_de_instalacion
 from seguridad.base import ESPERA_OCUPADA_MS
@@ -604,9 +604,10 @@ def abrir(
     ruta = _carpeta(peticion.caso)
     if ruta is None or not caso_web.puede_entrar(cuenta)(ruta):  # ajena (R7, H11): no se distingue
         raise HTTPException(status.HTTP_404_NOT_FOUND, aprobaciones.SIN_ENVIO)
-    motor = obtener_motor(url_de_ruta(ruta))  # prepara la carpeta una vez (503 si no se puede)
+    url = url_de_ruta(ruta)
+    obtener_motor(url)  # prepara la carpeta una vez (503 si no se puede), antes del `try`
     try:
-        with abrir_sesion(motor) as sesion_caso:
+        with sesion_de_la_carpeta(url) as sesion_caso:
             aprobaciones.envio(sesion_caso, peticion.envio_id)
         empresa = _es_la_de_la_empresa(ruta)
         recordar_caso(instalacion, cuenta.usuario_id, None if empresa else ruta.name, ahora())

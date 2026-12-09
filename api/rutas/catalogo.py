@@ -12,9 +12,8 @@ from fastapi import APIRouter, Query
 from api.acceso import LEER
 from api.dependencias import SesionDep
 from api.esquemas import InsumoRespuesta, PartidaRespuesta
-from api.presentacion import exacto
-from aplicacion.catalogo_paginado import pagina
-from core.catalog import Catalogo, CatalogoIncompleto
+from api.presentacion import exacto_o_nada
+from aplicacion.catalogo_paginado import pagina_de_insumos, pagina_de_partidas
 from core.contracts.dominio import Dominio
 
 router = APIRouter(tags=["catalogo"])
@@ -30,7 +29,7 @@ def listar_partidas(
     """Partidas del catalogo por codigo; filtradas por dominio y paginadas si se indica."""
     return [
         PartidaRespuesta.model_validate(partida)
-        for partida in pagina(Catalogo(sesion).partidas(dominio), limite, desde)
+        for partida in pagina_de_partidas(sesion, dominio, limite, desde)
     ]
 
 
@@ -42,21 +41,13 @@ def listar_insumos(
 
     Con `limite` y `desde` devuelve esa pagina, en el mismo orden (por codigo).
     """
-    catalogo = Catalogo(sesion)
-    precios: dict[int, str] = {}
-    try:
-        lista = catalogo.lista_vigente()
-    except CatalogoIncompleto:
-        lista = None
-    if lista is not None:
-        precios = {precio.insumo_id: exacto(precio.precio) for precio in lista.precios}
     return [
         InsumoRespuesta(
             codigo=insumo.codigo,
             descripcion=insumo.descripcion,
             tipo=insumo.tipo,
             unidad=insumo.unidad,
-            precio_vigente=precios.get(insumo.id),
+            precio_vigente=exacto_o_nada(precio),
         )
-        for insumo in pagina(catalogo.insumos(), limite, desde)
+        for insumo, precio in pagina_de_insumos(sesion, limite, desde)
     ]

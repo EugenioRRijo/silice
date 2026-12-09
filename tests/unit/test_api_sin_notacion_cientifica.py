@@ -29,6 +29,7 @@ from api.rutas import (
     presupuestos_escenarios,
     rendimientos,
 )
+from aplicacion import catalogo_paginado
 from aplicacion.mesa import Cifra
 from core.catalog import DispersionRendimiento, PrecioLeido
 from core.contracts.apu import Rendimiento, TipoRendimiento
@@ -109,7 +110,7 @@ def test_insumos_del_catalogo_con_su_precio_en_notacion_fija(monkeypatch) -> Non
                 )
             ]
 
-    monkeypatch.setattr(catalogo, "Catalogo", CatalogoDePrueba)
+    monkeypatch.setattr(catalogo_paginado, "Catalogo", CatalogoDePrueba)
     (insumo,) = catalogo.listar_insumos(None)
     assert insumo.precio_vigente == "1000"
 

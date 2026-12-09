@@ -130,6 +130,13 @@ def leer_tablero(
     )
 
 
+def tablero_de_la_obra(
+    sesion: Session, proyecto: str, *, hoy: date | None = None
+) -> DatosTablero | None:
+    """`leer_tablero` con el catálogo del caso abierto en `sesion` (`GET /v1/tablero`)."""
+    return leer_tablero(sesion, Catalogo(sesion), proyecto, hoy=hoy)
+
+
 def leer_control(
     sesion: Session, catalogo: Catalogo, proyecto: str, *, hoy: date | None = None
 ) -> DatosControl:
