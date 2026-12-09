@@ -67,6 +67,7 @@ from adapters.espacio.modelo import (
     Coord,
     Espacio,
     Recorrido,
+    SobrescrituraSegmento,
     TipoPunto,
     Tramo,
 )
@@ -189,86 +190,90 @@ def circuito_supuesto(origen: OrigenMedida, circuito: Circuito) -> bool:
 # --- R8 -----------------------------------------------------------------------------------
 
 
-def _hallazgos_r8(espacio: Espacio) -> list[Hallazgo]:
-    origenes = {o.id: o for o in espacio.origenes}
-    altos = {a.id: a.alto for a in espacio.ambientes}
-    hallazgos: list[Hallazgo] = []
-    filas = (
-        [("esp_ambientes", "ambiente", a.id, a.origen_id, False) for a in espacio.ambientes]
-        + [("esp_fuentes", "fuente", f.id, f.origen_id, False) for f in espacio.fuentes]
-        + [
-            ("esp_puntos", "punto", p.id, p.origen_id, ALTURA_PENDIENTE in p.especificaciones)
-            for p in espacio.puntos
+def _hallazgos_del_origen(clave: str, quien: str, origen: OrigenMedida) -> list[Hallazgo]:
+    """El hallazgo del tipo de origen: sin referencia (ERROR), supuesto declarado o alto supuesto
+    por la IA (ADVERTENCIA); uno solo por condicion, y ninguno si el origen es de fiar."""
+    if origen.incompleto:
+        faltan = ", ".join(f"«{c}»" for c in origen.faltantes)
+        return [
+            _hallazgo(
+                CODIGO_R8,
+                Severidad.ERROR,
+                clave,
+                f"{quien}: origen sin referencia (origen {origen.id}: falta {faltan})",
+            )
         ]
-    )
-    for tabla, que, id_, origen_id, pendiente in filas:
-        clave, quien = clave_esp(tabla, id_), f"{que} {id_}"
-        origen = origenes.get(str(origen_id).strip())
-        if origen is None:
-            hallazgos.append(
-                _hallazgo(
-                    CODIGO_R8,
-                    Severidad.ERROR,
-                    clave,
-                    f"{quien}: origen no registrado (origen_id {origen_id!r})",
-                )
+    if origen.es_supuesto:
+        motivo = dict(origen.referencia).get("motivo", "")
+        return [
+            _hallazgo(
+                CODIGO_R8,
+                Severidad.ADVERTENCIA,
+                clave,
+                f"{quien}: la medida es un supuesto declarado (origen {origen.id}: {motivo})",
             )
-            continue
-        if origen.incompleto:
-            faltan = ", ".join(f"«{c}»" for c in origen.faltantes)
-            hallazgos.append(
-                _hallazgo(
-                    CODIGO_R8,
-                    Severidad.ERROR,
-                    clave,
-                    f"{quien}: origen sin referencia (origen {origen.id}: falta {faltan})",
-                )
+        ]
+    if origen.tipo is TipoOrigen.IA:
+        return [
+            _hallazgo(
+                CODIGO_R8,
+                Severidad.ADVERTENCIA,
+                clave,
+                f"{quien}: alto supuesto por la IA: {campo} ({motivo}) (origen {origen.id})",
             )
-        elif origen.es_supuesto:
-            motivo = dict(origen.referencia).get("motivo", "")
-            hallazgos.append(
-                _hallazgo(
-                    CODIGO_R8,
-                    Severidad.ADVERTENCIA,
-                    clave,
-                    f"{quien}: la medida es un supuesto declarado (origen {origen.id}: {motivo})",
-                )
+            for campo, motivo in supuestos_de_ia(origen)
+        ]
+    return []
+
+
+def _hallazgos_de_la_fila(
+    fila: tuple[str, str, str, object, bool],
+    origenes: dict[str, OrigenMedida],
+    altos: dict[str, Decimal],
+) -> list[Hallazgo]:
+    tabla, que, id_, origen_id, pendiente = fila
+    clave, quien = clave_esp(tabla, id_), f"{que} {id_}"
+    origen = origenes.get(str(origen_id).strip())
+    if origen is None:
+        return [
+            _hallazgo(
+                CODIGO_R8,
+                Severidad.ERROR,
+                clave,
+                f"{quien}: origen no registrado (origen_id {origen_id!r})",
             )
-        elif origen.tipo is TipoOrigen.IA:
-            for campo, motivo in supuestos_de_ia(origen):
-                hallazgos.append(
-                    _hallazgo(
-                        CODIGO_R8,
-                        Severidad.ADVERTENCIA,
-                        clave,
-                        f"{quien}: alto supuesto por la IA: {campo} ({motivo}) "
-                        f"(origen {origen.id})",
-                    )
-                )
-        if tabla == "esp_ambientes":
-            # importado de un plano sin altura: pendiente mientras siga el alto provisional
-            pendiente = ORIGEN_ALTURA_PENDIENTE in origen.referencia and (
-                altos[id_] == ALTO_PROVISIONAL
+        ]
+    hallazgos = _hallazgos_del_origen(clave, quien, origen)
+    if tabla == "esp_ambientes":
+        # importado de un plano sin altura: pendiente mientras siga el alto provisional
+        pendiente = ORIGEN_ALTURA_PENDIENTE in origen.referencia and (
+            altos[id_] == ALTO_PROVISIONAL
+        )
+    if pendiente:
+        hallazgos.append(
+            _hallazgo(
+                CODIGO_R8,
+                Severidad.ADVERTENCIA,
+                clave,
+                f"{quien}: altura pendiente; la medida vertical es provisional",
             )
-        if pendiente:
-            hallazgos.append(
-                _hallazgo(
-                    CODIGO_R8,
-                    Severidad.ADVERTENCIA,
-                    clave,
-                    f"{quien}: altura pendiente; la medida vertical es provisional",
-                )
+        )
+    if ORIGEN_DESAPARECIDA in origen.referencia:
+        hallazgos.append(
+            _hallazgo(
+                CODIGO_R8,
+                Severidad.ADVERTENCIA,
+                clave,
+                f"{quien}: ya no esta en el plano (origen {origen.id}); revisarla o retirarla",
             )
-        if ORIGEN_DESAPARECIDA in origen.referencia:
-            hallazgos.append(
-                _hallazgo(
-                    CODIGO_R8,
-                    Severidad.ADVERTENCIA,
-                    clave,
-                    f"{quien}: ya no esta en el plano (origen {origen.id}); revisarla o retirarla",
-                )
-            )
-    for c in espacio.circuitos:  # RS-17: circuito importado con valores supuestos sin declarar
+        )
+    return hallazgos
+
+
+def _hallazgos_de_circuitos_supuestos(espacio: Espacio) -> list[Hallazgo]:
+    """RS-17: circuito importado con valores supuestos sin declarar."""
+    hallazgos: list[Hallazgo] = []
+    for c in espacio.circuitos:
         marca = next((o for o in espacio.origenes if circuito_supuesto(o, c)), None)
         if marca is not None:
             constantes = dict(marca.referencia).get("constantes", "")
@@ -282,24 +287,44 @@ def _hallazgos_r8(espacio: Espacio) -> list[Hallazgo]:
                     f"{constantes}); declarelos en la hoja",
                 )
             )
+    return hallazgos
+
+
+def _detalle_de_sobrescritura(s: SobrescrituraSegmento) -> str:
+    partes = []
+    if s.diametro is not None:
+        partes.append(f"diametro {normalizar_diametro(s.diametro)}")
+    if s.empotrado is not None:
+        partes.append(f"empotrado {'si' if s.empotrado else 'no'}")
+    return f" ({', '.join(partes)})" if partes else ""
+
+
+def _hallazgos_r8(espacio: Espacio) -> list[Hallazgo]:
+    origenes = {o.id: o for o in espacio.origenes}
+    altos = {a.id: a.alto for a in espacio.ambientes}
+    filas = (
+        [("esp_ambientes", "ambiente", a.id, a.origen_id, False) for a in espacio.ambientes]
+        + [("esp_fuentes", "fuente", f.id, f.origen_id, False) for f in espacio.fuentes]
+        + [
+            ("esp_puntos", "punto", p.id, p.origen_id, ALTURA_PENDIENTE in p.especificaciones)
+            for p in espacio.puntos
+        ]
+    )
+    hallazgos: list[Hallazgo] = []
+    for fila in filas:
+        hallazgos += _hallazgos_de_la_fila(fila, origenes, altos)
+    hallazgos += _hallazgos_de_circuitos_supuestos(espacio)
     vigentes = {s.clave for s in unir_segmentos(espacio)}
     for s in espacio.sobrescrituras:
-        if s.clave not in vigentes:
-            continue
-        partes = []
-        if s.diametro is not None:
-            partes.append(f"diametro {normalizar_diametro(s.diametro)}")
-        if s.empotrado is not None:
-            partes.append(f"empotrado {'si' if s.empotrado else 'no'}")
-        detalle = f" ({', '.join(partes)})" if partes else ""
-        hallazgos.append(
-            _hallazgo(
-                CODIGO_R8,
-                Severidad.ADVERTENCIA,
-                _clave_segmento(s.clave),
-                f"segmento {s.clave}: fijado a mano{detalle}",
+        if s.clave in vigentes:
+            hallazgos.append(
+                _hallazgo(
+                    CODIGO_R8,
+                    Severidad.ADVERTENCIA,
+                    _clave_segmento(s.clave),
+                    f"segmento {s.clave}: fijado a mano{_detalle_de_sobrescritura(s)}",
+                )
             )
-        )
     return hallazgos
 
 
@@ -405,14 +430,9 @@ def _extremos_del_camino(tramos: tuple[Tramo, ...]) -> tuple[Coord, Coord] | Non
     return impares[0], impares[1]
 
 
-def _hallazgos_r9(espacio: Espacio) -> list[Hallazgo]:
-    hallazgos = [
-        _hallazgo(CODIGO_R9, Severidad.ERROR, clave, mensaje)
-        for clave, mensaje in espacio.validar()
-    ]
-    con_tramos = [r for r in espacio.recorridos if r.tramos]
-
-    for r in con_tramos:  # 2. alturas
+def _hallazgos_de_alturas(espacio: Espacio, con_tramos: Sequence[Recorrido]) -> list[Hallazgo]:
+    hallazgos: list[Hallazgo] = []
+    for r in con_tramos:
         candidatos = _ambientes_del_recorrido(espacio, r)
         if not candidatos:
             continue
@@ -430,8 +450,13 @@ def _hallazgos_r9(espacio: Espacio) -> list[Hallazgo]:
                     esperado=techo.alto,
                 )
             )
+    return hallazgos
 
-    for r in con_tramos:  # 3. recorrido mas corto que la distancia ortogonal minima
+
+def _hallazgos_de_longitud_corta(con_tramos: Sequence[Recorrido]) -> list[Hallazgo]:
+    """Recorrido mas corto que la distancia ortogonal minima entre sus extremos."""
+    hallazgos: list[Hallazgo] = []
+    for r in con_tramos:
         extremos = _extremos_del_camino(r.tramos)
         if extremos is None:
             continue
@@ -450,6 +475,17 @@ def _hallazgos_r9(espacio: Espacio) -> list[Hallazgo]:
                     esperado=minima,
                 )
             )
+    return hallazgos
+
+
+def _hallazgos_r9(espacio: Espacio) -> list[Hallazgo]:
+    hallazgos = [
+        _hallazgo(CODIGO_R9, Severidad.ERROR, clave, mensaje)
+        for clave, mensaje in espacio.validar()
+    ]
+    con_tramos = [r for r in espacio.recorridos if r.tramos]
+    hallazgos += _hallazgos_de_alturas(espacio, con_tramos)  # 2. alturas
+    hallazgos += _hallazgos_de_longitud_corta(con_tramos)  # 3. recorrido mas corto
 
     segmentos = unir_segmentos(espacio)
     for s in segmentos:  # 4. empotrado en conflicto
