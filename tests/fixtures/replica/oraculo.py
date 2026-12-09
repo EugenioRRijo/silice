@@ -30,6 +30,50 @@ def _identidad(elemento: Any) -> str | None:
     return None
 
 
+def _diferencias_de_dicts(
+    esperado: dict[str, Any], obtenido: dict[str, Any], ruta: str
+) -> list[str]:
+    out: list[str] = []
+    for clave in sorted(set(esperado) | set(obtenido)):
+        sub = f"{ruta}.{clave}"
+        if clave not in obtenido:
+            out.append(f"{sub}: falta en lo obtenido (esperado {esperado[clave]!r})")
+        elif clave not in esperado:
+            out.append(f"{sub}: sobra en lo obtenido ({obtenido[clave]!r})")
+        else:
+            out.extend(diferencias(esperado[clave], obtenido[clave], sub))
+    return out
+
+
+def _diferencias_por_identidad(
+    esperado: list[Any],
+    obtenido: list[Any],
+    ids_e: list[str | None],
+    ids_o: list[str | None],
+    ruta: str,
+) -> list[str]:
+    out: list[str] = []
+    if ids_e != ids_o:
+        out.append(f"{ruta}: el orden o el conjunto difiere: esperado {ids_e}, obtenido {ids_o}")
+    por_id = dict(zip(ids_o, obtenido, strict=True))
+    for ident, elem in zip(ids_e, esperado, strict=True):
+        sub = f"{ruta}[{ident!r}]"
+        if ident not in por_id:
+            out.append(f"{sub}: falta en lo obtenido")
+        else:
+            out.extend(diferencias(elem, por_id[ident], sub))
+    return out
+
+
+def _diferencias_por_posicion(esperado: list[Any], obtenido: list[Any], ruta: str) -> list[str]:
+    out: list[str] = []
+    if len(esperado) != len(obtenido):
+        out.append(f"{ruta}: largo esperado {len(esperado)}, obtenido {len(obtenido)}")
+    for i, (e, o) in enumerate(zip(esperado, obtenido, strict=False)):
+        out.extend(diferencias(e, o, f"{ruta}[{i}]"))
+    return out
+
+
 def diferencias(esperado: Any, obtenido: Any, ruta: str = "libro") -> list[str]:
     """Todas las diferencias campo a campo entre dos estructuras JSON, una línea por diferencia.
 
@@ -38,39 +82,13 @@ def diferencias(esperado: Any, obtenido: Any, ruta: str = "libro") -> list[str]:
     cuenta: `true` no es `1`.
     """
     if isinstance(esperado, dict) and isinstance(obtenido, dict):
-        out: list[str] = []
-        for clave in sorted(set(esperado) | set(obtenido)):
-            sub = f"{ruta}.{clave}"
-            if clave not in obtenido:
-                out.append(f"{sub}: falta en lo obtenido (esperado {esperado[clave]!r})")
-            elif clave not in esperado:
-                out.append(f"{sub}: sobra en lo obtenido ({obtenido[clave]!r})")
-            else:
-                out.extend(diferencias(esperado[clave], obtenido[clave], sub))
-        return out
+        return _diferencias_de_dicts(esperado, obtenido, ruta)
     if isinstance(esperado, list) and isinstance(obtenido, list):
         ids_e = [_identidad(x) for x in esperado]
         ids_o = [_identidad(x) for x in obtenido]
         if all(i is not None for i in ids_e + ids_o) and len(set(ids_e)) == len(ids_e):
-            out = []
-            if ids_e != ids_o:
-                out.append(
-                    f"{ruta}: el orden o el conjunto difiere: esperado {ids_e}, obtenido {ids_o}"
-                )
-            por_id = dict(zip(ids_o, obtenido, strict=True))
-            for ident, elem in zip(ids_e, esperado, strict=True):
-                sub = f"{ruta}[{ident!r}]"
-                if ident not in por_id:
-                    out.append(f"{sub}: falta en lo obtenido")
-                else:
-                    out.extend(diferencias(elem, por_id[ident], sub))
-            return out
-        out = []
-        if len(esperado) != len(obtenido):
-            out.append(f"{ruta}: largo esperado {len(esperado)}, obtenido {len(obtenido)}")
-        for i, (e, o) in enumerate(zip(esperado, obtenido, strict=False)):
-            out.extend(diferencias(e, o, f"{ruta}[{i}]"))
-        return out
+            return _diferencias_por_identidad(esperado, obtenido, ids_e, ids_o, ruta)
+        return _diferencias_por_posicion(esperado, obtenido, ruta)
     if type(esperado) is not type(obtenido) or esperado != obtenido:
         return [f"{ruta}: esperado {esperado!r}, obtenido {obtenido!r}"]
     return []
