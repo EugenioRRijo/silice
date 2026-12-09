@@ -108,6 +108,11 @@ def _volcado(ruta: Path) -> dict[str, list[tuple]]:
         }
 
 
+def _tablas_con(volcado: dict[str, list[tuple]], texto: str) -> list[str]:
+    """Las tablas con alguna fila que lleva `texto` en una de sus columnas, en orden alfabético."""
+    return sorted(t for t, filas in volcado.items() if any(texto in map(str, f) for f in filas))
+
+
 # --- 1. guardar con parámetros de ensayo no los escribe ------------------------------------------
 
 
@@ -149,9 +154,15 @@ def test_guardar_con_parametros_de_ensayo_deja_la_base_como_sin_ellos(
     # Lo que ve la persona sí cambia: el precio del mensaje de guardado (10,19 y 10,34)...
     assert sin["guardado"]["precio_unitario"] == "10.19"
     assert con["guardado"]["precio_unitario"] == "10.34"
+    # El guardado SÍ escribe (si no, la igualdad de abajo pasaría en vacío): la partida NUEVA no
+    # estaba en la base de partida y está en las dos copias, y el volcado cambió respecto de antes.
+    antes = _volcado(base)
+    assert _tablas_con(antes, NUEVA) == []
+    assert "partida" in _tablas_con(volcado_sin, NUEVA)
+    assert "partida" in _tablas_con(volcado_con, NUEVA)
+    assert volcado_sin != antes
     # ...pero la base queda idéntica, tabla por tabla: ni la obra ni la partida guardan el ensayo.
     assert volcado_con == volcado_sin
-    assert any(filas for filas in volcado_con.values())  # el volcado no es de una base vacía
     # Y la partida guardada se vuelve a evaluar con los de omisión (la tubería de la línea base).
     assert con["reevaluada"]["desglose"]["precio_unitario"] == "10.19"
     assert con["reevaluada"]["desglose"] == sin["reevaluada"]["desglose"]
