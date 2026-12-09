@@ -125,6 +125,8 @@ EMBUDO = {
     "restaurar": "responsable",
     "cotizar": "responsable",
     "abrir_version": "responsable",
+    # Lote 8 de validacion (2026-12-09): la ruta R2 abre con el catalogo del caso por aqui
+    "abrir_version_del_caso": "responsable",
     # S1 y S2 (bitácora S3-2, «Llamadores»): la conversión de moneda y la decisión de recuperación
     "convertir_version": "responsable",
     "aplicar_decision": "responsable",
@@ -162,7 +164,10 @@ LLAMADORES = {
     ("aplicacion/hoja/guardado.py", "cotizar_insumo"),
     ("aplicacion/hoja/guardado.py", "_retirar_cotizacion"),
     ("aplicacion/hoja/guardado.py", "convertir_version"),
-    ("api/rutas/hoja.py", "abrir_version"),  # R2: responsable = la persona de la sesion
+    # R2: responsable = la persona de la sesion; desde el lote 8 (2026-12-09) la ruta llama a
+    # `aplicacion.hoja_catalogo`, que pasa el responsable a `abrir_version`
+    ("api/rutas/hoja.py", "abrir_version_del_caso"),
+    ("aplicacion/hoja_catalogo.py", "abrir_version"),
     # MP T12: «llevar a la Hoja» abre la vigente como R2; responsable = la persona de la sesion
     ("aplicacion/elaboracion.py", "abrir_version"),
     # 3d-1 (S1): guardar el borrador vivo; el responsable es la persona de la sesion, no el cuerpo

@@ -72,8 +72,11 @@ from aplicacion import (
     hoja_vista,
 )
 from aplicacion.errores import HojaInvalida
-from core.budget.moneda import moneda_del_proyecto
-from core.catalog import Catalogo, CatalogoIncompleto
+from aplicacion.hoja_catalogo import (
+    CatalogoIncompleto,
+    antes_y_despues_del_caso,
+    moneda_de_la_obra,
+)
 from seguridad.permisos import Accion, permitido
 
 router = APIRouter(prefix="/v1/hoja", tags=["hoja"], route_class=_RutaHoja)
@@ -94,14 +97,14 @@ def antes_y_despues(
     nombre = encontrado.nombre
     try:
         codigo = version if version is not None else hoja.codigo_vigente(sesion, nombre)
-        moneda = moneda_del_proyecto(sesion, encontrado)
+        moneda = moneda_de_la_obra(sesion, encontrado)
         if codigo is not None:
             _version_guardada(sesion, nombre, codigo)  # 404 si no existe
         base = hoja_lineas_apu.linea_base_de(sesion, nombre)
         if base is None or codigo is None:
             return antes_y_despues_a_respuesta(base, codigo, moneda, [], SIN_LINEA_BASE)
         try:
-            filas = hoja_lineas_apu.antes_y_despues(sesion, nombre, Catalogo(sesion), codigo)
+            filas = antes_y_despues_del_caso(sesion, nombre, codigo)
         except hoja_lineas_apu.MonedasDistintas as distintas:
             return antes_y_despues_a_respuesta(base, codigo, moneda, [], str(distintas))
     # ValueError del núcleo: requiere expediente
@@ -211,7 +214,7 @@ def vista_parametros(
     """R10: Parámetros en lectura (los cuatro factores, el total y la moneda del proyecto)."""
     vivo = _vivo(request, activa, id)
     try:
-        moneda = moneda_del_proyecto(sesion, _proyecto(sesion, vivo.proyecto))
+        moneda = moneda_de_la_obra(sesion, _proyecto(sesion, vivo.proyecto))
     except SQLAlchemyError:
         raise HTTPException(status_code=503, detail=MENSAJE_BASE) from None
     return vista_parametros_a_respuesta(
