@@ -483,10 +483,11 @@ def _como_ya_recibido(
     v: Verificacion,
     existente: Mapping[str, Any],
     m: Mapping[str, Any],
+    cadena: Mapping[str, Any],
     anexos_huellas: Mapping[str, Sequence[str]],
     previos: Sequence[Mapping[str, Any]],
 ) -> Recibido:
-    cadena = cast(Mapping[str, Any], v.cadena)  # `recibir` ya devolvió si no había cadena
+    """`cadena` es `v.cadena` ya comprobada: `recibir` devuelve antes si no la hay."""
     ant = evaluar_anterioridad(m, cadena, anexos_huellas, v.sha256, previos)
     return Recibido(
         v,
@@ -544,7 +545,7 @@ def recibir(
     anexos_huellas = _huellas_de_anexos(v.archivos)
     if (existente := paq.buscar_por_huella(caso, v.sha256)) is not None:
         previos = paq.paquetes_del_proyecto(caso, proyecto, huella_clave)
-        return _como_ya_recibido(v, existente, m, anexos_huellas, previos)
+        return _como_ya_recibido(v, existente, m, v.cadena, anexos_huellas, previos)
     carpeta_paquetes.mkdir(parents=True, exist_ok=True)
     archivo = _nombre_de_archivo(nombre)
     ruta = carpeta_paquetes / f"{v.sha256}-{archivo}"
@@ -558,7 +559,7 @@ def recibir(
         if existente is not None:
             caso.rollback()
             tmp.unlink(missing_ok=True)
-            return _como_ya_recibido(v, existente, m, anexos_huellas, previos)
+            return _como_ya_recibido(v, existente, m, v.cadena, anexos_huellas, previos)
         anterioridad = evaluar_anterioridad(m, v.cadena, anexos_huellas, v.sha256, previos)
         avisos = (*v.avisos, *anterioridad.avisos)
         identificador = paq.registrar_recibido(
