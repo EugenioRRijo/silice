@@ -80,6 +80,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
+from typing import Any
 
 # Igual que en scripts/seed_telecom.py: ejecutado como `python scripts/...`, sys.path[0] es
 # scripts/ y `core` no se resuelve (pyproject declara `package = false`).
@@ -199,32 +200,54 @@ def _composiciones() -> list[tuple[str, ComposicionAPU]]:
     ]
 
 
+def _registrar(
+    precios: dict[tuple[str, str, str], list[Decimal]],
+    orden: list[tuple[str, str, str]],
+    clave: tuple[str, str, str],
+    precio: Decimal,
+) -> None:
+    """Anota el precio de `clave`; `orden` guarda las claves por primera aparición."""
+    if clave not in precios:
+        precios[clave] = []
+        orden.append(clave)
+    if precio not in precios[clave]:
+        precios[clave].append(precio)
+
+
+def _motivo_de_exclusion(material: Any, contradicho: bool, origen: str) -> str | None:
+    """Por qué un material no es un insumo de la lista 1 (None si lo es)."""
+    if material.descripcion.startswith(MARCA_AJUSTE):
+        return MOTIVO_AJUSTE
+    if material.unidad == UNIDAD_SUMA_GLOBAL:
+        return MOTIVO_SUMA_GLOBAL
+    if contradicho:
+        return MOTIVO_CONTRADICHO.format(origen=origen)
+    return None
+
+
 def derivar_lista_arenaza() -> tuple[list[Fila], dict[str, str]]:
     """Las filas de la lista 1 y, aparte, cada descripción excluida con su motivo."""
     precios: dict[tuple[str, str, str], list[Decimal]] = {}
     orden: list[tuple[str, str, str]] = []
     excluidos: dict[str, str] = {}
 
-    def registrar(clave: tuple[str, str, str], precio: Decimal) -> None:
-        if clave not in precios:
-            precios[clave] = []
-            orden.append(clave)
-        if precio not in precios[clave]:
-            precios[clave].append(precio)
-
     for origen, composicion in _composiciones():
         contradicho = any(m.descripcion.startswith(MARCA_AJUSTE) for m in composicion.materiales)
         for material in composicion.materiales:
-            if material.descripcion.startswith(MARCA_AJUSTE):
-                excluidos[material.descripcion] = MOTIVO_AJUSTE
-            elif material.unidad == UNIDAD_SUMA_GLOBAL:
-                excluidos[material.descripcion] = MOTIVO_SUMA_GLOBAL
-            elif contradicho:
-                excluidos[material.descripcion] = MOTIVO_CONTRADICHO.format(origen=origen)
+            motivo = _motivo_de_exclusion(material, contradicho, origen)
+            if motivo is not None:
+                excluidos[material.descripcion] = motivo
             else:
-                registrar((TIPO_MATERIAL, material.descripcion, material.unidad), material.precio)
+                _registrar(
+                    precios,
+                    orden,
+                    (TIPO_MATERIAL, material.descripcion, material.unidad),
+                    material.precio,
+                )
         for equipo in composicion.equipos:
-            registrar((TIPO_EQUIPO, equipo.descripcion, UNIDAD_EQUIPO), equipo.precio)
+            _registrar(
+                precios, orden, (TIPO_EQUIPO, equipo.descripcion, UNIDAD_EQUIPO), equipo.precio
+            )
 
     filas: list[Fila] = []
     for clave in orden:
