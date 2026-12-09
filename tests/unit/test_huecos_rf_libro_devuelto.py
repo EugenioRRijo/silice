@@ -48,6 +48,21 @@ ANCHOS_DE_ORIGEN = {
         "G": 10.7109375,
     },
 }
+#: El libro limpio no trae bordes, alineación ni celdas en blanco con relleno: se le inyectan a mano
+#: en `styles.xml` (un borde de cuatro lados distintos y un estilo con fuente cursiva, relleno
+#: E9C1C1, centrado y ajuste de texto) y en PORTADA se estrena con él la celda B1 (en blanco) y la
+#: B9 (con valor). Índice del estilo nuevo: había 15 (0 a 14).
+ESTILO_INYECTADO = 15
+BORDES_INYECTADOS = ("thin", "medium", "dashed", "double")  # izquierdo, derecho, superior, inferior
+BORDE_XML = (
+    '<border><left style="thin"><color auto="1"/></left><right style="medium"><color auto="1"/>'
+    '</right><top style="dashed"><color auto="1"/></top><bottom style="double"><color auto="1"/>'
+    "</bottom><diagonal/></border>"
+)
+ESTILO_XML = (
+    '<xf numFmtId="0" fontId="6" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" '
+    'applyBorder="1" applyAlignment="1"><alignment horizontal="center" wrapText="1"/></xf>'
+)
 EXTRA = {
     "APU-01": (D("35"), D("15"), D("0.3325")),
     "APU-02": (D("50"), D("8"), D("0.59375")),
@@ -97,14 +112,44 @@ def _datos(origen: bytes, **extra) -> DatosDevolucion:
     return DatosDevolucion(**base)
 
 
+def _con_el_estilo_inyectado(xml: str) -> str:
+    """`styles.xml` con el borde y el estilo nuevos al final de sus listas (índices 1 y 15)."""
+    for viejo, nuevo in (
+        ('<borders count="1">', '<borders count="2">'),
+        ("</borders>", BORDE_XML + "</borders>"),
+        ('<cellXfs count="15">', f'<cellXfs count="{ESTILO_INYECTADO + 1}">'),
+        ("</cellXfs>", ESTILO_XML + "</cellXfs>"),
+    ):
+        assert xml.count(viejo) == 1, viejo
+        xml = xml.replace(viejo, nuevo)
+    return xml
+
+
+def _con_el_estilo_en_portada(xml: str) -> str:
+    """PORTADA con B1 en blanco y B9 con valor, las dos con el estilo inyectado."""
+    e = ESTILO_INYECTADO
+    for viejo, nuevo in (
+        ("<v>0</v></c></row>", f'<v>0</v></c><c r="B1" s="{e}"/></row>'),
+        ('<c r="B9" s="2"', f'<c r="B9" s="{e}"'),
+    ):
+        assert xml.count(viejo) == 1, viejo
+        xml = xml.replace(viejo, nuevo)
+    return xml
+
+
 def _con_combinadas_y_alto(datos: bytes) -> bytes:
-    """El mismo libro con una celda combinada y un alto de fila fijo en cada hoja del calcado."""
+    """El mismo libro con una celda combinada y un alto de fila fijo en cada hoja del calcado, y con
+    el estilo inyectado (bordes, centrado, ajuste, relleno) en dos celdas de PORTADA."""
     entrada = zipfile.ZipFile(io.BytesIO(datos))
     salida = io.BytesIO()
     por_pieza = {PIEZAS[h]: (h, *INYECCION[h]) for h in PIEZAS}
     with zipfile.ZipFile(salida, "w", zipfile.ZIP_DEFLATED) as z:
         for item in entrada.infolist():
             contenido = entrada.read(item.filename)
+            if item.filename == "xl/styles.xml":
+                contenido = _con_el_estilo_inyectado(contenido.decode("utf-8")).encode("utf-8")
+            if item.filename == PIEZAS["PORTADA"]:
+                contenido = _con_el_estilo_en_portada(contenido.decode("utf-8")).encode("utf-8")
             if item.filename in por_pieza:
                 _, rango, fila, alto = por_pieza[item.filename]
                 xml = contenido.decode("utf-8")
@@ -133,6 +178,57 @@ def _rgb(c) -> str | None:
     return c.fill.fgColor.rgb[-6:] if c.fill and c.fill.fill_type else None
 
 
+def _color(c) -> tuple | None:
+    """El color de la fuente tal como lo guarda el libro: tipo y su valor (rgb, tema o índice)."""
+    if c is None:
+        return None
+    valor = {"rgb": c.rgb, "theme": c.theme, "indexed": c.indexed}.get(c.type)
+    return (c.type, valor, c.tint)
+
+
+def _estilo(c) -> dict:
+    """Todo lo visible del estilo de una celda: fuente (nombre, tamaño, negrita, cursiva, color),
+    relleno (color), alineación (horizontal y ajuste de texto), los cuatro bordes y el formato."""
+    return {
+        "fuente": c.font.name,
+        "tamano": c.font.sz,
+        "negrita": c.font.b,
+        "cursiva": c.font.i,
+        "color": _color(c.font.color),
+        "relleno": _rgb(c),
+        "horizontal": c.alignment.horizontal,
+        "ajuste": c.alignment.wrap_text,
+        "borde_izquierdo": c.border.left.style,
+        "borde_derecho": c.border.right.style,
+        "borde_superior": c.border.top.style,
+        "borde_inferior": c.border.bottom.style,
+        "formato": c.number_format,
+    }
+
+
+#: Lo que dice el estilo inyectado, escrito a mano (fuente 6 y relleno 6 de `styles.xml`).
+_ESTILO_ESPERADO = {
+    "fuente": "Arial",
+    "tamano": 9.0,
+    "negrita": False,
+    "cursiva": True,
+    "color": ("rgb", "FF1F2328", 0.0),
+    "relleno": "E9C1C1",
+    "horizontal": "center",
+    "ajuste": True,
+    "borde_izquierdo": BORDES_INYECTADOS[0],
+    "borde_derecho": BORDES_INYECTADOS[1],
+    "borde_superior": BORDES_INYECTADOS[2],
+    "borde_inferior": BORDES_INYECTADOS[3],
+    "formato": "General",
+}
+
+
+def _en_blanco_con_relleno_o_borde(c) -> bool:
+    lados = (c.border.left, c.border.right, c.border.top, c.border.bottom)
+    return c.value is None and (bool(c.fill and c.fill.fill_type) or any(x.style for x in lados))
+
+
 @pytest.fixture(scope="module")
 def calcado():
     origen = _con_combinadas_y_alto(libro_limpio().datos)
@@ -149,6 +245,12 @@ def test_el_origen_inyectado_trae_lo_que_la_prueba_dice(calcado):
     for hoja, (rango, fila, alto) in INYECCION.items():
         assert [str(r) for r in wf[hoja].merged_cells.ranges] == [rango]
         assert wf[hoja].row_dimensions[fila].height == alto
+    # El estilo inyectado llegó: B1 (en blanco) y B9 (con valor) lo llevan entero.
+    for ref in ("B1", "B9"):
+        c = wf["PORTADA"][ref]
+        assert _estilo(c) == _ESTILO_ESPERADO, ref
+    assert wf["PORTADA"]["B1"].value is None
+    assert _en_blanco_con_relleno_o_borde(wf["PORTADA"]["B1"])
 
 
 @pytest.mark.parametrize("hoja", list(PIEZAS))
@@ -173,14 +275,18 @@ def test_los_anchos_de_columna_son_los_del_origen(calcado, hoja):
 @pytest.mark.parametrize("hoja", list(PIEZAS))
 def test_cada_celda_del_origen_esta_en_la_misma_posicion_con_su_valor_y_su_estilo(calcado, hoja):
     (of, ov), (wf, wv) = calcado
-    celdas = 0
+    celdas = en_blanco = 0
     for fila in of[hoja].iter_rows():
         for o in fila:
-            if o.value is None:
-                continue
-            celdas += 1
             ref = o.coordinate
             d = wf[hoja][ref]
+            if o.value is None:
+                # Una celda en blanco con relleno o borde se ve: su estilo también se calca.
+                if _en_blanco_con_relleno_o_borde(o):
+                    en_blanco += 1
+                    assert _estilo(d) == _estilo(o), (hoja, ref, "en blanco")
+                continue
+            celdas += 1
             # El valor que se ve (guardado): el mismo, con la tolerancia de los decimales.
             visto_o, visto_d = ov[hoja][ref].value, wv[hoja][ref].value
             if isinstance(visto_o, (int, float)):
@@ -190,16 +296,12 @@ def test_cada_celda_del_origen_esta_en_la_misma_posicion_con_su_valor_y_su_estil
             # Un texto no es fórmula en ninguno de los dos libros.
             if not (isinstance(o.value, str) and o.value.startswith("=")):
                 assert (d.value or None) == (o.value or None), (hoja, ref, o.value, d.value)
-            # Estilo: fuente, negrita, relleno y formato de número.
-            assert (d.font.name, d.font.b, _rgb(d), d.number_format) == (
-                o.font.name,
-                o.font.b,
-                _rgb(o),
-                o.number_format,
-            ), (hoja, ref)
+            assert _estilo(d) == _estilo(o), (hoja, ref)
     # Cuántas celdas se compararon (cuenta a mano del libro limpio): el recorrido no es vacío.
     minimo = {"PORTADA": 14, "MEDICIONES": 5, "INSUMOS": 20, "PRESUPUESTO": 40}[hoja]
     assert celdas >= minimo, (hoja, celdas)
+    # Las celdas en blanco con relleno o borde que se compararon: solo B1 de PORTADA (inyectada).
+    assert en_blanco == (1 if hoja == "PORTADA" else 0), (hoja, en_blanco)
 
 
 def test_ejemplos_a_mano_de_posicion_estilo_y_valor(calcado):
