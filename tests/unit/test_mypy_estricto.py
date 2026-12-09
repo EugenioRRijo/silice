@@ -16,13 +16,36 @@ RAIZ = Path(__file__).resolve().parents[2]
 #: Lo que ya está bajo mypy estricto. Se añade aquí al incorporar un módulo; nunca se quita. Una
 #: entrada cuenta como vigilada si `files` la nombra o nombra la carpeta que la contiene
 #: (`api/errores.py` quedó dentro de `api` en el lote 12 de validación).
-MYPY_ESTRICTO_MINIMO = {"aplicacion/cifras.py", "api/errores.py", "api", "seguridad"}
+MYPY_ESTRICTO_MINIMO = {"aplicacion/cifras.py", "aplicacion", "api/errores.py", "api", "seguridad"}
 
 #: Los pares (módulo, clave) de los `[[tool.mypy.overrides]]`, cada uno con su porqué y su fin en
 #: `pyproject.toml`. Se quitan de aquí al retirarlos; nunca se añade uno sin decisión anotada.
 EXCEPCIONES_PERMITIDAS = frozenset(
     {
         ("api.rutas.libros", "ignore_errors"),  # sellado (SELLOS); hasta el re-congelado
+        # aplicacion/hoja/ sellada (SELLOS) con errores; hasta el re-congelado (lote 13B)
+        ("aplicacion.hoja.trabajo", "ignore_errors"),
+        ("aplicacion.hoja.espacio", "ignore_errors"),
+        ("aplicacion.hoja.versiones", "ignore_errors"),
+        ("aplicacion.hoja.elaborar", "ignore_errors"),
+        ("aplicacion.hoja.plan", "ignore_errors"),
+        # aplicacion/composicion/ congelada por el experimento; hasta descongelar (lote 13B)
+        ("aplicacion.composicion.ayudas", "ignore_errors"),
+        ("aplicacion.composicion.tablas", "ignore_errors"),
+        ("aplicacion.composicion.guardado", "ignore_errors"),
+        # TEMPORALES: los del lote 13A (otra rama); se quitan al fusionarlo
+        ("aplicacion.casos", "ignore_errors"),
+        ("aplicacion.presupuesto_pdf", "ignore_errors"),
+        ("aplicacion.revision", "ignore_errors"),
+        ("aplicacion.hallazgos_pdf", "ignore_errors"),
+        ("aplicacion.reajuste", "ignore_errors"),
+        ("aplicacion.precios_empresa", "ignore_errors"),
+        ("aplicacion.indices_usd", "ignore_errors"),
+        ("aplicacion.control", "ignore_errors"),
+        ("aplicacion.control_calculo", "ignore_errors"),
+        ("aplicacion.control_comun", "ignore_errors"),
+        ("aplicacion.control_linea_base", "ignore_errors"),
+        ("aplicacion.control_parametros", "ignore_errors"),
         ("openpyxl", "ignore_missing_imports"),  # sin tipos; hasta que entre types-openpyxl
         ("openpyxl.*", "ignore_missing_imports"),
         # sin tipos; hasta que entren types-defusedxml y pandas-stubs (lote 13B)

@@ -69,7 +69,7 @@ package = false
 python_version = "3.12"
 strict = true
 follow_imports = "silent"
-files = ["aplicacion/cifras.py", "api", "seguridad"]
+files = ["aplicacion", "api", "seguridad"]
 
 # Excepciones de `api` (lote 12). Cada una dice por qué y hasta cuándo; la lista solo se achica
 # (tests/unit/test_mypy_estricto.py).
@@ -77,6 +77,53 @@ files = ["aplicacion/cifras.py", "api", "seguridad"]
 # sus 11 errores de anotación se corrigen en el re-congelado de los sellos, y entonces se quita.
 [[tool.mypy.overrides]]
 module = ["api.rutas.libros"]
+ignore_errors = true
+
+# Excepciones de `aplicacion` (lote 13B). Mismo criterio: cada una con su porqué y su fin.
+# Los módulos de `aplicacion/hoja/` que tienen errores están SELLADOS (`SELLOS` de
+# tests/unit/test_sellos_de_reglas.py) y en `archivos_del_auditor` del experimento
+# (asistente/experimento/protocolo.json): no se editan. Sus errores (8 en `trabajo`, 5 en
+# `espacio`, 3 en `versiones`, 2 en `elaborar` y 1 en `plan`) se corrigen en el próximo
+# re-congelado de los sellos, y entonces se quitan. Los demás de `aplicacion/hoja/` ya pasan.
+[[tool.mypy.overrides]]
+module = [
+    "aplicacion.hoja.trabajo",
+    "aplicacion.hoja.espacio",
+    "aplicacion.hoja.versiones",
+    "aplicacion.hoja.elaborar",
+    "aplicacion.hoja.plan",
+]
+ignore_errors = true
+
+# `aplicacion/composicion/` está CONGELADA por el experimento (`archivos_del_auditor`): no se
+# edita. Sus errores (3 en `ayudas`, 2 en `tablas` y 2 en `guardado`) se corrigen al descongelar
+# el experimento, y entonces se quitan. Los demás de `aplicacion/composicion/` ya pasan.
+[[tool.mypy.overrides]]
+module = [
+    "aplicacion.composicion.ayudas",
+    "aplicacion.composicion.tablas",
+    "aplicacion.composicion.guardado",
+]
+ignore_errors = true
+
+# TEMPORAL: los módulos del lote 13A, que corrige otra rama (feature/validacion-mypy-aplicacion-a)
+# en paralelo. Están aquí solo para que esta rama pase `uv run mypy` sola; se quitan al fusionar
+# el lote 13A (el que fusione segundo los retira de aquí y de EXCEPCIONES_PERMITIDAS).
+[[tool.mypy.overrides]]
+module = [
+    "aplicacion.casos",
+    "aplicacion.presupuesto_pdf",
+    "aplicacion.revision",
+    "aplicacion.hallazgos_pdf",
+    "aplicacion.reajuste",
+    "aplicacion.precios_empresa",
+    "aplicacion.indices_usd",
+    "aplicacion.control",
+    "aplicacion.control_calculo",
+    "aplicacion.control_comun",
+    "aplicacion.control_linea_base",
+    "aplicacion.control_parametros",
+]
 ignore_errors = true
 
 # openpyxl no trae tipos y `types-openpyxl` no está entre las dependencias: se importa sin tipos
