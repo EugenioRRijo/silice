@@ -17,8 +17,10 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[2]
 RUTAS = RAIZ / "api" / "rutas"
 
-#: 51 el 2026-12-03 sobre `feature/deuda-d1` (Ola 1 unida); cada grupo migrado lo baja.
-TOPE_EXCEPT_VALUEERROR = 24
+#: 51 el 2026-12-03 sobre `feature/deuda-d1` (Ola 1 unida); cada grupo migrado lo baja. 22 el
+#: 2026-12-09 (lote 8 de validacion): los de `rendimientos.py` y `presupuestos.py`, que deshacen y
+#: relanzan, salieron con su caso de uso a `aplicacion/`.
+TOPE_EXCEPT_VALUEERROR = 22
 
 
 def _nombres(tipo: ast.expr) -> list[str]:

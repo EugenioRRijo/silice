@@ -1079,10 +1079,10 @@ def _nucleo_profundo(archivo: Path, raiz: Path = RAIZ) -> dict[str, int]:
 
 
 #: Archivo de `api/rutas` -> modulos del nucleo que no son `core.contracts.*` ni
-#: `core.verification.texto` (2026-11-17, a802d728).
-NUCLEO_PROFUNDO_EN_RUTAS: dict[str, frozenset[str]] = {
-    "api/rutas/rendimientos.py": frozenset({"core.catalog"}),
-}
+#: `core.verification.texto` (2026-11-17, a802d728: 21 filas). En 0 desde el 2026-12-09 (lote 8
+#: de validacion): lo que las rutas pedian al nucleo vive en `aplicacion/`, y un tipo que solo
+#: nombra una firma va bajo `if TYPE_CHECKING:`. Queda vacio: una fila nueva hace fallar la guardia.
+NUCLEO_PROFUNDO_EN_RUTAS: dict[str, frozenset[str]] = {}
 
 
 def test_las_rutas_no_consultan_la_base():
@@ -1622,8 +1622,8 @@ PRESENTACION_SUELTA_EN_API: dict[str, int] = {
     # `api/rutas/` pasan por `presentacion.exacto` (el mismo texto sin notacion cientifica;
     # `tests/unit/test_api_sin_notacion_cientifica.py`); queda la alicuota del IVA, una constante.
     "api/esquemas.py": 1,
-    # El de 2026-11-17 (`_advertencia`); los dos de A.7 salieron con DS-52.
-    "api/rutas/rendimientos.py": 1,
+    # `api/rutas/rendimientos.py` (el de 2026-11-17, `_advertencia`) salio el 2026-12-09 con la
+    # regla a `aplicacion/rendimientos.py`.
 }
 
 
