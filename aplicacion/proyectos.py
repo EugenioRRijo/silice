@@ -222,7 +222,7 @@ def resolver_proyecto(sesion: Session, referencia: str) -> models.Proyecto | Non
     return proyecto_por_nombre(sesion, referencia)
 
 
-def _vigente(sesion, nombre: str) -> models.Presupuesto | None:
+def _vigente(sesion: Session, nombre: str) -> models.Presupuesto | None:
     descartados = select(models.DescarteVersion.presupuesto_id)
     return sesion.scalar(
         select(models.Presupuesto)

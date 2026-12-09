@@ -122,7 +122,7 @@ def desconocidos_elegidos(
     return insumos_elegidos(insumos_desconocidos(sesion, ruta), descripciones, ruta.name)
 
 
-def desconocidos_del_archivo(sesion: Session, ruta: Path) -> list[PrecioLeido]:
+def desconocidos_del_archivo(sesion: Session, ruta: Path) -> tuple[PrecioLeido, ...]:
     """UC-02, flujo 2a: los insumos del archivo que el catálogo no conoce y se pueden dar de alta,
     antes de revalorar. No escribe nada. El libro se comprueba antes (`comprobar_libro_legible`)."""
     comprobar_libro_legible(ruta)

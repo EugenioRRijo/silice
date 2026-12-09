@@ -35,6 +35,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from decimal import Decimal
+from typing import cast
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -141,7 +142,8 @@ def _material(sesion: Session, obra: models.Proyecto, descripcion: str, unidad: 
             f"La obra «{obra.nombre}» no tiene línea base de control: declárela antes de declarar "
             "precios del corte."
         )
-    version = sesion.get(models.Presupuesto, fila.presupuesto_id)
+    # La línea base apunta a su versión con una clave foránea: la fila existe.
+    version = cast(models.Presupuesto, sesion.get(models.Presupuesto, fila.presupuesto_id))
     buscada = (descripcion.strip(), _unidad(unidad))
     for necesidad in explosion(sesion, obra.nombre, version.codigo):
         if (necesidad.descripcion, _unidad(necesidad.unidad)) == buscada:

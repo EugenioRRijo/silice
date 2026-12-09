@@ -22,9 +22,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Any, cast
 from urllib.parse import urlsplit
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import CursorResult, delete, func, select, update
 from sqlalchemy.orm import Session
 
 from seguridad.modelo import Notificacion
@@ -271,10 +272,14 @@ def marcar_leidas(
     if not todas and ids is None:
         raise ValueError("Indique qué notificaciones marcar como leídas.")
     if todas:
-        resultado = sesion.execute(
-            update(Notificacion)
-            .where(Notificacion.usuario_id == usuario_id, Notificacion.leida.is_(False))
-            .values(leida=True)
+        # Un UPDATE devuelve un CursorResult (el que lleva `rowcount`): seguridad/sesiones.py.
+        resultado = cast(
+            "CursorResult[Any]",
+            sesion.execute(
+                update(Notificacion)
+                .where(Notificacion.usuario_id == usuario_id, Notificacion.leida.is_(False))
+                .values(leida=True)
+            ),
         )
         sesion.flush()
         return int(resultado.rowcount or 0)
@@ -284,14 +289,17 @@ def marcar_leidas(
     unicos = sorted(set(ids))
     if not unicos:
         return 0
-    resultado = sesion.execute(
-        update(Notificacion)
-        .where(
-            Notificacion.usuario_id == usuario_id,
-            Notificacion.id.in_(unicos),
-            Notificacion.leida.is_(False),
-        )
-        .values(leida=True)
+    resultado = cast(
+        "CursorResult[Any]",
+        sesion.execute(
+            update(Notificacion)
+            .where(
+                Notificacion.usuario_id == usuario_id,
+                Notificacion.id.in_(unicos),
+                Notificacion.leida.is_(False),
+            )
+            .values(leida=True)
+        ),
     )
     sesion.flush()
     return int(resultado.rowcount or 0)

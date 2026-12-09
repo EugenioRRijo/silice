@@ -9,10 +9,13 @@ petición). Qué carpeta existe y qué obra hay en ella lo decide la API al rest
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
+from sqlalchemy.dialects.postgresql import Insert as InsertPostgresql
 from sqlalchemy.dialects.postgresql import insert as insert_postgresql
+from sqlalchemy.dialects.sqlite import Insert as InsertSqlite
 from sqlalchemy.dialects.sqlite import insert as insert_sqlite
 from sqlalchemy.orm import Session
 
@@ -47,7 +50,9 @@ def eleccion_de(sesion_ins: Session, usuario_id: int) -> Eleccion | None:
     )
 
 
-def _insert_de(sesion_ins: Session):
+def _insert_de(
+    sesion_ins: Session,
+) -> Callable[[type[EleccionDeCuenta]], InsertPostgresql | InsertSqlite]:
     """El `insert` del dialecto de la sesión (ambos admiten `ON CONFLICT DO NOTHING`)."""
     if sesion_ins.get_bind().dialect.name == "postgresql":
         return insert_postgresql
