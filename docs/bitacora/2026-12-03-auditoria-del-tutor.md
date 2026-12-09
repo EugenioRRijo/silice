@@ -75,3 +75,5 @@ recomendación que lo resuelve, cotejada con el PDF el 2026-12-03.
    firma y la fecha.
 2. Hecho el 2026-12-03: la columna «R» quedó cotejada con el PDF.
 3. Decidir si H20 y la parte de H21 que no es el navegador (Hypothesis y los `time.sleep`) entran en alguna fase.
+
+**2026-12-09:** el estado de cada hallazgo, verificado contra el código de ese día, está en [2026-12-09-cierre-hallazgos-tutor.md](2026-12-09-cierre-hallazgos-tutor.md).
