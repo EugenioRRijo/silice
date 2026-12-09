@@ -23,6 +23,7 @@ SECCIONES_TS = RAIZ / "frontend-desktop" / "src" / "marco" / "secciones.ts"
 # herramientas Presupuestar, Auditar y Anticipar y las opciones de cada una.
 HERRAMIENTAS_TS = RAIZ / "frontend-desktop" / "src" / "marco" / "herramientas.ts"
 
+
 def rutas_de_la_interfaz() -> list[dict[str, str | None]]:
     """Las páginas de `rutas.ts` (id, título, sección de permisos, acción y módulo activable),
     leídas del texto: es la única lista."""
@@ -95,22 +96,20 @@ def _bloque_ts(texto: str, desde: str, hasta: str, archivo: Path) -> str:
     return texto.split(desde, 1)[1].split(hasta, 1)[0]
 
 
-@functools.cache
-def mapa_del_marco() -> dict[str, Any]:
-    """Dónde vive cada pantalla: `obra` (pantalla → sección), `subvista` (pantalla → sección y
-    segmento), `espacio` (pantalla → espacio y segmento), `cuenta` (pantalla → su primera sección
-    de la Cuenta), la ruta de la Vista general y los títulos con que se ven en las barras."""
-    espacios = ESPACIOS_TS.read_text(encoding="utf-8")
-    secciones = SECCIONES_TS.read_text(encoding="utf-8")
-    vista = re.search(r'RUTA_DE_VISTA_GENERAL\s*=\s*"([^"]+)"', secciones)
-    if vista is None:
-        raise ValueError(f"{SECCIONES_TS.name}: no se encuentra RUTA_DE_VISTA_GENERAL")
+def _obra_y_titulos(secciones: str) -> tuple[dict[str, str], dict[str, str]]:
+    """`obra` (pantalla -> sección) y el título de cada sección de la obra."""
     de_obra = _bloque_ts(
         secciones, "export const SECCIONES_DE_OBRA", "export function seccionPorId", SECCIONES_TS
     )
     entradas_de_obra = re.findall(_ENTRADA_DEL_MARCO, de_obra)
     obra = {pagina: id_ for id_, _, pagina in entradas_de_obra if pagina}
-    titulo_de_seccion = {id_: titulo for id_, titulo, _ in entradas_de_obra}
+    return obra, {id_: titulo for id_, titulo, _ in entradas_de_obra}
+
+
+def _subvistas_y_titulos(
+    espacios: str,
+) -> tuple[dict[str, tuple[str, str]], dict[tuple[str, str], str]]:
+    """`subvista` (pantalla -> sección y segmento) y el título de cada subvista."""
     subvista: dict[str, tuple[str, str]] = {}
     titulo_de_subvista: dict[tuple[str, str], str] = {}
     bloque = _bloque_ts(
@@ -121,6 +120,13 @@ def mapa_del_marco() -> dict[str, Any]:
             titulo_de_subvista[(seccion, id_)] = titulo
             if id_ and pagina:
                 subvista[pagina] = (seccion, id_)
+    return subvista, titulo_de_subvista
+
+
+def _espacios_y_titulos(
+    espacios: str,
+) -> tuple[dict[str, tuple[str, str]], dict[str, str], dict[tuple[str, str], str]]:
+    """`espacio` (pantalla -> espacio y segmento) y los títulos de los espacios y herramientas."""
     espacio: dict[str, tuple[str, str]] = {}
     titulo_de_espacio: dict[str, str] = {}
     titulo_de_herramienta: dict[tuple[str, str], str] = {}
@@ -131,18 +137,13 @@ def mapa_del_marco() -> dict[str, Any]:
         for id_, titulo, pagina in re.findall(_ENTRADA_DEL_MARCO, herramientas):
             espacio[pagina] = (nombre, id_)
             titulo_de_herramienta[(nombre, id_)] = titulo
-    bloque = _bloque_ts(
-        espacios, "export const SECCIONES_DE_CUENTA", "export function esCuenta", ESPACIOS_TS
-    )
-    secciones_de_cuenta = re.findall(_ENTRADA_DEL_MARCO, bloque)
-    cuenta: dict[str, str] = {}
-    for id_, _, pagina in secciones_de_cuenta:
-        if pagina:
-            cuenta.setdefault(pagina, id_)
-    entrada = re.search(r'SECCION_DE_ENTRADA:\s*SeccionId\s*=\s*"([^"]+)"', secciones)
-    if entrada is None:
-        raise ValueError(f"{SECCIONES_TS.name}: no se encuentra SECCION_DE_ENTRADA")
-    texto = HERRAMIENTAS_TS.read_text(encoding="utf-8")
+    return espacio, titulo_de_espacio, titulo_de_herramienta
+
+
+def _herramientas_y_opciones(
+    texto: str,
+) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, str]]]]:
+    """Las herramientas de la obra y las opciones de cada una, de `herramientas.ts`."""
     bloque = _bloque_ts(
         texto, "export const HERRAMIENTAS_DE_OBRA", "export function herramientaDe", HERRAMIENTAS_TS
     )
@@ -171,6 +172,34 @@ def mapa_del_marco() -> dict[str, Any]:
     }
     if not herramientas or "portada" not in opciones:
         raise ValueError(f"{HERRAMIENTAS_TS.name}: no se leen las herramientas de la obra")
+    return herramientas, opciones
+
+
+@functools.cache
+def mapa_del_marco() -> dict[str, Any]:
+    """Dónde vive cada pantalla: `obra` (pantalla → sección), `subvista` (pantalla → sección y
+    segmento), `espacio` (pantalla → espacio y segmento), `cuenta` (pantalla → su primera sección
+    de la Cuenta), la ruta de la Vista general y los títulos con que se ven en las barras."""
+    espacios = ESPACIOS_TS.read_text(encoding="utf-8")
+    secciones = SECCIONES_TS.read_text(encoding="utf-8")
+    vista = re.search(r'RUTA_DE_VISTA_GENERAL\s*=\s*"([^"]+)"', secciones)
+    if vista is None:
+        raise ValueError(f"{SECCIONES_TS.name}: no se encuentra RUTA_DE_VISTA_GENERAL")
+    obra, titulo_de_seccion = _obra_y_titulos(secciones)
+    subvista, titulo_de_subvista = _subvistas_y_titulos(espacios)
+    espacio, titulo_de_espacio, titulo_de_herramienta = _espacios_y_titulos(espacios)
+    bloque = _bloque_ts(
+        espacios, "export const SECCIONES_DE_CUENTA", "export function esCuenta", ESPACIOS_TS
+    )
+    secciones_de_cuenta = re.findall(_ENTRADA_DEL_MARCO, bloque)
+    cuenta: dict[str, str] = {}
+    for id_, _, pagina in secciones_de_cuenta:
+        if pagina:
+            cuenta.setdefault(pagina, id_)
+    entrada = re.search(r'SECCION_DE_ENTRADA:\s*SeccionId\s*=\s*"([^"]+)"', secciones)
+    if entrada is None:
+        raise ValueError(f"{SECCIONES_TS.name}: no se encuentra SECCION_DE_ENTRADA")
+    herramientas, opciones = _herramientas_y_opciones(HERRAMIENTAS_TS.read_text(encoding="utf-8"))
     return {
         "vista_general": vista[1],
         "entrada": entrada[1],
