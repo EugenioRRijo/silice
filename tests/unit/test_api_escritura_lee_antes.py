@@ -19,7 +19,8 @@ import pytest
 
 from api import caso_web, dependencias
 from api.main import app
-from api.rutas import listas, precios_empresa, revision, vial
+from api.rutas import precios_empresa, revision, vial
+from aplicacion import carga_de_listas
 from operacion import config
 from operacion.base_datos import preparar_base
 from tests.fixtures.sesion_web import (
@@ -90,7 +91,7 @@ def _comprobar(respuesta, libre: list[bool]) -> None:
 
 
 def test_cargar_una_lista_lee_el_archivo_antes_del_bloqueo(_caso: Path, monkeypatch) -> None:
-    libre = _mirar(monkeypatch, listas, "comprobar_libro_legible", _caso)
+    libre = _mirar(monkeypatch, carga_de_listas, "comprobar_libro_legible", _caso)
     navegador, ficha = con_cuenta(app, "ana")
 
     respuesta = navegador.post(

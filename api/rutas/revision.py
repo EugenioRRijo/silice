@@ -59,7 +59,6 @@ from api.sin_eco import RutaSinEco, sin_eco
 from aplicacion import revision as logica
 from aplicacion.listas_para_armar import lista_por_id
 from aplicacion.nombres_reglas import nombre_de_regla
-from core.budget.comparacion import Diferencia
 from core.verification.texto import formatear_decimal
 from operacion.config import carpeta_datos
 from operacion.instalacion import sesion_de_instalacion
@@ -72,6 +71,7 @@ from seguridad.sesiones import SesionActiva
 
 if TYPE_CHECKING:
     from core import models
+    from core.budget.comparacion import Diferencia
 
 TOPE_PAQUETE = LIMITE_ARCHIVO  # 20 MiB: lo que `abrir_zip` admite
 TOPE_EXCEL = min(MAX_BYTES, LIMITE_CUERPO)  # 20 MiB: el cuerpo entero no pasa de ahí

@@ -36,7 +36,6 @@ from api.sin_eco import RutaSinEco
 from aplicacion import reajuste as logica
 from aplicacion.errores import HojaInvalida
 from aplicacion.proyectos import proyecto_por_nombre
-from core.budget.reajuste import COMPONENTES, EstadoEstudio, Estructura, Mecanismo
 from seguridad.permisos import Accion
 from seguridad.sesiones import SesionActiva
 
@@ -212,15 +211,16 @@ def contexto(
     """Las versiones del proyecto (de la más antigua a la más reciente) y las opciones."""
     response.headers.update(SIN_CACHE)
     _proyecto_existente(sesion, proyecto)
+    opciones = logica.opciones_de_la_clausula()
     return ContextoRespuesta(
         versiones=[
             VersionRespuesta(codigo=c, motivo=m, revalorada=m == "revaloracion")
             for c, m in logica.versiones_del_proyecto(sesion, proyecto)
         ],
         periodicidades=PERIODICIDADES,
-        mecanismos=[m.value for m in Mecanismo],
-        estructuras=[e.value for e in Estructura],
-        componentes=list(COMPONENTES),
+        mecanismos=list(opciones.mecanismos),
+        estructuras=list(opciones.estructuras),
+        componentes=list(opciones.componentes),
     )
 
 
@@ -307,7 +307,7 @@ def calcular(
 
 def _respuesta(sesion, p: EstudioPeticion, resultado) -> CalculoRespuesta:
     parcial = ""
-    if resultado.estado is EstadoEstudio.PARCIAL:
+    if logica.esta_parcial(resultado):
         parcial = (
             f"El último período aún no cierra: el estudio se guardará «parcial al corte» al "
             f"{resultado.fecha_corte:%d/%m/%Y} y se reemplaza al cerrar el mes."
@@ -320,7 +320,7 @@ def _respuesta(sesion, p: EstudioPeticion, resultado) -> CalculoRespuesta:
         avisos=logica.avisos_con_remedio(resultado.avisos),
         mensaje_parcial=parcial,
         parciales=_parciales(sesion, p.proyecto, p.version)
-        if resultado.estado is EstadoEstudio.CERRADO
+        if logica.esta_cerrado(resultado)
         else [],
     )
 
@@ -342,7 +342,7 @@ def guardar(
         "fecha_calculo": dia,
         "fuente": peticion.fuente,
         "responsable": responsable,
-        "reemplaza_a": peticion.reemplaza_a if resultado.estado is EstadoEstudio.CERRADO else None,
+        "reemplaza_a": peticion.reemplaza_a if logica.esta_cerrado(resultado) else None,
     }
     try:
         if peticion.con_valuaciones:

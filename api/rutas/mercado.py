@@ -36,8 +36,8 @@ sesión (`SesionDep`); las que escriben van con `BEGIN IMMEDIATE` y confirman aq
   nada se guarda, se recalcula en cada lectura): trae su `equivalencia` (la misma de D2) y el margen
   se calcula sobre el convertido; sin tasa de ese día `margen` va vacío y `sin_tasa` dice «sin tasa
   del BCV del dd/mm/aaaa» (sin 409: una partida sin tasa no tumba la tanda). En la misma moneda
-  ambos van vacíos. Un `pu` mal formado es un 422 con su propio mensaje fijo, y una
-  `moneda` que no sea Bs ni USD (`MONEDAS` del núcleo) también, sin repetir lo enviado.
+  ambos van vacíos. Un `pu` mal formado es un 422 con su propio mensaje fijo, y una `moneda` que
+  no sea Bs ni USD (`MONEDAS_DEL_PROYECTO`, las del núcleo) también, sin repetir lo enviado.
 
 Errores: el 422 de forma (lado, fuente, fecha, precio que no es texto, códigos largos, ventana
 fuera de 1 a 3.650 días) es un mensaje fijo que no repite lo enviado; el 422 de una regla
@@ -70,6 +70,7 @@ from api.sesion_web import ahora, exigir_clave_o_sesion
 from api.sin_cache import RutaSinCache
 from api.sin_eco import RutaSinEco
 from aplicacion.cifras import CifraInvalida, cifra_escrita, decimal_de_maquina
+from aplicacion.errores_del_nucleo import CatalogoIncompleto
 from aplicacion.listas_para_armar import SinListaParaArmar
 from aplicacion.mercado import (
     CarpetaSinMoneda,
@@ -84,17 +85,14 @@ from aplicacion.mercado import (
     margen,
     objetivos,
     observaciones_leidas,
-    piso_de_cobro,
+    piso_de_cobro_del_caso,
     propuesta,
     registrar_observacion,
     usar_precio_de_cobro,
     usar_precio_de_compra,
 )
 from aplicacion.precios_declarados import ReglaDelCorte, declarar_desde_el_catalogo
-from aplicacion.proyectos import resolver_proyecto
-from core.catalog import Catalogo
-from core.catalog.errores import CatalogoIncompleto
-from core.catalog.moneda import MONEDAS
+from aplicacion.proyectos import MONEDAS_DEL_PROYECTO, resolver_proyecto
 from seguridad.permisos import Accion
 from seguridad.sesiones import SesionActiva
 
@@ -382,7 +380,7 @@ def leer_objetivos(
     unitario de la Hoja, su margen. Un objetivo en otra moneda que `moneda` se convierte con la
     tasa del BCV del día en que se fijó (D3b) y el margen se calcula sobre el convertido."""
     codigos = [c.strip() for c in partidas.split(",") if c.strip()]
-    if moneda is not None and moneda not in MONEDAS:
+    if moneda is not None and moneda not in MONEDAS_DEL_PROYECTO:
         raise HTTPException(422, MENSAJE_MONEDA)
     precios = _precios_unitarios(pu, moneda)
     filas = _traducir(lambda: objetivos(sesion, codigos))
@@ -445,9 +443,7 @@ def leer_estudio(
                 if encontrada is None:
                     raise NoExiste(f"No hay ninguna obra «{proyecto}» en esta carpeta de trabajo.")
                 obra = encontrada.nombre
-            piso, precio_unitario = piso_de_cobro(
-                sesion, Catalogo(sesion), cual, proyecto=obra, fecha=hoy
-            )
+            piso, precio_unitario = piso_de_cobro_del_caso(sesion, cual, proyecto=obra, fecha=hoy)
         elegida = propuesta(lado, est, piso)
         filas = observaciones_leidas(sesion, lado, cual, hoy, dias)
         return EstudioRespuesta(

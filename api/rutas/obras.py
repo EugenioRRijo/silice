@@ -32,7 +32,6 @@ Las rutas solo leen.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
@@ -50,23 +49,17 @@ from api.sesion_web import ahora, exigir_clave_o_sesion
 from api.sin_cache import RutaSinCache
 from api.sin_eco import RutaSinEco
 from aplicacion.casos import carpetas_visibles
-from aplicacion.listas_para_armar import moneda_de_la_carpeta
 from aplicacion.mesa import (
     ETAPA_TEXTO,
     Cifra,
     ObraEnMesa,
     Siguiente,
-    TasaDelBcv,
-    cifras_de_la_mesa,
-    moneda_de_la_suma,
-    obras_de_la_mesa,
     pendientes,
+    resumen_de_la_mesa,
 )
 from aplicacion.pendientes_todas import Alcance, pendientes_de_las_carpetas
 from aplicacion.proyectos import obras_de_las_carpetas
 from aplicacion.resumen_todas import cartera_de_las_carpetas
-from core.catalog import Catalogo
-from core.catalog.indices import TasaNoDisponible, tasa_aplicable
 from seguridad.permisos import Accion, permitido
 from seguridad.sesiones import SesionActiva
 
@@ -186,23 +179,11 @@ def _obra(obra: ObraEnMesa) -> ObraRespuesta:
     )
 
 
-def _tasa_del_bcv(sesion: Session) -> Callable[[date], TasaDelBcv | None]:
-    def tasa(fecha: date) -> TasaDelBcv | None:
-        try:
-            aplicable = tasa_aplicable(sesion, fecha)
-        except TasaNoDisponible:
-            return None
-        return TasaDelBcv(aplicable.valor, aplicable.fecha)
-
-    return tasa
-
-
 def _resumen(sesion: Session, hoy: date) -> ResumenRespuesta:
-    obras = obras_de_la_mesa(sesion, Catalogo(sesion), hoy)
-    de_la_carpeta = moneda_de_la_carpeta(sesion, hoy)
-    cifras = cifras_de_la_mesa(obras, de_la_carpeta, _tasa_del_bcv(sesion))
+    leido = resumen_de_la_mesa(sesion, hoy)
+    cifras = leido.cifras
     return ResumenRespuesta(
-        moneda=moneda_de_la_suma(obras, de_la_carpeta),
+        moneda=leido.moneda,
         hoy=hoy.isoformat(),
         cifras=[_cifra(c) for c in (cifras.valor_ganado, cifras.avance) if c is not None],
         conversiones=[
@@ -216,7 +197,7 @@ def _resumen(sesion: Session, hoy: date) -> ResumenRespuesta:
             for c in cifras.conversiones
         ],
         fuera_de_suma=list(cifras.fuera_de_suma),
-        obras=[_obra(obra) for obra in obras],
+        obras=[_obra(obra) for obra in leido.obras],
     )
 
 

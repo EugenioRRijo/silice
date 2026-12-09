@@ -27,9 +27,8 @@ from aplicacion.busqueda import (
     LARGO_MAXIMO,
     LIMITE_MAXIMO,
     LIMITE_POR_OMISION,
-    buscar_partidas,
+    buscar_partidas_del_caso,
 )
-from core.catalog import Catalogo
 from core.contracts.dominio import Dominio
 
 MENSAJE_FORMA = (
@@ -74,7 +73,7 @@ def partidas(
     """Partidas del catálogo cuyo código o descripción tiene todas las palabras de `q`, por
     relevancia. Con menos de 2 letras responde vacío (no es un error)."""
     try:
-        halladas, hay_mas = buscar_partidas(Catalogo(sesion), q, dominio, limite)
+        halladas, hay_mas = buscar_partidas_del_caso(sesion, q, dominio, limite)
     except SQLAlchemyError:
         # El texto de un error de base lleva el SQL y sus parámetros: no sale por la API.
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, MENSAJE_BASE) from None

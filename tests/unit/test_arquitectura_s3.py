@@ -125,6 +125,13 @@ EMBUDO = {
     "restaurar": "responsable",
     "cotizar": "responsable",
     "abrir_version": "responsable",
+    # Lote 8 de validacion (2026-12-09): la ruta R2 abre con el catalogo del caso por aqui
+    "abrir_version_del_caso": "responsable",
+    # Lote 8 de validacion (2026-12-09): los casos de uso de `aplicacion.presupuestos_del_caso` que
+    # guardan por la ruta; reciben el usuario de la sesion y lo pasan al embudo
+    "elaborar_y_guardar": "usuario",
+    "actualizar_con_lista": "usuario",
+    "importar_de_tercero": "usuario",
     # S1 y S2 (bitácora S3-2, «Llamadores»): la conversión de moneda y la decisión de recuperación
     "convertir_version": "responsable",
     "aplicar_decision": "responsable",
@@ -137,9 +144,15 @@ LLAMADORES = {
     ("core/budget/edicion.py", "guardar_presupuesto"),
     ("core/budget/importacion.py", "guardar_presupuesto"),
     ("aplicacion/actualizacion.py", "actualizar_precios"),
-    ("api/rutas/presupuestos.py", "guardar_presupuesto"),
-    ("api/rutas/presupuestos.py", "actualizar_precios"),
-    ("api/rutas/presupuestos.py", "importar_presupuesto"),
+    # Lote 8 de validacion (2026-12-09): lo que hacia `api/rutas/presupuestos.py`, con el usuario
+    # que la ruta le pasa
+    ("aplicacion/presupuestos_del_caso.py", "guardar_presupuesto"),
+    ("aplicacion/presupuestos_del_caso.py", "actualizar_precios"),
+    ("aplicacion/presupuestos_del_caso.py", "importar_presupuesto"),
+    # ... y la ruta le pasa el usuario de la sesion (o el de la clave) a cada caso de uso
+    ("api/rutas/presupuestos.py", "elaborar_y_guardar"),
+    ("api/rutas/presupuestos.py", "actualizar_con_lista"),
+    ("api/rutas/presupuestos.py", "importar_de_tercero"),
     ("scripts/generar_resultados_ml.py", "guardar_presupuesto"),
     ("scripts/generar_resultados_ml.py", "actualizar_precios"),
     ("scripts/medir_rnf03.py", "guardar_presupuesto"),
@@ -160,7 +173,10 @@ LLAMADORES = {
     ("aplicacion/hoja/guardado.py", "cotizar_insumo"),
     ("aplicacion/hoja/guardado.py", "_retirar_cotizacion"),
     ("aplicacion/hoja/guardado.py", "convertir_version"),
-    ("api/rutas/hoja.py", "abrir_version"),  # R2: responsable = la persona de la sesion
+    # R2: responsable = la persona de la sesion; desde el lote 8 (2026-12-09) la ruta llama a
+    # `aplicacion.hoja_catalogo`, que pasa el responsable a `abrir_version`
+    ("api/rutas/hoja.py", "abrir_version_del_caso"),
+    ("aplicacion/hoja_catalogo.py", "abrir_version"),
     # MP T12: «llevar a la Hoja» abre la vigente como R2; responsable = la persona de la sesion
     ("aplicacion/elaboracion.py", "abrir_version"),
     # 3d-1 (S1): guardar el borrador vivo; el responsable es la persona de la sesion, no el cuerpo

@@ -925,6 +925,7 @@ def test_si_exportar_el_excel_falla_el_temporal_se_borra(cliente, base, monkeypa
     import tempfile
 
     from api.rutas import presupuestos as rutas
+    from aplicacion import presupuestos_del_caso
 
     creados: list[Path] = []
     original = tempfile.mkstemp
@@ -938,7 +939,7 @@ def test_si_exportar_el_excel_falla_el_temporal_se_borra(cliente, base, monkeypa
         raise RuntimeError("disco lleno")
 
     monkeypatch.setattr(rutas.tempfile, "mkstemp", _mkstemp)
-    monkeypatch.setattr(rutas, "exportar_excel", _falla)
+    monkeypatch.setattr(presupuestos_del_caso, "exportar_excel", _falla)
 
     with pytest.raises(RuntimeError, match="disco lleno"):
         cliente.get("/presupuestos/API-001/excel")

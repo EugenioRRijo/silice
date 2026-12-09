@@ -121,10 +121,10 @@ from aplicacion import (
 from aplicacion.desperdicio import quien_guardo_el_desglose, trazas_vigentes
 from aplicacion.entrega import con_anexos_de_cadena
 from aplicacion.errores import HojaInvalida
+from aplicacion.errores_del_nucleo import CatalogoIncompleto
 from aplicacion.hoja_borradores import BorradorInexistente, BorradorVivo, RevDesactualizado
+from aplicacion.hoja_catalogo import abrir_version_del_caso, moneda_del_proyecto
 from aplicacion.proyectos import resolver_proyecto
-from core.budget.moneda import moneda_del_proyecto
-from core.catalog import Catalogo, CatalogoIncompleto
 from seguridad.permisos import Accion, permitido
 from seguridad.sesiones import SesionActiva
 
@@ -461,9 +461,8 @@ def _abrir_borrador(
             except HojaInvalida as error:
                 raise HTTPException(status_code=404, detail=str(error)) from None
             try:
-                abierta = hoja.abrir_version(
+                abierta = abrir_version_del_caso(
                     sesion,
-                    Catalogo(sesion),
                     nombre,
                     datos.version,
                     fecha_evaluacion=_hoy(),
