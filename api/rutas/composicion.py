@@ -167,10 +167,17 @@ class Desglose(BaseModel):
     precio_unitario: str
 
 
+#: Las clases de advertencia y los estados de una evaluación. `aplicacion/composicion/evaluacion.py`
+#: los deja como `str` porque está congelado por el experimento (`archivos_del_auditor`); Pydantic
+#: valida el `Literal` al construir la respuesta: el `cast` de `_evaluacion` no esconde nada.
+TipoAdvertencia = Literal[
+    "rendimiento", "rendimiento_ml", "precio_atipico", "contraste_aace", "partida_nueva"
+]
+EstadoEvaluacion = Literal["vacio", "incompleto", "valido"]
+
+
 class Advertencia(BaseModel):
-    tipo: Literal[
-        "rendimiento", "rendimiento_ml", "precio_atipico", "contraste_aace", "partida_nueva"
-    ]
+    tipo: TipoAdvertencia
     texto: str
 
 
@@ -190,7 +197,7 @@ class DesperdicioDeFila(BaseModel):
 
 
 class EvaluacionRespuesta(BaseModel):
-    estado: Literal["vacio", "incompleto", "valido"]
+    estado: EstadoEvaluacion
     aviso: str | None
     desglose: Desglose | None
     advertencias: list[Advertencia]
@@ -315,10 +322,13 @@ def _evaluacion(
             DesperdicioDeFila(fila=fila, descripcion=traza.descripcion, leyenda=leyenda(traza))
             for fila, traza in desperdicios
         ],
-        estado=evaluacion.estado,
+        estado=cast(EstadoEvaluacion, evaluacion.estado),
         aviso=evaluacion.aviso,
         desglose=None if evaluacion.resultado is None else _desglose(evaluacion.resultado),
-        advertencias=[Advertencia(tipo=a.tipo, texto=a.texto) for a in evaluacion.advertencias],
+        advertencias=[
+            Advertencia(tipo=cast(TipoAdvertencia, a.tipo), texto=a.texto)
+            for a in evaluacion.advertencias
+        ],
         requiere_justificacion=evaluacion.requiere_justificacion,
         contraste=None
         if contraste is None
