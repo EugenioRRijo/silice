@@ -10,13 +10,22 @@ núcleo, solo lo hacen todavía los que no pueden importar `core` (`produccion/`
 `operacion/`, por la matriz de dependencias; un script autónomo); la lista no crece. Los sellados
 y congelados que esperaban a `medicion-v1` (la Hoja, `api/rutas/libros.py` y
 `asistente/registro.py`) pasaron al reloj único antes del re-congelado del 2026-12-07.
+
+Lote 15, «reloj único» (H07 fuera del núcleo): el detector ve también la fecha del equipo
+(`date.today()`), que en un equipo fuera de UTC−4 da otro día en las horas en que su desfase cruza
+la medianoche de Caracas. El producto toma el día de `reloj.ahora().date()`. Las listas de
+pendientes solo se achican: un archivo nuevo que lea el reloj sin zona, o uno que ya no lo lea y
+siga en la lista, hace fallar la prueba.
 """
 
 from __future__ import annotations
 
 import ast
-from datetime import UTC, datetime, timedelta, timezone
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
+
+import pytest
 
 from core import reloj
 
@@ -47,9 +56,21 @@ PENDIENTES = {
     "operacion/lanzador.py": _SIN_ARISTA,
     "operacion/primer_arranque.py": _SIN_ARISTA,
     "operacion/respaldo.py": _SIN_ARISTA,
-    "produccion/inventario.py": "RT-7: produccion/ no importa core salvo core.contracts",
+    "produccion/inventario.py": "RT-7: produccion/ no importa core salvo core.contracts; la API "
+    "le pasa el día de Caracas (`hoy`) al registrar un conteo",
     "scripts/respaldo_local.py": "autónomo: corre sin el paquete del proyecto",
+    "instalador/auditar.py": "instalador -> core no está en DEPENDENCIAS_PERMITIDAS; corre en la "
+    "CI al empaquetar (pip-audit), no en el producto",
+    "scripts/medir_arranque.py": "herramienta local de medición (fecha del informe); no corre en "
+    "el producto",
+    "scripts/medir_auditoria_libro.py": "sellado (SELLOS de test_sellos_de_reglas.py); herramienta "
+    "local de medición",
 }
+#: Lo que queda en el núcleo, con sus líneas: cambiarlo requiere expediente de `core/`.
+PENDIENTES_DEL_NUCLEO = {
+    "core/catalog/repositorio.py": [107, 133, 143],
+}
+RAZON_DEL_NUCLEO = "requiere expediente de core/ (AUD-E2, H07)"
 
 
 def _es_reloj(nodo: ast.AST, nombres: set[str]) -> bool:
@@ -59,6 +80,16 @@ def _es_reloj(nodo: ast.AST, nombres: set[str]) -> bool:
     base = nodo.value
     return (isinstance(base, ast.Name) and base.id == "datetime") or (
         isinstance(base, ast.Attribute) and base.attr == "datetime"
+    )
+
+
+def _es_fecha_del_equipo(nodo: ast.AST) -> bool:
+    """`date.today` o `<algo>.date.today`: el día del equipo, sin zona."""
+    if not isinstance(nodo, ast.Attribute) or nodo.attr != "today":
+        return False
+    base = nodo.value
+    return (isinstance(base, ast.Name) and base.id == "date") or (
+        isinstance(base, ast.Attribute) and base.attr == "date"
     )
 
 
@@ -75,7 +106,8 @@ def _sin_zona(archivo: Path) -> list[int]:
     return sorted(
         nodo.lineno
         for nodo in ast.walk(arbol)
-        if _es_reloj(nodo, {"now", "utcnow", "today"}) and id(nodo) not in con_zona
+        if (_es_reloj(nodo, {"now", "utcnow", "today"}) and id(nodo) not in con_zona)
+        or _es_fecha_del_equipo(nodo)
     )
 
 
@@ -109,16 +141,74 @@ def test_el_detector_ve_las_cuatro_formas_y_deja_pasar_la_que_trae_zona(tmp_path
     assert _sin_zona(archivo) == [3, 4, 5, 6, 9]
 
 
+def test_el_detector_ve_la_fecha_del_equipo(tmp_path: Path) -> None:
+    archivo = tmp_path / "fechas.py"
+    archivo.write_text(
+        "import datetime as dt\n"
+        "from datetime import date\n"
+        "a = date.today()\n"
+        "b = dt.date.today()\n"
+        "c = dict(hoy=date.today)\n"
+        "d = date(2026, 12, 9)\n"
+        "e = reloj.ahora().date()\n"
+        "f = hoy.today\n",
+        encoding="utf-8",
+    )
+    assert _sin_zona(archivo) == [3, 4, 5]
+
+
 # --- (b) del expediente --------------------------------------------------------------------------
 
 
-def test_ningun_archivo_del_nucleo_lee_el_reloj_sin_zona() -> None:
-    assert _lecturas_sin_zona("core") == {}
+def test_en_el_nucleo_solo_lo_que_espera_expediente_lee_el_reloj_sin_zona() -> None:
+    """Los tres `date.today()` de `core/catalog/repositorio.py`: RAZON_DEL_NUCLEO."""
+    assert _lecturas_sin_zona("core") == PENDIENTES_DEL_NUCLEO
 
 
 def test_fuera_del_nucleo_solo_los_pendientes_leen_el_reloj_sin_zona() -> None:
     hallados = {ruta for capa in CAPAS for ruta in _lecturas_sin_zona(capa)}
     assert hallados == set(PENDIENTES)
+
+
+# --- el día del producto es el de Caracas ------------------------------------------------------
+
+
+def _hoy_de_la_hoja() -> date:
+    from api.rutas import hoja
+
+    return hoja._hoy()
+
+
+def _hoy_de_llevar() -> date:
+    from api.rutas import hoja_llevar
+
+    return hoja_llevar._hoy()
+
+
+def _hoy_de_vial() -> date:
+    from api.rutas import vial
+
+    return vial._hoy()
+
+
+def _hoy_del_control() -> date:
+    from aplicacion.control_corte import hoy_o_el_dado
+
+    return hoy_o_el_dado(None)
+
+
+@pytest.mark.parametrize(
+    "hoy_del_producto", [_hoy_de_la_hoja, _hoy_de_llevar, _hoy_de_vial, _hoy_del_control]
+)
+def test_el_dia_del_producto_es_el_de_caracas_cuando_utc_ya_cambio_de_dia(
+    monkeypatch: pytest.MonkeyPatch, hoy_del_producto: Callable[[], date]
+) -> None:
+    """Las 23:30 del 15 de marzo de 2031 en Caracas son las 03:30 del 16 en UTC (oráculo a mano):
+    la Hoja, el borrador que se lleva, la versión vial y el corte de Control fechan el 15."""
+    noche = datetime(2031, 3, 15, 23, 30, tzinfo=reloj.ZONA_CARACAS)
+    assert noche.astimezone(UTC).date() == date(2031, 3, 16)
+    monkeypatch.setattr(reloj, "ahora", lambda: noche)
+    assert hoy_del_producto() == date(2031, 3, 15)
 
 
 # --- el reloj ------------------------------------------------------------------------------------
