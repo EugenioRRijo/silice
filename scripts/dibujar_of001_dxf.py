@@ -31,6 +31,7 @@ import sys
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import ezdxf
 
@@ -238,14 +239,8 @@ def _texto(valor: Decimal) -> str:
     return format(valor.normalize(), "f")
 
 
-def dibujar(salida: Path = SALIDA) -> Path:
-    """Escribe el DXF de OF-001 en `salida` y devuelve la ruta."""
-    of001 = (MEMORIAS / "of001.md").read_text(encoding="utf-8")
-    bano = (MEMORIAS / "bano_of001.md").read_text(encoding="utf-8")
-    drenaje = (MEMORIAS / "bano_drenaje_of001.md").read_text(encoding="utf-8")
-    ambientes = leer_ambientes(of001)
-    calibres = leer_circuitos(of001)
-
+def _crear_documento() -> Any:
+    """Documento R2010 en metros con las capas y las definiciones de bloque (con sus ATTDEF)."""
     ezdxf.options.write_fixed_meta_data_for_testing = True  # fechas y GUID fijos
     doc = ezdxf.new("R2010")
     doc.units = 6  # metros ($INSUNITS = 6)
@@ -257,8 +252,10 @@ def dibujar(salida: Path = SALIDA) -> Path:
         definicion.add_circle((0, 0), 0.05)
         for i, tag in enumerate(ATRIBUTOS_PUNTO):
             definicion.add_attdef(tag, (0.06, 0.06 - i * 0.02), "", dxfattribs={"height": 0.015})
-    msp = doc.modelspace()
+    return doc
 
+
+def _dibujar_ambientes(msp: Any, ambientes: list[Ambiente]) -> None:
     for a in ambientes:
         x1, y1 = a.x0 + a.largo, a.y0 + a.ancho
         msp.add_lwpolyline(
@@ -280,6 +277,8 @@ def dibujar(salida: Path = SALIDA) -> Path:
             },
         )
 
+
+def _bloques_de_fuentes(of001: str, ambientes: list[Ambiente]) -> list[Bloque]:
     bloques: list[Bloque] = []
     for id_, clase, ambiente, (x, y, z) in leer_fuentes(of001):
         capa, nombre = FUENTES[clase]
@@ -287,7 +286,12 @@ def dibujar(salida: Path = SALIDA) -> Path:
         if _ambiguo(ambientes, x, y):
             atributos["AMBIENTE"] = ambiente
         bloques.append(Bloque(capa, nombre, atributos, x, y))
-    for p in puntos_del_bano(bano, drenaje) + puntos_de_la_oficina(of001, calibres):
+    return bloques
+
+
+def _bloques_de_puntos(puntos: list[dict[str, Any]], ambientes: list[Ambiente]) -> list[Bloque]:
+    bloques: list[Bloque] = []
+    for p in puntos:
         x, y, z = p["terna"]
         atributos = {"ID": p["id"], "ALTURA": _texto(z)}
         for clave in ("DIAMETRO", "CALIBRE", "CIRCUITO", "CATEGORIA", "LLAVE"):
@@ -296,7 +300,10 @@ def dibujar(salida: Path = SALIDA) -> Path:
         if _ambiguo(ambientes, x, y):
             atributos["AMBIENTE"] = p["ambiente"]
         bloques.append(Bloque(p["capa"], "PUNTO", atributos, x, y))
+    return bloques
 
+
+def _colocar_bloques(msp: Any, bloques: list[Bloque]) -> None:
     for b in bloques:
         ref = msp.add_blockref(
             b.bloque, (float(b.x), float(b.y), 0.0), dxfattribs={"layer": b.capa}
@@ -309,6 +316,22 @@ def dibujar(salida: Path = SALIDA) -> Path:
                     (float(b.x) + 0.06, float(b.y) + 0.06 - i * 0.02),
                     dxfattribs={"layer": b.capa, "height": 0.015},
                 )
+
+
+def dibujar(salida: Path = SALIDA) -> Path:
+    """Escribe el DXF de OF-001 en `salida` y devuelve la ruta."""
+    of001 = (MEMORIAS / "of001.md").read_text(encoding="utf-8")
+    bano = (MEMORIAS / "bano_of001.md").read_text(encoding="utf-8")
+    drenaje = (MEMORIAS / "bano_drenaje_of001.md").read_text(encoding="utf-8")
+    ambientes = leer_ambientes(of001)
+    calibres = leer_circuitos(of001)
+
+    doc = _crear_documento()
+    msp = doc.modelspace()
+    _dibujar_ambientes(msp, ambientes)
+    puntos = puntos_del_bano(bano, drenaje) + puntos_de_la_oficina(of001, calibres)
+    bloques = _bloques_de_fuentes(of001, ambientes) + _bloques_de_puntos(puntos, ambientes)
+    _colocar_bloques(msp, bloques)
 
     salida.parent.mkdir(parents=True, exist_ok=True)
     doc.saveas(salida)

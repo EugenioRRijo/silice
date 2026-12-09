@@ -13,25 +13,21 @@ Uso::
 from __future__ import annotations
 
 import argparse
-import io
 import sys
-from decimal import ROUND_HALF_UP, Decimal
+from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 RAIZ = Path(__file__).resolve().parents[1]
 if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
-import matplotlib  # noqa: E402
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
 from reportlab.lib import colors  # noqa: E402
 from reportlab.lib.pagesizes import A4  # noqa: E402
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet  # noqa: E402
 from reportlab.lib.units import mm  # noqa: E402
 from reportlab.platypus import (  # noqa: E402
     CondPageBreak,
-    Image,
     PageBreak,
     Paragraph,
     SimpleDocTemplate,
@@ -43,14 +39,23 @@ from reportlab.platypus import (  # noqa: E402
 from core.verification.directivas import codigos_en_etiqueta  # noqa: E402
 from scripts import analisis_ti001 as an  # noqa: E402
 from scripts import auditoria_ti001 as ap  # noqa: E402
+from scripts.informe_ti001_graficas import (  # noqa: E402
+    AZUL,
+    TINTA,
+    TINTA2,
+    f,
+    grafica_composicion,
+    grafica_curva,
+    grafica_equilibrio,
+    grafica_gantt,
+    nombre_periodo,
+)
 from tests.fixtures import caso_ti001 as caso  # noqa: E402
 
 SALIDA_POR_DEFECTO = "TI-001_informe.pdf"
 
 
-# Paleta (instancia de referencia, modo claro): 3 primeras ranuras categoricas
-AZUL, NARANJA, AGUA = "#2a78d6", "#eb6834", "#1baf7a"
-TINTA, TINTA2, REJILLA = "#0b0b0b", "#52514e", "#e2e1dc"
+# Colores de reportlab sobre la paleta de `informe_ti001_graficas`
 C_AZUL = colors.HexColor(AZUL)
 C_CAB = colors.HexColor("#1f3b5c")
 C_SUAVE = colors.HexColor("#eef3fa")
@@ -58,44 +63,10 @@ C_LINEA = colors.HexColor("#c9ced6")
 C_OK = colors.HexColor("#e7f5ee")
 C_MAL = colors.HexColor("#fdecea")
 
-plt.rcParams.update(
-    {
-        "font.family": "DejaVu Sans",
-        "font.size": 8.5,
-        "axes.edgecolor": REJILLA,
-        "axes.labelcolor": TINTA2,
-        "xtick.color": TINTA2,
-        "ytick.color": TINTA2,
-        "axes.spines.top": False,
-        "axes.spines.right": False,
-        "axes.grid": True,
-        "grid.color": REJILLA,
-        "grid.linewidth": 0.6,
-        "axes.axisbelow": True,
-        "legend.frameon": False,
-    }
-)
-
 
 # ---------------------------------------------------------------------------------------------
 # Formato
 # ---------------------------------------------------------------------------------------------
-
-
-def f(valor, dec: int = 2) -> str:
-    """Decimal -> '12 345,67' (redondeo solo al presentar)."""
-    if valor is None:
-        return ""
-    q = Decimal(valor).quantize(Decimal(1).scaleb(-dec), rounding=ROUND_HALF_UP)
-    signo = "-" if q < 0 else ""
-    entero, _, frac = f"{abs(q):.{dec}f}".partition(".")
-    grupos = []
-    while len(entero) > 3:
-        grupos.insert(0, entero[-3:])
-        entero = entero[:-3]
-    grupos.insert(0, entero)
-    texto = " ".join(grupos)
-    return f"{signo}{texto},{frac}" if dec else f"{signo}{texto}"
 
 
 def cant(valor) -> str:
@@ -158,259 +129,56 @@ def tabla(filas, anchos, cab=True, num_cols=(), total=False, zebra=True, extra=N
     return t
 
 
-def figura(fig, ancho_mm=175):
-    buf = io.BytesIO()
-    fig.savefig(buf, format="png", dpi=200, bbox_inches="tight")
-    plt.close(fig)
-    buf.seek(0)
-    w, h = fig.get_size_inches()
-    ancho = ancho_mm * mm
-    return Image(buf, width=ancho, height=ancho * h / w)
+@dataclass
+class _Datos:
+    """Lo que el informe toma del caso y del análisis; lo comparten todas las secciones."""
+
+    res: Any
+    pres: Any
+    inf: Any
+    grupos: dict
+    pe: dict
+    controles: list
+    sens: list
+    verif: list
+    par: Any
+    num: dict
+    cd_total: Decimal
+    n_graves: int
+    detectados: int
+    orden: tuple
+    frente: dict
+    ancho: float
 
 
-def nombre_periodo(etiqueta: str) -> str:
-    return etiqueta.split(" [")[0]
-
-
-def construir(salida: Path) -> Path:
-    """Arma el PDF completo en `salida` y devuelve la ruta."""
-    orden = caso.ORDEN
-    frente = caso.FRENTE
-    # ---------------------------------------------------------------------------------------------
-    # Datos
-    # ---------------------------------------------------------------------------------------------
-
-    res = an.elaboracion()
-    pres = res.presupuesto
-    inf = res.informe
-    grupos = an.por_partida(pres)
-    pe = an.punto_equilibrio(pres)
-    controles = an.pruebas_de_control()
-    sens = an.sensibilidad(pres)
-    verif = an.verificaciones_motor(pres)
-    par = caso.PARAMETROS
-    num = {codigo: f"{i:02d}" for i, codigo in enumerate(orden, start=1)}
-    cd_total = sum(
-        (g["cantidad"] * g["resultado"].costo_directo for g in grupos.values()), Decimal(0)
+def _pie(canvas, doc):
+    canvas.saveState()
+    canvas.setFont("Helvetica", 7)
+    canvas.setFillColor(colors.HexColor(TINTA2))
+    canvas.drawString(
+        15 * mm,
+        9 * mm,
+        "TI-001 - Instalacion de laptops HP, canalizacion, cableado y servidor en rack - Analisis de precios auditado",
     )
-    n_graves = sum(1 for h in inf.hallazgos if h.severidad >= 3)
-    detectados = sum(1 for x in controles if x["ok"])
+    canvas.drawRightString(A4[0] - 15 * mm, 9 * mm, f"Pagina {doc.page}")
+    canvas.setStrokeColor(C_LINEA)
+    canvas.line(15 * mm, 12 * mm, A4[0] - 15 * mm, 12 * mm)
+    canvas.restoreState()
 
-    # ---------------------------------------------------------------------------------------------
-    # Graficas
-    # ---------------------------------------------------------------------------------------------
 
-    def g_composicion():
-        datos = sorted(((g["total"], k) for k, g in grupos.items()), reverse=False)
-        fig, ax = plt.subplots(figsize=(7.2, 3.1))
-        ys = range(len(datos))
-        vals = [float(v) for v, _ in datos]
-        ax.barh(ys, vals, color=AZUL, height=0.62)
-        ax.set_yticks(list(ys), [f"{k}" for _, k in datos])
-        for y, v in zip(ys, vals, strict=True):
-            ax.text(
-                v + max(vals) * 0.01,
-                y,
-                f"{f(Decimal(v))}  ({v / float(pres.total) * 100:.1f} %)",
-                va="center",
-                fontsize=7.5,
-                color=TINTA,
-            )
-        ax.set_xlim(0, max(vals) * 1.28)
-        ax.set_xlabel("USD")
-        ax.grid(axis="y", visible=False)
-        ax.set_title(
-            "Peso de cada partida en el presupuesto", loc="left", fontsize=9.5, color=TINTA
-        )
-        return figura(fig)
-
-    def g_gantt():
-        fig, ax = plt.subplots(figsize=(7.2, 3.2))
-        colores = {"Cuadrilla electrica": AZUL, "Tecnico de redes": NARANJA}
-        filas = list(reversed(orden))
-        for dia, (_etiqueta, reparto) in enumerate(caso.PLAN):
-            for codigo, frac in reparto:
-                y = filas.index(codigo)
-                ax.barh(y, 0.94, left=dia + 0.03, color=colores[frente[codigo]], height=0.6)
-                ax.text(
-                    dia + 0.5,
-                    y,
-                    f"{float(frac) * 100:.0f}%",
-                    ha="center",
-                    va="center",
-                    fontsize=6.5,
-                    color="white",
-                )
-        ax.set_yticks(range(len(filas)), filas)
-        ax.set_xticks([i + 0.5 for i in range(len(caso.PLAN))], [e for e, _ in caso.PLAN])
-        ax.set_xlim(0, len(caso.PLAN))
-        ax.grid(axis="y", visible=False)
-        from matplotlib.patches import Patch
-
-        ax.legend(
-            handles=[Patch(color=col, label=nombre) for nombre, col in colores.items()],
-            loc="upper center",
-            bbox_to_anchor=(0.5, -0.1),
-            ncol=2,
-            fontsize=7.5,
-        )
-        ax.set_title(
-            "Plan de trabajo (fraccion de cada partida ejecutada por dia)",
-            loc="left",
-            fontsize=9.5,
-            color=TINTA,
-        )
-        return figura(fig)
-
-    def g_curva():
-        dias = [nombre_periodo(p.periodo) for p in pres.curva]
-        acum = [float(p.acumulado) for p in pres.curva]
-        montos = [float(p.monto) for p in pres.curva]
-        x = list(range(1, len(dias) + 1))
-        fig, (a1, a2) = plt.subplots(
-            2, 1, figsize=(7.2, 5.6), sharex=True, gridspec_kw={"height_ratios": [1.6, 1]}
-        )
-        a1.plot(
-            [0] + x,
-            [0] + acum,
-            color=AZUL,
-            linewidth=2,
-            marker="o",
-            markersize=4.5,
-            label="Inversion acumulada",
-        )
-        pev = float(pe["PE"])
-        a1.axhline(pev, color=NARANJA, linewidth=1.2, linestyle="--")
-        a1.text(
-            0.1,
-            pev + float(pres.total) * 0.02,
-            f"Punto de equilibrio {f(pe['PE'])} USD ({float(pe['PE_pct']):.1f} %)",
-            color=TINTA,
-            fontsize=7.5,
-        )
-        # interpolacion del cruce
-        dia_pe = dias.index(nombre_periodo(pe["periodo"])) + 1
-        x_pe = dia_pe - 1 + float(pe["fraccion_periodo"])
-        a1.plot(
-            [x_pe],
-            [pev],
-            marker="o",
-            markersize=8,
-            color=NARANJA,
-            markeredgecolor="white",
-            markeredgewidth=1.5,
-        )
-        a1.annotate(
-            f"{nombre_periodo(pe['periodo'])} ({float(pe['fraccion_periodo']) * 100:.0f} % del dia)",
-            (x_pe, pev),
-            xytext=(x_pe + 0.35, pev - float(pres.total) * 0.12),
-            fontsize=7.5,
-            color=TINTA,
-            arrowprops={"arrowstyle": "-", "color": TINTA2, "lw": 0.6},
-        )
-        a1.text(
-            x[-1],
-            acum[-1] * 1.03,
-            f"{f(pres.total_curva)} USD (100 %)",
-            ha="right",
-            fontsize=7.5,
-            color=TINTA,
-        )
-        a1.set_ylim(0, float(pres.total) * 1.12)
-        a1.set_ylabel("USD acumulados")
-        a1.set_title(
-            "Curva de inversion (S) y punto de equilibrio", loc="left", fontsize=9.5, color=TINTA
-        )
-        a2.bar(x, montos, color=AZUL, width=0.62)
-        for xi, v in zip(x, montos, strict=True):
-            a2.text(
-                xi, v + max(montos) * 0.03, f(Decimal(v), 0), ha="center", fontsize=6.8, color=TINTA
-            )
-        a2.set_ylim(0, max(montos) * 1.2)
-        a2.set_ylabel("USD por dia")
-        a2.set_xticks(x, dias)
-        a2.grid(axis="x", visible=False)
-        a2.set_title("Inversion por periodo", loc="left", fontsize=9, color=TINTA)
-        fig.tight_layout()
-        return figura(fig)
-
-    def g_equilibrio():
-        v, cv, cf = float(pe["V"]), float(pe["CV"]), float(pe["CF"])
-        xs = [0, 100]
-        fig, ax = plt.subplots(figsize=(7.2, 3.6))
-        ax.plot(
-            xs, [0, v], color=AZUL, linewidth=2, label="Ingresos (valuaciones a precio de contrato)"
-        )
-        ax.plot(
-            xs, [cf, cf + cv], color=NARANJA, linewidth=2, label="Costo total = fijo + variable"
-        )
-        ax.plot(
-            xs,
-            [cf, cf],
-            color=TINTA2,
-            linewidth=1.2,
-            linestyle="--",
-            label="Costo fijo (administracion)",
-        )
-        xp = float(pe["PE_pct"])
-        ax.plot(
-            [xp],
-            [float(pe["PE"])],
-            marker="o",
-            markersize=8,
-            color=AGUA,
-            markeredgecolor="white",
-            markeredgewidth=1.5,
-        )
-        ax.annotate(
-            f"Equilibrio: {xp:.1f} % de ejecucion\n{f(pe['PE'])} USD",
-            (xp, float(pe["PE"])),
-            xytext=(xp - 43, float(pe["PE"]) + v * 0.18),
-            fontsize=7.5,
-            color=TINTA,
-            arrowprops={"arrowstyle": "-", "color": TINTA2, "lw": 0.6},
-        )
-        ax.fill_between(
-            [xp, 100], [float(pe["PE"]), v], [float(pe["PE"]), cf + cv], color=AGUA, alpha=0.12
-        )
-        ax.annotate(
-            f"Utilidad al 100 %: {f(pe['U'])} USD",
-            (99, (v + cf + cv) / 2),
-            xytext=(62, v * 0.97),
-            fontsize=7.3,
-            color=TINTA,
-            arrowprops={"arrowstyle": "-", "color": TINTA2, "lw": 0.6},
-        )
-        ax.set_xlim(0, 100)
-        ax.set_ylim(0, v * 1.08)
-        ax.set_xlabel("Avance valuado del contrato (%)")
-        ax.set_ylabel("USD")
-        ax.legend(loc="upper left", fontsize=7.3)
-        ax.set_title("Punto de equilibrio del contrato", loc="left", fontsize=9.5, color=TINTA)
-        return figura(fig)
-
-    # ---------------------------------------------------------------------------------------------
-    # Documento
-    # ---------------------------------------------------------------------------------------------
-
-    def pie(canvas, doc):
-        canvas.saveState()
-        canvas.setFont("Helvetica", 7)
-        canvas.setFillColor(colors.HexColor(TINTA2))
-        canvas.drawString(
-            15 * mm,
-            9 * mm,
-            "TI-001 - Instalacion de laptops HP, canalizacion, cableado y servidor en rack - Analisis de precios auditado",
-        )
-        canvas.drawRightString(A4[0] - 15 * mm, 9 * mm, f"Pagina {doc.page}")
-        canvas.setStrokeColor(C_LINEA)
-        canvas.line(15 * mm, 12 * mm, A4[0] - 15 * mm, 12 * mm)
-        canvas.restoreState()
-
+def _portada(d: _Datos) -> list:
+    pres, inf, grupos, pe, controles, cd_total, n_graves, detectados, ancho = (
+        d.pres,
+        d.inf,
+        d.grupos,
+        d.pe,
+        d.controles,
+        d.cd_total,
+        d.n_graves,
+        d.detectados,
+        d.ancho,
+    )
     flujo = []
-    ancho = A4[0] - 30 * mm
-
-    # Portada ------------------------------------------------------------------------------------
     flujo += [Spacer(1, 18 * mm)]
     flujo += [
         Paragraph(
@@ -483,8 +251,19 @@ def construir(salida: Path) -> Path:
         ),
     ]
     flujo += [PageBreak()]
+    return flujo
 
-    # 1. Resumen ejecutivo -----------------------------------------------------------------------
+
+def _resumen(d: _Datos) -> list:
+    pres, inf, grupos, pe, controles, detectados = (
+        d.pres,
+        d.inf,
+        d.grupos,
+        d.pe,
+        d.controles,
+        d.detectados,
+    )
+    flujo = []
     flujo += [Paragraph("1. Resumen ejecutivo", H1)]
     lap = grupos["TI-LAP"]
     peso_equipos = (
@@ -521,9 +300,13 @@ def construir(salida: Path) -> Path:
             P,
         ),
     ]
-    flujo += [g_composicion()]
+    flujo += [grafica_composicion(d.grupos, d.pres)]
+    return flujo
 
-    # 2. Auditoria del programa ------------------------------------------------------------------
+
+def _auditoria_del_programa(d: _Datos) -> list:
+    ancho = d.ancho
+    flujo = []
     flujo += [PageBreak(), Paragraph("2. Auditoria del programa", H1)]
     for parrafo in ap.RESUMEN:
         flujo += [Paragraph(parrafo, P)]
@@ -542,8 +325,12 @@ def construir(salida: Path) -> Path:
         flujo += [Paragraph("2.3 Fortalezas", H2)]
         for x in ap.FORTALEZAS:
             flujo += [Paragraph(f"- {x}", P)]
+    return flujo
 
-    # 3. Premisas --------------------------------------------------------------------------------
+
+def _premisas(d: _Datos) -> list:
+    par, ancho = d.par, d.ancho
+    flujo = []
     flujo += [PageBreak(), Paragraph("3. Premisas del calculo", H1)]
     flujo += [
         tabla(
@@ -609,8 +396,12 @@ def construir(salida: Path) -> Path:
         "Los rendimientos, en unidades por dia, se leen en cada APU. Dos frentes trabajan en paralelo: la cuadrilla electrica y el tecnico de redes.",
     ]:
         flujo += [Paragraph(f"- {s}", P)]
+    return flujo
 
-    # 4. Computos ---------------------------------------------------------------------------------
+
+def _computos(d: _Datos) -> list:
+    pres, orden, ancho = d.pres, d.orden, d.ancho
+    flujo = []
     flujo += [PageBreak(), Paragraph("4. Computos metricos trazables", H1)]
     flujo += [
         Paragraph(
@@ -650,8 +441,20 @@ def construir(salida: Path) -> Path:
             num_cols=(5,),
         )
     ]
+    return flujo
 
-    # 5. Presupuesto -----------------------------------------------------------------------------
+
+def _presupuesto(d: _Datos) -> list:
+    pres, grupos, pe, num, cd_total, orden, ancho = (
+        d.pres,
+        d.grupos,
+        d.pe,
+        d.num,
+        d.cd_total,
+        d.orden,
+        d.ancho,
+    )
+    flujo = []
     flujo += [PageBreak(), Paragraph("5. Presupuesto", H1)]
     filas = [["N.", "Codigo", "Descripcion", "Und", "Cantidad", "P.U. (USD)", "Total (USD)", "%"]]
     for codigo in orden:
@@ -707,177 +510,201 @@ def construir(salida: Path) -> Path:
         ["Total", f(pres.total), "100,00"],
     ]
     flujo += [tabla(filas, [95 * mm, 35 * mm, 25 * mm], num_cols=(1, 2), total=True)]
+    return flujo
 
-    # 6. APU ------------------------------------------------------------------------------------------
-    flujo += [PageBreak(), Paragraph("6. Analisis de precios unitarios", H1)]
-    for codigo in orden:
-        g = grupos[codigo]
-        apu, r = g["apu"], g["resultado"]
-        bloque = [CondPageBreak(95 * mm)]
-        cab = Table(
+
+def _cabecera_de_partida(g: dict, codigo: str, num: dict, ancho: float) -> Table:
+    """La banda con el código, la unidad, el rendimiento y la cantidad de la partida."""
+    apu = g["apu"]
+    cab = Table(
+        [
             [
-                [
-                    c(f"<b>Partida {num[codigo]} - {codigo}</b>", CELW),
-                    c(f"Unidad: <b>{apu.unidad}</b>", CELW),
-                    c(f"Rendimiento: <b>{cant(apu.rendimiento)} {apu.unidad}/dia</b>", CELW),
-                    c(f"Cantidad: <b>{cant(g['cantidad'])}</b>", CELW),
-                ],
-                [c(apu.descripcion, CELB), "", "", ""],
+                c(f"<b>Partida {num[codigo]} - {codigo}</b>", CELW),
+                c(f"Unidad: <b>{apu.unidad}</b>", CELW),
+                c(f"Rendimiento: <b>{cant(apu.rendimiento)} {apu.unidad}/dia</b>", CELW),
+                c(f"Cantidad: <b>{cant(g['cantidad'])}</b>", CELW),
             ],
-            colWidths=[62 * mm, 30 * mm, 50 * mm, ancho - 142 * mm],
-        )
-        cab.setStyle(
-            TableStyle(
-                [
-                    ("BACKGROUND", (0, 0), (-1, 0), C_CAB),
-                    ("SPAN", (0, 1), (-1, 1)),
-                    ("BACKGROUND", (0, 1), (-1, 1), C_SUAVE),
-                    ("GRID", (0, 0), (-1, -1), 0.25, C_LINEA),
-                ]
-            )
-        )
-        bloque.append(cab)
-        if apu.materiales:
-            filas = [
-                ["1. Materiales y suministros (Ref. MaPreX)", "Und", "Cantidad", "Precio", "Total"]
+            [c(apu.descripcion, CELB), "", "", ""],
+        ],
+        colWidths=[62 * mm, 30 * mm, 50 * mm, ancho - 142 * mm],
+    )
+    cab.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), C_CAB),
+                ("SPAN", (0, 1), (-1, 1)),
+                ("BACKGROUND", (0, 1), (-1, 1), C_SUAVE),
+                ("GRID", (0, 0), (-1, -1), 0.25, C_LINEA),
             ]
-            for linea in apu.materiales:
-                filas.append(
-                    [
-                        linea.descripcion,
-                        linea.unidad,
-                        cant(linea.cantidad),
-                        f(linea.precio, 4),
-                        f(linea.total, 4),
-                    ]
-                )
-            filas.append(
-                [
-                    c("Total materiales (no se divide entre el rendimiento)", CELB),
-                    "",
-                    "",
-                    "",
-                    c(f(r.materiales, 4), CELB),
-                ]
-            )
-            bloque.append(
-                tabla(
-                    filas,
-                    [100 * mm, 14 * mm, 18 * mm, 24 * mm, ancho - 156 * mm],
-                    num_cols=(2, 3, 4),
-                    total=True,
-                    zebra=False,
-                )
-            )
-        if apu.equipos:
-            filas = [["2. Equipos", "Cantidad", "Precio", "Deprec.", "Total"]]
-            tot = Decimal(0)
-            for linea in apu.equipos:
-                tot += linea.total
-                filas.append(
-                    [
-                        linea.descripcion,
-                        cant(linea.cantidad),
-                        f(linea.precio, 4),
-                        cant(linea.depreciacion),
-                        f(linea.total, 4),
-                    ]
-                )
-            filas.append(
-                [
-                    c(f"Total equipos / rendimiento = {f(tot, 4)} / {cant(apu.rendimiento)}", CELB),
-                    "",
-                    "",
-                    "",
-                    c(f(r.equipos, 4), CELB),
-                ]
-            )
-            bloque.append(
-                tabla(
-                    filas,
-                    [100 * mm, 18 * mm, 22 * mm, 16 * mm, ancho - 156 * mm],
-                    num_cols=(1, 2, 3, 4),
-                    total=True,
-                    zebra=False,
-                )
-            )
-        if apu.mano_obra:
-            filas = [["3. Mano de obra (jornal MaPreX)", "Obreros", "Jornal", "Total"]]
-            suma = Decimal(0)
-            for linea in apu.mano_obra:
-                suma += linea.total
-                filas.append(
-                    [linea.descripcion, cant(linea.cantidad), f(linea.sueldo, 4), f(linea.total, 4)]
-                )
-            obreros = apu.total_obreros
-            con_fcas = suma * (1 + par.fcas)
-            bono = par.bono_alimentacion * obreros
-            filas.append(
-                [c(f"Jornales x (1 + FCAS {f(par.fcas * 100, 0)} %)", CEL), "", "", f(con_fcas, 4)]
-            )
-            filas.append(
-                [
-                    c(
-                        f"Bono de alimentacion {f(par.bono_alimentacion, 4)} x {cant(obreros)} obreros",
-                        CEL,
-                    ),
-                    "",
-                    "",
-                    f(bono, 4),
-                ]
-            )
-            filas.append(
-                [
-                    c(
-                        f"Total mano de obra / rendimiento = {f(con_fcas + bono, 4)} / {cant(apu.rendimiento)}",
-                        CELB,
-                    ),
-                    "",
-                    "",
-                    c(f(r.mano_obra, 4), CELB),
-                ]
-            )
-            bloque.append(
-                tabla(
-                    filas,
-                    [116 * mm, 18 * mm, 22 * mm, ancho - 156 * mm],
-                    num_cols=(1, 2, 3),
-                    total=True,
-                    zebra=False,
-                )
-            )
-        adm = r.con_administracion - r.costo_directo
-        uti = r.precio_unitario - r.con_administracion
-        res_t = Table(
-            [
-                [
-                    c("Costo directo por unidad"),
-                    c(f(r.costo_directo, 4)),
-                    c("Administracion 15 %"),
-                    c(f(adm, 4)),
-                ],
-                [c("Subtotal"), c(f(r.con_administracion, 4)), c("Utilidad 10 %"), c(f(uti, 4))],
-                [
-                    c("<b>PRECIO UNITARIO</b>", CELB),
-                    c(f"<b>{f(r.precio_unitario)} USD/{apu.unidad}</b>", CELB),
-                    c("Total partida", CELB),
-                    c(f"<b>{f(g['total'])} USD</b>", CELB),
-                ],
-            ],
-            colWidths=[46 * mm, 44 * mm, 46 * mm, ancho - 136 * mm],
         )
-        res_t.setStyle(
-            TableStyle(
-                [
-                    ("GRID", (0, 0), (-1, -1), 0.25, C_LINEA),
-                    ("BACKGROUND", (0, 2), (-1, 2), colors.HexColor("#dde6f2")),
-                ]
-            )
-        )
-        bloque += [res_t, Spacer(1, 5 * mm)]
-        flujo += bloque
+    )
+    return cab
 
-    # 7. Plan de trabajo ------------------------------------------------------------------------
+
+def _tabla_de_materiales(apu, r, ancho: float) -> Table:
+    """Sección 1 del APU: materiales y suministros."""
+    filas = [["1. Materiales y suministros (Ref. MaPreX)", "Und", "Cantidad", "Precio", "Total"]]
+    for linea in apu.materiales:
+        filas.append(
+            [
+                linea.descripcion,
+                linea.unidad,
+                cant(linea.cantidad),
+                f(linea.precio, 4),
+                f(linea.total, 4),
+            ]
+        )
+    filas.append(
+        [
+            c("Total materiales (no se divide entre el rendimiento)", CELB),
+            "",
+            "",
+            "",
+            c(f(r.materiales, 4), CELB),
+        ]
+    )
+    return tabla(
+        filas,
+        [100 * mm, 14 * mm, 18 * mm, 24 * mm, ancho - 156 * mm],
+        num_cols=(2, 3, 4),
+        total=True,
+        zebra=False,
+    )
+
+
+def _tabla_de_equipos(apu, r, ancho: float) -> Table:
+    """Sección 2 del APU: equipos, con la depreciación de cada uno."""
+    filas = [["2. Equipos", "Cantidad", "Precio", "Deprec.", "Total"]]
+    tot = Decimal(0)
+    for linea in apu.equipos:
+        tot += linea.total
+        filas.append(
+            [
+                linea.descripcion,
+                cant(linea.cantidad),
+                f(linea.precio, 4),
+                cant(linea.depreciacion),
+                f(linea.total, 4),
+            ]
+        )
+    filas.append(
+        [
+            c(f"Total equipos / rendimiento = {f(tot, 4)} / {cant(apu.rendimiento)}", CELB),
+            "",
+            "",
+            "",
+            c(f(r.equipos, 4), CELB),
+        ]
+    )
+    return tabla(
+        filas,
+        [100 * mm, 18 * mm, 22 * mm, 16 * mm, ancho - 156 * mm],
+        num_cols=(1, 2, 3, 4),
+        total=True,
+        zebra=False,
+    )
+
+
+def _tabla_de_mano_de_obra(apu, r, par, ancho: float) -> Table:
+    """Sección 3 del APU: mano de obra con el FCAS y el bono de alimentación."""
+    filas = [["3. Mano de obra (jornal MaPreX)", "Obreros", "Jornal", "Total"]]
+    suma = Decimal(0)
+    for linea in apu.mano_obra:
+        suma += linea.total
+        filas.append(
+            [linea.descripcion, cant(linea.cantidad), f(linea.sueldo, 4), f(linea.total, 4)]
+        )
+    obreros = apu.total_obreros
+    con_fcas = suma * (1 + par.fcas)
+    bono = par.bono_alimentacion * obreros
+    filas.append(
+        [c(f"Jornales x (1 + FCAS {f(par.fcas * 100, 0)} %)", CEL), "", "", f(con_fcas, 4)]
+    )
+    filas.append(
+        [
+            c(
+                f"Bono de alimentacion {f(par.bono_alimentacion, 4)} x {cant(obreros)} obreros",
+                CEL,
+            ),
+            "",
+            "",
+            f(bono, 4),
+        ]
+    )
+    filas.append(
+        [
+            c(
+                f"Total mano de obra / rendimiento = {f(con_fcas + bono, 4)} / {cant(apu.rendimiento)}",
+                CELB,
+            ),
+            "",
+            "",
+            c(f(r.mano_obra, 4), CELB),
+        ]
+    )
+    return tabla(
+        filas,
+        [116 * mm, 18 * mm, 22 * mm, ancho - 156 * mm],
+        num_cols=(1, 2, 3),
+        total=True,
+        zebra=False,
+    )
+
+
+def _resumen_de_partida(g: dict, ancho: float) -> Table:
+    """El cierre del APU: costo directo, administración, utilidad y precio unitario."""
+    apu, r = g["apu"], g["resultado"]
+    adm = r.con_administracion - r.costo_directo
+    uti = r.precio_unitario - r.con_administracion
+    res_t = Table(
+        [
+            [
+                c("Costo directo por unidad"),
+                c(f(r.costo_directo, 4)),
+                c("Administracion 15 %"),
+                c(f(adm, 4)),
+            ],
+            [c("Subtotal"), c(f(r.con_administracion, 4)), c("Utilidad 10 %"), c(f(uti, 4))],
+            [
+                c("<b>PRECIO UNITARIO</b>", CELB),
+                c(f"<b>{f(r.precio_unitario)} USD/{apu.unidad}</b>", CELB),
+                c("Total partida", CELB),
+                c(f"<b>{f(g['total'])} USD</b>", CELB),
+            ],
+        ],
+        colWidths=[46 * mm, 44 * mm, 46 * mm, ancho - 136 * mm],
+    )
+    res_t.setStyle(
+        TableStyle(
+            [
+                ("GRID", (0, 0), (-1, -1), 0.25, C_LINEA),
+                ("BACKGROUND", (0, 2), (-1, 2), colors.HexColor("#dde6f2")),
+            ]
+        )
+    )
+    return res_t
+
+
+def _apus(d: _Datos) -> list:
+    flujo = [PageBreak(), Paragraph("6. Analisis de precios unitarios", H1)]
+    for codigo in d.orden:
+        g = d.grupos[codigo]
+        apu, r = g["apu"], g["resultado"]
+        bloque = [CondPageBreak(95 * mm), _cabecera_de_partida(g, codigo, d.num, d.ancho)]
+        if apu.materiales:
+            bloque.append(_tabla_de_materiales(apu, r, d.ancho))
+        if apu.equipos:
+            bloque.append(_tabla_de_equipos(apu, r, d.ancho))
+        if apu.mano_obra:
+            bloque.append(_tabla_de_mano_de_obra(apu, r, d.par, d.ancho))
+        bloque += [_resumen_de_partida(g, d.ancho), Spacer(1, 5 * mm)]
+        flujo += bloque
+    return flujo
+
+
+def _plan(d: _Datos) -> list:
+    orden, ancho = d.orden, d.ancho
+    flujo = []
     flujo += [PageBreak(), Paragraph("7. Plan de trabajo", H1)]
     flujo += [
         Paragraph(
@@ -885,7 +712,7 @@ def construir(salida: Path) -> Path:
             P,
         )
     ]
-    flujo += [g_gantt()]
+    flujo += [grafica_gantt(d.orden, d.frente, caso.PLAN)]
     cab_fila = ["Partida"] + [e.replace("Dia ", "D") for e, _ in caso.PLAN] + ["Total"]
     filas = [cab_fila]
     for codigo in orden:
@@ -905,8 +732,12 @@ def construir(salida: Path) -> Path:
             num_cols=tuple(range(1, 12)),
         ),
     ]
+    return flujo
 
-    # 8. Curva de inversion ---------------------------------------------------------------------------
+
+def _curva(d: _Datos) -> list:
+    pres, ancho = d.pres, d.ancho
+    flujo = []
     flujo += [PageBreak(), Paragraph("8. Curva de inversion", H1)]
     flujo += [
         Paragraph(
@@ -928,9 +759,13 @@ def construir(salida: Path) -> Path:
     flujo += [
         tabla(filas, [18 * mm, 72 * mm, 28 * mm, 30 * mm, ancho - 148 * mm], num_cols=(2, 3, 4))
     ]
-    flujo += [Spacer(1, 3 * mm), g_curva()]
+    flujo += [Spacer(1, 3 * mm), grafica_curva(d.pres, d.pe)]
+    return flujo
 
-    # 9. Punto de equilibrio --------------------------------------------------------------------
+
+def _equilibrio(d: _Datos) -> list:
+    pe, ancho = d.pe, d.ancho
+    flujo = []
     flujo += [PageBreak(), Paragraph("9. Punto de equilibrio", H1)]
     flujo += [
         Paragraph(
@@ -957,7 +792,7 @@ def construir(salida: Path) -> Path:
         ],
     ]
     flujo += [tabla(filas, [58 * mm, 48 * mm, ancho - 106 * mm], num_cols=(2,))]
-    flujo += [Spacer(1, 3 * mm), g_equilibrio()]
+    flujo += [Spacer(1, 3 * mm), grafica_equilibrio(d.pe)]
     flujo += [
         Paragraph(
             f"<b>Lectura.</b> Hasta el {f(pe['PE_pct'])} % del contrato valuado ({f(pe['PE'])} USD), lo facturado solo cubre los costos. "
@@ -972,8 +807,20 @@ def construir(salida: Path) -> Path:
             PS,
         ),
     ]
+    return flujo
 
-    # 10. Informe de auditoria -----------------------------------------------------------------------
+
+def _informe_de_auditoria(d: _Datos) -> list:
+    inf, controles, sens, verif, n_graves, orden, ancho = (
+        d.inf,
+        d.controles,
+        d.sens,
+        d.verif,
+        d.n_graves,
+        d.orden,
+        d.ancho,
+    )
+    flujo = []
     flujo += [PageBreak(), Paragraph("10. Informe de auditoria del presupuesto", H1)]
     flujo += [
         Paragraph(
@@ -1075,7 +922,53 @@ def construir(salida: Path) -> Path:
         "El FCAS de 600 % es el parametro por defecto del sistema y no tiene fuente normativa (decision D4). Aplicado al tecnico de redes, cuyo jornal no pertenece al tabulador de la construccion, sobrestima su costo. La sensibilidad muestra que el efecto es menor al 1 %.",
     ]:
         flujo += [Paragraph(f"- {o}", P)]
+    return flujo
 
+
+def _datos() -> _Datos:
+    res = an.elaboracion()
+    pres = res.presupuesto
+    inf = res.informe
+    controles = an.pruebas_de_control()
+    grupos = an.por_partida(pres)
+    return _Datos(
+        res=res,
+        pres=pres,
+        inf=inf,
+        grupos=grupos,
+        pe=an.punto_equilibrio(pres),
+        controles=controles,
+        sens=an.sensibilidad(pres),
+        verif=an.verificaciones_motor(pres),
+        par=caso.PARAMETROS,
+        num={codigo: f"{i:02d}" for i, codigo in enumerate(caso.ORDEN, start=1)},
+        cd_total=sum(
+            (g["cantidad"] * g["resultado"].costo_directo for g in grupos.values()), Decimal(0)
+        ),
+        n_graves=sum(1 for h in inf.hallazgos if h.severidad >= 3),
+        detectados=sum(1 for x in controles if x["ok"]),
+        orden=caso.ORDEN,
+        frente=caso.FRENTE,
+        ancho=A4[0] - 30 * mm,
+    )
+
+
+def construir(salida: Path) -> Path:
+    """Arma el PDF completo en `salida` y devuelve la ruta."""
+    d = _datos()
+    flujo = [
+        *_portada(d),
+        *_resumen(d),
+        *_auditoria_del_programa(d),
+        *_premisas(d),
+        *_computos(d),
+        *_presupuesto(d),
+        *_apus(d),
+        *_plan(d),
+        *_curva(d),
+        *_equilibrio(d),
+        *_informe_de_auditoria(d),
+    ]
     doc = SimpleDocTemplate(
         str(salida),
         pagesize=A4,
@@ -1086,7 +979,7 @@ def construir(salida: Path) -> Path:
         title="APU auditado TI-001 - Laptops HP, cableado y servidor en rack",
         author="Sistema de generacion y auditoria de APU",
     )
-    doc.build(flujo, onFirstPage=pie, onLaterPages=pie)
+    doc.build(flujo, onFirstPage=_pie, onLaterPages=_pie)
     return salida
 
 

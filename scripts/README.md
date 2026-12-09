@@ -74,6 +74,7 @@ rack), con datos en `tests/fixtures/caso_ti001.py` y cantidades en
 |---|---|---|
 | `analisis_ti001.py` | recálculo independiente del PU, pruebas de control con errores sembrados, sensibilidad y punto de equilibrio del caso; sin argumentos imprime el resumen | caso TI-001 · telecom |
 | `informe_ti001.py` | PDF del caso: APU, presupuesto, plan, curva, punto de equilibrio, auditoría del presupuesto y del programa (extra `informes`) | caso TI-001 · telecom |
+| `informe_ti001_graficas.py` | las gráficas, la paleta y el formato de cifras (coma decimal) del informe del caso TI-001; `informe_ti001.py` las pide con los datos de cada sección (partida el 2026-12-08, ronda 3 de validación) | caso TI-001 · telecom |
 | `auditoria_ti001.py` | datos de la auditoría técnica del programa del 30/09/2026 que muestra la sección 2 del informe (instantánea fechada) | caso TI-001 · todos |
 | `glosario_presupuestos.py` | PDF con el glosario de siglas, las fuentes de cada dato y la guía para presupuestar una red (extra `informes`) | caso TI-001 · telecom |
 
@@ -87,6 +88,7 @@ corren **a mano**, en el equipo que tiene los libros; ninguno corre en la CI.
 |---|---|---|
 | `anonimizar_libro.py` | copia anonimizada de un libro real `.xlsx`: descubre en la PORTADA cliente, contratista, ubicación, firmas y RIF y los sustituye en celdas, fórmulas, comentarios, encabezados, validaciones y propiedades; trabaja sobre el ZIP/XML y conserva los valores guardados; sustituye las imágenes (logos) por un PNG neutro y quita hipervínculos, vínculos externos (con su ruta de red), listas literales de validación y vínculos externos; relee la salida y la borra si sobrevive algún dato | 1.5 · V‑D3 |
 | `fusion_verificar.py` | aceptación de la 1.5 sobre los libros reales locales: hallazgos esperados por libro (causas raíz H1‑H18), P.U. y totales de Sílice, libro devuelto reabierto con openpyxl y L10 de los PDF simples; metas `OK`/`FALLA` sin nombres reales en la salida | 1.5 · spec §7 |
+| `fusion_verificar_formulas.py` | las ramas que una fórmula de Excel puede devolver (IF, IFERROR, IFNA, CHOOSE, IFS y SWITCH), sin evaluar nada; la usa `fusion_verificar.py` (partida el 2026-12-08, ronda 3 de validación) | 1.5 · spec §7 |
 
 ## Guardias de la CI
 
