@@ -64,7 +64,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, Literal, NamedTuple
+from typing import Annotated, Literal, NamedTuple, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
@@ -98,6 +98,7 @@ from api.sin_eco import RutaSinEco, sin_eco
 from aplicacion.eleccion import (
     MENSAJE_MODULO,
     MODULOS,
+    Eleccion,
     ModuloDesconocido,
     eleccion_de,
     recordar_caso,
@@ -282,7 +283,7 @@ class _Carpeta(NamedTuple):
 def _carpeta_recordada(
     sesion: Session,
     activa: SesionActiva,
-    recordada,
+    recordada: Eleccion,
     elegida: Path | None,
     *,
     puede_elegir: bool,
@@ -346,7 +347,9 @@ def _restaurar(activa: SesionActiva) -> tuple[EleccionRespuesta | None, Preferen
         caso_web.olvidar(huella)
     elif carpeta.fijar and carpeta.efectiva is not None:
         caso_web.fijar(huella, carpeta.efectiva)
-    modulo = recordada.modulo if recordada.modulo in MODULOS else None
+    # `cast` seguro: `MODULOS` (aplicacion.eleccion) son justo los tres literales de `Modulo`, y
+    # mypy no estrecha un `str` por pertenencia a una tupla.
+    modulo = cast(Modulo, recordada.modulo) if recordada.modulo in MODULOS else None
     return (
         EleccionRespuesta(caso=carpeta.caso, proyecto=proyecto, aviso=carpeta.aviso),
         PreferenciasRespuesta(modulo=modulo, sidebar_fijado=recordada.sidebar_fijado),
@@ -554,7 +557,7 @@ def _sesion_completa(request: Request) -> SesionActiva:
     return activa
 
 
-_RESPUESTAS_DE_LO_RECORDADO: dict[int | str, dict] = {
+_RESPUESTAS_DE_LO_RECORDADO: dict[int | str, dict[str, object]] = {
     401: {"model": Detalle, "description": "Sin sesión vigente (la clave de API no sirve)."},
     403: {"model": Detalle, "description": "Contraseña temporal, o sin CSRF u origen propio."},
     422: {"model": Detalle, "description": "Cuerpo inválido (no repite lo enviado)."},

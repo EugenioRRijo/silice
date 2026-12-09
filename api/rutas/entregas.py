@@ -116,7 +116,8 @@ class EntregaPeticion(BaseModel):
     destinatario: str | None = Field(default=None, max_length=200)
     contrasena_clave: str | None = Field(default=None, max_length=1024)
 
-    def __repr_args__(self):  # la contraseña nunca sale en un repr, un log o un traceback
+    # la contraseña nunca sale en un repr, un log o un traceback
+    def __repr_args__(self) -> list[tuple[str | None, object]]:
         return [(k, v) for k, v in super().__repr_args__() if k != "contrasena_clave"]
 
 

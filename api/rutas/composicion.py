@@ -33,7 +33,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import date
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -548,9 +548,11 @@ def guardar(
     responsable = activa.usuario if activa is not None else None
     guardar_trazas(sesion, peticion.codigo.strip(), trazas, ahora=ahora, responsable=responsable)
     sesion.commit()
+    # `cast` seguro: sin precio o sin mensaje ya se respondió 422 arriba, y `replace` solo pone
+    # textos; mypy pierde ese estrechamiento al reasignar `resultado`.
     return GuardadoRespuesta(
-        precio_unitario=resultado.precio_unitario,
-        mensaje=resultado.mensaje,
+        precio_unitario=cast(str, resultado.precio_unitario),
+        mensaje=cast(str, resultado.mensaje),
         justificada=resultado.justificada,
         avisos=list(resultado.avisos),
     )

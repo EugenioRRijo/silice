@@ -75,6 +75,8 @@ from seguridad.sesiones import SesionActiva
 
 if TYPE_CHECKING:
     from core.budget.control import ResultadoControl
+    from core.budget.recuperacion import Opcion
+    from core.budget.valuaciones import LecturaControl
 
 CONTROLAR = Depends(exigir_clave_o_sesion(Accion.CONTROL_DE_OBRA))
 DECIDIR = Depends(exigir_clave_o_sesion(Accion.DECIDIR_RECUPERACION))
@@ -554,7 +556,7 @@ class InformeRespuesta(BaseModel):
     informe: list[str]
 
 
-def _leer(archivo: UploadFile):
+def _leer(archivo: UploadFile) -> LecturaControl:
     """Lee el XLSX subido; lo que no es un libro legible se rechaza como un XLSX malformado.
 
     Antes del lector del núcleo (`leer_tabla`, que recorre cada hoja sin tope) pasa por la
@@ -803,7 +805,9 @@ class OpcionesRespuesta(BaseModel):
     opciones: list[OpcionRespuesta]
 
 
-def _opciones(sesion: Session, peticion: PeticionOpciones):
+def _opciones(
+    sesion: Session, peticion: PeticionOpciones
+) -> tuple[ControlAlCorte, tuple[Opcion, ...]]:
     peticion.proyecto = _existe(sesion, peticion.proyecto)
     calculado = _calcular(sesion, peticion.proyecto, peticion.corte, peticion.precios)
     todas = logica.calcular_las_opciones(

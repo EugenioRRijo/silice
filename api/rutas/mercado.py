@@ -386,7 +386,8 @@ def leer_objetivos(
     filas = _traducir(lambda: objetivos(sesion, codigos))
     respuesta: list[ObjetivoConMargen] = []
     for f in filas:
-        valor, equivalencia, sin_tasa = f.precio, None, None
+        valor: Decimal | None = f.precio
+        equivalencia, sin_tasa = None, None
         if moneda is not None and f.moneda != moneda:
             # La tasa del día en que se fijó el objetivo (D3b); sin ella, sin margen y sin 409.
             equivalencia, sin_tasa = convertir_o_sin_tasa(

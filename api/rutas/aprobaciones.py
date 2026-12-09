@@ -45,7 +45,7 @@ toda respuesta. Montos como texto. La interfaz dice «obra»; la API conserva `p
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -345,7 +345,7 @@ def _avisar(instalacion: Session) -> indice_aprobaciones.AlReflejar:
     misma transacción de la instalación que escribe el índice."""
     momento, empresa = ahora(), carpeta_de_la_empresa()
 
-    def al_reflejar(antes, despues) -> None:
+    def al_reflejar(antes: Sequence[FilaIndice], despues: Sequence[FilaIndice]) -> None:
         avisos_por_evento.de_aprobaciones(
             instalacion, antes, despues, momento, carpeta_empresa=empresa
         )

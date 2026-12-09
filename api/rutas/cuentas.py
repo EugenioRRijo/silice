@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable, Coroutine
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
@@ -205,7 +205,10 @@ def _actuar(
                 raise HTTPException(status_code=_estado(error), detail=str(error)) from None
             destino = resultado
             if destino is None:
-                destino = cuentas.cuenta_por_id(bd, usuario_id)
+                # `cast` seguro: las acciones que no devuelven la cuenta (desactivar, reactivar,
+                # desbloquear, restablecer) llegan siempre con `usuario_id`, la acción ya halló esa
+                # cuenta (si no, `LookupError` y 404) y las cuentas no se borran.
+                destino = cast(Usuario, cuentas.cuenta_por_id(bd, cast(int, usuario_id)))
             bd.refresh(destino)
             roles = [Rol(r) for r in destino.roles.split(",") if r]
             return ResultadoRespuesta(
@@ -217,7 +220,7 @@ def _actuar(
         raise HTTPException(status_code=503, detail=str(error)) from error
 
 
-_RESPUESTAS = {
+_RESPUESTAS: dict[int | str, dict[str, object]] = {
     403: {"model": Detalle, "description": "Sin sesión de administrador, CSRF u origen."},
     404: {"model": Detalle, "description": "No hay una cuenta con ese id."},
     409: {"model": Detalle, "description": "La sesión no tiene cuenta (acceso apagado)."},
