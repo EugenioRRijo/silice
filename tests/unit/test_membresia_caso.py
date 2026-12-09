@@ -582,7 +582,8 @@ _ATAJOS_A_UNA_CARPETA: dict[str, set[str]] = {
     "url_del_proceso": (_COMPRUEBAN_POR_SU_CUENTA - {"api/rutas/miembros.py"})
     | {"api/rutas/obras.py"},
     "url_de_ruta": _COMPRUEBAN_POR_SU_CUENTA,
-    "obtener_motor": _COMPRUEBAN_POR_SU_CUENTA - {"api/rutas/proyectos.py"},
+    # `sesion.py` abre la carpeta solo con `sesion_de_la_carpeta` (N3 del lote 8, 2026-12-09)
+    "obtener_motor": _COMPRUEBAN_POR_SU_CUENTA - {"api/rutas/proyectos.py", "api/rutas/sesion.py"},
     # 2026-12-09: abrir otra carpeta sin entrar a `core.catalog` (lote 8 de validación)
     "sesion_de_la_carpeta": {"api/rutas/aprobaciones.py", "api/rutas/sesion.py"},
     "sesion_de_escritura_de_la_carpeta": {"api/rutas/proyectos.py"},
