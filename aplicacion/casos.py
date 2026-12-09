@@ -44,7 +44,7 @@ from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
-from typing import BinaryIO
+from typing import BinaryIO, TypedDict
 
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -216,6 +216,14 @@ class EstadoCarpeta:
     es_demostracion: bool = False
     por_migrar: bool = False
     error: str | None = None
+
+
+class _Comun(TypedDict):
+    """Los campos de `EstadoCarpeta` que `estado` conoce antes de abrir la carpeta."""
+
+    nombre: str
+    ubicacion: str
+    es_demostracion: bool
 
 
 # --- nombres -----------------------------------------------------------------------------------
@@ -659,7 +667,7 @@ def estado(ruta: Path) -> EstadoCarpeta:
     """El resumen de la carpeta en `ruta`, sin crear el archivo y sin DDL (RV-5). Los errores son
     textos fijos sin rutas."""
     ruta = Path(ruta)
-    comun = {
+    comun: _Comun = {
         "nombre": ruta.name,
         "ubicacion": ubicacion(ruta),
         "es_demostracion": es_demostracion(ruta.name),

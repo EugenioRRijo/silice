@@ -26,6 +26,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from aplicacion.cifras import texto_de_cifra
 from aplicacion.plural import plural
@@ -87,7 +88,7 @@ class RevisionDelArchivo:
 
 
 def _confirmar[T](
-    sesion, accion: Callable[[], T], antes_de_confirmar: Callable[[], None] | None = None
+    sesion: Session, accion: Callable[[], T], antes_de_confirmar: Callable[[], None] | None = None
 ) -> T:
     try:
         resultado = accion()
@@ -102,7 +103,7 @@ def _confirmar[T](
 
 
 def cargar_referencia_maprex(
-    sesion, al_cargar: Callable[[int, str], None] | None = None
+    sesion: Session, al_cargar: Callable[[int, str], None] | None = None
 ) -> str:
     """Carga la lista MaPreX julio 2026 en Bs (S1 §6.2). Una referencia ya cargada no se duplica.
     Si la carga, y ya confirmada, llama a `al_cargar(id, nombre)` (C11b: el aviso de lista
@@ -133,7 +134,7 @@ def _con_la_lista(leidos: Sequence[PrecioLeido], fecha: date, fuente: str) -> li
     ]
 
 
-def _unidades_del_catalogo(sesion) -> dict[tuple[str, str], list[str]]:
+def _unidades_del_catalogo(sesion: Session) -> dict[tuple[str, str], list[str]]:
     """Por (tipo, descripcion normalizada), las unidades con que el catalogo tiene el insumo."""
     unidades: dict[tuple[str, str], list[str]] = {}
     for tipo, descripcion, unidad in sesion.execute(
@@ -146,12 +147,15 @@ def _unidades_del_catalogo(sesion) -> dict[tuple[str, str], list[str]]:
     return unidades
 
 
-def _separar(sesion, desconocidos: Sequence[PrecioLeido]) -> tuple[list[PrecioLeido], list[str]]:
+def _separar(
+    sesion: Session, desconocidos: Sequence[PrecioLeido]
+) -> tuple[list[PrecioLeido], list[str]]:
     """Los desconocidos que son insumos nuevos y el aviso de los que el catalogo tiene con otra
     unidad (no se dan de alta: serian un homonimo con otra unidad, el flujo 2b de UC-02). Un
     insumo nuevo que el mismo archivo trae con dos unidades tampoco: un solo aviso por insumo."""
     unidades = _unidades_del_catalogo(sesion)
     en_el_archivo: dict[tuple[str, str], list[str]] = {}
+    suyas: list[str] | None  # las del archivo; luego las del catálogo o None
     for leido in desconocidos:
         clave = (leido.tipo.value, normalizar_texto(leido.descripcion))
         if clave not in unidades:
@@ -184,7 +188,7 @@ def _separar(sesion, desconocidos: Sequence[PrecioLeido]) -> tuple[list[PrecioLe
     return nuevos, avisos
 
 
-def revisar_archivo(sesion, ruta: Path) -> RevisionDelArchivo:
+def revisar_archivo(sesion: Session, ruta: Path) -> RevisionDelArchivo:
     """Lo que la lista haria con el archivo, sin escribir nada: el mismo casado de
     `precios_propios_desde` (la fecha y la fuente no cuentan para reconocer una fila)."""
     leidos = _con_la_lista(leer_lista_precios(ruta), date.today(), "revisión")
@@ -200,7 +204,7 @@ def _identidad(leido: PrecioLeido) -> tuple[str, str, str | None]:
     return (leido.tipo.value, normalizar_texto(leido.descripcion), unidad)
 
 
-def _dar_de_alta(sesion, nuevos: Sequence[PrecioLeido]) -> list[str]:
+def _dar_de_alta(sesion: Session, nuevos: Sequence[PrecioLeido]) -> list[str]:
     """Da de alta cada insumo nuevo una sola vez (sin precio: su precio es el de la lista de la
     empresa) y devuelve sus descripciones. `ValueError` antes de escribir si un mismo insumo viene
     con dos precios."""
@@ -224,7 +228,7 @@ def _dar_de_alta(sesion, nuevos: Sequence[PrecioLeido]) -> list[str]:
 _LARGO_NOMBRE = 120
 
 
-def _nombre_libre(sesion, empresa_nombre: str, fecha: date) -> str:
+def _nombre_libre(sesion: Session, empresa_nombre: str, fecha: date) -> str:
     """El nombre por omisión de la lista, «{empresa} {aaaa-mm-dd}», y « (2)», « (3)»… si ya hay
     una lista con ese nombre (pasada en navegador de la ola 2, D9c: dos listas del mismo día se
     llamaban igual). Es la convención de la lista para armar (`listas_para_armar._nombre_libre`)."""
@@ -240,7 +244,7 @@ def _nombre_libre(sesion, empresa_nombre: str, fecha: date) -> str:
 
 
 def crear_lista(
-    sesion,
+    sesion: Session,
     ruta: Path,
     *,
     empresa_nombre: str,
@@ -306,7 +310,9 @@ def crear_lista(
     return _confirmar(sesion, accion, antes_de_confirmar)
 
 
-def hallazgos_de_lista(sesion, lista_id: int, fecha_evaluacion: date) -> list[dict[str, str]]:
+def hallazgos_de_lista(
+    sesion: Session, lista_id: int, fecha_evaluacion: date
+) -> list[dict[str, str]]:
     """R11 y R12 de la lista sola a `fecha_evaluacion`, en memoria (no escribe nada): sin version
     no hay cantidades, asi que el impacto es por unidad de insumo."""
     lista = sesion.get(models.ListaPrecios, lista_id)
@@ -327,11 +333,13 @@ def hallazgos_de_lista(sesion, lista_id: int, fecha_evaluacion: date) -> list[di
             )
         )
         for regla in reglas_precios(instantanea)
-        for h in regla.evaluar(None)
+        # R11 y R12 no leen el presupuesto (core/verification/precios.py:246 y :259), pero la firma
+        # del núcleo, que no se toca, pide uno: sin versión no lo hay.
+        for h in regla.evaluar(None)  # type: ignore[arg-type]
     ]
 
 
-def listas_base(sesion) -> list[tuple[int, str, str]]:
+def listas_base(sesion: Session) -> list[tuple[int, str, str]]:
     """Las listas que pueden ser base de una lista de empresa (id, nombre, moneda): todas menos las
     de proyecto y las de empresa, de la mas reciente a la mas antigua."""
     fuera = select(models.ListaPreciosOrigen.lista_id).where(
@@ -347,7 +355,7 @@ def listas_base(sesion) -> list[tuple[int, str, str]]:
     ]
 
 
-def listas_de_empresa(sesion) -> list[tuple[int, str]]:
+def listas_de_empresa(sesion: Session) -> list[tuple[int, str]]:
     """Las listas de empresa del caso (id, nombre), en el orden en que se crearon."""
     return [
         (lista.id, lista.nombre)

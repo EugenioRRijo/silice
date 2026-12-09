@@ -10,6 +10,7 @@ Salió de `aplicacion/control.py` sin cambios (tarea 4.3 del plan de desenredo);
 from __future__ import annotations
 
 from datetime import date
+from typing import cast
 
 from sqlalchemy.orm import Session
 
@@ -107,6 +108,11 @@ def elegir_opcion(
             responsable=responsable,
             declaracion_independencia=declaracion_independencia,
         )
-        return sesion.get(models.Presupuesto, decision.version_resultante_id).codigo
+        # La versión que `aplicar_decision` acaba de crear: `version_resultante_id` es una llave
+        # foránea no nula (core/models/control.py:202) y la base las hace cumplir.
+        version = cast(
+            models.Presupuesto, sesion.get(models.Presupuesto, decision.version_resultante_id)
+        )
+        return version.codigo
 
     return _escribir(sesion, accion)

@@ -25,6 +25,8 @@ EXCEPCIONES_PERMITIDAS = frozenset(
         ("api.rutas.libros", "ignore_errors"),  # sellado (SELLOS); hasta el re-congelado
         ("openpyxl", "ignore_missing_imports"),  # sin tipos; hasta que entre types-openpyxl
         ("openpyxl.*", "ignore_missing_imports"),
+        ("reportlab", "ignore_missing_imports"),  # sin tipos; hasta que entre types-reportlab
+        ("reportlab.*", "ignore_missing_imports"),
     }
 )
 
