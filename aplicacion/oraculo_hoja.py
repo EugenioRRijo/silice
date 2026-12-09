@@ -157,7 +157,9 @@ def _terminar_arbol(proceso: subprocess.Popen[str]) -> None:
     else:
         # El proceso nace con start_new_session=True: su pid es también el id del grupo.
         with contextlib.suppress(OSError, AttributeError):
-            os.killpg(os.getpgid(proceso.pid), 9)
+            # Solo POSIX: en Windows mypy no ve `killpg` ni `getpgid` (en Ubuntu sí, de ahí
+            # `unused-ignore`); el AttributeError se suprime arriba.
+            os.killpg(os.getpgid(proceso.pid), 9)  # type: ignore[attr-defined,unused-ignore]
     with contextlib.suppress(OSError):
         proceso.kill()
     with contextlib.suppress(OSError, subprocess.SubprocessError):

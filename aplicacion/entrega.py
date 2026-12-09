@@ -22,6 +22,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
+from typing import TypedDict, cast
 
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
@@ -41,6 +42,7 @@ from paquete.exportar import Emisor, construir_paquete
 from paquete.formato import CAMPO_MARCA_EN_INFORME, EXTENSION
 from paquete.verificar import armar_cadena_json
 from seguridad import empresas, eventos
+from seguridad.modelo import ClaveEmpresa
 
 __all__ = [
     "Entrega",
@@ -61,6 +63,13 @@ __all__ = [
 NOMBRE_ANEXO_ESPACIO = "anexos/espacio.json"
 FORMATO_INFORME = "silice-informe"
 TEXTO_NO_APROBADA = "Versión NO aprobada"
+
+
+class _QuienExporta(TypedDict):
+    """Quién queda en el registro de acceso de la firma y la exportación."""
+
+    login: str
+    ip: str
 
 
 class EntregaRechazada(ValueError):  # noqa: N818
@@ -316,7 +325,8 @@ def entregar(
     privada, huella_clave = None, None
     if contrasena_clave is not None:
         privada = empresas.abrir_privada(instalacion, contrasena_clave)
-        huella_clave = empresas.clave_activa(instalacion).huella
+        # `abrir_privada` acaba de abrir la clave activa (si no la hay, lanza): existe.
+        huella_clave = cast(ClaveEmpresa, empresas.clave_activa(instalacion)).huella
     empresa = empresas.empresa_propia(instalacion)
     total = sum((r.total for r in version.partidas), Decimal(0))
     paquete_id = str(uuid.uuid4())
@@ -365,7 +375,7 @@ def entregar(
         f"{paquete_id}; version {version.codigo}; sha256 {sha}; usuario {usuario}; "
         f"{sin_aprobar}sello_version {eslabon.huella_eslabon}"
     )
-    quien = {"login": usuario[:60], "ip": ip}  # consultable en el registro de acceso
+    quien: _QuienExporta = {"login": usuario[:60], "ip": ip}  # consultable en el registro de acceso
     if privada is not None:
         eventos.registrar(instalacion, "firma", ahora, detalle=detalle, **quien)
     eventos.registrar(instalacion, "paquete exportado", ahora, detalle=detalle, **quien)

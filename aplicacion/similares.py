@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from sqlalchemy.orm import Session
@@ -102,7 +103,7 @@ def mensaje_sin_modulo() -> str:
     return MENSAJE_SIN_MODULO if es_producto() else MENSAJE_SIN_EXTRA_ML
 
 
-def _numero(valor) -> str:
+def _numero(valor: Decimal) -> str:
     return formatear_decimal(valor, DECIMALES_PRESENTACION)
 
 

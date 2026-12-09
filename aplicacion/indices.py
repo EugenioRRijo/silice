@@ -7,15 +7,17 @@ dejar escapar un `ModuleNotFoundError`."""
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import TypedDict
 
+from sqlalchemy.orm import Session
+
 from adapters.bcv.csv_canonico import leer_csv_canonico
 from adapters.bcv.formatos import cargar_formatos
-from adapters.bcv.informe import InformeImportacion
+from adapters.bcv.informe import InformeImportacion, SerieLeida
 from adapters.bcv.inpc import leer_inpc
-from adapters.bcv.libro import abrir_libro
+from adapters.bcv.libro import Libro, abrir_libro
 from adapters.bcv.tasa import leer_tasa
 from core import reloj
 from core.catalog.indices import (
@@ -65,7 +67,7 @@ def texto_del_informe(informe: InformeImportacion, maximo: int = MAXIMO_TEXTO_IN
     return "\n".join([*cabeza, *rechazos, f"(+{omitidos} rechazos omitidos)", *cola])
 
 
-def _abrir(ruta: Path):
+def _abrir(ruta: Path) -> Libro:
     try:
         return abrir_libro(ruta)
     except ImportError as error:  # solo `xlrd` se importa dentro de `abrir_libro` para un .xls
@@ -90,7 +92,9 @@ def leer(ruta: Path, tipo: str, *, fuente: str, fecha_descarga: date) -> Informe
     raise IndiceInvalido(f"tipo {tipo!r}; se espera uno de {TIPOS}")
 
 
-def _definicion(serie, definiciones_csv) -> DefinicionSerie:
+def _definicion(
+    serie: SerieLeida, definiciones_csv: Mapping[str, DefinicionSerie] | None
+) -> DefinicionSerie:
     if serie.clave == "usd_compra":
         return definicion_tasa("compra")
     if serie.clave == "usd_venta":
@@ -104,7 +108,7 @@ def _definicion(serie, definiciones_csv) -> DefinicionSerie:
             "mensual",
             serie.base,
         )
-    if serie.clave not in (definiciones_csv or {}):
+    if definiciones_csv is None or serie.clave not in definiciones_csv:
         raise IndiceInvalido(
             f"declare nombre, organismo, unidad y periodicidad de la serie {serie.clave}"
         )
@@ -157,9 +161,16 @@ def definiciones_desde_filas(
     return definiciones
 
 
-def confirmar(sesion, informe, *, responsable, definiciones_csv=None, ahora=None) -> list[str]:
+def confirmar(
+    sesion: Session,
+    informe: InformeImportacion,
+    *,
+    responsable: str,
+    definiciones_csv: Mapping[str, DefinicionSerie] | None = None,
+    ahora: datetime | None = None,
+) -> list[str]:
     """UC‑17 3: guarda cada serie (una importación por serie, misma huella) y confirma."""
-    mensajes = []
+    mensajes: list[str] = []
     try:
         for serie in informe.series:
             hecho = registrar_importacion(

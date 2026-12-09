@@ -161,7 +161,9 @@ def _traducir() -> Iterator[None]:
 
 
 def _importacion(resultado: ResultadoImportacion) -> ImportacionRespuesta:
-    return ImportacionRespuesta(**hoja_plano.vista_de_importacion(resultado))
+    # `model_validate` valida el diccionario igual que `ImportacionRespuesta(**...)`, sin pedirle a
+    # mypy el tipo de cada clave (la vista es un `dict[str, object]`).
+    return ImportacionRespuesta.model_validate(hoja_plano.vista_de_importacion(resultado))
 
 
 @router.post("/borradores/{id}/plano", response_model=ImportacionRespuesta)
@@ -247,10 +249,12 @@ def fusionar_plano(
         editado = fusion.vivo
         mas_nueva = _mas_nueva(editado, hoja.codigo_vigente(sesion, editado.proyecto))
         resumen = hoja_vista.resumen(editado, mas_nueva)
-    return FusionRespuesta(
-        rev=resumen.rev,
-        resumen=resumen_a_respuesta(resumen),
-        **hoja_plano.vista_de_fusion(fusion),
+    return FusionRespuesta.model_validate(
+        {
+            "rev": resumen.rev,
+            "resumen": resumen_a_respuesta(resumen),
+            **hoja_plano.vista_de_fusion(fusion),
+        }
     )
 
 

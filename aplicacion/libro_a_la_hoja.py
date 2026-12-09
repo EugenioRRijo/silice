@@ -43,6 +43,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
+from typing import cast
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -194,17 +195,19 @@ def _renglones(libro: LibroParaLlevar) -> tuple[list[_Renglon], list[str], list[
     for apu in libro.apus:
         if apu.numero is not None:
             por_numero.setdefault(apu.numero, apu)
-    llevar, sin_apu, sin_cantidad = [], [], []
+    llevar: list[_Renglon] = []
+    sin_apu: list[str] = []
+    sin_cantidad: list[str] = []
     if libro.renglones:
         for r in libro.renglones:
             quien = f"{r.hoja}, renglón {r.numero}"
-            apu = por_numero.get(r.numero)
-            if apu is None:
+            del_renglon = por_numero.get(r.numero)
+            if del_renglon is None:
                 sin_apu.append(quien)
             elif r.cantidad is None:
                 sin_cantidad.append(quien)
             else:
-                llevar.append(_Renglon(apu, r.cantidad, r.celda_cantidad, r.hoja))
+                llevar.append(_Renglon(del_renglon, r.cantidad, r.celda_cantidad, r.hoja))
         return llevar, sin_apu, sin_cantidad
     for apu in libro.apus:
         if apu.cantidad is None or apu.celda_cantidad is None:
@@ -274,7 +277,12 @@ def _porcentajes(apus: Sequence[ApuDelLibro]) -> ParametrosCosto:
 # --- el catálogo --------------------------------------------------------------------------------
 
 
-def _misma(catalogo: Catalogo, composicion: ComposicionAPU, fecha: date, lista) -> bool:
+def _misma(
+    catalogo: Catalogo,
+    composicion: ComposicionAPU,
+    fecha: date,
+    lista: models.ListaPrecios | None,
+) -> bool:
     try:
         guardada = catalogo.composicion(composicion.codigo_partida, fecha=fecha, lista=lista)
     except (KeyError, ValueError, CatalogoIncompleto):
@@ -353,7 +361,8 @@ def _referenciar(
         ).one_or_none()
         if precio is None or sesion.get(models.ReferenciaPrecio, precio.id) is not None:
             continue
-        insumo = sesion.get(models.Insumo, linea.insumo_id)
+        # La línea apunta a su insumo con una clave foránea: la fila existe.
+        insumo = cast(models.Insumo, sesion.get(models.Insumo, linea.insumo_id))
         fijar_referencia(sesion, lista, insumo, f"{archivo}, {celda}"[:_LARGO_REFERENCIA])
 
 
@@ -404,7 +413,7 @@ def _con_versiones(obra: str, vigente: str) -> str:
 
 
 def _exigir_mismos_porcentajes(
-    borrador: hoja.Borrador, hojas: set[str], parametros: ParametrosCosto
+    borrador: hoja.Borrador, hojas: set[str | None], parametros: ParametrosCosto
 ) -> None:
     """Los renglones que no vienen de las hojas que se llevan: los propios del borrador y también
     los que salen del espacio de la obra (`items_sin_escribir`). Si los hay, el borrador conserva

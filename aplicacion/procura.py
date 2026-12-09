@@ -31,7 +31,7 @@ from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import TYPE_CHECKING, Final, Literal
+from typing import TYPE_CHECKING, Final, Literal, TypeGuard, cast
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -186,7 +186,7 @@ def _inicios(sesion: Session, version_id: int, calendario: _Calendario) -> dict[
     ):
         if fila.fraccion is None or fila.fraccion <= 0:
             continue
-        codigo = fila.codigo_partida
+        codigo = cast(str, fila.codigo_partida)  # la consulta excluye las filas sin partida
         primeros[codigo] = min(fila.periodo, primeros.get(codigo, fila.periodo))
     return {
         codigo: dia_habil(calendario.inicio, periodo * calendario.largo + 1, calendario.feriados)
@@ -292,7 +292,9 @@ def _explotar(
     return tuple(necesidades)
 
 
-def _linea_base(sesion: Session, obra: models.Proyecto, hasta: date = date.max):
+def _linea_base(
+    sesion: Session, obra: models.Proyecto, hasta: date = date.max
+) -> models.LineaBaseControl | None:
     return linea_base_vigente(sesion, obra.nombre, hasta)
 
 
@@ -379,7 +381,7 @@ def alertas_de_compra(
     return alertas
 
 
-def _hasta(fecha: date | None, corte: date) -> bool:
+def _hasta(fecha: date | None, corte: date) -> TypeGuard[date]:
     return fecha is not None and fecha <= corte
 
 
@@ -392,7 +394,8 @@ def causas_sugeridas(sesion: Session, proyecto: str, hasta: date) -> dict[str, s
     fila = _linea_base(sesion, obra, hasta)
     if fila is None:
         return {}
-    version = sesion.get(models.Presupuesto, fila.presupuesto_id)
+    # La línea base apunta a su versión con una clave foránea: la fila existe.
+    version = cast(models.Presupuesto, sesion.get(models.Presupuesto, fila.presupuesto_id))
     inicios = _inicios(sesion, version.id, _calendario(fila))
     compras = _primeras(sesion, obra.id)
     sugeridas: dict[str, str] = {}

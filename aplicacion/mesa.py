@@ -24,6 +24,7 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
+from typing import cast
 
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
@@ -322,7 +323,7 @@ def _en_curso(sesion: Session, catalogo: Catalogo, nombre: str, hoy: date) -> _E
         resultado = calcular_el_control(sesion, nombre, catalogo, corte=corte)
     except ControlInvalido:
         # Sin valuaciones no hay nada que controlar todavía (p. ej. la línea base rige más tarde).
-        que_pasa = SIN_CALCULO if con_valuaciones else SIN_AVANCE
+        que_pasa: str | None = SIN_CALCULO if con_valuaciones else SIN_AVANCE
         return _Estado(EN_EJECUCION, REGISTRAR_EL_AVANCE, que_pasa)
     indicadores = resultado.indicadores
     spi = indicadores.spi
@@ -332,7 +333,7 @@ def _en_curso(sesion: Session, catalogo: Catalogo, nombre: str, hoy: date) -> _E
     atrasada = spi is not None and spi < parametros_actuales(sesion, nombre).spi_error
     por_partida = atrasos(sesion, resultado) if atrasada else []
     if por_partida:
-        que_pasa: str | None = por_partida[0].texto
+        que_pasa = por_partida[0].texto
     elif atrasada and spi is not None:
         dias = "" if retraso is None else f" {_dias_habiles(retraso)}"
         que_pasa = f"Atrasada{dias} (SPI {texto_de_cifra(_a(spi, _CENTESIMA))})"
@@ -366,7 +367,8 @@ def obras_de_la_mesa(sesion: Session, catalogo: Catalogo, hoy: date) -> list[Obr
     de_cada_obra = fichas(sesion)
     obras = []
     for fila in proyectos_del_caso(sesion):
-        proyecto = sesion.get(models.Proyecto, fila.id)
+        # `proyectos_del_caso` acaba de leer la obra en la misma sesión: la fila existe.
+        proyecto = cast(models.Proyecto, sesion.get(models.Proyecto, fila.id))
         base = linea_base_vigente(sesion, fila.nombre, date.max)
         version_id = fila.version_id if base is None else base.presupuesto_id
         version = None if version_id is None else sesion.get(models.Presupuesto, version_id)
@@ -540,7 +542,8 @@ def versiones_vigentes(
     """Cada obra con versión vigente, en orden alfabético, con esa versión."""
     for fila in proyectos_del_caso(sesion):
         if fila.version_id is not None:
-            yield fila, sesion.get(models.Presupuesto, fila.version_id)
+            # `proyectos_del_caso` acaba de leer esa versión en la misma sesión: la fila existe.
+            yield fila, cast(models.Presupuesto, sesion.get(models.Presupuesto, fila.version_id))
 
 
 def pendiente(fila: ProyectoDelCaso, texto: str, accion: Siguiente) -> Pendiente:
