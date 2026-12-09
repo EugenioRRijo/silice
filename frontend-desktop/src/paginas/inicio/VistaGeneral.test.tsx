@@ -573,6 +573,64 @@ describe("Inicio: rutas y «Empiece aquí»", () => {
     await new Promise((r) => setTimeout(r, 30));
     expect(screen.queryByRole("region", { name: "Empiece aquí" })).toBeNull();
   });
+
+  // RF-188, «un dato que no se pudo leer no lo abre»: una cartera vacía por carpetas que no se pudieron leer no es una cartera
+  // sin obras. La carpeta omitida puede tener obras; decir «cree la obra» sería inventar una primera vez.
+  test("una cartera sin obras con carpetas omitidas no abre «Empiece aquí» a quien arma ni a quien revisa", async () => {
+    cartera = () => json({ ...SIN_OBRAS, carpetas_omitidas: 2 });
+    for (const rol of ["ana", "rita"] as const) {
+      const montada = montar({ sesion: sesionDe(rol) });
+      const seccion = await bloque("La cartera de obras");
+      // La cartera ya se leyó: el aviso de las carpetas omitidas está a la vista y el bloque no.
+      expect(await within(seccion).findByText("No se pudieron leer 2 carpetas; sus obras no aparecen en la cartera.")).toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Empiece aquí" }), rol).toBeNull();
+      montada.unmount();
+    }
+  });
+
+  test("si la cartera no se pudo leer (500) no se abre «Empiece aquí»", async () => {
+    cartera = () => json({ detalle: "La base de la carpeta no responde. Intente de nuevo." }, 500);
+    montar();
+    const seccion = await bloque("La cartera de obras");
+    expect(await within(seccion).findByRole("alert")).toHaveTextContent("La base de la carpeta no responde. Intente de nuevo.");
+    expect(screen.queryByRole("region", { name: "Empiece aquí" })).toBeNull();
+  });
+
+  // RF-188, «a quien arma o solo revisa mientras no vea ninguna obra»: el caso de quien solo revisa, dentro de la pantalla.
+  test("quien solo revisa, sin obras, ve sus dos pasos (auditar y dar el dictamen) y ninguno de quien arma", async () => {
+    cartera = () => json(SIN_OBRAS);
+    montar({ sesion: sesionDe("rita") });
+    const seccion = await bloque("Empiece aquí");
+    const pasos = within(seccion).getAllByRole("listitem");
+    expect(pasos).toHaveLength(2);
+    expect(pasos[0]).toHaveTextContent("Audite un libro");
+    expect(within(pasos[0]!).getByRole("link", { name: "Ir a Auditar un presupuesto" })).toBeInTheDocument();
+    expect(pasos[1]).toHaveTextContent("Dé su dictamen");
+    expect(seccion).not.toHaveTextContent("Cree la obra");
+    expect(seccion).not.toHaveTextContent("Arme el presupuesto");
+  });
+
+  test("quien solo revisa y ya ve una obra no ve «Empiece aquí»", async () => {
+    montar({ sesion: sesionDe("rita") });
+    await bloque("La cartera de obras");
+    expect(await screen.findByRole("heading", { level: 1, name: "3 obras por 334.570,50 Bs y 95.066,60 USD" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Empiece aquí" })).toBeNull();
+  });
+
+  // RF-188, «sin guardar nada en el navegador»: el bloque se deriva de los datos cada vez; no deja marca de «ya lo vio».
+  test("abrir «Empiece aquí» no escribe nada en el almacenamiento del navegador ni en las cookies", async () => {
+    cartera = () => json(SIN_OBRAS);
+    localStorage.clear();
+    sessionStorage.clear();
+    const escrituras = vi.spyOn(Storage.prototype, "setItem");
+    montar();
+    await bloque("Empiece aquí");
+    expect(escrituras).not.toHaveBeenCalled();
+    expect(localStorage).toHaveLength(0);
+    expect(sessionStorage).toHaveLength(0);
+    expect(document.cookie).toBe("");
+    escrituras.mockRestore();
+  });
 });
 
 describe("Últimas auditorías: sin permiso dice a quién pedirlo", () => {
