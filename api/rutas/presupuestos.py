@@ -50,7 +50,6 @@ from api.esquemas_ola2 import (
     RevaloracionRespuesta,
     exigir_codigo,
 )
-from api.rutas.listas import SUFIJOS_EXCEL, _elegidos, comprobar_libro_legible
 from api.rutas.presupuestos_ayudas import (
     _QUIEN_EDITA,
     MAX_PENDIENTES_CON_PROPUESTAS,
@@ -77,6 +76,7 @@ from api.rutas.presupuestos_escenarios import (
 from api.rutas.rendimientos import propuesta_respuesta
 from aplicacion import actualizacion as aplicacion_actualizacion
 from aplicacion import elaboracion as aplicacion_elaboracion
+from aplicacion.carga_de_listas import SUFIJOS_EXCEL, comprobar_libro_legible, insumos_elegidos
 from aplicacion.impuestos import con_iva
 from aplicacion.listas_para_armar import lista_por_nombre
 from core.budget import (
@@ -462,7 +462,9 @@ def revalorar_presupuesto(
     with tempfile.TemporaryDirectory() as directorio:
         ruta = guardar_subida(directorio, archivo)
         comprobar_libro_legible(ruta)
-        elegidos = _elegidos(insumos_desconocidos(sesion, ruta), dar_de_alta or (), ruta.name)
+        elegidos = insumos_elegidos(
+            insumos_desconocidos(sesion, ruta), dar_de_alta or (), ruta.name
+        )
         try:
             resultado = aplicacion_actualizacion.revalorar(
                 sesion,

@@ -3,16 +3,12 @@
 from __future__ import annotations
 
 import tempfile
-from collections.abc import Sequence
 from datetime import date
-from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, File, Form, UploadFile, status
 from sqlalchemy.exc import SQLAlchemyError
 
-from adapters.hoja_empresa.guardia import ArchivoRechazado, verificar_archivo
-from adapters.hoja_empresa.lector import comprobar_topes_del_libro
 from api.acceso import EDITAR, LEER
 from api.archivos import guardar_subida
 from api.dependencias import SesionDeEscrituraDep, SesionDep
@@ -20,15 +16,12 @@ from api.esquemas import CambioRespuesta, CargaListaRespuesta, ListaRespuesta
 from api.esquemas_ola2 import InsumoDesconocidoRespuesta, VistaPreviaRespuesta
 from api.presentacion import exacto
 from aplicacion.actualizacion import nombrar
-from aplicacion.listas_para_armar import listas_de_precios
-from core.catalog import (
-    PrecioLeido,
-    cambios_precio,
-    crear_lista_desde_archivo,
-    insumos_desconocidos,
+from aplicacion.carga_de_listas import (
+    cambios_de_precio,
+    cargar_lista_de_precios,
+    desconocidos_del_archivo,
 )
-from core.catalog.precios import SUFIJOS_EXCEL
-from core.verification.texto import normalizar_texto
+from aplicacion.listas_para_armar import listas_de_precios
 
 router = APIRouter(tags=["listas"])
 
@@ -72,23 +65,16 @@ def cargar_lista_precios(
     """
     with tempfile.TemporaryDirectory() as directorio:
         ruta = guardar_subida(directorio, archivo)
-        comprobar_libro_legible(ruta)
-        candidatos = insumos_desconocidos(sesion, ruta)
-        resumen = crear_lista_desde_archivo(
-            sesion,
-            ruta,
-            nombre,
-            moneda,
-            fecha_vigencia,
-            dar_de_alta=_elegidos(candidatos, dar_de_alta or (), ruta.name),
+        carga = cargar_lista_de_precios(
+            sesion, ruta, nombre, moneda, fecha_vigencia, dar_de_alta or ()
         )
     sesion.commit()
     return CargaListaRespuesta(
-        lista=ListaRespuesta.model_validate(resumen.lista),
-        desconocidos=[leido.descripcion for leido in resumen.desconocidos],
-        dados_de_alta=[insumo.descripcion for insumo in resumen.dados_de_alta],
-        ignorados=[leido.descripcion for leido in resumen.desconocidos if leido in candidatos],
-        rechazados=[leido.descripcion for leido in resumen.desconocidos if leido not in candidatos],
+        lista=ListaRespuesta.model_validate(carga.lista),
+        desconocidos=carga.desconocidos,
+        dados_de_alta=carga.dados_de_alta,
+        ignorados=carga.ignorados,
+        rechazados=carga.rechazados,
     )
 
 
@@ -107,8 +93,7 @@ def vista_previa_de_lista(
     with tempfile.TemporaryDirectory() as directorio:
         ruta = guardar_subida(directorio, archivo)
         try:
-            comprobar_libro_legible(ruta)
-            ofrecidos = insumos_desconocidos(sesion, ruta)
+            ofrecidos = desconocidos_del_archivo(sesion, ruta)
         except SQLAlchemyError:
             # El texto de un error de base lleva el SQL y sus parametros: no sale por la API.
             return VistaPreviaRespuesta(
@@ -131,63 +116,6 @@ def vista_previa_de_lista(
     )
 
 
-def comprobar_libro_legible(ruta: Path) -> None:
-    """`ValueError` (422) con el nombre del archivo si `ruta` es un libro de Excel que la guardia
-    rechaza, que openpyxl no puede abrir (bytes que no son un zip, un zip sin las partes de un
-    libro, un archivo truncado) o que tiene algo escrito más allá de los topes del lector.
-
-    Ronda 1 de la pista A (H1): sin esta comprobacion, `POST /listas-precios` y
-    `POST /presupuestos/importar` respondian 500 ante un .xlsx corrupto. Se abre el libro antes de
-    llamar al nucleo, asi que cualquier fallo de esta apertura es del archivo y no se confunde con
-    un error del catalogo; la traduccion de fondo, en el lector del nucleo, queda para GC6. Un
-    archivo de otro sufijo no se toca: su rechazo es del nucleo.
-
-    Los topes (acta del árbitro de los topes, NOTA 7): el lector del núcleo
-    (`core.catalog.precios.leer_tabla`) recorre cada hoja sin tope, y una hoja sin `<dimension>`
-    con una celda en A1048576 le hacía recorrer un millón de filas. El núcleo no se toca: aquí se
-    recorre antes cada hoja con los topes de `lector.filas_acotadas` (20.000 filas y 100 columnas
-    por hoja), sobre los bytes ya leídos, sin dejar el archivo abierto.
-    """
-    if ruta.suffix.lower() not in SUFIJOS_EXCEL:
-        return
-    datos = ruta.read_bytes()
-    try:
-        verificar_archivo(datos, ruta.name)
-    except ArchivoRechazado as error:
-        raise ValueError(f"{ruta.name}: no se puede leer como libro de Excel ({error})") from error
-    try:
-        comprobar_topes_del_libro(datos, ruta.name)
-    except ArchivoRechazado as error:
-        # Su aviso ya se explica solo: nombra el libro y, si es un tope, la hoja y el tope (el libro
-        # se lee: no se le antepone «no se puede leer»); si una hoja está dañada, lo dice él mismo
-        # (simulación de las decisiones de los topes, 2026-11-12; auditoría de Hydrogen, MENOR).
-        raise ValueError(str(error)) from error
-
-
-def _elegidos(
-    candidatos: Sequence[PrecioLeido], descripciones: Sequence[str], archivo: str
-) -> list[PrecioLeido]:
-    """Las filas de la vista previa que nombran `descripciones`. `ValueError` (422) si alguna
-    descripcion no es un insumo desconocido de este archivo.
-
-    Se compara con `normalizar_texto`, la identidad del nucleo (`core.catalog.precios`): una
-    descripcion elige **todas** las filas de su identidad, con cualquier grafia (mayusculas,
-    tildes, espacios), y el nucleo decide si sus precios concuerdan (una sola alta) o no (422).
-    Elegir solo la grafia exacta dejaria fuera una fila de la misma identidad, que luego
-    sobrescribiria en silencio el precio del alta (ronda 1 de la pista A, H2).
-    """
-    elegidas = {normalizar_texto(d) for d in descripciones}
-    disponibles = {normalizar_texto(c.descripcion) for c in candidatos}
-    ajenas = [d for d in descripciones if normalizar_texto(d) not in disponibles]
-    if ajenas:
-        raise ValueError(
-            f"{archivo}: {', '.join(repr(d) for d in ajenas)} no es un insumo desconocido de "
-            "este archivo; solo se dan de alta los desconocidos del flujo 2a de UC-02 (un "
-            "insumo catalogado o una fila rechazada por unidad no se dan de alta)"
-        )
-    return [c for c in candidatos if normalizar_texto(c.descripcion) in elegidas]
-
-
 @router.get("/cambios-precio", response_model=list[CambioRespuesta], dependencies=LEER)
 def listar_cambios_precio(
     sesion: SesionDep,
@@ -197,8 +125,8 @@ def listar_cambios_precio(
 ) -> list[CambioRespuesta]:
     """Historial de `CambioPrecio`, filtrable por descripcion de insumo y rango de fecha.
 
-    La consulta vive una sola vez en `core.catalog.cambios_precio` (la misma que usa
-    `ui/paginas/historico.py`); esta ruta solo serializa.
+    La consulta vive una sola vez en `core.catalog.cambios_precio`
+    (`aplicacion.carga_de_listas.cambios_de_precio`); esta ruta solo serializa.
     """
     return [
         CambioRespuesta(
@@ -208,5 +136,5 @@ def listar_cambios_precio(
             variacion=exacto(cambio.variacion),
             fecha=cambio.fecha,
         )
-        for cambio in cambios_precio(sesion, insumo=insumo, desde=desde, hasta=hasta)
+        for cambio in cambios_de_precio(sesion, insumo=insumo, desde=desde, hasta=hasta)
     ]

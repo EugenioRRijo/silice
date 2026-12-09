@@ -55,12 +55,12 @@ from api.dependencias import (
 from api.esquemas_atipicos import AtipicosRespuesta, atipicos_a_respuesta
 from api.presentacion import exacto
 from api.redaccion import pulir
-from api.rutas.listas import comprobar_libro_legible
 from api.sesion_web import ahora, exigir_clave_o_sesion
 from api.sin_eco import RutaSinEco, sin_eco
 from aplicacion import atipicos as busqueda_atipica
 from aplicacion import avisos_por_evento
 from aplicacion import precios_empresa as logica
+from aplicacion.carga_de_listas import comprobar_libro_legible
 from aplicacion.listas_para_armar import moneda_de_la_carpeta
 from aplicacion.plural import plural
 from seguridad.permisos import Accion

@@ -1087,11 +1087,6 @@ NUCLEO_PROFUNDO_EN_RUTAS: dict[str, frozenset[str]] = {
     # Tarea 4.2: lo que salio de hoja.py con sus rutas (subconjuntos de la fila de hoja.py).
     "api/rutas/hoja_cadena.py": frozenset({"core.catalog"}),
     "api/rutas/hoja_lecturas.py": frozenset({"core.budget.moneda", "core.catalog"}),
-    "api/rutas/listas.py": frozenset({"core.catalog", "core.catalog.precios"}),
-    "api/rutas/mercado.py": frozenset(
-        {"core.catalog", "core.catalog.errores", "core.catalog.moneda"}
-    ),
-    "api/rutas/obras.py": frozenset({"core.catalog", "core.catalog.indices"}),
     # Tarea 4.1: la fila de siempre de presupuestos.py, repartida entre sus cuatro modulos.
     "api/rutas/presupuestos.py": frozenset(
         {"core.budget", "core.catalog", "core.verification.informe"}
