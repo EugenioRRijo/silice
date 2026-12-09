@@ -1,208 +1,392 @@
-# Evaluación de calidad del producto (ISO/IEC 25010) — Sesión F.2
+# Evaluación de calidad del producto (ISO/IEC 25010)
 
-Evaluación del sistema contra el modelo de calidad de producto de ISO/IEC 25010, con las métricas
-y metas declaradas en [ERS.md §3.3](ERS.md#33-requisitos-no-funcionales-isoiec-25010). Este
-documento **interpreta**; no registra cifras ni estados que tienen fuente única
-([metodologia.md §5.1](metodologia.md#5-dry)):
+> **Versión del 2026-12-09.** Reemplaza la versión de la sesión F.2 (2026-08-31, actualizada en la fase C4 el
+> 2026-09-28 y tocada por última vez el 2026-10-19). Aquella describía el programa con Streamlit y el Visor 3D; la
+> versión anterior queda en el historial de git de este archivo.
 
-- el estado de cada RF y la prueba que lo demuestra: [plan_pruebas.md §8](plan_pruebas.md)
-  (INV‑032);
-- la suite, la cobertura y la corrida de CI que las mide: [plan_pruebas.md §10](plan_pruebas.md)
-  (INV‑031);
-- la verificación de cada RNF: [plan_pruebas.md §9](plan_pruebas.md).
+Evaluación de Sílice contra el modelo de calidad de producto de ISO/IEC 25010, con los requisitos no funcionales (RNF)
+de [ERS.md §3.3](ERS.md#33-requisitos-no-funcionales-isoiec-25010) y sus enmiendas. Se evalúa `main` en `77918efe`
+(fusión del PR #225, 2026-12-09): la API FastAPI (`api/`) y la interfaz React (`frontend-desktop/`) servidas por un solo
+proceso Uvicorn (`api.main:app`), según [ESTADO.md §1](ESTADO.md).
 
-Fecha de la evaluación: 2026‑08‑31, sobre `main` en `02f961a` (cierre del sprint I6).
-**Actualizada el 2026‑09‑28 en la fase C4 del cierre** ([PLAN_CIERRE.md](../PLAN_CIERRE.md)) sobre
-`main` = `ceb6b8e`, cuyo contenido es el del commit `308eca5` que probó la corrida de CI
-[36427904452](https://github.com/EugenioRRijo/tesis-apu-multidominio/actions/runs/36427904452)
-(Linux y Windows, en verde). Esa actualización reemplaza la nota de vigencia del 2026‑09‑23, que
-remitía las cifras a la bitácora hasta cerrar la compuerta de la interfaz.
+**Qué cuenta como evidencia.** Cada afirmación cita una prueba (`archivo::prueba`), una guardia o un trinquete
+(`archivo:línea`), una cifra medida con su comando o un PR. Las cifras «medidas hoy» se tomaron el 2026-12-09 en el
+equipo de desarrollo (Windows 11, AMD64 de 16 núcleos, Python 3.13.13) sobre `77918efe`. Las cifras de la CI son de la
+corrida [48387878150](https://github.com/EugenioRRijo/silice/actions/runs/48387878150) (`main` en `560ea806`, fusión del
+PR #223, el mismo día) y de la corrida del instalador
+[48406423279](https://github.com/EugenioRRijo/silice/actions/runs/48406423279) (rama del lote 13B, PR #225).
+
+**Por qué este informe sí registra cifras.** La versión F.2 remitía la suite y la cobertura a
+[plan_pruebas.md §10](plan_pruebas.md), que sigue registrando la corrida de la compuerta GC6 (2026-09-29). Hasta que
+§10 se ponga al día, las cifras de hoy van aquí con su fecha y su comando (§11).
+
+**Estados que usa el informe:** *evaluada con evidencia* (hay prueba, guardia o medición de hoy para lo que la
+característica pide); *evaluada en parte* (hay evidencia, pero queda una brecha declarada); *se evalúa en abril con
+personas* (la meta exige personas y se mide en la Etapa 4 del
+[plan maestro](planes/2026-11-29-plan-maestro-tesis.md), línea 14: «Abril y mayo de 2027: los tres grupos en abril»);
+*no aplica*.
+
+## Norma y versión
+
+La tesis usa el modelo de producto de **ISO/IEC 25010:2011**, de ocho características: la tabla de
+[ERS.md §3.3](ERS.md) (líneas 1252 a 1275) organiza los RNF en Adecuación funcional, Fiabilidad, Eficiencia de
+desempeño, Usabilidad, Mantenibilidad, Portabilidad, Seguridad y Compatibilidad, y este informe conserva esas ocho.
+La edición no está escrita en ningún documento: se deduce de esa estructura, y la entrada de la norma en
+[referencias.md](tesis/referencias.md) (línea 758) sigue «pendiente», con la edición por verificar.
+
+**Nota sobre la revisión de 2023 (por confirmar).** El repositorio no contiene el texto de ISO/IEC 25010:2023; lo que
+sigue es de memoria y hay que confirmarlo contra la norma antes de citarlo en la tesis. La revisión pasa a nueve
+características: agrega **Seguridad física** (*Safety*), renombra **Usabilidad** como **Capacidad de interacción**
+(*Interaction capability*) y **Portabilidad** como **Flexibilidad** (*Flexibility*), y deja las otras seis con su nombre.
+Correspondencia con este informe:
+
+| 2011 (este informe) | 2023 (por confirmar) | Cambio que afecta a Sílice (por confirmar) |
+|---|---|---|
+| Adecuación funcional | Adecuación funcional | ninguno |
+| Eficiencia de desempeño | Eficiencia de desempeño | ninguno |
+| Compatibilidad | Compatibilidad | ninguno |
+| Usabilidad | Capacidad de interacción | «estética» y «accesibilidad» se reorganizan (compromiso del usuario, inclusividad, asistencia al usuario) y se agrega la autodescripción |
+| Fiabilidad | Fiabilidad | «madurez» pasa a «ausencia de fallos» (*faultlessness*) |
+| Seguridad | Seguridad | se agrega la resistencia (*resistance*) |
+| Mantenibilidad | Mantenibilidad | ninguno |
+| Portabilidad | Flexibilidad | se agrega la escalabilidad |
+| — | Seguridad física | característica nueva (restricción operativa, identificación de riesgos, falla segura, aviso de peligro, integración segura) |
+
+Sílice no controla equipos ni procesos físicos, así que Seguridad física quedaría como *no aplica* o, a lo sumo, con
+evidencia indirecta (la IA nunca escribe un número final; los avisos de las reglas no bloquean a la persona). Esa
+lectura también está **por confirmar**.
 
 ## 1. Adecuación funcional
 
-**Completitud funcional.** La ERS declara 42 RF (RF‑32 vacante). Su estado vive en un solo
-lugar, [plan_pruebas.md §8](plan_pruebas.md), cuyo resumen enumera los RF que no están en verde y
-la causa de cada uno; aquí no se repite esa lista, para que no vuelva a desincronizarse (INV‑027,
-INV‑032). Lo que se interpreta es su efecto: §8 declara **un RF esencial en estado parcial** y un RF
-deseable (RF‑20, diferencial de UC‑04) **no implementado**, en limitaciones (INV‑011). Desde C6, el
-único RF esencial parcial es RF‑16 (plan_pruebas §8): la persistencia de la partida creada desde
-una propuesta depende de la decisión D5 del
-[dossier G0](dossier_g0.md#d5-flujo-de-creación-de-partidas-rf16-y-familia), pendiente del tutor,
-y no se cierra dentro del cierre. RF‑24, la importación del presupuesto de un tercero, pasó a verde
-en la fase C6 (INV‑076).
+**RNF:** RNF-01 (exactitud del presupuesto frente a la línea base corregida, [ERS.md:1256](ERS.md)).
 
-**Qué capa realiza cada caso de uso.** No todos los casos de uso tienen pantalla; la
-correspondencia la declara la [ERS §3.1](ERS.md) (INV‑030) y el
-[manual de usuario §3](manual_usuario.md) dice por dónde se opera cada uno. UC‑04 vive solo en el
-adaptador civil (`adapters/civil/recalculo.py`), sin pantalla ni ruta; los rendimientos medidos de
-UC‑06 se registran solo por la API, y las métricas de UC‑07, con un script (la pantalla «Componer
-una partida» ofrece parte de los dos como ayudas); la importación de UC‑05 (RF‑24) solo existe por la
-API, `POST /presupuestos/importar`, desde C6. UC‑08 está cableado en las tres capas: `core.budget.generar_escenario`, la ruta
-`POST /presupuestos/{codigo}/escenarios` y la página «Escenarios de sensibilidad» (INV‑085).
-
-**Corrección funcional (RNF‑01).** El presupuesto de la línea base corregida se reproduce con
-desviación 0,00 % — los cinco precios unitarios dentro de ± 0,01 y los totales exactos en
-`Decimal` — muy dentro del rango de la clase 3 de AACE (−20 % / +30 %) que la meta exige. La
-prueba de aceptación crítica del trabajo se cumple: **7 de 7 inconsistencias detectadas**
-(indicador 1 de la tesis). Las dos cosas las vuelven a comprobar `tests/unit/test_costing.py` y
-`tests/integration/test_auditoria_7_de_7.py` en cada corrida de CI, entre ellas la citada arriba.
+**Corrección funcional (RNF-01).** El presupuesto de la línea base se reproduce con desviación 0,00 %: los cinco
+precios unitarios dentro de ± 0,01 y los totales exactos en `Decimal`, muy dentro de la clase 3 de AACE que pide la
+meta. Evidencia: `tests/unit/test_costing.py::test_precio_unitario_reproduce_la_linea_base` (línea 32) y
+`tests/unit/test_budget.py::test_presupuesto_reproduce_1586_61`. La prueba de aceptación de la tesis sigue en
+**7 de 7 inconsistencias detectadas** (indicador 1): `tests/integration/test_auditoria_7_de_7.py::test_detecta_las_siete_inconsistencias`
+(línea 25). Las reglas que las detectan están selladas por la etiqueta `reglas-congeladas-2026-12-07`
+(`tests/unit/test_sellos_de_reglas.py`, [ESTADO.md §2](ESTADO.md)). La mutación de `core/costing/` y
+`core/verification/` (§5) mide además que esas pruebas detectan cambios en el cálculo: 209 de 212 mutantes.
 
 **Pertinencia funcional.** El informe de auditoría se genera siempre, sin pedirlo (principio 7 de
-NORMAS.md §2): `elaborar()` no tiene un modo sin auditoría.
+[NORMAS.md §2](../NORMAS.md)): `elaborar()` (`core/budget/presupuesto.py:124`) no tiene un modo sin auditoría, y lo
+comprueba `tests/unit/test_budget.py::test_elaborar_siempre_devuelve_informe` (línea 328).
 
-**Veredicto: parcial.** La corrección y la pertinencia cumplen; la completitud no, porque
-[plan_pruebas.md §8](plan_pruebas.md) declara un RF esencial parcial (RF‑16) y un deseable sin
-implementar. La versión
-anterior de este párrafo decía «cumple, con los tres RF no esenciales declarados arriba», pero
-arriba solo se declaraba RF‑16, que es esencial (INV‑067).
+**Completitud funcional.** El estado de cada RF vive en [plan_pruebas.md §8](plan_pruebas.md) (fuente única, INV-032).
+Hoy:
+- **17 de 221 RF no tienen fila de prueba** (`RF_SIN_PRUEBA`, `tests/unit/test_arquitectura.py:2219`): RF-226 a RF-242,
+  la cadena con IA (capacidades A y B), propuesta y sin construir. La guardia
+  `tests/unit/test_arquitectura.py::test_todo_rf_tiene_fila_en_el_plan_de_pruebas` impide que aparezca otro RF sin fila.
+  Bajó de 87 a 31 con el PR #185, a 18 con el #216 y a 17 con el #219.
+- **RF-16** sigue parcial: la persistencia de la partida creada desde una propuesta no existe (decisión D5, pendiente
+  del tutor). Además, la prueba de su precarga en pantalla se retiró con Streamlit (`plan_pruebas.md:177`).
+- **RF-20** (diferencial de UC-04) sigue no implementado y declarado en limitaciones (`plan_pruebas.md`, fila RF-20).
+- La página de escenarios de UC-08 ya no es de Streamlit: es `frontend-desktop/src/paginas/escenarios/index.tsx`.
+
+**Veredicto: evaluada en parte.** La corrección y la pertinencia cumplen; la completitud tiene tres brechas declaradas
+(RF-16, RF-20 y los 17 RF de la cadena con IA, que se construyen de enero a marzo de 2027 según el plan maestro).
 
 ## 2. Fiabilidad
 
-**Madurez.** La suite completa corre en verde con `-W error` (ninguna advertencia tolerada) y
-**0 omitidas**, en Linux y en Windows, en cada PR: la CI exige las dos condiciones
-(`scripts/verificar_omitidas.py`). La cifra de pruebas y su corrida están en
-[plan_pruebas.md §10](plan_pruebas.md). La línea base que validó el motor en I0.3 sigue siendo la
-única copia de sus datos (`tests/fixtures/apu_linea_base.py`) y `tests/unit/test_costing.py` la
-sigue vigilando.
+**RNF:** RNF-02 (reproducibilidad, [ERS.md:1257](ERS.md)) y RNF-14 (reproducible y sin conexión,
+[ERS.md:1269](ERS.md)).
 
-**Reproducibilidad (RNF‑02).** Cualquier presupuesto se reconstruye con los precios vigentes a su
-fecha y el resultado es idéntico al emitido (100 %, comparación exacta). Todo lo estocástico fija
-semilla: la misma entrada produce el mismo resultado en ML y en el simulador.
+**Madurez.** La suite corre en verde con `-W error` (ninguna advertencia tolerada) en Linux y en Windows en cada PR, y
+la CI falla si hay alguna prueba omitida (`.github/workflows/ci.yml:163-171`, `scripts/verificar_omitidas.py`). En la
+corrida 48387878150: **16.351 pruebas pasadas y 0 omitidas** en Ubuntu, en 827,75 s. El tamaño de la suite medido hoy
+está en §5.
 
-**Tolerancia a fallos.** Una regla de verificación que no puede evaluarse se reporta como hallazgo
-INFO sin interrumpir a las demás (RF‑23); una lista de precios malformada se rechaza citando
-archivo y fila antes de valorar nada; un rendimiento atípico advierte pero no impide el registro
-(RF‑27).
+**Reproducibilidad (RNF-02).** Un presupuesto se reconstruye con los precios vigentes a su fecha y da el mismo
+resultado: `tests/integration/test_persistencia.py::test_precios_se_reconstruyen_a_fecha` (línea 61) y
+`tests/integration/test_actualizacion_precios.py::test_el_presupuesto_anterior_sigue_reconstruyendose_a_su_fecha`
+(línea 459). Todo lo estocástico fija semilla.
 
-**Veredicto: cumple.**
+**Sin conexión (RNF-14).** Toda la suite corre bajo una guardia de red única que solo admite 127.0.0.1 y ::1
+(`tests/conftest.py:29` y `:219`); la comprueban `tests/unit/test_guardia_red.py::test_una_conexion_fuera_del_equipo_falla_con_un_error_claro`
+(línea 33) y `::test_un_intento_tragado_queda_registrado_y_falla_la_sesion` (línea 55). La CI la corre con
+`HF_HUB_OFFLINE=1` (`.github/workflows/ci.yml:108`).
 
-## 3. Eficiencia de desempeño (RNF‑03)
+**Tolerancia a fallos.** Una regla que no puede evaluarse da un hallazgo INFO sin interrumpir a las demás (RF-23):
+`tests/unit/test_verification.py::test_r1_reporta_la_regla_que_no_puede_evaluar` (línea 411) y
+`::test_r5_reporta_un_balance_que_no_puede_evaluar` (línea 472). Una lista de precios malformada se rechaza antes de
+valorar: `tests/integration/test_actualizacion_precios.py::test_leer_lista_precios_rechaza_lo_que_no_es_un_numero_no_negativo`
+(línea 185). Un rendimiento atípico advierte sin impedir el registro (RF-27):
+`tests/unit/test_anomalias.py::test_rendimiento_desviado_es_atipico_pero_el_veredicto_no_prohibe` (línea 117).
 
-Medición reproducible con `uv run python scripts/medir_rnf03.py` (2026‑08‑31, equipo de
-desarrollo, SQLite local, sin exportación; registro en [plan_pruebas.md §9](plan_pruebas.md)): el
-ciclo completo de UC‑02 — revalorar 100 partidas con 41 insumos cambiados, reelaborar con
-auditoría R1–R7, guardar la versión nueva y su histórico de incidencias — tarda **1,17 s**, contra
-la meta de < 5 s: margen de 4×. La medición depende del equipo y se repite al congelar
-([plan_redaccion.md §5](tesis/plan_redaccion.md#5-cifras-citables-y-cómo-regenerarlas)).
+**Capacidad de recuperación.** El administrador crea y descarga respaldos:
+`tests/unit/test_api_admin.py::test_crear_un_respaldo_y_descargarlo` (línea 395). La prueba de humo del instalador
+(corrida 48406423279, paso 7) actualiza con Sílice en marcha y bases viejas sin migrar: deja un juego de migración,
+y las dos bases quedan en `head` y cuadran con su ficha. Las migraciones bajan y vuelven a subir
+(`tests/integration/test_migraciones.py`, RNF-20, §5).
 
-**Veredicto: cumple.**
+**Disponibilidad.** No hay meta de disponibilidad en la ERS: Sílice es un programa local. Lo único medido es que el
+servidor arranca y responde a la salud (§6).
 
-## 4. Usabilidad (RNF‑04 y RNF‑10)
+**Veredicto: evaluada con evidencia.**
 
-**RNF‑04 — el informe de auditoría se entiende sin formación previa.** La meta (juicio de
-expertos ≥ 4/5 en Likert) **no es automatizable y está pendiente**. Se mide en la fase **Med**
-([PLAN_CIERRE.md](../PLAN_CIERRE.md)) con el protocolo [protocolo_rnf04.md](protocolo_rnf04.md):
-al menos tres expertos sin relación personal con el autor, el bloque A del
-[anexo A del dossier](dossier_g0.md) y un informe identificado por su commit y por las huellas
-SHA‑256 de sus dos formas, la pantalla y la hoja *Auditoria* ([protocolo](protocolo_rnf04.md) §1).
-El material se regeneró en la compuerta GC5 sobre `e5a8209`: 14 hallazgos (1 CRITICO, 12 ERROR y
-1 ADVERTENCIA) y huella de la pantalla `1d7ba8d6…9077a840` (protocolo §1, con la huella completa y
-la del libro). En GC6 se volvió a regenerar sobre `5b33e5f`, el código de C6: las huellas de la pantalla y del
-contenido del libro no cambian (protocolo §1). Lo que el producto ya aporta a esa evaluación: hallazgos en español con severidad,
-impacto cuantificado y los `origen_id` involucrados (columna *Orígenes* de la hoja *Auditoria* del
-Excel); desde C5, las siete reglas evaluadas en las dos formas y, en la pantalla, la partida de
-cada hallazgo atribuida por regla (INV‑095, protocolo §1); UI multipágina y API autodocumentada (OpenAPI en `docs/api.json`).
+## 3. Eficiencia de desempeño
 
-**Veredicto: pendiente de medición.** No se anticipa el resultado.
+**RNF:** RNF-03 (recálculo masivo, [ERS.md:1258](ERS.md)), RNF-11 (la hoja, [ERS.md:1266](ERS.md)) y RNF-15 (el control
+de obra, [ERS.md:1270](ERS.md)). Los tres se juzgan en el equipo de desarrollo.
 
-**RNF‑10 — capacidad de aprendizaje de la interfaz** (sprint de UI, [PLAN_UI.md](../PLAN_UI.md)).
-RNF‑04 pregunta por el **informe**; nada en él mide si la persona supo por dónde empezar, y siete de
-sus ocho ítems no los puede contestar quien no llegó al informe. RNF‑10 mide ese tramo: una persona
-que nunca vio la aplicación llega sola del Inicio a un presupuesto en Excel con su hoja de
-auditoría. Instrumento: el caso con persona CP‑07 de [guion_prueba_arenia.md](guion_prueba_arenia.md)
-y el **bloque B** del [anexo A del dossier](dossier_g0.md), con promedio propio que nunca se
-mezcla con el del bloque A. Subcaracterísticas de ISO/IEC 25010 atacadas: reconocibilidad de la
-adecuación, capacidad de aprendizaje y protección contra errores del usuario.
+**Comportamiento temporal, medido hoy:**
 
-**Veredicto: pendiente de medición.** La spec de cierre (§5) partió la compuerta GU1 en dos:
-**GU1a** (la interfaz de U1 completa, sin CP‑07) se cruzó el 2026‑09‑28 con la CI en verde (PR #14);
-**GU1b** es CP‑07 ejecutado y registrado, en la fase Med. Con n = 1 por escenario, el resultado es
-un dato, no una muestra, y así se cita.
+| RNF | Comando | Resultado del 2026-12-09 | Umbral | Antes |
+|---|---|---|---|---|
+| RNF-03 | `uv run python scripts/medir_rnf03.py` (100 partidas, 41 insumos con precio nuevo) | tres corridas: 2,65; 2,16 y 2,57 s | < 5 s | 1,17 s (2026-08-31) |
+| RNF-11 | `uv run python scripts/medir_rnf11.py` (hoja de 500 puntos) | mediana de cinco tras una de calentamiento: 0,074 s | ≤ 2 s | 0,125 s (2026-10-05) |
+| RNF-15 | `uv run python scripts/medir_rnf15.py` (500 partidas, 52 períodos, 26 valuaciones) | registro 0,685 s; opciones 0,288 s | ≤ 2 s cada uno | sin registro previo en §10 |
+
+Los tres cumplen. El tiempo de RNF-03 es más del doble del de agosto, aunque sigue por debajo de la mitad del umbral;
+no se investigó por qué: puede ser la carga del equipo durante la medición o el crecimiento del código (**por
+confirmar** con una medición en reposo). La CI vuelve a medir RNF-11 en cada corrida y solo registra la cifra
+(`.github/workflows/ci.yml:173-175`); en la corrida 48387878150 dio una mediana de 0,014 s.
+
+**Utilización de recursos.** El instalador básico pesa **107,2 MB de 150 MB** (corrida del instalador 48406423279, paso
+«Tamaño contra RNF-19», que falla si se pasa). El `dist` de la interfaz tiene un tope de 15.000.000 bytes
+(`frontend-desktop/scripts/verificar_dist.mjs:7`), que el trabajo `interfaz` de la CI comprueba
+(`.github/workflows/ci.yml:251`).
+
+**Capacidad.** Los escenarios de RNF-11 y RNF-15 fijan el tamaño probado (500 puntos; 500 partidas con 26
+valuaciones). No hay meta de usuarios simultáneos.
+
+**Veredicto: evaluada con evidencia.**
+
+## 4. Usabilidad
+
+**RNF:** RNF-04 (el informe se entiende sin formación, [ERS.md:1259](ERS.md)), RNF-10 (capacidad de aprendizaje,
+[ERS.md:1265](ERS.md)), RNF-13 (capacidad de uso de la hoja, [ERS.md:1268](ERS.md)), RNF-17 (revisar un paquete y
+registrar una clave, [ERS.md:1275](ERS.md)), RNF-23 (accesibilidad, [ERS.md:1524](ERS.md)), RNF-29 (autocompletado
+operable con teclado y lector de pantalla, [ERS.md:1669](ERS.md)) y RNF-30 (la ayuda se entiende,
+[ERS.md:1719](ERS.md)).
+
+**Lo que mide la máquina hoy:**
+- **Operabilidad y accesibilidad del autocompletado (RNF-29):** pruebas de la interfaz en
+  `frontend-desktop/src/comun/CampoConBusqueda.test.tsx` y `CampoConBusquedaEnCelda.test.tsx` (combobox ARIA y teclado).
+- **Protección contra errores del usuario:** un código de partida escrito sin elegir ni confirmar no se guarda en
+  Componer (RF-168, PR #219); la ayuda y «Empiece aquí» tienen sus pruebas en
+  `frontend-desktop/src/comun/ayuda/catalogo.test.ts` y `empiezaAqui.test.ts` (RF-185 a RF-189).
+- **Reconocibilidad:** la versión que se medirá con personas está fijada en la marca `medicion-v1`
+  ([ESTADO.md §2](ESTADO.md)) y no cambia.
+
+**Lo que no está evaluado y cuándo se evalúa:**
+- **RNF-04, RNF-10, RNF-13, RNF-17 y RNF-30** exigen personas. Se miden en **abril de 2027**, en la Etapa 4 del
+  [plan maestro](planes/2026-11-29-plan-maestro-tesis.md) (línea 14), con el
+  [guion de la prueba con usuarios](tesis/2026-11-23-guion-prueba-con-usuarios.md): tareas cronometradas, la **prueba
+  de comprensión** de seis alertas (líneas 144 a 223 del guion) y el cuestionario **SUS** (línea 99), sobre
+  `medicion-v1`. Hoy no hay ningún resultado y este informe no anticipa ninguno. Qué instrumento de abril cierra cada
+  RNF (por ejemplo, el bloque B que piden RNF-10 y RNF-13 frente al SUS) está **por confirmar**: el guion dice que el SUS
+  no figura entre los cuatro instrumentos del anteproyecto v8 (línea 16).
+- **RNF-23:** el tamaño del `dist` se comprueba solo (§3); el contraste, el teclado, 1366 × 768 y
+  `prefers-reduced-motion` no tienen prueba automática. Es un límite declarado en la propia ERS
+  ([ERS.md:1524](ERS.md)) y en [plan_pruebas.md §9](plan_pruebas.md).
+- **Estética de la interfaz:** sin métrica en la ERS. La revisión de diseño la hace el revisor de diseño en cada tarea
+  que toca `frontend-desktop/`.
+
+**Veredicto: se evalúa en abril con personas.**
 
 ## 5. Mantenibilidad
 
-**Modularidad (RNF‑05).** La hipótesis central de la tesis es una propiedad de mantenibilidad y
-está probada empíricamente: `git diff --stat core/` vacío tras implementar los adaptadores
-telecom, industrial y sistemas (indicador 4), y `tests/unit/test_arquitectura.py` (parametrizada
-sobre los módulos existentes: un módulo nuevo genera su caso solo) la vuelve a comprobar en cada
-corrida — un adaptador que importe de `core` algo distinto de `core.contracts` rompe la suite.
-La meta es que `core/` no cambie **al agregar un dominio**; `core/` sí cambió después por
-decisiones registradas que no son dominios: la modalidad a destajo (D9, sprint del prototipo), las
-correcciones de la fase C1 y los dos commits que la spec de cierre §5 autorizó en C3 (INV‑080 e
-INV‑015 7a). Ninguno de esos commits tocó `adapters/` ni `ml/`: es la condición que
-`scripts/guardia_nucleo.py` vigila en la CI.
+**RNF:** RNF-05 (agregar un dominio no modifica `core/`, [ERS.md:1260](ERS.md)), RNF-06 (cobertura del núcleo ≥ 80 %,
+[ERS.md:1261](ERS.md)) y RNF-20 (cero deriva de esquema, [ERS.md:1273](ERS.md)).
 
-**Capacidad de prueba (RNF‑06).** La meta es cobertura de `core/` ≥ 80 %. La CI la exige en cada
-cambio: el paso «Cobertura de core >= 80 %» de `.github/workflows/ci.yml` corre
-`coverage report --include="core/*" --fail-under=80` en Linux y falla por debajo. La cifra medida
-y su corrida están en [plan_pruebas.md §10](plan_pruebas.md).
+**Métricas vigentes:**
 
-**Analizabilidad.** Cada hecho vive en un solo lugar (DRY: constantes en `ParametrosCosto`, alias
-de unidades en `contracts.unidades`, línea base en el fixture), con una excepción declarada: el
-evaluador de expresiones trazables existe en cinco copias, la del núcleo y una por adaptador
-(INV‑006, aceptado por decisión de arquitectura registrada y pendiente del aval del tutor;
-[expediente §A.3](bitacora/2026-09-23-C1-expedientes.md)). Toda cantidad lleva su origen (RF‑03);
-`ruff` (reglas E, F, W, I, B, UP, N) corre limpio.
+| Métrica | Valor de hoy | Cómo se obtuvo | Dónde se vigila |
+|---|---|---|---|
+| Funciones con complejidad ciclomática mayor que 10 | **40**; ninguna del producto por encima de 20 | `uv run python scripts/trinquete_complejidad.py` → «trinquete de complejidad: OK, 40 funciones por encima de 10» | `scripts/trinquete_complejidad.json`; CI, `.github/workflows/ci.yml:53-54`. Bajó de 118 (2026-12-06) en los PR #187, #188, #190, #214, #215 y #221 |
+| Módulos del producto de más de 1.000 líneas | **0** | `MODULOS_GRANDES` vacío (`tests/unit/test_arquitectura.py:1784`) | `tests/unit/test_arquitectura.py::test_ningun_modulo_pasa_del_tope` (línea 1789); era 9 antes de los PR #220 y #221 |
+| Rutas de la API que entran al núcleo profundo | **0** | `NUCLEO_PROFUNDO_EN_RUTAS` vacío (`tests/unit/test_arquitectura.py:1085`) | `::test_las_rutas_no_entran_al_nucleo_por_dentro` (línea 1167); era 21 antes del PR #218 |
+| mypy estricto | **0 errores en 271 archivos** de `aplicacion`, `api` y `seguridad` | `uv run mypy` → «Success: no issues found in 271 source files» | `[tool.mypy]` de `pyproject.toml:68-72`; CI, `.github/workflows/ci.yml:152-154` |
+| Excepciones de mypy | `api.rutas.libros` (sellado); cinco módulos sellados de `aplicacion/hoja/`; tres congelados de `aplicacion/composicion/`; y `openpyxl`, `defusedxml`, `pandas` y `reportlab`, sin tipos | `pyproject.toml:78-127`, cada una con su porqué y su fin | `tests/unit/test_mypy_estricto.py::test_las_excepciones_de_mypy_solo_se_achican` (línea 88) |
+| Mutantes detectados en `core/costing/` y `core/verification/` | **98,6 %** (209 de 212) | pasada 2 con la herramienta `mutator`, PR #192; no se volvió a correr hoy. El informe de la herramienta vive fuera del repositorio | [ESTADO.md §5](ESTADO.md); pruebas en `tests/unit/test_*_mutantes.py` |
+| RF sin fila de prueba | **17** de 221 | `RF_SIN_PRUEBA` (`tests/unit/test_arquitectura.py:2219`) | §1 |
+| Pruebas de Python | **16.357** en 747 archivos (13.653 en `tests/unit/` y 2.704 en `tests/integration/`) | `uv run pytest --collect-only -q`, sumando el recuento por archivo (2 min 23 s) | CI: 16.351 pasadas en la corrida 48387878150, sobre `560ea806`, anterior a los PR #224 y #225 |
+| Pruebas de la interfaz | 399 archivos de prueba; unas 5.160 declaraciones `it(`/`test(` | `git ls-files frontend-desktop` filtrando `.test.ts`, `.test.tsx` y `.test.mjs`, y `grep` de las declaraciones (aproximado: no expande los `each`) | CI, `npm test` (`.github/workflows/ci.yml:239`) |
+| Cobertura de líneas | global 97 % (52.791 sentencias, 1.741 sin cubrir); `core/` 98 % (6.592 y 103); `adapters/espacio/` 98 % (2.732 y 60); `seguridad/` y `paquete/` 98 % (2.052 y 38) | registro de la corrida 48387878150 | CI, `.github/workflows/ci.yml:189-203` (umbrales 90 % global y 80 % por paquete) |
+| Estilo | 0 avisos | `uv run ruff check .` → «All checks passed!» (reglas E, F, W, I, B, UP y N, `pyproject.toml`) | CI, `.github/workflows/ci.yml:48` |
 
-**Modificabilidad.** Agregar un dominio = un paquete nuevo bajo `adapters/` que subclasifica
-`AdaptadorDominio`; la guía para terceros está en el [manual técnico §4](manual_tecnico.md).
+**Modularidad (RNF-05).** Un adaptador solo importa de `core` lo que está en `core.contracts`:
+`tests/unit/test_arquitectura.py::test_un_adaptador_solo_importa_contratos_su_paquete_y_sus_terceros` (línea 151). En la
+CI, `scripts/guardia_nucleo.py` (`.github/workflows/ci.yml:56-77`) vigila que un commit que toca `core/` no toque a la
+vez `adapters/` ni `ml/`. `core/` no cambia sin expediente y su huella la fija `HUELLA_DE_CORE` en
+`tests/unit/test_sellos_de_reglas.py` ([ESTADO.md §2](ESTADO.md)). La meta es que `core/` no cambie **al agregar un
+dominio**; cambió después por decisiones registradas que no son dominios (la modalidad a destajo, las correcciones de
+C1 y C3 y el carril del núcleo del PR #189).
 
-**Veredicto: cumple.**
+**Analizabilidad.** Complejidad, tamaño de módulos y tipos estrictos, en la tabla. Una excepción conocida al principio
+de un solo lugar: el evaluador de expresiones trazables tiene cinco copias, la del núcleo
+(`core/verification/expresiones.py`) y una por adaptador (`adapters/{civil,industrial,sistemas,telecom}/evaluador.py`),
+aceptadas por decisión registrada (INV-006).
 
-## 6. Portabilidad (RNF‑07 y RNF‑19)
+**Modificabilidad.** Agregar un dominio es crear un paquete bajo `adapters/` que subclasifica `AdaptadorDominio`
+([manual técnico §4](manual_tecnico.md)). El esquema no deriva (RNF-20):
+`tests/integration/test_migraciones.py::test_head_en_vacio_es_igual_a_create_all` (línea 186) y
+`::test_la_autogeneracion_contra_head_no_propone_cambios` (línea 194), en Linux y Windows.
 
-Instalación con `uv sync --locked` (+ extras) sin pasos manuales. Se verificó primero en Windows 11
-(equipo de desarrollo) y, desde 2026‑09‑15
-([primera corrida en verde, 34969162933](https://github.com/EugenioRRijo/tesis-apu-multidominio/actions/runs/34969162933)),
-la integración continua lo verifica en cada PR en runners de GitHub con Linux (`ubuntu-latest`) y
-Windows (`windows-latest`): suite completa con `-W error` y 0 omitidas en ambos sistemas (la
-corrida vigente, en [plan_pruebas.md §10](plan_pruebas.md)). Portar no exigió ningún cambio de
-código ni de pruebas: no hay rutas codificadas ni dependencias del sistema operativo en el código
-propio.
+**Capacidad de prueba (RNF-06).** Cobertura de `core/` en 98 %, con el umbral de 80 % exigido por la CI
+(`.github/workflows/ci.yml:193-195`), y mutación al 98,6 % en el cálculo y las reglas.
 
-**RNF‑19 (1.0.0).** El camino de usuario pasa a ser el instalador de Windows: sin administrador ni internet, con Python propio, ≤ 150 MB el básico y ≤ 650 MB el completo, arranque a la salud 200 en ≤ 60 s en la CI y ≤ 20 s en el equipo de desarrollo, y actualización que conserva el 100 % de las dos bases. La evidencia la dan el flujo `instalador.yml` (tamaño y prueba de humo en cada versión) y la medición de [plan_pruebas.md §10](plan_pruebas.md); hasta que esa medición exista, este punto está **por medir**.
+**Reusabilidad.** La interfaz falla la CI si pasa de 1 % de código duplicado (`jscpd`, `.github/workflows/ci.yml:245`)
+o si tiene código muerto (`knip`, línea 242). En Python no hay umbral de duplicación.
 
-**Veredicto: cumple** (las dos plataformas declaradas, con evidencia automatizada en cada cambio).
+**Lo que falta:** mypy estricto en `core/` (160 errores, con expediente) y en `asistente/`; la complejidad pendiente de
+`adapters/espacio/`, que espera al próximo re-congelado ([ESTADO.md §4 y §7](ESTADO.md)).
 
-## 7. Seguridad (RNF‑08)
+**Veredicto: evaluada con evidencia.**
 
-Por inspección del repositorio y de las dependencias: 0 credenciales versionadas; ejecución
-enteramente local (SQLite en el equipo del usuario, API y UI en localhost). En operación hay **dos
-excepciones de red, ambas declaradas** (RNF‑08, redacción final de la 1.0.0): la descarga inicial
-del modelo de `sentence-transformers` (I2) en el camino de desarrollo, que queda en caché (el
-instalador completo lo trae incluido), y el asistente de IA en modo nube, apagado por defecto, que
-solo activa el administrador. three.js ya no se descarga ni se distribuye: el Visor 3D, que lo incrustaba
-(RP10‑5, Tarea 11 de la 1.0.0), se retiró el 2026-10-19. Que la suite
-pase sin red una vez poblada la caché **no se ha verificado con la red cortada**. Hay solo un
-indicio: con `HF_HUB_OFFLINE=1` y `TRANSFORMERS_OFFLINE=1`, `tests/unit/test_normalizacion.py` pasa
-(revisión de pruebas de GC4). La corrida sin red se mide en Med.
+## 6. Portabilidad
 
-**Veredicto: cumple** para el perfil declarado (herramienta local de tesis, sin autenticación),
-con las dos excepciones de red declaradas.
+**RNF:** RNF-07 (instalación sin pasos manuales en Windows y Linux, [ERS.md:1262](ERS.md)) y RNF-19 (instalabilidad,
+[ERS.md:1272](ERS.md)).
 
-## 8. Compatibilidad (RNF‑09)
+**Adaptabilidad (RNF-07).** La CI instala con `uv sync --locked --all-extras` (`.github/workflows/ci.yml:147-148`) y corre
+la suite entera en Ubuntu y en Windows (repartida en cuatro máquinas), en cada PR (`.github/workflows/ci.yml:116-128`).
+En la corrida 48387878150, las cinco máquinas de pruebas terminaron en verde.
 
-La compuerta G1 se cruzó **con salvedad**: el adaptador civil extrae de `tanquilla.ifc` cantidades
-exactas al cálculo manual (0,224 m³ de concreto), pero el modelo fue generado programáticamente
-con ifcopenshell, no exportado por un modelador BIM real. La meta (archivos de ≥ 2 herramientas,
-p. ej. Revit y Bonsai) sigue abierta; la alternativa tabular documentada existe desde el diseño.
+**Facilidad de instalación (RNF-19).** El flujo `.github/workflows/instalador.yml` construye el instalador de Windows en
+cada PR que toca el instalador, la operación, la interfaz, las migraciones o las dependencias (líneas 16 a 24), y en
+cada etiqueta de versión. En la corrida 48406423279 (perfil básico):
+- tamaño 107,2 MB de 150 MB (cumple);
+- instalación silenciosa en una ruta con espacios y acentos (paso 2);
+- la salud respondió 200 en **12,13 s** (umbral 60 s en la CI) y, con la ventana, en 7,6 s;
+- la prueba de humo terminó con «Fallos: 0».
 
-**Veredicto: parcial**, brecha declarada en la bitácora de F.1.
+En el equipo de desarrollo, la última medición del arranque es la del 2026-10-15: mediana 11,68 s frente a 20 s
+([plan_pruebas.md](plan_pruebas.md), «Medición de arranque (RNF-19)»).
+
+**Capacidad de ser reemplazado.** La actualización conserva los datos: en el paso 7 de la misma prueba de humo, las
+dos bases quedan en `head` y cuadran con su ficha; en el paso 10, desinstalar quita el programa y deja la carpeta de
+datos con sus respaldos.
+
+**Lo que no está evaluado:** el instalador **completo** (tope de 650 MB) no se construyó en esta corrida, solo el
+básico, y la instalación a mano en una cuenta estándar de Windows 10 22H2 no tiene registro nuevo. El completo se
+construye a pedido (`workflow_dispatch` con el perfil `completo` o `ambos`) o al empujar una etiqueta `v*`
+(`.github/workflows/instalador.yml:6-15`); ninguna de las dos mediciones tiene fecha fijada.
+
+**Veredicto: evaluada con evidencia** para el instalador básico y las dos plataformas; el perfil completo, en parte.
+
+## 7. Seguridad
+
+**RNF:** RNF-08 (ejecución local, [ERS.md:1263](ERS.md)), RNF-12 (exportes y subidas, [ERS.md:1267](ERS.md)), RNF-16
+(cuentas, secretos y acceso, [ERS.md:1274](ERS.md)), RNF-18 (confidencialidad del asistente, [ERS.md:1271](ERS.md)),
+RNF-21 (libros y PDF ajenos, [ERS.md:1431](ERS.md)), RNF-22 (el navegador, [ERS.md:1523](ERS.md)), RNF-25 (reportes de
+báscula, [ERS.md:1582](ERS.md)) y RNF-28 (el libro auditado no se conserva, [ERS.md:1622](ERS.md)).
+
+| Control | Implementación | Evidencia |
+|---|---|---|
+| **Cifrado de claves** (RNF-16) | Argon2id deriva una clave de 32 bytes y AES-GCM cifra el secreto, con un dato asociado que ata el cifrado a la huella pública (`seguridad/secretos.py:127` y `:143`). Sirve para la clave de firma de la empresa y para la clave de IA | `tests/unit/test_secretos.py::test_una_contrasena_erronea_da_invalid_tag` (línea 29), `::test_el_dato_asociado_ata_el_cifrado_a_su_huella` (35), `::test_los_parametros_se_guardan_y_son_los_minimos_del_spec` (46) |
+| **Contraseñas de cuenta** (RNF-16) | Argon2 de `argon2-cffi` con sus parámetros por defecto (`seguridad/cuentas.py:64`) | `tests/unit/test_api_sesion_web.py::test_cinco_fallos_bloquean_con_423` (línea 248) y `::test_usuario_inexistente_da_el_mismo_401_que_la_contrasena_mala` (241) |
+| **Sesión** | Ficha aleatoria; la base guarda solo su huella (`seguridad/sesiones.py:53`). Vence a los 30 min sin actividad y a las 12 h. Cookie `HttpOnly` y `SameSite=Strict` (`api/sesion_web.py:63`); escribir exige el token anti-CSRF | `tests/unit/test_sesiones.py::test_la_ficha_es_aleatoria_y_la_base_guarda_solo_su_huella` (línea 25), `::test_inactividad_29_59_sigue_y_30_00_expira` (49); `tests/unit/test_api_sesion_web.py::test_entrar_pone_cookie_httponly_samesite_strict_y_devuelve_csrf` (213), `::test_entrar_desde_otro_origen_da_403_sin_cookie` (290); `tests/unit/test_api_acceso_por_ruta.py::test_un_metodo_que_escribe_exige_csrf_con_la_cookie` (553) |
+| **Acceso por ruta** | Ninguna ruta queda abierta salvo la salud y la entrada; cada ruta exige el rol de su acción | `tests/unit/test_api_acceso_por_ruta.py::test_ninguna_ruta_queda_abierta_salvo_salud_y_la_entrada` (línea 524), `::test_cada_ruta_exige_el_rol_de_su_accion` (537); `tests/integration/test_api_clave.py::test_cada_ruta_menos_salud_da_401_sin_clave` (131) |
+| **Protección de la API** | Cuatro capas en `api/proteccion.py` (líneas 1 a 13 y 284 a 293): la clave o la sesión en cada ruta; `TrustedHostMiddleware` contra el *DNS rebinding*; 403 a quien no llega del bucle local ni de una red privada (`SoloRedesPrivadas`, línea 170); tope de 20 MiB al cuerpo (`LIMITE_CUERPO`, línea 41). Además, un tope de escrituras por ruta (429) | `tests/unit/test_api_proteccion.py::test_una_ip_publica_recibe_403_con_detalle` (línea 112), `::test_sin_direccion_solo_el_bucle_local_es_anfitrion` (103), `::test_el_tope_de_la_api_es_20_mib` (187), `::test_un_content_length_declarado_de_mas_se_rechaza_sin_leer_el_cuerpo` (244); `tests/unit/test_limites.py::test_pasado_el_tope_una_ruta_que_escribe_responde_429_con_retry_after` (82) |
+| **Bucle local** (RNF-08) | Uvicorn escucha en `127.0.0.1` (`operacion/lanzador.py:35`) salvo que el administrador encienda la red local, y nunca en `0.0.0.0` | `tests/unit/test_lanzador.py::test_ninguna_configuracion_produce_0_0_0_0` (línea 52), `::test_con_la_red_apagada_es_siempre_el_bucle_local` (67); humo del instalador, paso 8: «nunca en 0.0.0.0» |
+| **Entrada hostil de libros** (RNF-21) | `adapters/hoja_empresa/guardia.py` revisa el ZIP antes de abrirlo con openpyxl: 25 MiB, 5.000 entradas, 60 MiB descomprimidos, 30 MiB por pieza, razón de compresión ≤ 200, 200.000 celdas combinadas y el área declarada de cada hoja (líneas 57 a 84); rechaza macros | `tests/unit/test_hoja_empresa_guardia.py::test_macros_dentro_de_un_xlsx_se_rechazan` (línea 101), `::test_razon_de_compresion_por_pieza_en_su_frontera` (119), `::test_celdas_combinadas_en_su_frontera` (149); `tests/unit/test_hoja_empresa_entrada_hostil.py` |
+| **Entrada hostil de PDF** (RNF-21) | Tope de 60 páginas (`adapters/hoja_empresa/pdf.py:88`), contadas aunque el PDF mienta | `tests/unit/test_hoja_empresa_pdf.py::test_rnf21_sesenta_paginas_pasan_y_sesenta_y_una_no` (línea 680), `::test_rnf21_las_paginas_se_cuentan_aunque_el_count_mienta` (689) |
+| **El libro auditado no se conserva** (RNF-28) | Del libro y del PDF solo quedan el nombre sin ruta y su SHA-256 | `tests/integration/test_migracion_auditoria_libro.py`, `tests/integration/test_historial_auditorias.py` |
+| **Exportes sin fórmulas** (RNF-12) | Un texto que empieza como fórmula sale neutralizado | `tests/unit/test_escenarios_csv.py::test_el_csv_neutraliza_dentro_los_nombres_que_empiezan_como_formula` (línea 75); `tests/integration/test_api_ola2_seguridad.py::test_el_csv_neutraliza_los_nombres_que_empiezan_como_formula` (151); las pruebas de `tests/unit/test_excel_m1.py` que cita [plan_pruebas.md §9](plan_pruebas.md) |
+| **CSP y cabeceras** (RNF-22) | `default-src 'self'`, `script-src 'self'`, `connect-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, más `nosniff` y `no-referrer` (`api/interfaz.py:44-62`). El `dist` no contiene URL a otro anfitrión | `tests/unit/test_api_interfaz.py::test_app_sirve_index_con_csp` (línea 79), `::test_app_no_sale_de_su_carpeta` (113); `npm run dist` y `npm run licencias` en la CI (`.github/workflows/ci.yml:233` y `:251`) |
+| **Clave de IA** (RNF-18) | Nunca aparece en la base, en los registros ni en los errores; la pantalla la muestra enmascarada; el anfitrión local se decide por la IP resuelta | `tests/integration/test_clave_ia_nunca_aparece.py::test_la_clave_no_aparece_en_ningun_destino` (línea 112); `tests/unit/test_api_admin_asistente.py::test_la_clave_registrada_se_ve_solo_enmascarada` (222); `tests/unit/test_asistente_ollama.py::test_el_bucle_local_se_decide_por_la_ip_resuelta_y_no_por_el_nombre` (50) |
+| **Integridad del paquete** | Firma Ed25519 por empresa (`seguridad/firma.py`); un byte cambiado da «alterado» | `tests/unit/test_paquete_verificar.py::test_un_byte_cambiado_en_el_presupuesto_sin_tocar_el_manifiesto_es_alterado` (línea 150) |
+| **Ninguna conexión saliente** (RNF-08) | La suite corre bajo la guardia de red (§2). La humo del instalador muestrea las conexiones del programa instalado | corrida 48406423279, paso 9: «el muestreo no vio conexiones ajenas del python.exe de {app} (0)» |
+| **Credenciales versionadas** (RNF-08) | 0 | `git grep` de patrones de claves conocidas (de Anthropic, AWS, GitHub y Google, y bloques `PRIVATE KEY`): solo aparecen claves de prueba inventadas, en `tests/` y en planes cerrados |
+
+**Subcaracterísticas.** Confidencialidad: cifrado, clave de IA, bucle local, RNF-28. Integridad: firma del paquete,
+CSRF, exportes sin fórmulas, guardia de libros. No repudio: firma Ed25519 por empresa. Responsabilidad: lo hecho con una
+clave de API queda a su nombre (`FirmaDeLaClave`, `api/proteccion.py:143`) y hay registro de actividad por persona
+(RF-221, `tests/unit/test_aplicacion_actividad.py`). Autenticidad: Argon2, sesiones y bloqueo tras cinco fallos.
+
+**Riesgos residuales declarados:**
+- La cookie va con `secure=False` (`api/sesion_web.py:63`): TLS en la red local y la cookie `Secure` son la tarea 26 de
+  D-1, sin probar en la ventana ([ESTADO.md §7](ESTADO.md)). En el bucle local no viaja por la red.
+- La CSP admite `style-src 'unsafe-inline'` (`api/interfaz.py:48`).
+- `pip-audit` y `npm audit` corren en la CI pero no la hacen fallar (`.github/workflows/ci.yml:82-102`); el comentario
+  del flujo registra las vulnerabilidades abiertas del 2026-12-03.
+- La ventana de escritorio usa WebView2. La bitácora V0 vio conexiones a servicios de Microsoft, y la excepción no está
+  declarada en RNF-08 ni en RF-98 ([ESTADO.md §7](ESTADO.md)). En la corrida 48406423279 el muestreo informó 0
+  conexiones TCP de WebView2 fuera del equipo. Si las abre o no en un equipo con red está **por confirmar** en la prueba
+  V5, a mano.
+
+**Veredicto: evaluada con evidencia**, con los cuatro riesgos residuales declarados arriba.
+
+## 8. Compatibilidad
+
+**RNF:** RNF-09 (entrada IFC 4 de cualquier modelador, [ERS.md:1264](ERS.md)).
+
+**Interoperabilidad.**
+- **IFC (RNF-09):** el adaptador civil extrae de `data/samples/tanquilla.ifc` cantidades iguales al cálculo manual (0,224 m³
+  de concreto): `tests/unit/test_adapter_civil_ifc.py::test_g1_lo_extraido_coincide_con_el_calculo_manual` (línea 15).
+  El modelo lo generó ifcopenshell, no un modelador BIM; la meta pide archivos de al menos dos herramientas.
+- **Excel:** el presupuesto sale en un libro con su hoja de auditoría (`tests/unit/test_budget.py::test_exportar_excel_escribe_cuatro_hojas`),
+  y los libros de la empresa se leen detrás de la guardia de §7.
+- **API documentada:** la CI regenera `docs/api.json` (OpenAPI) y falla si difiere del versionado
+  (`.github/workflows/ci.yml:205-210`).
+
+**Coexistencia.** Sílice usa un solo proceso y un solo puerto. La prueba de humo comprueba que al cerrar queda el
+puerto libre y ningún `python.exe` vivo (corrida 48406423279, paso 6b), y que una segunda ejecución no abre otra
+instancia (RF-183, `tests/unit/test_lanzador.py`).
+
+**Lo que no está evaluado:** los IFC exportados por dos modeladores reales. No tiene fecha; la alternativa declarada
+es la entrada tabular.
+
+**Veredicto: evaluada en parte.**
 
 ## 9. Resumen
 
-| Característica | Meta de la ERS | Resultado | Veredicto |
-|---|---|---|---|
-| Adecuación funcional | clase 3 AACE; RF cubiertos | desviación 0,00 %; 7 de 7; RF‑16 parcial y RF‑20 no implementado (cuáles y por qué: [plan_pruebas.md §8](plan_pruebas.md)) | parcial |
-| Fiabilidad | reproducibilidad 100 % | comparación exacta en verde; suite en verde, 0 omitidas ([plan_pruebas.md §10](plan_pruebas.md)) | cumple |
-| Eficiencia de desempeño | < 5 s con ≤ 100 partidas | **1,17 s** con 100 partidas | cumple |
-| Usabilidad | RNF‑04 Likert ≥ 4/5 sobre el informe; RNF‑10 CP‑07 sin ayuda en ≤ 20 min, bloque B ≥ 4,0 y ningún ítem < 3 | RNF‑04: por medir en Med ([protocolo_rnf04.md](protocolo_rnf04.md)); RNF‑10: CP‑07 por ejecutar (GU1b, Med) | pendiente |
-| Mantenibilidad | `core/` intacto al agregar un dominio; cobertura de `core/` ≥ 80 % | diff vacío tras I5 + `test_arquitectura.py`; la CI exige ≥ 80 % (cifra en [plan_pruebas.md §10](plan_pruebas.md)) | cumple |
-| Portabilidad | 0 pasos manuales, Windows y Linux | Windows ✔ (local y CI); Linux ✔ (CI) | cumple |
-| Seguridad | 0 y 0 (credenciales versionadas; llamadas de red durante la operación), con dos excepciones declaradas | 0 credenciales; dos llamadas de red declaradas (modelo de ML en caché, asistente de IA en modo nube) | cumple |
-| Compatibilidad | IFC de ≥ 2 modeladores | exacto contra modelo programático | parcial |
+| Característica (2011) | Estado | Evidencia principal |
+|---|---|---|
+| Adecuación funcional | evaluada en parte | 7 de 7 (`tests/integration/test_auditoria_7_de_7.py:25`), desviación 0,00 % (`tests/unit/test_costing.py:32`); brechas: RF-16 parcial, RF-20 no implementado y 17 RF de la cadena con IA sin construir (`tests/unit/test_arquitectura.py:2219`) |
+| Fiabilidad | evaluada con evidencia | 16.351 pruebas pasadas y 0 omitidas en la CI; guardia de red (`tests/conftest.py:219`); reconstrucción a fecha (`tests/integration/test_persistencia.py:61`) |
+| Eficiencia de desempeño | evaluada con evidencia | medido hoy: RNF-03 de 2,16 a 2,65 s (< 5 s), RNF-11 0,074 s y RNF-15 0,685 y 0,288 s (≤ 2 s); instalador básico 107,2 MB de 150 MB |
+| Usabilidad | se evalúa en abril con personas | SUS y prueba de comprensión sobre `medicion-v1`, abril de 2027 (plan maestro, línea 14); hoy solo hay pruebas automáticas de RNF-29 y de la ayuda |
+| Mantenibilidad | evaluada con evidencia | complejidad 40, módulos grandes 0, rutas al núcleo profundo 0, mypy estricto sin errores en 271 archivos, mutación 98,6 % (PR #192), cobertura de `core/` 98 % |
+| Portabilidad | evaluada con evidencia (perfil básico); el completo, en parte | suite en Ubuntu y Windows en cada PR; humo del instalador con «Fallos: 0» y salud en 12,13 s |
+| Seguridad | evaluada con evidencia, con riesgos residuales | `tests/unit/test_api_proteccion.py`, `tests/unit/test_api_acceso_por_ruta.py:524`, `tests/unit/test_secretos.py`, `tests/unit/test_hoja_empresa_guardia.py`, `tests/integration/test_clave_ia_nunca_aparece.py:112` |
+| Compatibilidad | evaluada en parte | IFC exacto contra un modelo programático (`tests/unit/test_adapter_civil_ifc.py:15`); faltan los IFC de dos modeladores |
+| Seguridad física (solo en la revisión de 2023) | no aplica en la edición que usa la tesis | ver «Norma y versión» (por confirmar) |
 
-Cinco características cumplen su meta con evidencia automatizada o medida; una espera una medición
-humana (usabilidad, en Med) y dos quedan parciales por brechas declaradas: la adecuación funcional
-(los RF que [plan_pruebas.md §8](plan_pruebas.md) no da en verde) y la compatibilidad (IFC real). Ninguna brecha es silenciosa: todas tienen dueño,
-causa y registro.
+Cuatro características están evaluadas con evidencia: fiabilidad, eficiencia de desempeño, mantenibilidad y
+seguridad. Portabilidad lo está para el instalador básico. Dos quedan en parte, por brechas declaradas: la adecuación
+funcional y la compatibilidad. La usabilidad espera a las personas de abril de 2027. Ninguna brecha queda sin
+declarar: cada una tiene su causa y su fecha, o dice que no la tiene.
+
+## 10. Lo corregido respecto de la versión F.2
+
+- **Streamlit:** la «UI multipágina» de §4 y la página «Escenarios de sensibilidad» de §1 eran de Streamlit, retirado
+  el 2026-10-21. Hoy la interfaz es React (`frontend-desktop/`), y la prueba de la precarga de RF-16 se retiró con
+  Streamlit.
+- **Visor 3D y three.js:** §7 los nombraba. El visor se retiró el 2026-10-19 y no queda ninguna mención.
+- **Perfil de seguridad «sin autenticación»:** era falso desde Sílice 0.8.0. Hoy hay cuentas con Argon2, sesiones,
+  roles por ruta, CSRF y claves de API (§7).
+- **RNF-19 «por medir»:** ahora lo mide la CI del instalador (107,2 MB; salud en 12,13 s).
+- **RNF-03 «1,17 s»:** medido hoy entre 2,16 y 2,65 s; sigue cumpliendo.
+- **RNF-11 «0,125 s»:** medido hoy en 0,074 s.
+- **Cifras remitidas a plan_pruebas §10:** esa sección registra la corrida de GC6 (2026-09-29, 1.167 casos); hoy son
+  16.357 pruebas colectadas.
+- **Enlaces a la corrida de CI del repositorio `tesis-apu-multidominio`:** el repositorio es hoy `EugenioRRijo/silice`;
+  los enlaces apuntan a corridas de ese repositorio.
+- **«Med» como fecha de la usabilidad:** la medición con personas está en abril de 2027 (Etapa 4 del plan maestro).
+- **RNF sin tratar:** la versión F.2 solo cubría RNF-01 a RNF-10 y RNF-19. Se agregan RNF-11, RNF-12, RNF-13, RNF-14,
+  RNF-15, RNF-16, RNF-17, RNF-18, RNF-20, RNF-21, RNF-22, RNF-23, RNF-25, RNF-28, RNF-29 y RNF-30. RNF-31 a RNF-37 son de
+  la cadena con IA, sin construir, y se evalúan al construirse.
+- **Métricas de mantenibilidad nuevas:** complejidad, módulos grandes, rutas al núcleo profundo, mypy, mutación,
+  cobertura por paquete y RF sin prueba (§5).
+
+## 11. Por confirmar y fuera de este informe
+
+**Por confirmar:**
+- La nota sobre ISO/IEC 25010:2023 entera (nombres, subcaracterísticas y su traducción), contra el texto de la norma.
+- La edición de la norma en [referencias.md](tesis/referencias.md) (línea 758), con sus datos bibliográficos.
+- Por qué RNF-03 tarda hoy más del doble que en agosto: repetir la medición con el equipo en reposo.
+- Qué instrumento de abril de 2027 cierra cada RNF de usabilidad (bloque B de RNF-10 y RNF-13 frente al SUS).
+- Si WebView2 abre conexiones fuera del equipo en un equipo con red (prueba V5).
+
+**Desactualizado en otros documentos** (se anota aquí; este cambio no los toca):
+- [plan_pruebas.md §8](plan_pruebas.md): el resumen dice «de los 42 RF, 40 en verde», pero RF-36 a RF-43 figuran como
+  «retirada con Streamlit» y la fila de RF-16 cita una prueba retirada.
+- [plan_pruebas.md §9](plan_pruebas.md): RNF-14, RNF-15 y RNF-18 siguen como «pendiente» o «planeado», y RNF-19 y
+  RNF-22 como «por medir», aunque hoy tienen guardia, script o medición.
+- [plan_pruebas.md §10](plan_pruebas.md): registra la corrida de GC6 del 2026-09-29.
+- [ERS.md:1271](ERS.md), RNF-18 (c): nombra `st.session_state`, de Streamlit.
+- [ESTADO.md §5](ESTADO.md): sitúa `RF_SIN_PRUEBA` en `tests/unit/test_arquitectura.py:2216`; hoy está en la línea 2219.
