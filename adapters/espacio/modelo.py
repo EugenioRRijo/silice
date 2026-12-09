@@ -8,7 +8,7 @@ colecciones son tuplas ordenadas por id para que dos espacios iguales en conteni
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 from enum import StrEnum
@@ -266,6 +266,34 @@ def _ordenado(filas: Iterable, clave: str = "id") -> tuple:
     return tuple(sorted(filas, key=lambda f: getattr(f, clave)))
 
 
+def _exigir_referencias_del_punto(
+    p: Punto,
+    ambientes: set[str],
+    fuentes: set[str],
+    circuitos: set[str],
+    exigir: Callable[[bool, str, str, str], None],
+) -> None:
+    quien = f"el punto {p.id!r}"
+    exigir(p.ambiente_id in ambientes, "un ambiente", quien, p.ambiente_id)
+    if p.fuente_id is not None:
+        exigir(p.fuente_id in fuentes, "una fuente", quien, p.fuente_id)
+    if p.circuito_id is not None:
+        exigir(p.circuito_id in circuitos, "un circuito", quien, p.circuito_id)
+
+
+def _exigir_referencias_del_recorrido(
+    r: Recorrido,
+    puntos: set[str],
+    circuitos: set[str],
+    exigir: Callable[[bool, str, str, str], None],
+) -> None:
+    quien = f"el recorrido {r.id!r}"
+    if r.punto_id is not None:
+        exigir(r.punto_id in puntos, "un punto", quien, r.punto_id)
+    if r.circuito_id is not None:
+        exigir(r.circuito_id in circuitos, "un circuito", quien, r.circuito_id)
+
+
 @dataclass(frozen=True, slots=True)
 class Espacio:
     """El modelo espacial de una versión de presupuesto. Vacío por defecto (FR-1)."""
@@ -325,21 +353,12 @@ class Espacio:
         for f in self.fuentes:
             exigir(f.ambiente_id in ambientes, "un ambiente", f"la fuente {f.id!r}", f.ambiente_id)
         for p in self.puntos:
-            quien = f"el punto {p.id!r}"
-            exigir(p.ambiente_id in ambientes, "un ambiente", quien, p.ambiente_id)
-            if p.fuente_id is not None:
-                exigir(p.fuente_id in fuentes, "una fuente", quien, p.fuente_id)
-            if p.circuito_id is not None:
-                exigir(p.circuito_id in circuitos, "un circuito", quien, p.circuito_id)
+            _exigir_referencias_del_punto(p, ambientes, fuentes, circuitos, exigir)
         for c in self.circuitos:
             for pid in c.orden:
                 exigir(pid in puntos, "un punto", f"el circuito {c.id!r}", pid)
         for r in self.recorridos:
-            quien = f"el recorrido {r.id!r}"
-            if r.punto_id is not None:
-                exigir(r.punto_id in puntos, "un punto", quien, r.punto_id)
-            if r.circuito_id is not None:
-                exigir(r.circuito_id in circuitos, "un circuito", quien, r.circuito_id)
+            _exigir_referencias_del_recorrido(r, puntos, circuitos, exigir)
 
     def validar(self) -> list[tuple[str, str]]:
         """Pares `(clave_esp, mensaje)` de las filas fuera de su ambiente (tolerancia de §6.1).
