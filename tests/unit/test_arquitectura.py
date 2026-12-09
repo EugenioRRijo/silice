@@ -1241,6 +1241,17 @@ def test_las_rutas_no_entran_al_nucleo_por_dentro_ve_la_falta(tmp_path):
 PAQUETES_DEL_PROGRAMA = PAQUETES_INTERNOS - {"tests", "scripts"}
 
 
+def _sacar_componente(pila: list[str], en_pila: set[str], nodo: str) -> set[str]:
+    """Saca de la pila de Tarjan los nodos del componente cuya raiz es `nodo`."""
+    componente = set()
+    while True:
+        miembro = pila.pop()
+        en_pila.discard(miembro)
+        componente.add(miembro)
+        if miembro == nodo:
+            return componente
+
+
 def _componentes_fuertes(grafo: dict[str, set[str]]) -> list[frozenset[str]]:
     """Componentes fuertemente conexos de dos o mas nodos (Tarjan, iterativo: sin recursion)."""
     indice: dict[str, int] = {}
@@ -1265,13 +1276,7 @@ def _componentes_fuertes(grafo: dict[str, set[str]]) -> list[frozenset[str]]:
                     padre = trabajo[-1][0]
                     enlace[padre] = min(enlace[padre], enlace[nodo])
                 if enlace[nodo] == indice[nodo]:
-                    componente = set()
-                    while True:
-                        miembro = pila.pop()
-                        en_pila.discard(miembro)
-                        componente.add(miembro)
-                        if miembro == nodo:
-                            break
+                    componente = _sacar_componente(pila, en_pila, nodo)
                     if len(componente) > 1:
                         componentes.append(frozenset(componente))
             elif vecino not in indice:
@@ -2558,44 +2563,59 @@ def _es_cabecera_de_cache(valor: object) -> bool:
     )
 
 
+def _importar_modulo(nombre: str) -> object | None:
+    """El modulo `nombre` importado, o `None` si no se puede importar."""
+    import importlib
+
+    try:
+        return importlib.import_module(nombre)
+    except ImportError:
+        return None
+
+
+def _registrar_import(nodo: ast.Import, hallados: dict[str, object]) -> None:
+    """`import a.b.c` -> `a`, `a.b` y `a.b.c`; `import a.b.c as m` -> `m`."""
+    import importlib
+
+    for alias in nodo.names:
+        modulo = _importar_modulo(alias.name)
+        if modulo is None:
+            continue
+        if alias.asname:
+            hallados[alias.asname] = modulo
+            continue
+        partes = alias.name.split(".")
+        for cuantas in range(1, len(partes) + 1):
+            prefijo = ".".join(partes[:cuantas])
+            hallados[prefijo] = importlib.import_module(prefijo)
+
+
+def _registrar_import_desde(nodo: ast.ImportFrom, hallados: dict[str, object]) -> None:
+    """`from x import y`: `y` como atributo de `x` o, si no lo es, como su submodulo."""
+    origen = _importar_modulo(str(nodo.module))
+    if origen is None:
+        return
+    for alias in nodo.names:
+        nombre = alias.asname or alias.name
+        if hasattr(origen, alias.name):
+            hallados[nombre] = getattr(origen, alias.name)
+            continue
+        submodulo = _importar_modulo(f"{nodo.module}.{alias.name}")
+        if submodulo is not None:
+            hallados[nombre] = submodulo
+
+
 def _importados(arbol: ast.Module) -> dict[str, object]:
     """Nombre local -> objeto, de cada `from x import y` absoluto del modulo que se puede
     resolver (`y` como atributo de `x` o como su submodulo), y de cada `import a.b.c` (como
     `a`, `a.b` y `a.b.c`) o `import a.b.c as m` (como `m`) (DS-50). Lo que no se importa se
     ignora."""
-    import importlib
-
     hallados: dict[str, object] = {}
     for nodo in ast.walk(arbol):
         if isinstance(nodo, ast.Import):
-            for alias in nodo.names:
-                try:
-                    modulo = importlib.import_module(alias.name)
-                except ImportError:
-                    continue
-                if alias.asname:
-                    hallados[alias.asname] = modulo
-                    continue
-                partes = alias.name.split(".")
-                for cuantas in range(1, len(partes) + 1):
-                    prefijo = ".".join(partes[:cuantas])
-                    hallados[prefijo] = importlib.import_module(prefijo)
-            continue
-        if not (isinstance(nodo, ast.ImportFrom) and nodo.module and not nodo.level):
-            continue
-        try:
-            origen = importlib.import_module(nodo.module)
-        except ImportError:
-            continue
-        for alias in nodo.names:
-            nombre = alias.asname or alias.name
-            if hasattr(origen, alias.name):
-                hallados[nombre] = getattr(origen, alias.name)
-            else:
-                try:
-                    hallados[nombre] = importlib.import_module(f"{nodo.module}.{alias.name}")
-                except ImportError:
-                    continue
+            _registrar_import(nodo, hallados)
+        elif isinstance(nodo, ast.ImportFrom) and nodo.module and not nodo.level:
+            _registrar_import_desde(nodo, hallados)
     return hallados
 
 
