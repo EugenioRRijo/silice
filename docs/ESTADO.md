@@ -29,7 +29,7 @@ Fusionado desde el 2026-12-06, de más reciente a más antiguo:
 | #216 | Validación, lote 6: trazabilidad (`RF_SIN_PRUEBA` de 31 a 18), con §8.0l «Números reservados sin requisito» y el hallazgo RF-168 | `285f8f8b` |
 | #215 | Validación, lote 5: complejidad de fixtures, guardias y scripts (de 53 a 41; `MODULOS_GRANDES` de 9 a 8) | `59ad9d48` |
 | #214 | Validación, lote 4: complejidad del lanzador, respaldo, protección, ventana y PDF (de 61 a 53). Se revirtieron los refactors de `adapters/espacio/{geometria,modelo,reglas}.py`, que están en `archivos_del_auditor` del congelado del experimento | `7fdf6f3d` |
-| #213 | Retiro de los restos del prototipo portable (RS5-12, decidida por Eugenio el 2026-12-08): `requirements.txt`, `INICIAR_PROTOTIPO.bat` y `scripts/crear_paquete_portable.ps1`; los vigila `tests/unit/test_arquitectura_retiro.py` | `3c0448ac` |
+| #213 | Retiro de los restos del prototipo portable (RS5-12, decidida el 2026-12-08): `requirements.txt`, `INICIAR_PROTOTIPO.bat` y `scripts/crear_paquete_portable.ps1`; los vigila `tests/unit/test_arquitectura_retiro.py` | `3c0448ac` |
 | #206, #207, #209, #208, #197 | Dependabot menores: knip 5.88.1, uvicorn 0.55.0, jsdom 30.1.3, @carbon/charts-react 1.27.27 y typescript-eslint 8.74.0 | `695bd9ee`, `a7aa4865`, `87f9b13f`, `9d09c666`, `fa4b915f` |
 | #204 | Esta página solo con lo técnico; plan maestro, tabla 5.1 y tarjeta de comprensión al día | `30cb6dbd` |
 | #203, #196 | Dependabot ignora también GPU, el SDK de IA y la paleta hasta la defensa; @carbon/charts 1.27.27 | `c26a7033`, `b9f3fb1e` |
@@ -89,9 +89,9 @@ y #212, que solo cambiaban `requirements.txt`, se cerraron sin fusionar. El lote
 | `feature/auditoria-tutor-ci` (`dc9e4ab5`; solo local) | R8 (Actions fijadas por SHA y vigilancia de dependencias) y la CI de R13 | Contenida en `main` (#166, `5197bb16`) |
 
 **Worktrees:**
-- `.worktrees/sf`: hoy en `feature/validacion-mypy-api` (`f2a57283`), el lote 12 en curso; no contenida en `main`.
-- `.worktrees/tanda`: hoy en `docs/estado-ronda-3` (`a2f82669`), la actualización de esta página.
-- Los datos de los worktrees retirados el 2026-12-02 están fuera del repositorio, en la carpeta local de Eugenio.
+- `.worktrees/sf`: hoy en `feature/validacion-mypy-api`, el lote 12 en curso; no contenida en `main`.
+- `.worktrees/tanda`: hoy en `docs/estado-ronda-3`, la actualización de esta página.
+- Los datos de los worktrees retirados el 2026-12-02 están fuera del repositorio, en una carpeta local.
 
 **Ramas contenidas en `main`** (su trabajo está en `main`; se pueden borrar sin perder nada):
 - **En `main` (10):** `docs/plan-f6`, `feature/f6-t7-cartera`, `feature/integracion-fases`, `feature/lector-topes`, `feature/manual-f4`, `feature/tanda-2026-11-12`, `feature/tanda-detalles`, `feature/ventana-v4`, `feature/vial-16c` y `fix/ventana-arbitro`.
@@ -102,7 +102,7 @@ y #212, que solo cambiaban `requirements.txt`, se cerraron sin fusionar. El lote
 
 - **Mutación:** pasadas 1 y 2 en `core/costing/` y `core/verification/` cerradas en #192 (§5).
 - **Validación, ronda 3:** los lotes 4 a 11 están fusionados (#214 a #221). Quedan:
-  - **Lote 12, en curso** (`feature/validacion-mypy-api`, `f2a57283`, en `.worktrees/sf`; sin PR ni fusión). Mete `api/` entero en mypy estricto; solo queda fuera `api.rutas.libros`, sellado. Ya pasó revisión y se corrigen sus menores.
+  - **Lote 12, en curso** (`feature/validacion-mypy-api`, en `.worktrees/sf`; sin PR ni fusión). Mete `api/` entero en mypy estricto; solo queda fuera `api.rutas.libros`, sellado. Ya pasó revisión y se corrigen sus menores.
   - **mypy estricto fuera de `api/`:** `aplicacion/` tiene 295 errores y `core/` tiene 160 (con expediente). Medido el 2026-12-09 con `uv run mypy aplicacion` y `uv run mypy core`.
   - **Complejidad fuera de `adapters/espacio/`:** lo que falta, por encima de 10, está en `operacion/lanzador.py`, y `adapters/espacio/` espera al próximo re-congelado (§7).
 - **Trazabilidad:** 17 requisitos sin fila en el plan de pruebas (RF-226 a RF-242, la cadena con IA, que tendrá fila al construirse).
@@ -140,7 +140,7 @@ y #212, que solo cambiaban `requirements.txt`, se cerraron sin fusionar. El lote
 
 - El denominador de `precios` pasa de 26 a 37. La causa esperada es que las pruebas nuevas ejecutan líneas de `core/verification/precios.py` que antes no corrían, porque la herramienta solo genera mutantes en líneas ejecutadas; no se contó mutante por mutante. Por eso las dos pasadas no comparten denominador.
 - Hay 3 sobrevivientes equivalentes, revisados a mano, que no cambian ningún resultado: `core/verification/reglas.py:456`, `core/verification/reglas.py:714` y `core/verification/texto.py:224` (este último solo para decimales ≥ 0). El denominador no descuenta equivalentes, así que la cifra es una cota inferior ([esqueleto de resultados](tesis/2026-11-23-esqueleto-capitulo-resultados.md), Tabla 5.1).
-- El informe de mutación y sus registros viven fuera del repositorio, en la carpeta local de Eugenio. El repositorio solo guarda las pruebas.
+- El informe de mutación y sus registros viven fuera del repositorio, en una carpeta local. El repositorio solo guarda las pruebas.
 
 ## 6. Reglas de trabajo de los agentes
 
@@ -154,7 +154,7 @@ y #212, que solo cambiaban `requirements.txt`, se cerraron sin fusionar. El lote
   - `cd frontend-desktop; npm run lint; npx vitest run --maxWorkers=3`
 - **Los datos reales no van al repositorio** (NORMAS §1). Las pruebas usan casos construidos.
 - **Coma decimal y punto de miles** en toda entrada y salida numérica.
-- **Fusión:** Claude abre cada PR y lo fusiona en `main` solo con la CI en verde, avisando a Eugenio antes de cada fusión. El trabajo nuevo vive en ramas `feature/*`, con su PR.
+- **Fusión:** Claude abre cada PR y lo fusiona en `main` solo con la CI en verde, con aviso previo a cada fusión ([AGENTS.md](../AGENTS.md)). El trabajo nuevo vive en ramas `feature/*`, con su PR.
 - **Antigravity** trabaja en solo lectura por defecto (`.claude/agents/silice-antigravity.md`, `scripts/mcp_antigravity.py`, `.mcp.json`). Sus permisos viven fuera del repositorio.
 
 ## 7. Deuda técnica conocida y lo siguiente técnico
@@ -172,7 +172,7 @@ y #212, que solo cambiaban `requirements.txt`, se cerraron sin fusionar. El lote
 - **Tildes para el próximo re-congelado.** La nota que las anotaba no consta en el acta del re-congelado ni en #189: hay que revisar las tildes de `aplicacion/hoja/` antes del siguiente re-congelado. La referencia antigua a la línea 422 de `aplicacion/hoja.py` ya no vale, porque el archivo se partió (#189).
 - **Auditoría técnica, copias y R14 y R15:** preparar las copias v2 del SQL propuesto y del documento al tutor (H01, H04 y H05) es una tarea técnica pendiente. R14 y R15 van después de defender.
 - **D-1 pendiente:** la tarea 26 (TLS en la red local y cookie `Secure`) hay que probarla en la ventana real del programa. La tarea 17 está en parte: `scripts/medicion_ia` sigue fuera de `[tool.mypy] files`.
-- **Ventana de escritorio:** RNF-08 y RF-98 dicen «0 conexiones salientes», pero WebView2 abre conexiones a servicios de Microsoft ([bitácora V0](bitacora/2026-11-06-ventana-v0.md)). RF-98 mide la ventana, y la excepción no está declarada en el ERS. La prueba de la ventana (V5) va en el equipo de Eugenio y en el de la empresa.
+- **Ventana de escritorio:** RNF-08 y RF-98 dicen «0 conexiones salientes», pero WebView2 abre conexiones a servicios de Microsoft ([bitácora V0](bitacora/2026-11-06-ventana-v0.md)). RF-98 mide la ventana, y la excepción no está declarada en el ERS. La prueba de la ventana (V5) se hace a mano en un equipo real, fuera de la CI.
 - **`aplicacion/revision.py`:** 999 líneas (comprobado el 2026-12-09, sin cambios). La guardia tiene tope en 1.000; conviene partirlo antes del siguiente cambio.
 - **Front, después de medir:** el [plan del front tras medir](planes/2026-11-25-plan-front-tras-medir.md) (unos 170 hallazgos de cinco auditorías) y lo que la rama del front dejó para después: B1-11; B1-12, solo si editar una celda con 500 filas tarda más de 200 ms; el plazo «Responder antes del» en las notificaciones; el código por correo (SMTP, C9b); una familia propia para cada insumo; y los gráficos de Riesgo, Mercado histórico y Producción en oscuro.
 - **Mejoras anotadas, sin fecha:**
