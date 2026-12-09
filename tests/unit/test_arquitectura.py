@@ -1790,7 +1790,6 @@ MODULOS_GRANDES: dict[str, int] = {
     "scripts/fusion_verificar.py": 2081,
     "adapters/hoja_empresa/pdf.py": 1388,
     "adapters/hoja_empresa/escritor/calculos.py": 1317,
-    "scripts/probar_precios_maprex.py": 1222,
     "api/esquemas_hoja.py": 1042,
     "aplicacion/hoja_vista.py": 1033,
 }
