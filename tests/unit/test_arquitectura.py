@@ -1785,8 +1785,6 @@ def _lineas_de_produccion(raiz: Path = RAIZ) -> dict[str, int]:
 #: Modulos que ya pasan del tope (2026-11-17, a802d728) -> sus lineas ese dia. Ninguno crece; la
 #: ola 4 los parte dejando una fachada que reexporta.
 MODULOS_GRANDES: dict[str, int] = {
-    # 2026-11-27: la capa del marco pasó a recorrido_marco.py.
-    "scripts/recorrido_ux_playwright.py": 2185,
     "adapters/hoja_empresa/pdf.py": 1388,
     "adapters/hoja_empresa/escritor/calculos.py": 1317,
     "api/esquemas_hoja.py": 1042,
