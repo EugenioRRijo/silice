@@ -57,6 +57,13 @@ editables en pantalla: el diseño (P-18) los daba por bloqueados. El rechazo lle
 
 D-3 de P-18 cerrada por Eugenio el 2026-12-09: bloquear la cabecera y confirmar la partida nueva; RF-168 cumplido. Lo construyó `feature/rf168-componer`: la descripción y la unidad de una partida elegida de la lista quedan de solo lectura, con su motivo, y un código tecleado sin elegir ni confirmar («Usar «X» como código») deja «Guardar composición» deshabilitado con el motivo a la vista. La fila de RF-168 está en `docs/plan_pruebas.md` §8.0k y `RF_SIN_PRUEBA` baja a 17 (solo la cadena con IA).
 
+Decisiones de alcance que el revisor pidió dejar escritas:
+
+- Con el código vacío, «Guardar composición» sigue habilitado: el «sin elegir» del ERS habla de un código escrito, y el servidor es la red de seguridad.
+- Un código que llega por `codigoInicial` (la URL `?codigo=` o el panel «Agregar partida») no se bloquea aunque la partida exista: ya viene decidido del paso anterior y el servidor protege con 422.
+- Corrección del revisor, mismo día: al volver al código de la partida elegida, el bloqueo restituye la descripción y la unidad del catálogo (antes podían quedar las que se escribieron entre tanto); un código tecleado que coincide con una partida ya devuelta por la búsqueda y se pulsa «Usar «X» como código» se elige como si fuera de la lista (cabecera del catálogo y bloqueada); y la región viva de la cabecera anuncia que la descripción y la unidad quedaron bloqueadas.
+- Deuda: un código tecleado que existe en el catálogo pero que la búsqueda aún no devolvió (no se abrió la lista) se confirma como partida nueva; si su cabecera difiere de la registrada, el servidor responde 422 al guardar. El diseño P-18 lo resolvía al salir del campo con `partida(codigo)`; no se hizo para no rediseñar.
+
 ## Lo que queda
 
 - RF-226 a RF-242 (cadena con IA, sin construir): 17. RF-168 se cerró el mismo día (arriba).
