@@ -12,9 +12,9 @@ proceso Uvicorn (`api.main:app`), según [ESTADO.md §1](ESTADO.md).
 **Qué cuenta como evidencia.** Cada afirmación cita una prueba (`archivo::prueba`), una guardia o un trinquete
 (`archivo:línea`), una cifra medida con su comando o un PR. Las cifras «medidas hoy» se tomaron el 2026-12-09 en el
 equipo de desarrollo (Windows 11, AMD64 de 16 núcleos, Python 3.13.13) sobre `77918efe`. Las cifras de la CI son de la
-corrida [48387878150](https://github.com/EugenioRRijo/silice/actions/runs/48387878150) (`main` en `560ea806`, fusión del
+corrida 48387878150 del repositorio `silice` (`main` en `560ea806`, fusión del
 PR #223, el mismo día) y de la corrida del instalador
-[48406423279](https://github.com/EugenioRRijo/silice/actions/runs/48406423279) (rama del lote 13B, PR #225).
+48406423279 (rama del lote 13B, PR #225). Las corridas se citan por su número: se abren en la pestaña Actions de `{owner}/{repo}`.
 
 **Por qué este informe sí registra cifras.** La versión F.2 remitía la suite y la cobertura a
 [plan_pruebas.md §10](plan_pruebas.md), que sigue registrando la corrida de la compuerta GC6 (2026-09-29). Hasta que
@@ -31,8 +31,10 @@ personas* (la meta exige personas y se mide en la Etapa 4 del
 La tesis usa el modelo de producto de **ISO/IEC 25010:2011**, de ocho características: la tabla de
 [ERS.md §3.3](ERS.md) (líneas 1252 a 1275) organiza los RNF en Adecuación funcional, Fiabilidad, Eficiencia de
 desempeño, Usabilidad, Mantenibilidad, Portabilidad, Seguridad y Compatibilidad, y este informe conserva esas ocho.
-La edición no está escrita en ningún documento: se deduce de esa estructura, y la entrada de la norma en
-[referencias.md](tesis/referencias.md) (línea 758) sigue «pendiente», con la edición por verificar.
+La edición la nombra la especificación de la 1.0.0
+([2026-10-11-silice-s5-producto-instalador-design.md:239](especificaciones/2026-10-11-silice-s5-producto-instalador-design.md)):
+«Se usan los nombres de la edición de 2011». La entrada de la norma en [referencias.md](tesis/referencias.md)
+(línea 758) sigue «pendiente», con sus datos bibliográficos por verificar.
 
 **Nota sobre la revisión de 2023 (por confirmar).** El repositorio no contiene el texto de ISO/IEC 25010:2023; lo que
 sigue es de memoria y hay que confirmarlo contra la norma antes de citarlo en la tesis. La revisión pasa a nueve
@@ -79,8 +81,8 @@ Hoy:
   la cadena con IA (capacidades A y B), propuesta y sin construir. La guardia
   `tests/unit/test_arquitectura.py::test_todo_rf_tiene_fila_en_el_plan_de_pruebas` impide que aparezca otro RF sin fila.
   Bajó de 87 a 31 con el PR #185, a 18 con el #216 y a 17 con el #219.
-- **RF-16** sigue parcial: la persistencia de la partida creada desde una propuesta no existe (decisión D5, pendiente
-  del tutor). Además, la prueba de su precarga en pantalla se retiró con Streamlit (`plan_pruebas.md:177`).
+- **RF-16** sigue parcial: la persistencia de la partida creada desde una propuesta no existe
+  ([plan_pruebas.md:208-209](plan_pruebas.md)). Además, la prueba de su precarga en pantalla se retiró con Streamlit (`plan_pruebas.md:177`).
 - **RF-20** (diferencial de UC-04) sigue no implementado y declarado en limitaciones (`plan_pruebas.md`, fila RF-20).
 - La página de escenarios de UC-08 ya no es de Streamlit: es `frontend-desktop/src/paginas/escenarios/index.tsx`.
 
@@ -102,7 +104,7 @@ resultado: `tests/integration/test_persistencia.py::test_precios_se_reconstruyen
 `tests/integration/test_actualizacion_precios.py::test_el_presupuesto_anterior_sigue_reconstruyendose_a_su_fecha`
 (línea 459). Todo lo estocástico fija semilla.
 
-**Sin conexión (RNF-14).** Toda la suite corre bajo una guardia de red única que solo admite 127.0.0.1 y ::1
+**Sin conexión (RNF-14).** Toda la suite corre bajo una guardia de red única que solo admite 127.0.0.1, ::1 y `localhost`
 (`tests/conftest.py:29` y `:219`); la comprueban `tests/unit/test_guardia_red.py::test_una_conexion_fuera_del_equipo_falla_con_un_error_claro`
 (línea 33) y `::test_un_intento_tragado_queda_registrado_y_falla_la_sesion` (línea 55). La CI la corre con
 `HF_HUB_OFFLINE=1` (`.github/workflows/ci.yml:108`).
@@ -165,8 +167,14 @@ operable con teclado y lector de pantalla, [ERS.md:1669](ERS.md)) y RNF-30 (la a
 - **Operabilidad y accesibilidad del autocompletado (RNF-29):** pruebas de la interfaz en
   `frontend-desktop/src/comun/CampoConBusqueda.test.tsx` y `CampoConBusquedaEnCelda.test.tsx` (combobox ARIA y teclado).
 - **Protección contra errores del usuario:** un código de partida escrito sin elegir ni confirmar no se guarda en
-  Componer (RF-168, PR #219); la ayuda y «Empiece aquí» tienen sus pruebas en
-  `frontend-desktop/src/comun/ayuda/catalogo.test.ts` y `empiezaAqui.test.ts` (RF-185 a RF-189).
+  Componer (RF-168, PR #219: `frontend-desktop/src/paginas/componer/ComponerPartida.test.tsx`). La ayuda tiene una
+  prueba por requisito en `frontend-desktop/src/`:
+  - RF-185, el «¿Qué es esto?» de cada pantalla: `comun/ayuda/AyudaDeLaPantalla.test.tsx` y `comun/ayuda/catalogo.test.ts`;
+  - RF-186 (guías) y RF-187 (glosario): `comun/ayuda/catalogo.test.ts`, y para RF-187 también
+    `comun/ayuda/glosarioSinCifrasAjenas.test.ts`;
+  - RF-188, «Empiece aquí»: `comun/ayuda/empiezaAqui.test.ts` y `paginas/inicio/VistaGeneral.test.tsx`;
+  - RF-189, enlaces con `?tema=` y aviso de cambios sin guardar: `paginas/acerca/Acerca.test.tsx` y
+    `comun/ayuda/EnlaceDeAyuda.test.tsx`.
 - **Reconocibilidad:** la versión que se medirá con personas está fijada en la marca `medicion-v1`
   ([ESTADO.md §2](ESTADO.md)) y no cambia.
 
@@ -195,10 +203,10 @@ operable con teclado y lector de pantalla, [ERS.md:1669](ERS.md)) y RNF-30 (la a
 
 | Métrica | Valor de hoy | Cómo se obtuvo | Dónde se vigila |
 |---|---|---|---|
-| Funciones con complejidad ciclomática mayor que 10 | **40**; ninguna del producto por encima de 20 | `uv run python scripts/trinquete_complejidad.py` → «trinquete de complejidad: OK, 40 funciones por encima de 10» | `scripts/trinquete_complejidad.json`; CI, `.github/workflows/ci.yml:53-54`. Bajó de 118 (2026-12-06) en los PR #187, #188, #190, #214, #215 y #221 |
-| Módulos del producto de más de 1.000 líneas | **0** | `MODULOS_GRANDES` vacío (`tests/unit/test_arquitectura.py:1784`) | `tests/unit/test_arquitectura.py::test_ningun_modulo_pasa_del_tope` (línea 1789); era 9 antes de los PR #220 y #221 |
+| Funciones con complejidad ciclomática mayor que 10 | **40**; ninguna del producto por encima de 20 | `uv run python scripts/trinquete_complejidad.py` → «trinquete de complejidad: OK, 40 funciones por encima de 10» | `scripts/trinquete_complejidad.json`; CI, `.github/workflows/ci.yml:53-54`. Bajó de 118 a 61 con los PR #187, #188 y #190, cerrados en el #191 (2026-12-07), y de 61 a 40 con los #214, #215 y #221 |
+| Módulos del producto de más de 1.000 líneas | **0** | `MODULOS_GRANDES` vacío (`tests/unit/test_arquitectura.py:1784`) | `tests/unit/test_arquitectura.py::test_ningun_modulo_pasa_del_tope` (línea 1789); era 9 antes del PR #215, que la bajó a 8; el #220 la bajó a 4 y el #221 a 0 |
 | Rutas de la API que entran al núcleo profundo | **0** | `NUCLEO_PROFUNDO_EN_RUTAS` vacío (`tests/unit/test_arquitectura.py:1085`) | `::test_las_rutas_no_entran_al_nucleo_por_dentro` (línea 1167); era 21 antes del PR #218 |
-| mypy estricto | **0 errores en 271 archivos** de `aplicacion`, `api` y `seguridad` | `uv run mypy` → «Success: no issues found in 271 source files» | `[tool.mypy]` de `pyproject.toml:68-72`; CI, `.github/workflows/ci.yml:152-154` |
+| mypy estricto | **0 errores en 271 archivos** de `aplicacion`, `api` y `seguridad`, con `ignore_errors` en 9 módulos: `api.rutas.libros` y cinco de `aplicacion/hoja/`, sellados, y tres de `aplicacion/composicion/`, congelados | `uv run mypy` → «Success: no issues found in 271 source files» | `[tool.mypy]` de `pyproject.toml:68-72`; CI, `.github/workflows/ci.yml:152-154` |
 | Excepciones de mypy | `api.rutas.libros` (sellado); cinco módulos sellados de `aplicacion/hoja/`; tres congelados de `aplicacion/composicion/`; y `openpyxl`, `defusedxml`, `pandas` y `reportlab`, sin tipos | `pyproject.toml:78-127`, cada una con su porqué y su fin | `tests/unit/test_mypy_estricto.py::test_las_excepciones_de_mypy_solo_se_achican` (línea 88) |
 | Mutantes detectados en `core/costing/` y `core/verification/` | **98,6 %** (209 de 212) | pasada 2 con la herramienta `mutator`, PR #192; no se volvió a correr hoy. El informe de la herramienta vive fuera del repositorio | [ESTADO.md §5](ESTADO.md); pruebas en `tests/unit/test_*_mutantes.py` |
 | RF sin fila de prueba | **17** de 221 | `RF_SIN_PRUEBA` (`tests/unit/test_arquitectura.py:2219`) | §1 |
@@ -249,7 +257,7 @@ En la corrida 48387878150, las cinco máquinas de pruebas terminaron en verde.
 cada PR que toca el instalador, la operación, la interfaz, las migraciones o las dependencias (líneas 16 a 24), y en
 cada etiqueta de versión. En la corrida 48406423279 (perfil básico):
 - tamaño 107,2 MB de 150 MB (cumple);
-- instalación silenciosa en una ruta con espacios y acentos (paso 2);
+- instalación silenciosa en una ruta con espacios y ñ (paso 2);
 - la salud respondió 200 en **12,13 s** (umbral 60 s en la CI) y, con la ventana, en 7,6 s;
 - la prueba de humo terminó con «Fallos: 0».
 
@@ -286,11 +294,11 @@ báscula, [ERS.md:1582](ERS.md)) y RNF-28 (el libro auditado no se conserva, [ER
 | **Entrada hostil de PDF** (RNF-21) | Tope de 60 páginas (`adapters/hoja_empresa/pdf.py:88`), contadas aunque el PDF mienta | `tests/unit/test_hoja_empresa_pdf.py::test_rnf21_sesenta_paginas_pasan_y_sesenta_y_una_no` (línea 680), `::test_rnf21_las_paginas_se_cuentan_aunque_el_count_mienta` (689) |
 | **El libro auditado no se conserva** (RNF-28) | Del libro y del PDF solo quedan el nombre sin ruta y su SHA-256 | `tests/integration/test_migracion_auditoria_libro.py`, `tests/integration/test_historial_auditorias.py` |
 | **Exportes sin fórmulas** (RNF-12) | Un texto que empieza como fórmula sale neutralizado | `tests/unit/test_escenarios_csv.py::test_el_csv_neutraliza_dentro_los_nombres_que_empiezan_como_formula` (línea 75); `tests/integration/test_api_ola2_seguridad.py::test_el_csv_neutraliza_los_nombres_que_empiezan_como_formula` (151); las pruebas de `tests/unit/test_excel_m1.py` que cita [plan_pruebas.md §9](plan_pruebas.md) |
-| **CSP y cabeceras** (RNF-22) | `default-src 'self'`, `script-src 'self'`, `connect-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, más `nosniff` y `no-referrer` (`api/interfaz.py:44-62`). El `dist` no contiene URL a otro anfitrión | `tests/unit/test_api_interfaz.py::test_app_sirve_index_con_csp` (línea 79), `::test_app_no_sale_de_su_carpeta` (113); `npm run dist` y `npm run licencias` en la CI (`.github/workflows/ci.yml:233` y `:251`) |
+| **CSP y cabeceras** (RNF-22) | `default-src 'self'`, `script-src 'self'`, `connect-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, más `nosniff` y `no-referrer` (`api/interfaz.py:44-62`). El `dist` no contiene URL a otro anfitrión | `tests/unit/test_api_interfaz.py::test_app_sirve_index_con_csp` (línea 79), `::test_app_no_sale_de_su_carpeta` (113); `npm run licencias` y `npm run dist` en la CI (`.github/workflows/ci.yml:233` y `:251`) |
 | **Clave de IA** (RNF-18) | Nunca aparece en la base, en los registros ni en los errores; la pantalla la muestra enmascarada; el anfitrión local se decide por la IP resuelta | `tests/integration/test_clave_ia_nunca_aparece.py::test_la_clave_no_aparece_en_ningun_destino` (línea 112); `tests/unit/test_api_admin_asistente.py::test_la_clave_registrada_se_ve_solo_enmascarada` (222); `tests/unit/test_asistente_ollama.py::test_el_bucle_local_se_decide_por_la_ip_resuelta_y_no_por_el_nombre` (50) |
 | **Integridad del paquete** | Firma Ed25519 por empresa (`seguridad/firma.py`); un byte cambiado da «alterado» | `tests/unit/test_paquete_verificar.py::test_un_byte_cambiado_en_el_presupuesto_sin_tocar_el_manifiesto_es_alterado` (línea 150) |
 | **Ninguna conexión saliente** (RNF-08) | La suite corre bajo la guardia de red (§2). La humo del instalador muestrea las conexiones del programa instalado | corrida 48406423279, paso 9: «el muestreo no vio conexiones ajenas del python.exe de {app} (0)» |
-| **Credenciales versionadas** (RNF-08) | 0 | `git grep` de patrones de claves conocidas (de Anthropic, AWS, GitHub y Google, y bloques `PRIVATE KEY`): solo aparecen claves de prueba inventadas, en `tests/` y en planes cerrados |
+| **Credenciales versionadas** (RNF-08) | 0 | `git grep` de patrones de claves conocidas (de Anthropic, AWS, GitHub y Google, y bloques `PRIVATE KEY`). Lo que aparece no es una credencial: claves ficticias de prueba en `tests/`, en `frontend-desktop/src/paginas/administracion/Asistente.test.tsx:31` y en planes cerrados de la raíz, y el prefijo `sk-ant-` que el código usa para detectar y ocultar claves (`asistente/clave.py`, `asistente/orquestador.py`, `asistente/privacidad.py` y `operacion/registro.py`) y que nombran algunos documentos de `docs/` |
 
 **Subcaracterísticas.** Confidencialidad: cifrado, clave de IA, bucle local, RNF-28. Integridad: firma del paquete,
 CSRF, exportes sin fórmulas, guardia de libros. No repudio: firma Ed25519 por empresa. Responsabilidad: lo hecho con una
@@ -344,7 +352,7 @@ es la entrada tabular.
 | Portabilidad | evaluada con evidencia (perfil básico); el completo, en parte | suite en Ubuntu y Windows en cada PR; humo del instalador con «Fallos: 0» y salud en 12,13 s |
 | Seguridad | evaluada con evidencia, con riesgos residuales | `tests/unit/test_api_proteccion.py`, `tests/unit/test_api_acceso_por_ruta.py:524`, `tests/unit/test_secretos.py`, `tests/unit/test_hoja_empresa_guardia.py`, `tests/integration/test_clave_ia_nunca_aparece.py:112` |
 | Compatibilidad | evaluada en parte | IFC exacto contra un modelo programático (`tests/unit/test_adapter_civil_ifc.py:15`); faltan los IFC de dos modeladores |
-| Seguridad física (solo en la revisión de 2023) | no aplica en la edición que usa la tesis | ver «Norma y versión» (por confirmar) |
+| Seguridad física (solo en la revisión de 2023) | no aplica: la edición 2011 que usa la tesis no la tiene; en la de 2023 sería «no aplica» o evidencia indirecta (por confirmar) | ver «Norma y versión» |
 
 Cuatro características están evaluadas con evidencia: fiabilidad, eficiencia de desempeño, mantenibilidad y
 seguridad. Portabilidad lo está para el instalador básico. Dos quedan en parte, por brechas declaradas: la adecuación
@@ -364,8 +372,8 @@ declarar: cada una tiene su causa y su fecha, o dice que no la tiene.
 - **RNF-11 «0,125 s»:** medido hoy en 0,074 s.
 - **Cifras remitidas a plan_pruebas §10:** esa sección registra la corrida de GC6 (2026-09-29, 1.167 casos); hoy son
   16.357 pruebas colectadas.
-- **Enlaces a la corrida de CI del repositorio `tesis-apu-multidominio`:** el repositorio es hoy `EugenioRRijo/silice`;
-  los enlaces apuntan a corridas de ese repositorio.
+- **Enlaces a corridas de CI del repositorio anterior:** el repositorio se renombró a `silice`; las corridas se citan
+  ahora solo por su número.
 - **«Med» como fecha de la usabilidad:** la medición con personas está en abril de 2027 (Etapa 4 del plan maestro).
 - **RNF sin tratar:** la versión F.2 solo cubría RNF-01 a RNF-10 y RNF-19. Se agregan RNF-11, RNF-12, RNF-13, RNF-14,
   RNF-15, RNF-16, RNF-17, RNF-18, RNF-20, RNF-21, RNF-22, RNF-23, RNF-25, RNF-28, RNF-29 y RNF-30. RNF-31 a RNF-37 son de
@@ -390,3 +398,5 @@ declarar: cada una tiene su causa y su fecha, o dice que no la tiene.
 - [plan_pruebas.md §10](plan_pruebas.md): registra la corrida de GC6 del 2026-09-29.
 - [ERS.md:1271](ERS.md), RNF-18 (c): nombra `st.session_state`, de Streamlit.
 - [ESTADO.md §5](ESTADO.md): sitúa `RF_SIN_PRUEBA` en `tests/unit/test_arquitectura.py:2216`; hoy está en la línea 2219.
+- `scripts/medir_rnf11.py`: su docstring dice que `scripts/_salida_rnf11.json` está ignorado por git, pero el archivo
+  está versionado y cada medición local lo reescribe.
