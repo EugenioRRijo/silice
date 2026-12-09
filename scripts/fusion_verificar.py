@@ -118,6 +118,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
+from scripts.fusion_verificar_formulas import _resultados_posibles  # noqa: E402
 from scripts.meta_alpha import (  # noqa: E402
     Estado,
     Fila,
@@ -1179,99 +1180,6 @@ def _hojas_xml(z: zipfile.ZipFile) -> list[tuple[str, str]]:
     return hojas
 
 
-def _cierre_par(texto: str, abre: int) -> int | None:
-    """Índice del `)` que cierra el `(` de `texto[abre]`, saltando textos `"…"` y hojas `'…'`."""
-    nivel, k, comilla = 0, abre, ""
-    while k < len(texto):
-        ch = texto[k]
-        if comilla:
-            if ch == comilla:
-                if k + 1 < len(texto) and texto[k + 1] == comilla:
-                    k += 1  # comilla doblada
-                else:
-                    comilla = ""
-        elif ch in "\"'":
-            comilla = ch
-        elif ch == "(":
-            nivel += 1
-        elif ch == ")":
-            nivel -= 1
-            if nivel == 0:
-                return k
-        k += 1
-    return None
-
-
-def _partir_args(texto: str) -> list[str]:
-    """Argumentos de nivel superior de una llamada (separados por `,` o `;`)."""
-    args, nivel, inicio, k, comilla = [], 0, 0, 0, ""
-    while k < len(texto):
-        ch = texto[k]
-        if comilla:
-            if ch == comilla:
-                if k + 1 < len(texto) and texto[k + 1] == comilla:
-                    k += 1
-                else:
-                    comilla = ""
-        elif ch in "\"'":
-            comilla = ch
-        elif ch in "({":
-            nivel += 1
-        elif ch in ")}":
-            nivel -= 1
-        elif ch in ",;" and nivel == 0:
-            args.append(texto[inicio:k].strip())
-            inicio = k + 1
-        k += 1
-    args.append(texto[inicio:].strip())
-    return args
-
-
-def _ramas_if(a: list[str]) -> list[str]:
-    return a[1:3] if len(a) >= 3 else [*a[1:2], "FALSE"]
-
-
-def _ramas_switch(a: list[str]) -> list[str]:
-    resto = a[1:]
-    return [*resto[1::2], *([resto[-1]] if len(resto) % 2 == 1 else [])]
-
-
-#: Funciones cuyo resultado es uno de sus argumentos (las "ramas"): IF(c, si, no), IFERROR(x, e),
-#: IFNA(x, e), CHOOSE(i, a, b, …), IFS(c1, r1, c2, r2, …), SWITCH(x, v1, r1, …, [otro]).
-_RAMAS: dict[str, Callable[[list[str]], list[str]]] = {
-    "IF": _ramas_if,
-    "IFERROR": lambda a: a[:2],
-    "IFNA": lambda a: a[:2],
-    "CHOOSE": lambda a: a[1:],
-    "IFS": lambda a: a[1::2],
-    "SWITCH": _ramas_switch,
-}
-_RE_LLAMADA = re.compile(r"^(?:_xlfn\.|_xlws\.)?([A-Za-z][A-Za-z0-9.]*)\(")
-
-
-def _resultados_posibles(expr: str, profundidad: int = 0) -> list[str]:
-    """Las expresiones que una fórmula puede DEVOLVER, por su forma: se baja por las ramas de
-    IF/IFERROR/IFNA/CHOOSE/IFS/SWITCH y por los paréntesis que envuelven todo; lo que no es una
-    de esas formas es una hoja del árbol. Un `""` que solo aparece en una condición (`$B12=""`)
-    no es un resultado posible."""
-    e = expr.strip()
-    if e.startswith("="):
-        e = e[1:].strip()
-    while e.startswith("+"):
-        e = e[1:].strip()
-    if profundidad > 40 or not e:
-        return [e]
-    if e.startswith("(") and _cierre_par(e, 0) == len(e) - 1:
-        return _resultados_posibles(e[1:-1], profundidad + 1)
-    m = _RE_LLAMADA.match(e)
-    if m is not None and _cierre_par(e, m.end() - 1) == len(e) - 1:
-        ramas = _RAMAS.get(m.group(1).upper())
-        if ramas is not None:
-            args = _partir_args(e[m.end() : -1])
-            return [r for a in ramas(args) for r in _resultados_posibles(a, profundidad + 1)]
-    return [e]
-
-
 def _texto_vacio_original(datos: bytes) -> set[tuple[str, str]]:
     """(hoja normalizada, celda) del libro RECIBIDO cuyo valor guardado es texto vacío: cadena
     compartida vacía, `t="str"`/`inlineStr` sin texto (XML crudo, no openpyxl, que confunde
@@ -1303,13 +1211,11 @@ def _texto_vacio_original(datos: bytes) -> set[tuple[str, str]]:
     return salida
 
 
-def _d_valores_guardados(ev: Evaluacion) -> tuple[bool, str]:
-    """Cada `<c>` con `<f>` tiene `<v>`. Un `<v>` vacío es texto vacío: XlsxWriter escribe así un
-    resultado `""` (sin `t="str"`). Se acepta solo si la fórmula DEVUELVE texto vacío por su
-    forma: entre sus resultados posibles (`_resultados_posibles`, las ramas de IF/IFERROR/…) hay
-    un `""` literal, o una referencia pura a una celda que es texto vacío en el libro RECIBIDO o a
-    otra celda de la devolución ya aceptada (punto fijo). Un `""` que solo está en una condición
-    no cuenta. Un `<v>` vacío en cualquier otra fórmula es un valor que falta."""
+def _formulas_con_valor_vacio(
+    ev: Evaluacion,
+) -> tuple[int, dict[tuple[str, str], str], set[tuple[str, str]]]:
+    """Del libro devuelto: cuántas fórmulas hay, las que tienen `<v>` vacío o no lo tienen
+    (hoja, celda -> fórmula) y, de ellas, las que no tienen `<v>`."""
     total = 0
     vacias: dict[tuple[str, str], str] = {}  # (hoja, celda) -> fórmula, con <v> vacío o sin <v>
     sin_v: set[tuple[str, str]] = set()
@@ -1328,9 +1234,16 @@ def _d_valores_guardados(ev: Evaluacion) -> tuple[bool, str]:
                 vacias[celda] = f.text or ""
                 if v is None:
                     sin_v.add(celda)
-    vacio_original = _texto_vacio_original(ev.caso.datos)
-    resultados = {k: _resultados_posibles(f) for k, f in vacias.items() if k not in sin_v}
-    aceptadas = {k for k, rs in resultados.items() if '""' in rs}
+    return total, vacias, sin_v
+
+
+def _aceptar_por_referencia(
+    resultados: dict[tuple[str, str], list[str]],
+    aceptadas: set[tuple[str, str]],
+    vacio_original: set[tuple[str, str]],
+) -> int:
+    """Punto fijo: acepta la fórmula cuyo resultado es una referencia pura a una celda ya aceptada
+    o a un texto vacío del libro recibido; devuelve cuántas se aceptaron por el recibido."""
     por_original = 0
     cambio = True
     while cambio:
@@ -1348,6 +1261,22 @@ def _d_valores_guardados(ev: Evaluacion) -> tuple[bool, str]:
                     aceptadas.add(k)
                     cambio = True
                     break
+    return por_original
+
+
+def _d_valores_guardados(ev: Evaluacion) -> tuple[bool, str]:
+    """Cada `<c>` con `<f>` tiene `<v>`. Un `<v>` vacío es texto vacío: XlsxWriter escribe así un
+    resultado `""` (sin `t="str"`). Se acepta solo si la fórmula DEVUELVE texto vacío por su
+    forma: entre sus resultados posibles (`_resultados_posibles`, las ramas de IF/IFERROR/…) hay
+    un `""` literal, o una referencia pura a una celda que es texto vacío en el libro RECIBIDO o a
+    otra celda de la devolución ya aceptada (punto fijo). Un `""` que solo está en una condición
+    no cuenta. Un `<v>` vacío en cualquier otra fórmula es un valor que falta."""
+
+    total, vacias, sin_v = _formulas_con_valor_vacio(ev)
+    vacio_original = _texto_vacio_original(ev.caso.datos)
+    resultados = {k: _resultados_posibles(f) for k, f in vacias.items() if k not in sin_v}
+    aceptadas = {k for k, rs in resultados.items() if '""' in rs}
+    por_original = _aceptar_por_referencia(resultados, aceptadas, vacio_original)
     sin_valor = [f"{h}!{r}" for h, r in vacias if (h, r) not in aceptadas]
     return not sin_valor and total > 0, (
         f"{total - len(sin_valor)}/{total} formulas con valor guardado "
@@ -2040,11 +1969,8 @@ def _parsear_args(argv: list[str] | None) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = _parsear_args(argv)
-    if not args.carpeta.is_dir():
-        print(f"No existe la carpeta de libros: {args.carpeta}", file=sys.stderr)
-        return 2
+def _importar_proceso() -> tuple[Callable[..., Any], Callable[..., Any]] | None:
+    """`(devolver, procesar_libro)` de `fusion.proceso`, o None (con su aviso) si falta."""
     try:
         from fusion.proceso import devolver, procesar_libro
     except ImportError as e:
@@ -2052,7 +1978,13 @@ def main(argv: list[str] | None = None) -> int:
             f"Falta fusion.proceso: corre esto cuando V2 este integrada ({type(e).__name__}: {e}).",
             file=sys.stderr,
         )
-        return 2
+        return None
+    return devolver, procesar_libro
+
+
+def _cargar_expectativas(args: argparse.Namespace) -> Expectativas | None:
+    """Lee las expectativas; None (con su aviso) si `--congelar` apunta a una ruta versionable o
+    el archivo no es válido."""
     ruta_exp = args.expectativas or args.carpeta / "expectativas.json"
     if args.congelar and _versionable(ruta_exp):
         print(
@@ -2061,11 +1993,50 @@ def main(argv: list[str] | None = None) -> int:
             "repositorio o ignorala en .gitignore.",
             file=sys.stderr,
         )
-        return 2
+        return None
     try:
-        exp = _leer_expectativas(ruta_exp)
+        return _leer_expectativas(ruta_exp)
     except (ValueError, json.JSONDecodeError) as e:
         print(f"expectativas.json invalido: {e}", file=sys.stderr)
+        return None
+
+
+def _filas_de_la_corrida(
+    casos: Mapping[str, Caso],
+    evaluaciones: Sequence[Evaluacion],
+    pdfs: Sequence[PdfCarpeta],
+    args: argparse.Namespace,
+) -> list[Fila]:
+    """Las metas de la corrida: la presencia de cada libro, las de cada evaluación y las de PDF."""
+    filas: list[Fila] = []
+    for etiqueta in ETIQUETAS:
+        if etiqueta not in casos:
+            filas.append(
+                Fila(
+                    f"{etiqueta}.PRESENTE",
+                    f"Libro {etiqueta} en la carpeta",
+                    Estado.FALLA,
+                    "no se identifico en la carpeta",
+                )
+            )
+    for ev in evaluaciones:
+        filas.extend(_filas_de(ev))
+    filas.extend(_metas_pdf_entregados(pdfs))
+    filas.extend(_metas_pdf_simples(args.pdf_simple))
+    return filas
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parsear_args(argv)
+    if not args.carpeta.is_dir():
+        print(f"No existe la carpeta de libros: {args.carpeta}", file=sys.stderr)
+        return 2
+    proceso = _importar_proceso()
+    if proceso is None:
+        return 2
+    devolver, procesar_libro = proceso
+    exp = _cargar_expectativas(args)
+    if exp is None:
         return 2
 
     pdfs = _pdfs(args.carpeta, exp)
@@ -2094,21 +2065,7 @@ def main(argv: list[str] | None = None) -> int:
             f"conjunto de hallazgos congelado en {exp.ruta} (LOCAL; revisarlo a mano antes de "
             "usarlo como oraculo)"
         )
-    filas: list[Fila] = []
-    for etiqueta in ETIQUETAS:
-        if etiqueta not in casos:
-            filas.append(
-                Fila(
-                    f"{etiqueta}.PRESENTE",
-                    f"Libro {etiqueta} en la carpeta",
-                    Estado.FALLA,
-                    "no se identifico en la carpeta",
-                )
-            )
-    for ev in evaluaciones:
-        filas.extend(_filas_de(ev))
-    filas.extend(_metas_pdf_entregados(pdfs))
-    filas.extend(_metas_pdf_simples(args.pdf_simple))
+    filas = _filas_de_la_corrida(casos, evaluaciones, pdfs, args)
 
     prohibidos = _prohibidos(args.carpeta, evaluaciones)
     filas = [Fila(f.codigo, f.titulo, f.estado, _limpiar(f.evidencia, prohibidos)) for f in filas]
