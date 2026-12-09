@@ -1213,19 +1213,20 @@ def _de_donde_viene(archivo: Path, nombre: str) -> list[str]:
 
 def test_catalogo_incompleto_entra_a_la_api_por_una_sola_puerta():
     """Lote 8 (m3 de la revision de arquitectura, 2026-12-09): `api/` toma `CatalogoIncompleto` de
-    `aplicacion.errores` (RM-1), no de `core.catalog` ni de otro modulo de `aplicacion/` que lo
-    reexporte. Es la misma clase: los `except` y el manejador global no cambian."""
-    from aplicacion import errores
+    `aplicacion.errores_del_nucleo`, no de `core.catalog` ni de otro modulo de `aplicacion/` que lo
+    reexporte. Es la misma clase: los `except` y el manejador global no cambian. (No va en
+    `aplicacion.errores`: esta congelado como archivo del auditor del experimento.)"""
+    from aplicacion import errores_del_nucleo
     from core.catalog import CatalogoIncompleto
 
     otras = sorted(
         f"{_ruta(archivo)}: {modulo}"
         for archivo in sorted((RAIZ / "api").rglob("*.py"))
         for modulo in _de_donde_viene(archivo, "CatalogoIncompleto")
-        if modulo != "aplicacion.errores"
+        if modulo != "aplicacion.errores_del_nucleo"
     )
     assert otras == []
-    assert errores.CatalogoIncompleto is CatalogoIncompleto
+    assert errores_del_nucleo.CatalogoIncompleto is CatalogoIncompleto
 
 
 # --- Tarea 1.3: cero ciclos nuevos --------------------------------------------------------------

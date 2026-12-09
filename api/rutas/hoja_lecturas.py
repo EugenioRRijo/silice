@@ -71,7 +71,8 @@ from aplicacion import (
     hoja_lineas_apu,
     hoja_vista,
 )
-from aplicacion.errores import CatalogoIncompleto, HojaInvalida
+from aplicacion.errores import HojaInvalida
+from aplicacion.errores_del_nucleo import CatalogoIncompleto
 from aplicacion.hoja_catalogo import antes_y_despues_del_caso, moneda_del_proyecto
 from seguridad.permisos import Accion, permitido
 

@@ -36,7 +36,8 @@ Los mensajes que ve la persona van en `ReglaDeMercado` (lo escrito no cumple una
 `NoExiste` (lo pedido no está en la carpeta; la API lo da como 404); los demás `ValueError` son de
 programación y la API no muestra su texto. El piso de cobro lanza además `CatalogoIncompleto` (a
 la partida le falta un precio o su rendimiento en la lista para armar): la API lo toma de
-`aplicacion.errores` y lo da como 409 con su propio texto (lote 8 de validación, 2026-12-09).
+`aplicacion.errores_del_nucleo` y lo da como 409 con su propio texto (lote 8 de validación,
+2026-12-09).
 """
 
 from __future__ import annotations

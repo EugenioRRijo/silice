@@ -45,7 +45,8 @@ from api.rutas.hoja import (
 )
 from api.sin_eco import sin_eco
 from aplicacion import hoja_versiones
-from aplicacion.errores import CatalogoIncompleto, HojaInvalida
+from aplicacion.errores import HojaInvalida
+from aplicacion.errores_del_nucleo import CatalogoIncompleto
 from aplicacion.hoja_versiones import ProyectoInexistente, VersionInexistente, VersionNueva
 
 router = APIRouter(prefix="/v1/hoja", tags=["hoja"], route_class=_RutaHoja)

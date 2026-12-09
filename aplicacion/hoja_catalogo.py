@@ -12,8 +12,8 @@ lo llama, sin cambiarlo.
 
 Estos casos de uso, y los de guardar y crear versiones de la Hoja, lanzan `CatalogoIncompleto`
 cuando al catalogo le falta una composicion, un precio o un rendimiento vigente. Las rutas de la
-Hoja lo toman de `aplicacion.errores` y lo traducen con su propio texto («No se guardó nada: …»,
-«No se pudo comparar: …»), no con el 409 generico de `api/errores.py`.
+Hoja lo toman de `aplicacion.errores_del_nucleo` y lo traducen con su propio texto («No se guardó
+nada: …», «No se pudo comparar: …»), no con el 409 generico de `api/errores.py`.
 """
 
 from __future__ import annotations
