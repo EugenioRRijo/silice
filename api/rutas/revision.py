@@ -33,8 +33,9 @@ from __future__ import annotations
 
 import tempfile
 from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, cast
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel
@@ -64,14 +65,16 @@ from operacion.config import carpeta_datos
 from operacion.instalacion import sesion_de_instalacion
 from paquete import modelo as paq
 from paquete.formato import LIMITE_ARCHIVO, PaqueteRechazado
-from paquete.verificar import banner
+from paquete.verificar import Verificacion, banner
 from seguridad.json_estricto import JsonRechazado
 from seguridad.permisos import Accion
 from seguridad.sesiones import SesionActiva
 
 if TYPE_CHECKING:
     from core import models
+    from core.budget import canonico
     from core.budget.comparacion import Diferencia
+    from core.contracts.verificacion import Hallazgo
 
 TOPE_PAQUETE = LIMITE_ARCHIVO  # 20 MiB: lo que `abrir_zip` admite
 TOPE_EXCEL = min(MAX_BYTES, LIMITE_CUERPO)  # 20 MiB: el cuerpo entero no pasa de ahí
@@ -238,7 +241,7 @@ def _leer(archivo: UploadFile, tope: int, mensaje: str) -> bytes:
     return datos
 
 
-def _hallazgo(h) -> HallazgoRevision:
+def _hallazgo(h: Hallazgo) -> HallazgoRevision:
     return HallazgoRevision(
         regla=h.regla,
         nombre_regla=nombre_de_regla(h.regla),
@@ -291,11 +294,14 @@ def _reauditoria(r: logica.Reauditoria) -> ReauditoriaRevision:
             diferencias=[],
             hallazgos=[],
         )
+    # `cast` seguro: la reauditoría que termina (`resultado` no nulo) siempre trae su total
+    # (`auditoria.reauditoria`, la única que construye una con resultado).
+    total = cast(Decimal, r.total_recalculado)
     return ReauditoriaRevision(
         termino=True,
         avisos=list(r.avisos),
-        total_recalculado=exacto(r.total_recalculado),
-        total_recalculado_texto=formatear_decimal(r.total_recalculado, 2),
+        total_recalculado=exacto(total),
+        total_recalculado_texto=formatear_decimal(total, 2),
         reglas=logica.texto_de_reglas(r, logica.fecha_es),
         precios_coinciden=not r.diferencias,
         mensaje_precios=logica.PRECIOS_NO_COINCIDEN if r.diferencias else logica.PRECIOS_COINCIDEN,
@@ -339,7 +345,9 @@ def _lista(caso: Session, lista_id: int) -> models.ListaPrecios:
     return lista
 
 
-def _contra(caso: Session, documento, lista: models.ListaPrecios) -> ContraLista:
+def _contra(
+    caso: Session, documento: canonico.DocumentoLeido, lista: models.ListaPrecios
+) -> ContraLista:
     diferencia, revalorado = logica.contra_mi_lista(caso, documento, lista)
     return ContraLista(
         lista_id=lista.id,
@@ -348,7 +356,7 @@ def _contra(caso: Session, documento, lista: models.ListaPrecios) -> ContraLista
     )
 
 
-def _banner_es(v) -> tuple[str, str]:
+def _banner_es(v: Verificacion) -> tuple[str, str]:
     """El banner de verificacion con el dia de emision en dd/mm/aaaa, formateado en su ranura
     (el manifiesto), no buscado en el texto: el emisor y el codigo quedan como vienen."""
     if v.manifiesto is None:
@@ -547,7 +555,9 @@ def excel(
         raise HTTPException(422, MENSAJE_CUERPO_INVALIDO)
     datos = _leer(paquete, TOPE_PAQUETE, MENSAJE_TOPE_PAQUETE)
     a = _legible(_analizar(sesion, activa, datos, paquete.filename, servicios))
-    r = a.reauditoria
+    # `cast` seguro: `logica.analizar` deja la reauditoría en `None` solo si el paquete no es
+    # legible, y `_legible` ya respondió 422 en ese caso.
+    r = cast(logica.Reauditoria, a.reauditoria)
     # Una reauditoría que no terminó no tiene presupuesto que exportar: su ValueError es el 422
     # del manejador global (`api/errores.py`).
     if tipo == "presupuesto":

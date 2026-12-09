@@ -26,10 +26,10 @@ y `aplicacion.hoja_borradores`. Esta rebanada trae las rutas R1 a R4 del diseño
   insumo de la lista de la versión o uno nuevo con su precio, y `…/lineas/quitar` quita una línea;
   `GET /antes-y-despues?proyecto=&version=` compara el APU de cada partida cambiada con la línea
   base (costo, duración, término y punto de equilibrio) para Control de obra; solo lee.
-- Partidas a mano (Tarea 9 de montar un presupuesto): `POST /borradores/{id}/partidas` agrega una
-  partida del catálogo con su cantidad, su cálculo y su nota, y `POST /borradores/{id}/partidas/
-  quitar` quita un renglón de la versión. El borrador en blanco nace en la moneda de la obra y se
-  valora con `lista_para_el_proyecto` (la de la carpeta o su conversión con la tasa del BCV).
+- Partidas a mano (Tarea 9 de montar un presupuesto): `POST /borradores/{id}/partidas` y
+  `…/partidas/quitar` viven en `hoja_partidas.py` (lote 12 de validación). El borrador en blanco
+  nace en la moneda de la obra y se valora con `lista_para_el_proyecto` (la de la carpeta o su
+  conversión con la tasa del BCV).
 
 **Quién lee y quién escribe (F4 2b, Eugenio, 2026-10-31).** Quien revisa ve la Hoja en solo
 lectura: las rutas que solo leen, y abrir, leer y cerrar el borrador PROPIO (vive en memoria),
@@ -53,7 +53,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import date
 from functools import partial
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, TypedDict
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from fastapi.responses import JSONResponse
@@ -64,7 +64,6 @@ from api.admin_acceso import cuenta_con
 from api.dependencias import SesionDeEscrituraDep, SesionDep, url_de_la_peticion
 from api.esquemas_hoja import (
     AgregarLineaApu,
-    AgregarPartida,
     BorradorAbierto,
     BorradoresHojaRespuesta,
     BorradorHojaRespuesta,
@@ -87,9 +86,7 @@ from api.esquemas_hoja import (
     GuardarVersion,
     ImportacionesRespuesta,
     InstantaneaHojaRespuesta,
-    PartidaQuitadaRespuesta,
     QuitarLineaApu,
-    QuitarPartida,
     VersionesHojaRespuesta,
     base_a_respuesta,
     borradores_a_respuesta,
@@ -103,13 +100,11 @@ from api.esquemas_hoja import (
     vista_plan_a_respuesta,
     vista_presupuesto_a_respuesta,
 )
-from api.esquemas_hoja_partidas import PartidaAgregadaRespuesta
 from api.sesion_web import exigir_clave_o_sesion
 from api.sin_cache import RutaSinCache
 from api.sin_eco import RutaSinEco, sin_eco
 from api.sin_escribir import EscrituraNegada, sin_escribir
 from aplicacion import (
-    elaboracion,
     hoja,
     hoja_borradores,
     hoja_edicion,
@@ -127,6 +122,10 @@ from aplicacion.hoja_catalogo import abrir_version_del_caso, moneda_del_proyecto
 from aplicacion.proyectos import resolver_proyecto
 from seguridad.permisos import Accion, permitido
 from seguridad.sesiones import SesionActiva
+
+if TYPE_CHECKING:
+    from api.esquemas_hoja import BaseAbiertaRespuesta, ResumenHojaRespuesta
+    from core import models
 
 MENSAJE_FORMA = "Los datos de la hoja no tienen la forma esperada: escriba cada celda como texto."
 MENSAJE_SOLO_CUENTA = (
@@ -260,7 +259,7 @@ IdDeBorrador = Annotated[str, Path(min_length=16, max_length=64, pattern=r"^[A-Z
 CodigoDePartida = Annotated[str, Path(min_length=1, max_length=500)]
 
 
-def _proyecto(sesion, referencia: str):
+def _proyecto(sesion: SesionDep, referencia: str) -> models.Proyecto:
     encontrado = resolver_proyecto(sesion, referencia)
     if encontrado is None:
         raise HTTPException(
@@ -274,7 +273,9 @@ def _hoy() -> date:
     return date.today()
 
 
-def _version_guardada(sesion, proyecto: str, version: str):
+def _version_guardada(
+    sesion: SesionDep, proyecto: str, version: str
+) -> tuple[str, models.ListaPrecios]:
     """El nombre del proyecto y la lista de precios de una version GUARDADA; 404 con los textos de
     la clasica si el proyecto o la version no existen (H:1572)."""
     nombre = _proyecto(sesion, proyecto).nombre
@@ -308,7 +309,7 @@ def _mas_nueva(vivo: BorradorVivo, vigente: str | None) -> str | None:
 
 
 def _vista_apu(
-    sesion, vivo: BorradorVivo, partida: str | None, buscar: str | None = None
+    sesion: SesionDep, vivo: BorradorVivo, partida: str | None, buscar: str | None = None
 ) -> hoja_vista.VistaApu:
     """La vista del APU (R7) con el desperdicio de la base del caso y quién guardó el desglose que
     se ve (F5 vial, punto 1; DS-48g), la misma al leer y en cada edición (E6 y las líneas)."""
@@ -316,7 +317,15 @@ def _vista_apu(
     return hoja_vista.vista_apu(vivo, partida, buscar, trazas=trazas, guardado=guardado)
 
 
-def _respuesta(sesion, vivo: BorradorVivo) -> dict:
+class _CuerpoDeBorrador(TypedDict):
+    """Lo común de `BorradorHojaRespuesta` y `BorradorAbierto` (R2 y R3)."""
+
+    id: str
+    base: BaseAbiertaRespuesta
+    resumen: ResumenHojaRespuesta
+
+
+def _respuesta(sesion: SesionDep, vivo: BorradorVivo) -> _CuerpoDeBorrador:
     vigente = hoja.codigo_vigente(sesion, vivo.proyecto)
     mas_nueva = _mas_nueva(vivo, vigente)
     return {
@@ -429,7 +438,7 @@ def abrir_borrador(
 
 
 def _abrir_borrador(
-    datos: BorradorNuevo, request: Request, activa: SesionActiva, sesion
+    datos: BorradorNuevo, request: Request, activa: SesionActiva, sesion: SesionDep
 ) -> BorradorAbierto | JSONResponse:
     """El cuerpo de R2, con la sesión que le toque a la cuenta (la normal o `sin_escribir`)."""
     try:
@@ -543,7 +552,7 @@ def _respuesta_de_edicion(error: Exception) -> HTTPException:
 
 
 def _editar(
-    sesion,
+    sesion: SesionDep,
     vivo: BorradorVivo,
     editar: Callable[[], BorradorVivo],
     vista_de: Callable[[BorradorVivo], Any],
@@ -619,67 +628,6 @@ def guardar_borrador(
     return guardado_a_respuesta(guardado)
 
 
-@router.post("/borradores/{id}/partidas", response_model=PartidaAgregadaRespuesta)
-@sin_eco(FORMA_PARTIDA)
-def agregar_partida(
-    id: IdDeBorrador,
-    datos: AgregarPartida,
-    request: Request,
-    activa: CuentaDeLaHoja,
-    sesion: SesionDep,
-) -> PartidaAgregadaRespuesta:
-    """Tarea 9: agrega al borrador una partida del catálogo (`codigo`) con su cantidad, su cálculo
-    («cómo se midió», con coma decimal) y su nota; responde la clave del renglón nuevo.
-
-    Solo cambia el borrador en memoria. La partida que no está en el catálogo, 404; la cifra o el
-    cálculo, 422 con el texto de su regla; `rev` viejo, 409; sin lista para valorar la obra (en
-    blanco: sin lista para armar o, en la otra moneda, sin tasa del BCV de los últimos 7 días),
-    409 con ese texto. Si queda pendiente con la lista de la versión, entra y `aviso` dice qué
-    falta y qué hacer (`elaboracion.agregar`). Nada de esto deja el borrador a medias."""
-    vivo = _vivo(request, activa, id)
-    clave: list[str] = []
-
-    def editar() -> BorradorVivo:
-        editado, *nueva = elaboracion.agregar(
-            sesion,
-            activa.huella_ficha,
-            id,
-            datos.rev,
-            codigo=datos.codigo.strip(),
-            cantidad=datos.cantidad,
-            calculo=datos.calculo,
-            nota=datos.nota,
-        )
-        clave.extend(nueva)  # la clave del renglón y el aviso (o None)
-        return editado
-
-    resumen, _ = _editar(sesion, vivo, editar, lambda _editado: None)
-    return PartidaAgregadaRespuesta(
-        rev=resumen.rev, resumen=resumen_a_respuesta(resumen), clave=clave[0], aviso=clave[1]
-    )
-
-
-@router.post("/borradores/{id}/partidas/quitar", response_model=PartidaQuitadaRespuesta)
-@sin_eco(FORMA_QUITAR)
-def quitar_partida(
-    id: IdDeBorrador,
-    datos: QuitarPartida,
-    request: Request,
-    activa: CuentaDeLaHoja,
-    sesion: SesionDep,
-) -> PartidaQuitadaRespuesta:
-    """Tarea 9: quita del borrador el renglón `clave` (con su cantidad escrita y su nota). Solo los
-    renglones de la versión: uno del espacio, 422 («cámbiela en Espacio y metrajes»)."""
-    vivo = _vivo(request, activa, id)
-    resumen, _ = _editar(
-        sesion,
-        vivo,
-        lambda: hoja_edicion.quitar(sesion, activa.huella_ficha, id, datos.rev, datos.clave),
-        lambda _editado: None,
-    )
-    return PartidaQuitadaRespuesta(rev=resumen.rev, resumen=resumen_a_respuesta(resumen))
-
-
 @router.put("/borradores/{id}/espacio", response_model=EdicionEspacioRespuesta)
 @sin_eco(MENSAJE_FORMA_ESPACIO)
 def editar_espacio(
@@ -752,7 +700,7 @@ def editar_parametros(
     parámetros; un cambio válido recalcula todos los APU (3c-B1, 3c-B2)."""
     vivo = _vivo(request, activa, id)
 
-    def vista_de(editado: BorradorVivo):
+    def vista_de(editado: BorradorVivo) -> hoja_vista.VistaParametros:
         moneda = moneda_del_proyecto(sesion, _proyecto(sesion, editado.proyecto))
         return hoja_vista.vista_parametros(
             editado, moneda, permitido(activa.roles, Accion.CONVERTIR_Y_REAJUSTAR)

@@ -34,7 +34,7 @@ class EscrituraNegada(Exception):  # noqa: N818 (el nombre dice lo que pasó, co
     """La sesión iba a escribir en la base y no le estaba permitido."""
 
 
-def _volcaria(sesion: Session, _contexto, _instancias) -> None:
+def _volcaria(sesion: Session, _contexto: object, _instancias: object) -> None:
     if sesion.new or sesion.deleted or any(sesion.is_modified(o) for o in sesion.dirty):
         raise EscrituraNegada
 

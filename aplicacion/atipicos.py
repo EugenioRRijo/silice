@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from types import ModuleType
+from typing import Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -227,13 +228,19 @@ def atipicos_del_insumo(
     return None if busqueda is None else list(busqueda.hallazgos)
 
 
-def avisos_generales(busqueda: BusquedaAtipicos | None) -> list[tuple[str, str]]:
+#: El nivel de un aviso general (el de la página clásica); los hallazgos añaden `warning` aparte.
+NivelAviso = Literal["info", "success"]
+
+
+def avisos_generales(busqueda: BusquedaAtipicos | None) -> list[tuple[NivelAviso, str]]:
     """Lo que se dice de una búsqueda además de sus hallazgos, como `(nivel, texto)` con el nivel
     `info` o `success`: sin el extra `ml`; cada lista en Bs sin tasa; cada insumo que no se pudo
     analizar; y «nada atípico» si no hubo hallazgos."""
     if busqueda is None:
         return [("info", AVISO_SIN_ML)]
-    salida = [("info", f"Precio en Bs sin tasa, omitido: {lista}") for lista in busqueda.sin_tasa]
+    salida: list[tuple[NivelAviso, str]] = [
+        ("info", f"Precio en Bs sin tasa, omitido: {lista}") for lista in busqueda.sin_tasa
+    ]
     salida += [
         ("info", f"{codigo}: no se pudo analizar ({motivo})")
         for codigo, motivo in busqueda.no_analizados

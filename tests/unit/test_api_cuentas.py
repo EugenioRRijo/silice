@@ -791,3 +791,25 @@ def test_accesos_no_muestra_lo_tecleado_que_no_es_un_usuario_posible(admin) -> N
     assert "(usuario no válido)" in respuesta.text
     assert pegada not in respuesta.text and pegada.casefold() not in respuesta.text
     assert "Clave Pegada".casefold() not in respuesta.text.casefold()
+
+
+class _BaseSinCuentas:
+    """Una sesión en la que ninguna cuenta existe (`cuenta_por_id` usa `get`)."""
+
+    def get(self, _modelo: object, _id: object) -> None:
+        return None
+
+
+def test_la_cuenta_resultante_es_la_que_devuelve_la_accion() -> None:
+    cuenta = Usuario(login="ana", nombre="Ana", roles="arma")
+    assert ruta_cuentas._cuenta_resultante(_BaseSinCuentas(), cuenta, None) is cuenta
+
+
+def test_sin_cuenta_devuelta_ni_usuario_id_es_un_error_de_programacion() -> None:
+    with pytest.raises(RuntimeError, match="no indicó qué cuenta releer"):
+        ruta_cuentas._cuenta_resultante(_BaseSinCuentas(), None, None)
+
+
+def test_una_cuenta_que_no_existe_tras_la_accion_es_un_error_de_programacion() -> None:
+    with pytest.raises(RuntimeError, match="La cuenta 7 no existe"):
+        ruta_cuentas._cuenta_resultante(_BaseSinCuentas(), None, 7)

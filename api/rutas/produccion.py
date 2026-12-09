@@ -45,7 +45,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse, Response
@@ -524,7 +524,8 @@ def _mapeo(texto: str | None) -> dict[str, int] | None:
             "El 'mapeo' debe ser un JSON {\"campo\": número de columna}, con la primera "
             'columna en 0 (por ejemplo {"material": 4}).',
         )
-    return valor
+    # `cast` seguro: `forma_valida` acaba de comprobar que es un `dict` de `str` a `int`.
+    return cast(dict[str, int], valor)
 
 
 @router.post(

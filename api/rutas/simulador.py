@@ -39,6 +39,7 @@ from api.dependencias import SesionDep
 from aplicacion.simulador import (
     MENSAJE_SIN_FILAS,
     NOMBRE_CSV,
+    FilaSimulada,
     csv_de,
     simular_desde_catalogo,
 )
@@ -119,7 +120,7 @@ class SimulacionRespuesta(BaseModel):
     filas: list[FilaSimuladaRespuesta]
 
 
-def _filas(sesion: SesionDep, peticion: SimulacionPeticion):
+def _filas(sesion: SesionDep, peticion: SimulacionPeticion) -> list[FilaSimulada]:
     return simular_desde_catalogo(
         sesion, peticion.variacion_max, peticion.semilla, peticion.insumos
     )

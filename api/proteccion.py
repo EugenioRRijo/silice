@@ -19,10 +19,12 @@ import ipaddress
 import logging
 import os
 from collections.abc import Awaitable, Callable, Mapping
+from typing import TypedDict
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
+from starlette.middleware import Middleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -49,7 +51,15 @@ def en_producto(entorno: Mapping[str, str] | None = None) -> bool:
     return (os.environ if entorno is None else entorno).get(VARIABLE_PRODUCTO) == "1"
 
 
-def opciones_documentacion(entorno: Mapping[str, str] | None = None) -> dict[str, None]:
+class OpcionesDocumentacion(TypedDict, total=False):
+    """Los argumentos de `FastAPI(...)` que apagan la documentación publicada."""
+
+    docs_url: None
+    redoc_url: None
+    openapi_url: None
+
+
+def opciones_documentacion(entorno: Mapping[str, str] | None = None) -> OpcionesDocumentacion:
     """En el producto no se publican `/docs`, `/redoc` ni `/openapi.json` (el esquema sigue
     exportado en `docs/api.json`)."""
     if en_producto(entorno):
@@ -264,12 +274,19 @@ class LimiteDeCuerpo:
         await send({"type": "http.response.body", "body": cuerpo})
 
 
+def _es_filtro_de_hosts(middleware: Middleware) -> bool:
+    """Si la capa es un `TrustedHostMiddleware`. Starlette tipa `cls` como una fábrica genérica que
+    mypy no ve solaparse con la clase; como `object`, la identidad se compara sin más."""
+    fabrica: object = middleware.cls
+    return fabrica is TrustedHostMiddleware
+
+
 def proteger(app: FastAPI, entorno: Mapping[str, str] | None = None) -> None:
     """Instala la firma de la clave, el tope de cuerpo, el filtro de redes y el de hosts. Si S3 ya
     había puesto un `TrustedHostMiddleware` con su lista, se reemplaza por el de la IP elegida (uno
     solo)."""
     fuente = os.environ if entorno is None else entorno
-    app.user_middleware = [m for m in app.user_middleware if m.cls is not TrustedHostMiddleware]
+    app.user_middleware = [m for m in app.user_middleware if not _es_filtro_de_hosts(m)]
     app.add_middleware(FirmaDeLaClave)
     app.add_middleware(LimiteDeCuerpo)
     app.add_middleware(SoloRedesPrivadas)

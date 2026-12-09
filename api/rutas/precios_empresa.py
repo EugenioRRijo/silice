@@ -41,6 +41,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from api.admin_acceso import administrar
 from api.archivos import NombreInutilizable, guardar_subida, nombre_seguro
@@ -177,7 +178,7 @@ def _avisar_lista(request: Request, quien: SesionActiva, lista_id: int, nombre: 
     )
 
 
-def _exigir_lista_de_empresa(sesion, lista_id: int) -> None:
+def _exigir_lista_de_empresa(sesion: Session, lista_id: int) -> None:
     """La pagina clasica solo ofrece las listas de empresa: otra lista es un 404."""
     if lista_id not in {i for i, _ in logica.listas_de_empresa(sesion)}:
         raise HTTPException(404, f"la lista {lista_id} no es una lista de empresa de esta carpeta")

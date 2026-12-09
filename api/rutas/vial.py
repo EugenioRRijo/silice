@@ -38,11 +38,13 @@ enviado. Acción `EDITAR_HOJA`:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from api.acceso_modulos import ModuloVial
@@ -78,6 +80,9 @@ from aplicacion.hoja_borradores import BorradorInexistente, RevDesactualizado
 from aplicacion.proyectos import resolver_proyecto
 from seguridad.permisos import Accion
 from seguridad.sesiones import SesionActiva
+
+if TYPE_CHECKING:
+    from adapters.vial.modelo import Tramo
 
 MENSAJE_FORMA = (
     "Los tramos no tienen la forma esperada: envíe cada tramo con su id, sus progresivas, su ancho "
@@ -116,7 +121,7 @@ Version = Annotated[str, Query(min_length=1, max_length=40)]
 # La cuenta va antes que la sesión de la base en cada firma: el acceso se decide antes de abrir.
 
 
-def _respuesta(sesion, proyecto: str, codigo: str) -> TramosRespuesta:
+def _respuesta(sesion: Session, proyecto: str, codigo: str) -> TramosRespuesta:
     """Lo guardado de la versión (404 si no existe), con sus cantidades y su estado."""
     version_id = vial.version_de(sesion, proyecto, codigo)
     obra = resolver_proyecto(sesion, proyecto)
@@ -134,7 +139,14 @@ def _respuesta(sesion, proyecto: str, codigo: str) -> TramosRespuesta:
     )
 
 
-def _guardar(sesion, proyecto: str, codigo: str, tramos, activa: SesionActiva, fuente: str):
+def _guardar(
+    sesion: Session,
+    proyecto: str,
+    codigo: str,
+    tramos: Sequence[Tramo],
+    activa: SesionActiva,
+    fuente: str,
+) -> TramosRespuesta:
     # La respuesta se arma antes del commit: tras él, consultar abriría otra transacción (DS-57).
     try:
         respuesta = vial.guardar_tramos(

@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from datetime import date
 from pathlib import Path
+from typing import TypedDict
 
 from adapters.bcv.csv_canonico import leer_csv_canonico
 from adapters.bcv.formatos import cargar_formatos
@@ -114,9 +115,18 @@ def filas_del_informe(informe: InformeImportacion) -> list[dict[str, str]]:
     return [{"Lugar": r.lugar, "Motivo": r.motivo} for r in informe.rechazos]
 
 
-def resumen_de_series(informe: InformeImportacion) -> list[dict[str, str | int]]:
+class ResumenDeSerie(TypedDict):
+    """Una fila de `resumen_de_series`: la clave, cuántos valores y las fechas ISO (o vacío)."""
+
+    serie: str
+    valores: int
+    desde: str
+    hasta: str
+
+
+def resumen_de_series(informe: InformeImportacion) -> list[ResumenDeSerie]:
     """Una fila por serie leída: cuántos valores trae y de qué fecha a qué fecha (ISO o vacío)."""
-    filas: list[dict[str, str | int]] = []
+    filas: list[ResumenDeSerie] = []
     for serie in informe.series:
         fechas = [valor.fecha for valor in serie.valores]
         filas.append(

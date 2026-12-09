@@ -23,11 +23,12 @@ from __future__ import annotations
 
 import re
 from datetime import date
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated, TypedDict
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from api.dependencias import USUARIO_API, SesionDeEscrituraDep, SesionDep
 from api.esquemas_partidas import PartidasDelContratoRespuesta, partidas_a_respuesta
@@ -38,6 +39,9 @@ from aplicacion.errores import HojaInvalida
 from aplicacion.proyectos import proyecto_por_nombre
 from seguridad.permisos import Accion
 from seguridad.sesiones import SesionActiva
+
+if TYPE_CHECKING:
+    from core.budget.reajuste import Clausula, PeriodoDeclarado, ResultadoEstudio
 
 MENSAJE_CUERPO_INVALIDO = (
     "Los datos del estudio no tienen la forma esperada: escriba cada campo como texto."
@@ -139,11 +143,20 @@ class GuardadoRespuesta(BaseModel):
 # --- Ayudas -------------------------------------------------------------------------------
 
 
-def _hay_proyecto(sesion, nombre: str) -> bool:
+class _OpcionesDeGuardado(TypedDict):
+    """Los argumentos con nombre de `logica.guardar` y `logica.guardar_con_valuaciones`."""
+
+    fecha_calculo: date
+    fuente: str
+    responsable: str
+    reemplaza_a: int | None
+
+
+def _hay_proyecto(sesion: Session, nombre: str) -> bool:
     return proyecto_por_nombre(sesion, nombre) is not None
 
 
-def _proyecto_existente(sesion, nombre: str) -> None:
+def _proyecto_existente(sesion: Session, nombre: str) -> None:
     if not _hay_proyecto(sesion, nombre):
         raise HTTPException(404, f"La obra «{nombre}» no existe en esta carpeta.")
 
@@ -155,13 +168,13 @@ def _quien(activa: SesionActiva | None) -> str:
 
 
 def _preparar(
-    sesion,
+    sesion: Session,
     p: EstudioPeticion,
     activa: SesionActiva | None,
     fecha: date,
     *,
     en_la_transaccion: bool = False,
-):
+) -> tuple[Clausula, list[PeriodoDeclarado], ResultadoEstudio]:
     """Cláusula, periodos y resultado en memoria (nada queda escrito). `HojaInvalida` → 422.
     `en_la_transaccion`: la de `guardar`, que escribe después sin soltar el bloqueo."""
     campos = p.clausula.model_dump()
@@ -188,7 +201,7 @@ def _preparar(
     return clausula, periodos, resultado
 
 
-def _parciales(sesion, proyecto: str, version: str) -> list[ParcialRespuesta]:
+def _parciales(sesion: Session, proyecto: str, version: str) -> list[ParcialRespuesta]:
     try:
         lista = logica.parciales_por_reemplazar(sesion, proyecto, version)
     except HojaInvalida as error:
@@ -305,7 +318,9 @@ def calcular(
     return _respuesta(sesion, peticion, resultado)
 
 
-def _respuesta(sesion, p: EstudioPeticion, resultado) -> CalculoRespuesta:
+def _respuesta(
+    sesion: Session, p: EstudioPeticion, resultado: ResultadoEstudio
+) -> CalculoRespuesta:
     parcial = ""
     if logica.esta_parcial(resultado):
         parcial = (
@@ -338,7 +353,7 @@ def guardar(
     dia = ahora().date()
     clausula, periodos, resultado = _preparar(sesion, peticion, activa, dia, en_la_transaccion=True)
     responsable = _quien(activa)
-    opciones = {
+    opciones: _OpcionesDeGuardado = {
         "fecha_calculo": dia,
         "fuente": peticion.fuente,
         "responsable": responsable,

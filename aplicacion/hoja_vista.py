@@ -49,17 +49,18 @@ from aplicacion.hoja_partidas import (
     calculo_tecleable,
     texto_llano,
 )
-from aplicacion.hoja_vista_guardada import (  # noqa: F401  (se reexportan)
-    SIN_REGISTROS,
-    ColumnaDePrecio,
-    FilaDePrecioVista,
-    RegistroDeTraza,
-    VistaPrecios,
-    VistaTrazabilidad,
-    vista_precios,
-    vista_trazabilidad,
-)
-from aplicacion.hoja_vista_montos import Monto, monto  # noqa: F401  (se reexportan)
+
+# Reexportaciones explícitas (`X as X`): mypy estricto exige que lo reexportado se declare así.
+from aplicacion.hoja_vista_guardada import SIN_REGISTROS as SIN_REGISTROS
+from aplicacion.hoja_vista_guardada import ColumnaDePrecio as ColumnaDePrecio
+from aplicacion.hoja_vista_guardada import FilaDePrecioVista as FilaDePrecioVista
+from aplicacion.hoja_vista_guardada import RegistroDeTraza as RegistroDeTraza
+from aplicacion.hoja_vista_guardada import VistaPrecios as VistaPrecios
+from aplicacion.hoja_vista_guardada import VistaTrazabilidad as VistaTrazabilidad
+from aplicacion.hoja_vista_guardada import vista_precios as vista_precios
+from aplicacion.hoja_vista_guardada import vista_trazabilidad as vista_trazabilidad
+from aplicacion.hoja_vista_montos import Monto as Monto
+from aplicacion.hoja_vista_montos import monto as monto
 from aplicacion.plural import plural
 from core.budget.equilibrio import PuntoEquilibrio
 from core.contracts import Severidad
