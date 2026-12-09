@@ -122,7 +122,7 @@ from aplicacion.desperdicio import quien_guardo_el_desglose, trazas_vigentes
 from aplicacion.entrega import con_anexos_de_cadena
 from aplicacion.errores import CatalogoIncompleto, HojaInvalida
 from aplicacion.hoja_borradores import BorradorInexistente, BorradorVivo, RevDesactualizado
-from aplicacion.hoja_catalogo import abrir_version_del_caso, moneda_de_la_obra
+from aplicacion.hoja_catalogo import abrir_version_del_caso, moneda_del_proyecto
 from aplicacion.proyectos import resolver_proyecto
 from seguridad.permisos import Accion, permitido
 from seguridad.sesiones import SesionActiva
@@ -334,7 +334,7 @@ def listar_versiones(
         encontrado = _proyecto(sesion, proyecto)
         filas = hoja.historial_de_versiones(sesion, encontrado.nombre)
         fuentes = hoja_versiones.fuentes_de_versiones(sesion, encontrado.nombre)
-        moneda = moneda_de_la_obra(sesion, encontrado)
+        moneda = moneda_del_proyecto(sesion, encontrado)
     except SQLAlchemyError:
         raise HTTPException(status_code=503, detail=MENSAJE_BASE) from None
     return VersionesHojaRespuesta(
@@ -452,7 +452,7 @@ def _abrir_borrador(
                 raise HTTPException(status_code=409, detail=MENSAJE_CON_VERSIONES)
             # en blanco, en la moneda de la obra (Tarea 9, O-7); la lista con que se valora la
             # elige `lista_para_el_proyecto` al agregar partidas y al guardar
-            moneda = moneda_de_la_obra(sesion, encontrado)
+            moneda = moneda_del_proyecto(sesion, encontrado)
             borrador, abierta = hoja.Borrador(fecha=_hoy(), moneda=moneda), None
         else:
             try:
@@ -752,7 +752,7 @@ def editar_parametros(
     vivo = _vivo(request, activa, id)
 
     def vista_de(editado: BorradorVivo):
-        moneda = moneda_de_la_obra(sesion, _proyecto(sesion, editado.proyecto))
+        moneda = moneda_del_proyecto(sesion, _proyecto(sesion, editado.proyecto))
         return hoja_vista.vista_parametros(
             editado, moneda, permitido(activa.roles, Accion.CONVERTIR_Y_REAJUSTAR)
         )

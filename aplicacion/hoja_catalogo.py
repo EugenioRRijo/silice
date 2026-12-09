@@ -3,6 +3,10 @@
 (lote 8 de validacion, 2026-12-09). Las rutas solo traducen HTTP; aqui se abre `Catalogo` sobre
 la sesion del caso.
 
+`moneda_del_proyecto` (la moneda declarada de la obra o, sin ella, la de su version vigente o la
+del sistema) es la de `core.budget.moneda`, reexportada con su mismo nombre para que las rutas no
+entren al nucleo.
+
 Vive fuera de `aplicacion/hoja/`, que esta sellado (`tests/unit/test_sellos_de_reglas.py`): solo
 lo llama, sin cambiarlo.
 
@@ -24,19 +28,11 @@ from core.catalog import Catalogo
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
-    from core import models
-
 __all__ = [
     "abrir_version_del_caso",
     "antes_y_despues_del_caso",
-    "moneda_de_la_obra",
+    "moneda_del_proyecto",
 ]
-
-
-def moneda_de_la_obra(sesion: Session, proyecto: models.Proyecto) -> str:
-    """La moneda de la obra: la declarada o, sin ella, la de su version vigente (o la del sistema
-    si no tiene ninguna; `core.budget.moneda.moneda_del_proyecto`)."""
-    return moneda_del_proyecto(sesion, proyecto)
 
 
 def abrir_version_del_caso(

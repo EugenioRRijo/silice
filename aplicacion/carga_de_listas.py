@@ -170,5 +170,7 @@ def cambios_de_precio(
     sesion: Session, *, insumo: str | None, desde: date | None, hasta: date | None
 ) -> list[models.CambioPrecio]:
     """El historial de `CambioPrecio`, filtrable por descripcion de insumo y rango de fecha. La
-    consulta vive una sola vez en `core.catalog.cambios_precio`."""
+    consulta vive una sola vez en `core.catalog.cambios_precio`: esta funcion es el puerto de
+    `aplicacion/` por el que la ruta la pide sin entrar al nucleo (lote 8 de validacion,
+    2026-12-09)."""
     return cambios_precio(sesion, insumo=insumo, desde=desde, hasta=hasta)

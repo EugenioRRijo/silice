@@ -79,9 +79,11 @@ def test_el_total_canonico_cabe_en_28_decimales() -> None:
 
 
 def test_las_opciones_de_la_clausula_de_reajuste() -> None:
-    assert reajuste.MECANISMOS == ("escalatoria", "comprobacion", "ambos")
-    assert reajuste.ESTRUCTURAS == ("por_partida", "declarada")
-    assert reajuste.COMPONENTES_DE_LA_FORMULA == ("materiales", "equipos", "mano_obra")
+    assert reajuste.opciones_de_la_clausula() == reajuste.OpcionesDeLaClausula(
+        mecanismos=("escalatoria", "comprobacion", "ambos"),
+        estructuras=("por_partida", "declarada"),
+        componentes=("materiales", "equipos", "mano_obra"),
+    )
 
 
 def test_un_metodo_de_precios_desconocido_no_llega_a_la_base() -> None:

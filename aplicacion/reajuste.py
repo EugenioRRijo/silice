@@ -18,6 +18,7 @@ from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
+from typing import NamedTuple
 
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -234,12 +235,23 @@ def avisos_con_remedio(avisos: Sequence[str]) -> list[str]:
     return [f"{a}. {REMEDIO_USD_BS}" if a == AVISO_USD_BS else a for a in avisos]
 
 
-#: Las opciones de la cláusula que ofrece la pantalla (`GET /v1/reajuste/contexto`): los
-#: mecanismos y las estructuras del núcleo por su valor, y los componentes de la fórmula en su
-#: orden. Viven aquí para que la ruta no entre a `core.budget.reajuste` (lote 8, 2026-12-09).
-MECANISMOS = tuple(m.value for m in Mecanismo)
-ESTRUCTURAS = tuple(e.value for e in Estructura)
-COMPONENTES_DE_LA_FORMULA = COMPONENTES
+class OpcionesDeLaClausula(NamedTuple):
+    """Las opciones de la cláusula que ofrece la pantalla (`GET /v1/reajuste/contexto`)."""
+
+    mecanismos: tuple[str, ...]
+    estructuras: tuple[str, ...]
+    componentes: tuple[str, ...]
+
+
+def opciones_de_la_clausula() -> OpcionesDeLaClausula:
+    """Los mecanismos y las estructuras del núcleo por su valor, y los componentes de la fórmula
+    (`core.budget.reajuste.COMPONENTES`) en su orden. La ruta las toma de aquí para no entrar a
+    `core.budget.reajuste` (lote 8, 2026-12-09)."""
+    return OpcionesDeLaClausula(
+        mecanismos=tuple(m.value for m in Mecanismo),
+        estructuras=tuple(e.value for e in Estructura),
+        componentes=COMPONENTES,
+    )
 
 
 def esta_cerrado(resultado: ResultadoEstudio) -> bool:

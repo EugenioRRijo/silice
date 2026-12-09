@@ -251,7 +251,10 @@ def presupuesto_guardado(sesion: Session, proyecto: str, codigo: str) -> Resulta
 
 
 def exportar_a_excel(presupuesto: Presupuesto, informe: InformeAuditoria, ruta: Path) -> Path:
-    """El presupuesto, su APU, su curva y su auditoria como libro de Excel en `ruta`."""
+    """El presupuesto, su APU, su curva y su auditoria como libro de Excel en `ruta`.
+
+    Puerto de `aplicacion/` hacia `core.budget.exportar_excel`: la ruta lo llama sin entrar al
+    nucleo (lote 8 de validacion, 2026-12-09)."""
     return exportar_excel(presupuesto, informe, ruta)
 
 
@@ -325,10 +328,16 @@ def escenario_sobre_la_base(
 
 
 def comparar_con_la_base(base: Presupuesto, escenario: Escenario) -> Comparativo:
-    """La variacion del escenario contra el base, por partida (UC-08)."""
+    """La variacion del escenario contra el base, por partida (UC-08).
+
+    Puerto de `aplicacion/` hacia `core.budget.comparar_por_partida`: la ruta lo llama sin entrar
+    al nucleo (lote 8 de validacion, 2026-12-09)."""
     return comparar_por_partida(base, escenario)
 
 
 def tabla_de_escenarios(base: Presupuesto, escenarios: Sequence[Escenario]) -> DataFrame:
-    """La tabla de RF-31: el base y una fila por escenario."""
+    """La tabla de RF-31: el base y una fila por escenario.
+
+    Puerto de `aplicacion/` hacia `core.budget.comparar_escenarios`: la ruta lo llama sin entrar al
+    nucleo (lote 8 de validacion, 2026-12-09)."""
     return comparar_escenarios(base, escenarios)

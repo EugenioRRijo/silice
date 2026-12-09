@@ -72,7 +72,7 @@ from aplicacion import (
     hoja_vista,
 )
 from aplicacion.errores import CatalogoIncompleto, HojaInvalida
-from aplicacion.hoja_catalogo import antes_y_despues_del_caso, moneda_de_la_obra
+from aplicacion.hoja_catalogo import antes_y_despues_del_caso, moneda_del_proyecto
 from seguridad.permisos import Accion, permitido
 
 router = APIRouter(prefix="/v1/hoja", tags=["hoja"], route_class=_RutaHoja)
@@ -93,7 +93,7 @@ def antes_y_despues(
     nombre = encontrado.nombre
     try:
         codigo = version if version is not None else hoja.codigo_vigente(sesion, nombre)
-        moneda = moneda_de_la_obra(sesion, encontrado)
+        moneda = moneda_del_proyecto(sesion, encontrado)
         if codigo is not None:
             _version_guardada(sesion, nombre, codigo)  # 404 si no existe
         base = hoja_lineas_apu.linea_base_de(sesion, nombre)
@@ -210,7 +210,7 @@ def vista_parametros(
     """R10: Parámetros en lectura (los cuatro factores, el total y la moneda del proyecto)."""
     vivo = _vivo(request, activa, id)
     try:
-        moneda = moneda_de_la_obra(sesion, _proyecto(sesion, vivo.proyecto))
+        moneda = moneda_del_proyecto(sesion, _proyecto(sesion, vivo.proyecto))
     except SQLAlchemyError:
         raise HTTPException(status_code=503, detail=MENSAJE_BASE) from None
     return vista_parametros_a_respuesta(

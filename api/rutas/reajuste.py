@@ -211,15 +211,16 @@ def contexto(
     """Las versiones del proyecto (de la más antigua a la más reciente) y las opciones."""
     response.headers.update(SIN_CACHE)
     _proyecto_existente(sesion, proyecto)
+    opciones = logica.opciones_de_la_clausula()
     return ContextoRespuesta(
         versiones=[
             VersionRespuesta(codigo=c, motivo=m, revalorada=m == "revaloracion")
             for c, m in logica.versiones_del_proyecto(sesion, proyecto)
         ],
         periodicidades=PERIODICIDADES,
-        mecanismos=list(logica.MECANISMOS),
-        estructuras=list(logica.ESTRUCTURAS),
-        componentes=list(logica.COMPONENTES_DE_LA_FORMULA),
+        mecanismos=list(opciones.mecanismos),
+        estructuras=list(opciones.estructuras),
+        componentes=list(opciones.componentes),
     )
 
 
