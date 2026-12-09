@@ -29,7 +29,7 @@ from api.rutas import (
     presupuestos_escenarios,
     rendimientos,
 )
-from aplicacion import carga_de_listas, catalogo_paginado, mesa
+from aplicacion import carga_de_listas, catalogo_paginado, mesa, presupuestos_del_caso
 from aplicacion.mesa import Cifra
 from core.catalog import DispersionRendimiento, PrecioLeido
 from core.contracts.apu import Rendimiento, TipoRendimiento
@@ -250,9 +250,9 @@ def test_los_parametros_de_la_base_de_escenarios_en_notacion_fija(monkeypatch) -
         presupuesto=SimpleNamespace(codigo="V-1", moneda="Bs", total=Decimal("1")), pendientes=[]
     )
     monkeypatch.setattr(presupuestos_escenarios, "_buscar_modelo", lambda s, c, p: modelo)
-    monkeypatch.setattr(presupuestos_escenarios, "Catalogo", lambda sesion: None)
+    monkeypatch.setattr(presupuestos_del_caso, "Catalogo", lambda sesion: None)
     monkeypatch.setattr(
-        presupuestos_escenarios, "cargar_elaboracion", lambda s, p, c, cat: elaboracion
+        presupuestos_del_caso, "cargar_elaboracion", lambda s, p, c, cat: elaboracion
     )
     respuesta = presupuestos_escenarios.base_de_escenarios(None, "V-1")
     assert respuesta.parametros == {

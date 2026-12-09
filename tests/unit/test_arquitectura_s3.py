@@ -137,9 +137,11 @@ LLAMADORES = {
     ("core/budget/edicion.py", "guardar_presupuesto"),
     ("core/budget/importacion.py", "guardar_presupuesto"),
     ("aplicacion/actualizacion.py", "actualizar_precios"),
-    ("api/rutas/presupuestos.py", "guardar_presupuesto"),
-    ("api/rutas/presupuestos.py", "actualizar_precios"),
-    ("api/rutas/presupuestos.py", "importar_presupuesto"),
+    # Lote 8 de validacion (2026-12-09): lo que hacia `api/rutas/presupuestos.py`, con el usuario
+    # que la ruta le pasa
+    ("aplicacion/presupuestos_del_caso.py", "guardar_presupuesto"),
+    ("aplicacion/presupuestos_del_caso.py", "actualizar_precios"),
+    ("aplicacion/presupuestos_del_caso.py", "importar_presupuesto"),
     ("scripts/generar_resultados_ml.py", "guardar_presupuesto"),
     ("scripts/generar_resultados_ml.py", "actualizar_precios"),
     ("scripts/medir_rnf03.py", "guardar_presupuesto"),
