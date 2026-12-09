@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import ROUND_FLOOR, ROUND_HALF_EVEN, Decimal
 from fractions import Fraction
@@ -39,7 +39,6 @@ from adapters.espacio.modelo import (
     Especialidad,
     Fuente,
     Punto,
-    SobrescrituraSegmento,
     SuperficieTramo,
     TipoPunto,
     Tramo,
@@ -492,125 +491,6 @@ def _a_tolerancia_del_pie(n: Coord, a: Coord, d: tuple[Decimal, ...], t: Decimal
     return d2.sqrt() <= TOLERANCIA
 
 
-def _cortes_paralelos_a_un_eje(
-    nodos: Sequence[Coord],
-    columnas: tuple[Sequence[Decimal], Sequence[Decimal], Sequence[Decimal]],
-    a: Coord,
-    d: tuple[Decimal, Decimal, Decimal],
-    largo2: Decimal,
-    candidatos: Sequence[int],
-    k: int,
-) -> list[tuple[Decimal, int]]:
-    """Nodos que parten una pieza paralela al eje `k` (lo habitual: recorridos ortogonales). Misma
-    cuenta que la general, que suma terminos nulos: t es identico y el desvio perpendicular solo
-    pierde un termino ~1e-56 que no cambia el veredicto (lo dudoso lo decide la raiz exacta)."""
-    cortes: list[tuple[Decimal, int]] = []
-    c_k, c_p, c_q = columnas[k], columnas[(k + 1) % 3], columnas[(k + 2) % 3]
-    origen = (a.x, a.y, a.z)
-    a_k, a_p, a_q, d_k = origen[k], origen[(k + 1) % 3], origen[(k + 2) % 3], d[k]
-    for r in candidatos:
-        t = ((c_k[r] - a_k) * d_k) / largo2
-        if not (0 < t < 1):
-            continue
-        ep, eq = a_p - c_p[r], a_q - c_q[r]
-        d2 = ep * ep + eq * eq
-        if d2 < _SEGURO_DENTRO or (
-            d2 <= _SEGURO_FUERA and _a_tolerancia_del_pie(nodos[r], a, d, t)
-        ):
-            cortes.append((t, r))
-    return cortes
-
-
-def _cortes_generales(
-    nodos: Sequence[Coord],
-    columnas: tuple[Sequence[Decimal], Sequence[Decimal], Sequence[Decimal]],
-    a: Coord,
-    d: tuple[Decimal, Decimal, Decimal],
-    largo2: Decimal,
-    candidatos: Sequence[int],
-) -> list[tuple[Decimal, int]]:
-    """Nodos que parten una pieza en diagonal (o de largo en varios ejes)."""
-    cortes: list[tuple[Decimal, int]] = []
-    ax, ay, az = a.x, a.y, a.z
-    dx, dy, dz = d
-    xs, ys, zs = columnas
-    for r in candidatos:
-        t = ((xs[r] - ax) * dx + (ys[r] - ay) * dy + (zs[r] - az) * dz) / largo2
-        if not (0 < t < 1):
-            continue
-        ex, ey, ez = ax + t * dx - xs[r], ay + t * dy - ys[r], az + t * dz - zs[r]
-        d2 = ex * ex + ey * ey + ez * ez
-        if d2 < _SEGURO_DENTRO or (
-            d2 <= _SEGURO_FUERA and _a_tolerancia_del_pie(nodos[r], a, d, t)
-        ):
-            cortes.append((t, r))
-    return cortes
-
-
-def _acumular_pieza(
-    acumulado: dict[tuple[int, int], tuple[list[int], list[Decimal]]],
-    indice_pieza: int,
-    ra: int,
-    rb: int,
-    largo: Decimal,
-    cortes: list[tuple[Decimal, int]],
-) -> None:
-    """Reparte el largo de la pieza entre los tramos que dejan los cortes."""
-    # las longitudes se miden sobre el segmento original (t * largo): partirlo en un nodo
-    # que se desvía menos de la tolerancia no lo dobla ni lo alarga. El rango ordena igual
-    # que (x, y, z), asi el desempate de t iguales es el de siempre.
-    cortes.sort()
-    t_ant, r_ant = Decimal(0), ra
-    for t_sig, r_sig in [*cortes, (Decimal(1), rb)]:
-        llave = (r_ant, r_sig) if r_ant <= r_sig else (r_sig, r_ant)
-        reg = acumulado.get(llave)
-        if reg is None:
-            reg = acumulado[llave] = ([], [])
-        reg[0].append(indice_pieza)
-        reg[1].append((t_sig - t_ant) * largo)
-        t_ant, r_ant = t_sig, r_sig
-
-
-def _segmento_unido(
-    fuente: Fuente,
-    a: Coord,
-    b: Coord,
-    cubiertas: Sequence[_Pieza],
-    largos: Sequence[Decimal],
-    sobre: dict[str, SobrescrituraSegmento],
-) -> Segmento:
-    """El segmento que resulta de unir las piezas que cubren el tramo `a`-`b`."""
-    largo_unido = max(CERO, *largos)
-    sirve = {pz.sirve for pz in cubiertas}
-    # sin repetir y en orden de aparicion: `max` desempata igual que con la lista entera
-    diametros = dict.fromkeys(pz.diametro for pz in cubiertas if pz.diametro is not None)
-    empotrados = {pz.empotrado for pz in cubiertas}
-    superficies = {pz.superficie for pz in cubiertas}
-    clave = clave_segmento(fuente.id, a, b)
-    diametro = max(diametros, key=_magnitud_diametro) if diametros else None
-    conflicto = len(empotrados) > 1
-    empotrado = empotrados == {True}
-    superficie = next(iter(superficies)) if len(superficies) == 1 else None
-    s = sobre.get(clave)
-    if s is not None:
-        if s.diametro is not None:
-            diametro = normalizar_diametro(s.diametro)
-        if s.empotrado is not None:
-            empotrado, conflicto = s.empotrado, False
-    return Segmento(
-        clave=clave,
-        fuente_id=fuente.id,
-        a=a,
-        b=b,
-        longitud=largo_unido,
-        sirve=tuple(sorted(sirve)),
-        diametro=diametro,
-        empotrado=empotrado,
-        conflicto_empotrado=conflicto,
-        superficie=superficie,
-    )
-
-
 @lru_cache(maxsize=8)
 def _segmentos_de_fuente(
     espacio: Espacio, fuente: Fuente
@@ -635,19 +515,92 @@ def _segmentos_de_fuente(
         ra, rb = rango[a], rango[b]
         d = _vec(a, b)
         largo2 = _punto_escalar(d, d)
+        largo = a.distancia(b)
+        cortes: list[tuple[Decimal, int]] = []
         candidatos = [r for r in indice.cercanos(a, b) if r != ra and r != rb]
         ejes = [k for k in range(3) if d[k]]
         if len(ejes) == 1:
-            cortes = _cortes_paralelos_a_un_eje(nodos, columnas, a, d, largo2, candidatos, ejes[0])
+            # pieza paralela a un eje (lo habitual: recorridos ortogonales). Misma cuenta que la
+            # general, que suma terminos nulos: t es identico y el desvio perpendicular solo pierde
+            # un termino ~1e-56 que no cambia el veredicto (lo dudoso lo decide la raiz exacta).
+            k = ejes[0]
+            c_k, c_p, c_q = columnas[k], columnas[(k + 1) % 3], columnas[(k + 2) % 3]
+            origen = (a.x, a.y, a.z)
+            a_k, a_p, a_q, d_k = origen[k], origen[(k + 1) % 3], origen[(k + 2) % 3], d[k]
+            for r in candidatos:
+                t = ((c_k[r] - a_k) * d_k) / largo2
+                if not (0 < t < 1):
+                    continue
+                ep, eq = a_p - c_p[r], a_q - c_q[r]
+                d2 = ep * ep + eq * eq
+                if d2 < _SEGURO_DENTRO or (
+                    d2 <= _SEGURO_FUERA and _a_tolerancia_del_pie(nodos[r], a, d, t)
+                ):
+                    cortes.append((t, r))
         else:
-            cortes = _cortes_generales(nodos, columnas, a, d, largo2, candidatos)
-        _acumular_pieza(acumulado, indice_pieza, ra, rb, a.distancia(b), cortes)
+            ax, ay, az = a.x, a.y, a.z
+            dx, dy, dz = d
+            xs, ys, zs = columnas
+            for r in candidatos:
+                t = ((xs[r] - ax) * dx + (ys[r] - ay) * dy + (zs[r] - az) * dz) / largo2
+                if not (0 < t < 1):
+                    continue
+                ex, ey, ez = ax + t * dx - xs[r], ay + t * dy - ys[r], az + t * dz - zs[r]
+                d2 = ex * ex + ey * ey + ez * ez
+                if d2 < _SEGURO_DENTRO or (
+                    d2 <= _SEGURO_FUERA and _a_tolerancia_del_pie(nodos[r], a, d, t)
+                ):
+                    cortes.append((t, r))
+        # las longitudes se miden sobre el segmento original (t * largo): partirlo en un nodo
+        # que se desvía menos de la tolerancia no lo dobla ni lo alarga. El rango ordena igual
+        # que (x, y, z), asi el desempate de t iguales es el de siempre.
+        cortes.sort()
+        t_ant, r_ant = Decimal(0), ra
+        for t_sig, r_sig in [*cortes, (Decimal(1), rb)]:
+            llave = (r_ant, r_sig) if r_ant <= r_sig else (r_sig, r_ant)
+            reg = acumulado.get(llave)
+            if reg is None:
+                reg = acumulado[llave] = ([], [])
+            reg[0].append(indice_pieza)
+            reg[1].append((t_sig - t_ant) * largo)
+            t_ant, r_ant = t_sig, r_sig
 
     sobre = {s.clave: s for s in espacio.sobrescrituras}
-    segmentos = [
-        _segmento_unido(fuente, nodos[ia], nodos[ib], [piezas[i] for i in cubren], largos, sobre)
-        for (ia, ib), (cubren, largos) in acumulado.items()
-    ]
+    segmentos: list[Segmento] = []
+    for (ia, ib), (cubren, largos) in acumulado.items():
+        a, b = nodos[ia], nodos[ib]
+        largo_unido = max(CERO, *largos)
+        cubiertas = [piezas[i] for i in cubren]
+        sirve = {pz.sirve for pz in cubiertas}
+        # sin repetir y en orden de aparicion: `max` desempata igual que con la lista entera
+        diametros = dict.fromkeys(pz.diametro for pz in cubiertas if pz.diametro is not None)
+        empotrados = {pz.empotrado for pz in cubiertas}
+        superficies = {pz.superficie for pz in cubiertas}
+        clave = clave_segmento(fuente.id, a, b)
+        diametro = max(diametros, key=_magnitud_diametro) if diametros else None
+        conflicto = len(empotrados) > 1
+        empotrado = empotrados == {True}
+        superficie = next(iter(superficies)) if len(superficies) == 1 else None
+        s = sobre.get(clave)
+        if s is not None:
+            if s.diametro is not None:
+                diametro = normalizar_diametro(s.diametro)
+            if s.empotrado is not None:
+                empotrado, conflicto = s.empotrado, False
+        segmentos.append(
+            Segmento(
+                clave=clave,
+                fuente_id=fuente.id,
+                a=a,
+                b=b,
+                longitud=largo_unido,
+                sirve=tuple(sorted(sirve)),
+                diametro=diametro,
+                empotrado=empotrado,
+                conflicto_empotrado=conflicto,
+                superficie=superficie,
+            )
+        )
     segmentos.sort(key=lambda s: s.clave)
     return tuple(piezas), tuple(segmentos)
 
