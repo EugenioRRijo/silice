@@ -8,7 +8,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from types import ModuleType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from aplicacion.composicion.ayudas import (
     _importar_anomalia,
@@ -40,13 +40,21 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
 
+#: Las clases de `Advertencia` (las que ofrece la respuesta de la API, `api.rutas.composicion`).
+TipoAdvertencia = Literal[
+    "rendimiento", "rendimiento_ml", "precio_atipico", "contraste_aace", "partida_nueva"
+]
+#: Los tres estados de una `Evaluacion`.
+EstadoEvaluacion = Literal["vacio", "incompleto", "valido"]
+
+
 @dataclass(frozen=True, slots=True)
 class Advertencia:
     """Un aviso que no bloquea (RB-5): `tipo` es `rendimiento` (RF-27, pide justificación),
     `rendimiento_ml` (ayuda 3), `precio_atipico` (ayuda 2), `contraste_aace` (ayuda 4) o
     `partida_nueva` (UC-07 3a)."""
 
-    tipo: str
+    tipo: TipoAdvertencia
     texto: str
 
 
@@ -66,7 +74,7 @@ class Evaluacion:
     """El desglose en vivo (UC-10, paso 6): `vacio`, `incompleto` (con el aviso de la conversión)
     o `valido` (con el `ResultadoAPU`), más las advertencias que correspondan."""
 
-    estado: str
+    estado: EstadoEvaluacion
     aviso: str | None = None
     resultado: ResultadoAPU | None = None
     advertencias: tuple[Advertencia, ...] = ()

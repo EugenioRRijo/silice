@@ -31,7 +31,7 @@ from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final, Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -85,8 +85,10 @@ PLAZO_POR_OMISION = 3
 PLAZO_MAXIMO = 365
 #: Días hábiles antes de la fecha de pedido desde los que se avisa.
 DIAS_DE_AVISO = 2
-AVISO = "AVISO"
-ERROR = "ERROR"
+#: La gravedad de una alerta de compra (`AlertaDeCompra.severidad`).
+SeveridadDeCompra = Literal["AVISO", "ERROR"]
+AVISO: Final = "AVISO"
+ERROR: Final = "ERROR"
 #: La clave de «Compra tardía» en las causas de retraso de la Tarea 22 (`aplicacion.causas`).
 CAUSA_COMPRA_TARDIA = "compra_tardia"
 #: La acción de un pendiente de compras en la mesa: la procura está en Control de obra.
@@ -125,7 +127,7 @@ class NecesidadDeInsumo:
 class AlertaDeCompra:
     """`severidad` es `AVISO` o `ERROR`; `texto`, lo que ve la persona."""
 
-    severidad: str
+    severidad: SeveridadDeCompra
     texto: str
 
 
