@@ -1781,13 +1781,9 @@ def _lineas_de_produccion(raiz: Path = RAIZ) -> dict[str, int]:
 
 #: Modulos que ya pasan del tope (2026-11-17, a802d728) -> sus lineas ese dia. Ninguno crece; la
 #: ola 4 los parte dejando una fachada que reexporta.
-MODULOS_GRANDES: dict[str, int] = {
-    # 2026-11-27: la capa del marco pasó a recorrido_marco.py.
-    "scripts/recorrido_ux_playwright.py": 2185,
-    "scripts/fusion_verificar.py": 2081,
-    "scripts/probar_precios_maprex.py": 1222,
-    "scripts/anonimizar_libro.py": 1163,
-}
+MODULOS_GRANDES: dict[str, int] = {}
+# 2026-12-09: vacio. Los ultimos ocho se partieron en la ronda 3 de validacion (lotes 10 y 11);
+# la guardia queda para que ningun modulo vuelva a pasar del tope.
 
 
 def test_ningun_modulo_pasa_del_tope():

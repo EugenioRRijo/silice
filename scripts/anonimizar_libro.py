@@ -76,16 +76,13 @@ from __future__ import annotations
 import argparse
 import posixpath
 import re
-import struct
 import sys
 import unicodedata
 import zipfile
-import zlib
 from collections import defaultdict
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import unquote
 
 import openpyxl
 from defusedxml import DefusedXmlException
@@ -93,176 +90,55 @@ from defusedxml.ElementTree import ParseError
 from defusedxml.ElementTree import fromstring as xml_seguro
 from openpyxl.workbook.workbook import Workbook
 
-#: Texto que sustituye a cada clase de dato. `{e}` es la etiqueta del caso.
-SUSTITUTOS: dict[str, str] = {
-    "cliente": "CLIENTE-{e}",
-    "contratista": "CONTRATISTA-{e}",
-    "ubicacion": "UBICACIÓN ANONIMIZADA",
-    "firma": "PERSONA-{e}",
-    "rif": "J-00000000-0",
-}
+RAIZ = Path(__file__).resolve().parents[1]
+if str(RAIZ) not in sys.path:
+    sys.path.insert(0, str(RAIZ))
 
-#: Rotulos de la PORTADA (normalizados: sin acentos, en minusculas, sin ':').
-ROTULOS: dict[str, str] = {
-    "cliente": "cliente",
-    "contratista": "contratista",
-    "ubicacion": "ubicacion",
-}
-ROTULOS_FIRMA: tuple[str, ...] = ("elaborado por", "aprobado por")
-ROTULO_OBRA = "presupuesto de obra"
-
-RIF = re.compile(r"(?<![A-Za-z0-9])[JVEGP]-?\d{7,9}-?\d?(?![0-9])")
-RIF_NEUTRO = SUSTITUTOS["rif"]
-
-#: Un fragmento mas corto que esto no se usa como variante (seria demasiado generico).
-LARGO_MINIMO_VARIANTE = 5
-
-ANONIMO = "anonimo"
-
-LITERAL_FORMULA = re.compile(r'"(?:[^"]|"")*"')
-
-# --- Paquete -----------------------------------------------------------------------------------
-
-#: Partes que se quitan enteras (prefijo del nombre en el paquete).
-QUITADAS: tuple[str, ...] = ("xl/externalLinks/", "xl/printerSettings/")
-MEDIA = "xl/media/"
-HOJAS: tuple[str, ...] = (
-    "xl/worksheets/",
-    "xl/chartsheets/",
-    "xl/dialogsheets/",
-    "xl/macrosheets/",
+# Las constantes, los escapes y el `Dato` viven en anonimizar_base.py; la verificacion de la SALIDA,
+# en anonimizar_verificacion.py (2026-12-09). Se reexportan: este archivo sigue siendo la entrada.
+from scripts.anonimizar_base import (  # noqa: E402, F401
+    _APERTURA,
+    _ATRIBUTO,
+    _ATRS,
+    _GUID,
+    _HOJA_XML,
+    _RELACION,
+    ANONIMO,
+    CAMPOS_APP,
+    CAMPOS_CORE,
+    CUSTOM_VACIO,
+    ETIQUETAS_TECNICAS_HOJA,
+    FORMULAS,
+    HOJAS,
+    LARGO_MINIMO_VARIANTE,
+    LITERAL_FORMULA,
+    MEDIA,
+    PNG_NEUTRO,
+    QUITADAS,
+    RIF,
+    RIF_NEUTRO,
+    ROTULO_OBRA,
+    ROTULOS,
+    ROTULOS_FIRMA,
+    SUSTITUTOS,
+    TEXTOS_HOJA,
+    TEXTOS_OOXML,
+    TIPOS_REL_QUITADOS,
+    Dato,
+    _a_ooxml,
+    _a_xml,
+    _atributos,
+    _des_ooxml,
+    _des_xml,
+    _es_lista_literal,
+    _es_parte_de_comentarios,
+    _es_xml,
+    _local,
+    _origen_de_rels,
+    _resolver,
+    _tiene_letra,
 )
-#: Relaciones que se quitan por su tipo (final del atributo Type).
-TIPOS_REL_QUITADOS: tuple[str, ...] = ("/externalLink", "/hyperlink", "/printerSettings")
-
-CAMPOS_CORE: tuple[str, ...] = (
-    "creator",
-    "lastModifiedBy",
-    "title",
-    "subject",
-    "keywords",
-    "description",
-    "category",
-    "contentStatus",
-    "identifier",
-)
-CAMPOS_APP: tuple[str, ...] = ("Company", "Manager")
-CUSTOM_VACIO = (
-    b'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
-    b'<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties"'
-    b' xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"/>'
-)
-
-#: Etiquetas (nombre local) cuyo texto es una formula: solo se tocan sus literales.
-FORMULAS: frozenset[str] = frozenset({"f", "formula", "formula1", "formula2", "definedName"})
-ENCABEZADOS: frozenset[str] = frozenset(
-    {"oddHeader", "oddFooter", "evenHeader", "evenFooter", "firstHeader", "firstFooter"}
-)
-#: Textos de una hoja que se sustituyen (las cadenas en linea `<is>` van aparte).
-TEXTOS_HOJA: frozenset[str] = FORMULAS | ENCABEZADOS | {"v"}
-#: Etiquetas de hoja con atributos tecnicos que no se revisan (son la mayoria: rapidez).
-ETIQUETAS_TECNICAS_HOJA: frozenset[str] = frozenset(
-    {"c", "row", "col", "f", "v", "pane", "selection"}
-)
-#: Etiquetas con texto en el formato escapado de OOXML (`_x000D_`).
-TEXTOS_OOXML: frozenset[str] = frozenset({"t", "v"}) | ENCABEZADOS
-
-# --- XML a mano, con expresiones acotadas ------------------------------------------------------
-
-_ATRS = r"(?:\s+[^\s=/<>]+\s*=\s*(?:\"[^\"]*\"|'[^']*'))*\s*"
-_NOMBRE = r"[A-Za-z_][\w.:-]*"
-_APERTURA = re.compile(rf"<(?P<tag>{_NOMBRE})(?P<attrs>{_ATRS})(?P<fin>/?)>")
-_ATRIBUTO = re.compile(r"(?P<pre>\s+(?P<nombre>[^\s=/<>]+)\s*=\s*)(?P<q>[\"'])(?P<valor>.*?)(?P=q)")
-_HOJA_XML = re.compile(rf"<(?P<tag>{_NOMBRE})(?P<attrs>{_ATRS})>(?P<texto>[^<]*)</(?P=tag)>")
-_ENTIDAD = re.compile(r"&(#[xX][0-9A-Fa-f]+|#[0-9]+|amp|lt|gt|quot|apos);")
-_NOMBRADAS = {"amp": "&", "lt": "<", "gt": ">", "quot": '"', "apos": "'"}
-_ESCAPE_OOXML = re.compile(r"_x([0-9A-Fa-f]{4})_")
-_GUID = re.compile(r"\{?[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}\}?")
-_REF_RELACION = re.compile(r"\s(?:r:(?:id|embed|link|pict)|o:relid)\s*=\s*\"([^\"]*)\"")
-
-
-def _png_neutro() -> bytes:
-    """PNG de 1x1 transparente, armado aqui para no depender de Pillow."""
-
-    def trozo(tipo: bytes, datos: bytes) -> bytes:
-        crc = zlib.crc32(tipo + datos)
-        return struct.pack(">I", len(datos)) + tipo + datos + struct.pack(">I", crc)
-
-    cabecera = struct.pack(">IIBBBBB", 1, 1, 8, 6, 0, 0, 0)
-    pixel = zlib.compress(b"\x00\x00\x00\x00\x00", 9)
-    firma = b"\x89PNG\r\n\x1a\n"
-    return firma + trozo(b"IHDR", cabecera) + trozo(b"IDAT", pixel) + trozo(b"IEND", b"")
-
-
-PNG_NEUTRO = _png_neutro()
-
-
-def _local(nombre: str) -> str:
-    return nombre.rsplit(":", 1)[-1]
-
-
-def _des_xml(texto: str) -> str:
-    if "&" not in texto:
-        return texto
-
-    def entidad(m: re.Match[str]) -> str:
-        e = m.group(1)
-        if e.startswith("#"):
-            return chr(int(e[2:], 16) if e[1] in "xX" else int(e[1:]))
-        return _NOMBRADAS[e]
-
-    return _ENTIDAD.sub(entidad, texto)
-
-
-def _a_xml(texto: str, *, atributo: bool = False) -> str:
-    texto = texto.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    texto = texto.replace("\r", "&#13;")
-    if atributo:
-        texto = texto.replace('"', "&quot;").replace("'", "&apos;")
-        texto = texto.replace("\n", "&#10;").replace("\t", "&#9;")
-    return texto
-
-
-def _des_ooxml(texto: str) -> str:
-    return _ESCAPE_OOXML.sub(lambda m: chr(int(m.group(1), 16)), texto)
-
-
-def _a_ooxml(texto: str) -> str:
-    texto = re.sub(r"_(?=x[0-9A-Fa-f]{4}_)", "_x005F_", texto)
-    return re.sub(r"[\x00-\x08\x0b-\x1f]", lambda m: f"_x{ord(m.group(0)):04X}_", texto)
-
-
-def _tiene_letra(texto: str) -> bool:
-    return any(c.isalpha() for c in texto)
-
-
-def _atributos(attrs: str) -> dict[str, str]:
-    return {
-        _local(m.group("nombre")): _des_xml(m.group("valor")) for m in _ATRIBUTO.finditer(attrs)
-    }
-
-
-# --- Descubrimiento ----------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class Dato:
-    """Un texto identificable descubierto en el libro y lo que lo sustituye.
-
-    `palabra`: solo cuenta como palabra completa (los nombres de autor, que pueden ser cortos).
-    """
-
-    tipo: str
-    texto: str
-    sustituto: str
-    palabra: bool = False
-
-    @property
-    def patron(self) -> re.Pattern[str]:
-        cuerpo = r"\s+".join(re.escape(p) for p in self.texto.split())
-        if self.palabra:
-            cuerpo = rf"(?<!\w){cuerpo}(?!\w)"
-        return re.compile(cuerpo, re.IGNORECASE)
+from scripts.anonimizar_verificacion import verificar  # noqa: E402, F401
 
 
 def _normalizar(texto: str) -> str:
@@ -364,10 +240,6 @@ def descubrir(libro: Workbook, etiqueta: str) -> list[Dato]:
                 conocidos.add(completo.casefold())
                 datos.insert(0, Dato("obra", completo, anonima))
     return datos
-
-
-def _es_parte_de_comentarios(nombre: str) -> bool:
-    return nombre.startswith(("xl/comments", "xl/threadedComments/", "xl/persons/"))
 
 
 def descubrir_autores(paquete: dict[str, bytes]) -> list[Dato]:
@@ -592,14 +464,6 @@ def _quitar_atributos(xml: str, local: str, nombres: set[str]) -> str:
 # --- Una parte por tipo ------------------------------------------------------------------------
 
 
-def _es_lista_literal(cuerpo: str, attrs: str) -> bool:
-    """Validacion de tipo lista cuyos valores van escritos en la regla (`"a,b,c"`)."""
-    if _atributos(attrs).get("type") != "list":
-        return False
-    m = re.search(r"<(?:\w+:)?formula1>(?:\s*<(?:\w+:)?f>)?([^<]*)", cuerpo)
-    return m is not None and _des_xml(m.group(1)).strip().startswith('"')
-
-
 def _validaciones(xml: str, ctx: Contexto) -> str:
     """Quita las listas literales de validacion y corrige el `count` de su contenedor."""
     contenedor = re.compile(
@@ -725,25 +589,6 @@ def _parte_generica(xml: str, ctx: Contexto, parte: str) -> str:
     return _sustituir_xml(xml, ctx, parte, ctx.datos, atributos=lambda _e, _a: True)
 
 
-def _origen_de_rels(nombre: str) -> tuple[str, str]:
-    """`xl/worksheets/_rels/sheet1.xml.rels` -> (`xl/worksheets/sheet1.xml`, `xl/worksheets`)."""
-    carpeta, archivo = posixpath.split(nombre)
-    base = posixpath.dirname(carpeta)
-    return posixpath.join(base, archivo.removesuffix(".rels")), base
-
-
-def _resolver(base: str, destino: str) -> str:
-    destino = unquote(destino)
-    if destino.startswith("/"):
-        return destino.lstrip("/")
-    return posixpath.normpath(posixpath.join(base, destino))
-
-
-_RELACION = re.compile(
-    rf"<(?P<p>(?:\w+:)?)Relationship\b(?P<attrs>{_ATRS})(?:/>|>\s*</(?P=p)Relationship>)"
-)
-
-
 def _parte_rels(
     xml: str, nombre: str, quitadas: set[str], medios: dict[str, str]
 ) -> tuple[str, set[str], int]:
@@ -827,10 +672,6 @@ def _comprobar_entrada(nombre: str, contenido: bytes) -> None:
         raise PaqueteInseguroError(f"{nombre}: {type(error).__name__}") from error
     except ParseError as error:
         raise PaqueteInseguroError(f"{nombre}: XML mal formado ({error})") from error
-
-
-def _es_xml(nombre: str) -> bool:
-    return nombre.endswith((".xml", ".rels", ".vml")) or nombre == "[Content_Types].xml"
 
 
 def comprobar_paquete(paquete: dict[str, bytes]) -> None:
@@ -922,147 +763,6 @@ def _info(original: zipfile.ZipInfo, nombre: str) -> zipfile.ZipInfo:
     info.compress_type = zipfile.ZIP_DEFLATED
     info.external_attr = original.external_attr
     return info
-
-
-# --- Verificacion ------------------------------------------------------------------------------
-
-
-def _vistas(xml: str) -> Iterator[str]:
-    """El texto de una parte XML tal como se buscaria a mano: los tramos de formato unidos, cada
-    elemento en su linea; y, aparte, cada valor de atributo (salvo los GUID)."""
-    sin_formato = re.sub(
-        rf"<(?P<p>(?:\w+:)?)rPr\b{_ATRS}(?:/>|>.*?</(?P=p)rPr>)", "", xml, flags=re.S
-    )
-    sin_tramos = re.sub(r"</?(?:\w+:)?[rt](?:\s[^>]*)?/?>", "", sin_formato)
-    yield _des_ooxml(_des_xml(re.sub(r"<[^>]*>", "\n", sin_tramos)))
-    valores = []
-    for m in _APERTURA.finditer(xml):
-        for a in _ATRIBUTO.finditer(m.group("attrs")):
-            valor = _des_xml(a.group("valor"))
-            if _tiene_letra(valor) and not _GUID.fullmatch(valor):
-                valores.append(valor)
-    yield "\n".join(valores)
-
-
-def _comprobar_estructura(nombre: str, xml: str, restos: dict[str, int]) -> None:
-    if re.search(r"<(?:\w+:)?(?:hyperlinks|hlinkClick|hlinkHover)\b", xml):
-        restos["hipervinculo"] += 1
-    if re.search(r"<(?:\w+:)?externalReferences?\b|absPath\b", xml):
-        restos["vinculo externo o ruta de origen"] += 1
-    if nombre == "xl/workbook.xml":
-        for m in re.finditer(r"<(?:\w+:)?definedName\b[^>]*>([^<]*)<", xml):
-            if re.search(r"\[\d+\]", _des_xml(m.group(1))):
-                restos["nombre definido externo"] += 1
-    for m in re.finditer(
-        rf"<(?P<p>(?:\w+:)?)dataValidation\b(?P<attrs>{_ATRS})(?:/>|>(?P<cuerpo>.*?)"
-        rf"</(?P=p)dataValidation>)",
-        xml,
-        flags=re.S,
-    ):
-        if _es_lista_literal(m.group("cuerpo") or "", m.group("attrs")):
-            restos["lista de validacion literal"] += 1
-    if nombre.endswith(".rels"):
-        for m in _RELACION.finditer(xml):
-            if _atributos(m.group("attrs")).get("Type", "").endswith(TIPOS_REL_QUITADOS):
-                restos["relacion que debia quitarse"] += 1
-    if nombre == "docProps/core.xml":
-        campos = "|".join(CAMPOS_CORE)
-        for m in re.finditer(rf"<((?:\w+:)?(?:{campos}))\b[^>]*>([^<]*)</\1>", xml):
-            if m.group(2).strip() not in ("", ANONIMO):
-                restos["propiedad del documento"] += 1
-    if nombre == "docProps/app.xml":
-        if re.search(r"<(?:\w+:)?HyperlinkBase\b", xml):
-            restos["propiedad del documento"] += 1
-        for m in re.finditer(r"<((?:\w+:)?(?:Company|Manager))\b[^>]*>([^<]*)</\1>", xml):
-            if m.group(2).strip() not in ("", ANONIMO):
-                restos["propiedad del documento"] += 1
-    if nombre == "docProps/custom.xml" and "<property" in xml:
-        restos["propiedad personalizada"] += 1
-    if nombre.startswith("xl/comments"):
-        for autor in re.findall(r"<(?:\w+:)?author>([^<]*)</", xml):
-            if autor not in ("", ANONIMO):
-                restos["autor de comentario"] += 1
-
-
-def _comprobar_relaciones(contenido: dict[str, bytes], restos: dict[str, int]) -> None:
-    """Cada relacion interna y cada tipo de contenido apuntan a una parte que existe, y cada
-    `r:id` de una parte esta en sus relaciones."""
-    for nombre, datos in contenido.items():
-        if not nombre.endswith(".rels"):
-            continue
-        origen, base = _origen_de_rels(nombre)
-        ids = set()
-        for m in _RELACION.finditer(datos.decode("utf-8")):
-            a = _atributos(m.group("attrs"))
-            ids.add(a.get("Id"))
-            if (
-                a.get("TargetMode") != "External"
-                and _resolver(base, a.get("Target", "")) not in contenido
-            ):
-                restos["relacion rota"] += 1
-        if origen in contenido and _es_xml(origen):
-            usados = _REF_RELACION.findall(contenido[origen].decode("utf-8", "replace"))
-            restos["referencia rota"] += sum(1 for r in usados if r not in ids)
-    for nombre, datos in contenido.items():
-        if (
-            _es_xml(nombre)
-            and not nombre.endswith(".rels")
-            and f"{posixpath.dirname(nombre)}/_rels/{posixpath.basename(nombre)}.rels".lstrip("/")
-            not in contenido
-        ):
-            if _REF_RELACION.search(datos.decode("utf-8", "replace")):
-                restos["referencia rota"] += 1
-    tipos = contenido.get("[Content_Types].xml", b"").decode("utf-8")
-    for m in re.finditer(r"<(?:\w+:)?Override\b[^>]*PartName\s*=\s*\"([^\"]*)\"", tipos):
-        if unquote(m.group(1)).lstrip("/") not in contenido:
-            restos["tipo de contenido huerfano"] += 1
-
-
-def verificar(salida: Path, datos: list[Dato], autores: list[Dato] | None = None) -> dict[str, int]:
-    """Relee la SALIDA entrada por entrada (XML crudo) y cuenta lo que sobrevive, por tipo."""
-    autores = autores or []
-    restos: dict[str, int] = defaultdict(int)
-    with zipfile.ZipFile(salida) as paquete:
-        contenido = {n: paquete.read(n) for n in paquete.namelist()}
-    for nombre, binario in contenido.items():
-        if nombre.startswith(QUITADAS):
-            restos["parte que debia quitarse"] += 1
-        if nombre.startswith(MEDIA):
-            if binario != PNG_NEUTRO:
-                restos["imagen"] += 1
-            continue
-        if _es_xml(nombre):
-            try:
-                xml = binario.decode("utf-8")
-            except UnicodeDecodeError:
-                restos["parte ilegible"] += 1
-                continue
-            if not nombre.endswith(".vml"):
-                try:
-                    xml_seguro(binario, forbid_dtd=True)
-                except (ParseError, DefusedXmlException):
-                    restos["XML invalido"] += 1
-            _comprobar_estructura(nombre, xml, restos)
-            vistas = list(_vistas(xml))
-        else:
-            vistas = [
-                binario.decode("latin-1"),
-                binario.decode("utf-16-le", "ignore"),
-                binario[1:].decode("utf-16-le", "ignore"),
-            ]
-        buscados = datos + autores if _es_parte_de_comentarios(nombre) else datos
-        for vista in vistas:
-            for dato in buscados:
-                if dato.patron.search(vista):
-                    restos[dato.tipo] += 1
-            if any(m.group(0) != RIF_NEUTRO for m in RIF.finditer(vista)):
-                restos["rif"] += 1
-    _comprobar_relaciones(contenido, restos)
-    try:
-        openpyxl.load_workbook(salida, keep_links=False).close()
-    except Exception:  # noqa: BLE001 - cualquier fallo de lectura invalida el caso
-        restos["no abre con openpyxl"] += 1
-    return {tipo: n for tipo, n in restos.items() if n}
 
 
 # --- Informe y CLI -----------------------------------------------------------------------------

@@ -96,29 +96,152 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import io
 import json
 import re
 import sys
 import traceback
-import unicodedata
-import zipfile
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import openpyxl
-from defusedxml.ElementTree import fromstring as leer_xml
 
 RAIZ = Path(__file__).resolve().parents[1]
 if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
-from scripts.fusion_verificar_formulas import _resultados_posibles  # noqa: E402
+# Las capas partidas el 2026-12-09 viven en los modulos hermanos y se reexportan: las pruebas y
+# quien importe este archivo toman los nombres de aqui.
+from scripts.fusion_verificar_base import (  # noqa: E402, F401
+    _CLAVES_EXPECTATIVAS,
+    _RE_DIV12,
+    _RE_REF,
+    _RE_REF_PURA,
+    _RE_TITULO_APU,
+    _RE_VINCULO_FORMULA,
+    ETIQUETAS,
+    FECHA_LIBRO,
+    FIRMAS,
+    FORMULA_CD_H1,
+    H1_DELTA_PU,
+    H1_FILA,
+    HOJA_H1,
+    HOJAS_NUEVAS,
+    IMPACTO_H1,
+    IMPACTO_H2,
+    IMPACTO_H3,
+    IVA_DOCUMENTADO,
+    NOMBRES_TOTALES,
+    NS_MAIN,
+    NS_PKG_REL,
+    NS_REL,
+    OTRA_VERSION,
+    PDF_SIMPLES,
+    PROPIEDAD_SHA,
+    ROTULO_PU,
+    SALIDA_POR_DEFECTO,
+    SUBTOTAL_SILICE,
+    TOL_CELDA,
+    TOL_CENTIMO,
+    TOL_IMPACTO,
+    TOTALES_DEL_LIBRO,
+    TOTALES_DOCUMENTADOS,
+    Caso,
+    Expectativas,
+    Firma,
+    Totales,
+    _abrir_wb,
+    _apus_en_conflicto,
+    _celda_de,
+    _celdas,
+    _celdas_apu,
+    _cerca,
+    _clave_hallazgo,
+    _de,
+    _dec,
+    _en_hoja,
+    _etiqueta_valida,
+    _fila_de,
+    _filas_en,
+    _firma_de,
+    _fmt,
+    _formulas,
+    _hoja,
+    _identificar,
+    _identificar_pdf,
+    _leer_expectativas,
+    _lista,
+    _menciona,
+    _nombres_definidos,
+    _nombres_externos,
+    _norm,
+    _norm_origen,
+    _numeros_duplicados,
+    _patron_monto,
+    _refs_rotas,
+    _t,
+    _texto_pdf,
+    _valor_nombre,
+    _versionable,
+)
+from scripts.fusion_verificar_comprobaciones import (  # noqa: E402, F401
+    _FORMAS_H12,
+    _RE_UTIL_30,
+    IMPACTO_H18,
+    Comprobacion,
+    Evaluacion,
+    _c1_l3_o_l2,
+    _c2_l3_o_parche,
+    _celda_nombre,
+    _f1_h1,
+    _l1_en,
+    _l1_rend_b2,
+    _l3_filas,
+    _l4_h1,
+    _l5_nombres,
+    _l5_refs,
+    _l5_todo,
+    _l6_h2,
+    _l6_util30_b2,
+    _l7_mediciones,
+    _l8_c2,
+    _l9_procura_b2,
+    _l9_resumen_c2,
+    _l11,
+    _l11_esperado,
+    _precios_silice,
+    _pu_igual_guardado,
+    _pu_oraculo,
+    _signo,
+    _totales_coherentes,
+    _totales_silice,
+)
+from scripts.fusion_verificar_devolucion import (  # noqa: E402, F401
+    _aceptar_por_referencia,
+    _conjunto_actual,
+    _conjunto_exacto,
+    _conservados_vistos,
+    _d_hojas_nuevas,
+    _d_huella,
+    _d_nombres_totales,
+    _d_p_igual_silice,
+    _d_reabre,
+    _d_rotulo_pu,
+    _d_sin_indirect,
+    _d_sin_ref,
+    _d_sin_vinculos,
+    _d_valores_conservados,
+    _d_valores_guardados,
+    _formulas_con_valor_vacio,
+    _hojas_xml,
+    _requiere_devolucion,
+    _texto_vacio_original,
+    _totales_oraculo,
+)
 from scripts.meta_alpha import (  # noqa: E402
     Estado,
     Fila,
@@ -126,1336 +249,6 @@ from scripts.meta_alpha import (  # noqa: E402
     imprimir_salida,
     render_tabla,
 )
-
-#: Fecha de los libros (PORTADA "Julio 2026" -> último día del mes, spec F-D8). Se pasa explícita
-#: para que la corrida no dependa de cómo el lector interprete la portada.
-FECHA_LIBRO = date(2026, 7, 31)
-SALIDA_POR_DEFECTO = RAIZ / "data" / "confidencial" / "devoluciones"
-PDF_SIMPLES = (
-    RAIZ / "data" / "samples" / "telecom" / "Presupuesto_1_ARENAZA.pdf",
-    RAIZ / "data" / "samples" / "telecom" / "Presupuesto_2_ARENAZA.pdf",
-)
-
-#: Tolerancias explícitas: medio céntimo por celda (la unidad impresa es el céntimo) y un céntimo
-#: para totales que suman redondeos y para impactos documentados con dos decimales (el literal
-#: está redondeado al céntimo: H1 es 205,9236 y se documenta 205,92). Los impactos se comparan
-#: CON SU SIGNO: un impacto con el signo opuesto falla.
-TOL_CELDA = Decimal("0.005")
-TOL_CENTIMO = Decimal("0.01")
-TOL_IMPACTO = Decimal("0.01")
-
-#: IVA documentado (causas raíz, cifras de H1: "con IVA (x1,16)").
-IVA_DOCUMENTADO = Decimal("0.16")
-
-#: H1 (causas raíz): el CD de la partida del alucobond (PRESUPUESTO fila 24 en C-1 y C-2) omite
-#: los equipos, 1,82565 USD/u. Memoria: Silice suma el equipo y conserva la administración del
-#: 10 % y la utilidad del 2 % (H2) => P.U. Silice = P guardado + 1,82565 x 1,10 x 1,02
-#: = P + 2,0483793 por u; con la cantidad 100,53, impacto 205,9236 (documentado 205,92).
-H1_FILA = 24
-H1_DELTA_PU = Decimal("1.82565") * Decimal("1.10") * Decimal("1.02")
-IMPACTO_H1 = Decimal("205.92")
-#: H1 deja fuera de `CD = G12+G21` el equipo: la fórmula literal del CD en el APU de H1.
-FORMULA_CD_H1 = "=G12+G21"
-HOJA_H1: dict[str, str] = {"C-1": "APU-09", "C-2": "APU-07"}
-#: H2: (10 % - 2 %) x 94,7004 x 100,53 = 761,62 (global - local > 0: el libro cobra de menos).
-IMPACTO_H2 = Decimal("761.62")
-#: H3: RESUMEN, composición del costo (24 495,46) - subtotal (24 311,92) = +183,53; L9 informa
-#: impacto = valor de la hoja - SUBSINIVA (`reglas._l9_resumen`), así que el signo es +.
-IMPACTO_H3 = Decimal("183.53")
-
-
-@dataclass(frozen=True, slots=True)
-class Totales:
-    """Subtotal sin IVA, IVA y total con IVA, tal como se documentan (dos decimales)."""
-
-    subtotal: Decimal
-    iva: Decimal
-    total: Decimal
-
-    def campos(self) -> tuple[Decimal, Decimal, Decimal]:
-        return self.subtotal, self.iva, self.total
-
-
-def _t(subtotal: str, iva: str, total: str) -> Totales:
-    return Totales(Decimal(subtotal), Decimal(iva), Decimal(total))
-
-
-#: Totales impresos documentados de cada PDF entregado (causas raíz, tabla de alcance y párrafo
-#: "PDF entregados"; IVA y total del encargo V7). "C" es el de C-1, C-2 e "IR" (valores
-#: idénticos); "QA" la versión de julio; "RC" el ÚLTIMO bloque ("Opción definitiva"), que es el que
-#: debe tomar `leer_totales_impresos`.
-TOTALES_DOCUMENTADOS: dict[str, Totales] = {
-    "A": _t("9955.65", "1592.90", "11548.55"),
-    "B-1": _t("12917.54", "2066.81", "14984.34"),
-    "B-2": _t("16491.80", "2638.69", "19130.49"),
-    "C": _t("24311.92", "3889.91", "28201.83"),
-    "QA": _t("14542.09", "2326.73", "16868.82"),
-    "RC": _t("15451.69", "2472.27", "17923.97"),
-}
-#: Totales documentados de lo que guarda cada libro (los de su PDF propio, sin cruzar).
-TOTALES_DEL_LIBRO: dict[str, str] = {"A": "A", "B-1": "B-1", "B-2": "B-2", "C-1": "C", "C-2": "C"}
-
-HOJAS_NUEVAS = ("AUDITORÍA", "TRAZABILIDAD", "ALERTAS USD-Bs")
-ROTULO_PU = "PRECIO UNITARIO TOTAL"
-PROPIEDAD_SHA = "silice_sha256_origen"
-NOMBRES_TOTALES = ("SUBSINIVA", "IVATOT", "TOTALGEN")
-NS_MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
-NS_REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
-NS_PKG_REL = "{http://schemas.openxmlformats.org/package/2006/relationships}"
-
-_RE_REF = re.compile(r"^\$?([A-Z]{1,3})\$?(\d+)")
-_RE_DIV12 = re.compile(r"/\s*12(?!\d)")
-_RE_TITULO_APU = re.compile(r"PRESUPUESTO'?!\$?[A-Z]{1,3}\$?(\d+)", re.IGNORECASE)
-_RE_VINCULO_FORMULA = re.compile(r"\[\d+\]")
-_RE_REF_PURA = re.compile(r"^=?\+?(?:'?([^'!]+)'?!)?\$?([A-Z]{1,3})\$?(\d+)$")
-
-
-# --- Identificación de los libros -----------------------------------------------------------------
-
-
-@dataclass(frozen=True, slots=True)
-class Firma:
-    """Lo que distingue a un libro por su contenido (causas raíz, tabla de alcance)."""
-
-    etiqueta: str
-    partidas: int
-    subtotal: Decimal
-    apus: int | None = None
-    conflicto_apu: bool | None = None
-
-
-FIRMAS: tuple[Firma, ...] = (
-    Firma("A", 5, Decimal("9955.65"), apus=5),
-    Firma("B-1", 16, Decimal("12917.54")),
-    Firma("B-2", 16, Decimal("16491.80")),
-    Firma("C-1", 9, Decimal("24311.92"), conflicto_apu=True),
-    Firma("C-2", 9, Decimal("24311.92"), conflicto_apu=False),
-)
-ETIQUETAS: tuple[str, ...] = tuple(f.etiqueta for f in FIRMAS)
-
-#: Versión anterior del mismo libro, para las alertas "contra otra versión" (spec §4.3).
-OTRA_VERSION: dict[str, str] = {"B-2": "B-1", "C-2": "C-1"}
-
-#: Subtotal sin IVA documentado de lo entregado (causas raíz, tabla de alcance). En C-2, Silice
-#: corrige H1 (F-D7) y conserva la utilidad del 2 % (H2): 24 311,92 + 205,92 = 24 517,85
-#: (memoria: 1,82565 x 100,53 = 183,5326; x 1,10 x 1,02 = 205,9236; 24 311,9242 + 205,9236).
-#: C-1 da lo mismo que C-2: sus hojas que no son APU son idénticas y Silice une cada partida con
-#: su APU por el título, así que el APU-09 de C-1 (el de H1) es el de la fila 24, como el APU-07
-#: de C-2.
-SUBTOTAL_SILICE: dict[str, tuple[Decimal, Decimal]] = {
-    "A": (Decimal("9955.65"), TOL_CELDA + Decimal("0.001")),
-    "B-1": (Decimal("12917.54"), TOL_CELDA + Decimal("0.001")),
-    "B-2": (Decimal("16491.80"), TOL_CELDA + Decimal("0.001")),
-    "C-1": (Decimal("24517.85"), TOL_IMPACTO),
-    "C-2": (Decimal("24517.85"), TOL_IMPACTO),
-}
-
-
-@dataclass(slots=True)
-class Caso:
-    """Un libro de la carpeta ya identificado, con lo que `expectativas.json` dice de él."""
-
-    etiqueta: str
-    ruta: Path
-    datos: bytes
-    como: str  # "expectativas.json" o "contenido"
-    pdf: Path | None = None
-    pdf_extra: list[Path] = field(default_factory=list)
-    #: Clave de `TOTALES_DOCUMENTADOS` del PDF emparejado y de cada extra (None: sin identificar).
-    pdf_id: str | None = None
-    pdf_extra_ids: list[str | None] = field(default_factory=list)
-    #: Multiconjunto congelado de (regla, severidad, celdas); None si no hay expectativa.
-    hallazgos_esperados: Counter[tuple[str, str, str]] | None = None
-    congelado_ahora: bool = False
-    lista_blanca: frozenset[str] = frozenset()
-
-
-def _norm(texto: object) -> str:
-    """Mayúsculas, sin acentos, sin NBSP y con espacios simples: para comparar rótulos y hojas."""
-    plano = unicodedata.normalize("NFKD", str(texto).replace("\xa0", " "))
-    sin_acentos = "".join(c for c in plano if not unicodedata.combining(c))
-    return " ".join(sin_acentos.upper().split())
-
-
-def _dec(valor: object) -> Decimal | None:
-    if valor is None or isinstance(valor, bool):
-        return None
-    if isinstance(valor, Decimal):
-        return valor
-    if isinstance(valor, int | float):
-        return Decimal(str(valor))
-    try:
-        return Decimal(str(valor).strip())
-    except (InvalidOperation, ValueError):
-        return None
-
-
-def _fmt(valor: Decimal | None, decimales: int = 2, signo: bool = False) -> str:
-    if valor is None:
-        return "-"
-    return f"{valor:+.{decimales}f}" if signo else f"{valor:.{decimales}f}"
-
-
-def _cerca(a: Decimal | None, b: Decimal | None, tol: Decimal) -> bool:
-    return a is not None and b is not None and abs(a - b) <= tol
-
-
-def _firma_de(libro: Any) -> tuple[int, int, Decimal | None, bool]:
-    subtotal = _dec(libro.totales.get("SUBSINIVA"))
-    filas = Counter(a.fila_presupuesto for a in libro.apus if a.fila_presupuesto is not None)
-    conflicto = any(n > 1 for n in filas.values())
-    centimos = subtotal.quantize(Decimal("0.01")) if subtotal is not None else None
-    return len(libro.apus), len(libro.partidas), centimos, conflicto
-
-
-def _identificar(libro: Any) -> str | None:
-    apus, partidas, subtotal, conflicto = _firma_de(libro)
-    for f in FIRMAS:
-        if f.partidas != partidas or subtotal != f.subtotal:
-            continue
-        if f.apus is not None and f.apus != apus:
-            continue
-        if f.conflicto_apu is not None and f.conflicto_apu != conflicto:
-            continue
-        return f.etiqueta
-    return None
-
-
-_CLAVES_EXPECTATIVAS = frozenset(
-    {
-        "libros",
-        "libros_sha256",
-        "pdf_sha256",
-        "hallazgos",
-        "valores_conservados",
-        "valores_conservados_vistos",
-    }
-)
-
-
-@dataclass(slots=True)
-class Expectativas:
-    """Lo que dice el `expectativas.json` local (vacío si no existe)."""
-
-    ruta: Path
-    existe: bool = False
-    libros: dict[str, tuple[str, list[str]]] = field(default_factory=dict)  # nombre -> etiqueta
-    libros_sha: dict[str, str] = field(default_factory=dict)
-    pdf_sha: dict[str, str] = field(default_factory=dict)
-    hallazgos: dict[str, Counter[tuple[str, str, str]]] = field(default_factory=dict)
-    lista_blanca: dict[str, frozenset[str]] = field(default_factory=dict)
-    crudo: dict[str, Any] = field(default_factory=dict)
-
-
-def _etiqueta_valida(etiqueta: str, validas: Iterable[str], donde: str) -> str:
-    if etiqueta not in validas:
-        raise ValueError(f"expectativas.json ({donde}): etiqueta desconocida {etiqueta!r}")
-    return etiqueta
-
-
-def _leer_expectativas(ruta: Path) -> Expectativas:
-    exp = Expectativas(ruta)
-    if not ruta.is_file():
-        return exp
-    crudo = json.loads(ruta.read_text(encoding="utf-8"))
-    if not isinstance(crudo, dict):
-        raise ValueError("expectativas.json: se esperaba un objeto JSON")
-    exp.existe, exp.crudo = True, crudo
-    # Formato antiguo: el objeto entero es el mapa de libros por nombre.
-    libros = crudo.get("libros", {}) if _CLAVES_EXPECTATIVAS & set(crudo) else crudo
-    for archivo, valor in libros.items():
-        if isinstance(valor, str):
-            etiqueta, pdfs = valor, []
-        else:
-            etiqueta = str(valor.get("etiqueta", ""))
-            pdf = valor.get("pdf", [])
-            pdfs = [pdf] if isinstance(pdf, str) else list(pdf)
-        exp.libros[archivo.lower()] = (_etiqueta_valida(etiqueta, ETIQUETAS, "libros"), pdfs)
-    for sha, etiqueta in crudo.get("libros_sha256", {}).items():
-        exp.libros_sha[sha.lower()] = _etiqueta_valida(etiqueta, ETIQUETAS, "libros_sha256")
-    for sha, clave_pdf in crudo.get("pdf_sha256", {}).items():
-        exp.pdf_sha[sha.lower()] = _etiqueta_valida(clave_pdf, TOTALES_DOCUMENTADOS, "pdf_sha256")
-    for etiqueta, lista in crudo.get("hallazgos", {}).items():
-        _etiqueta_valida(etiqueta, ETIQUETAS, "hallazgos")
-        exp.hallazgos[etiqueta] = Counter(
-            (str(r), str(s), str(c)) for r, s, c in (tuple(x) for x in lista)
-        )
-    for etiqueta, lista in crudo.get("valores_conservados", {}).items():
-        _etiqueta_valida(etiqueta, ETIQUETAS, "valores_conservados")
-        exp.lista_blanca[etiqueta] = frozenset(_norm_origen(str(o)) for o in lista)
-    return exp
-
-
-def _versionable(ruta: Path) -> bool:
-    """True si `ruta` está dentro de un repositorio de Git y Git NO la ignora (se podría añadir
-    al repositorio por error). Fuera de un repositorio, o ignorada, False."""
-    import subprocess
-
-    carpeta = ruta.resolve().parent
-    if not carpeta.is_dir():
-        return False
-    try:
-        r = subprocess.run(
-            ["git", "-C", str(carpeta), "check-ignore", "-q", ruta.name],
-            capture_output=True,
-            check=False,
-            timeout=30,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return False
-    return r.returncode == 1  # 0: ignorada; 1: no ignorada; 128: no es un repositorio
-
-
-# --- Identificación de los PDF por literal documentado (sin el lector del adaptador) -----------
-
-
-def _patron_monto(valor: Decimal) -> re.Pattern[str]:
-    """El monto tal como puede imprimirse: miles con punto, coma, espacio o nada; decimales con
-    coma o punto (`24.311,92`, `24,311.92`, `24 311,92`, `24311.92`)."""
-    entero, cent = f"{valor:.2f}".split(".")
-    grupos = []
-    while entero:
-        grupos.insert(0, entero[-3:])
-        entero = entero[:-3]
-    miles = r"[.,\s  ]?".join(grupos)
-    return re.compile(rf"(?<![\d.,]){miles}[.,]{cent}(?!\d)")
-
-
-def _texto_pdf(datos: bytes) -> str:
-    import pdfplumber
-
-    with pdfplumber.open(io.BytesIO(datos)) as doc:
-        return "\n".join((p.extract_text() or "") for p in doc.pages)
-
-
-def _identificar_pdf(datos: bytes, exp: Expectativas) -> tuple[str | None, str]:
-    """(clave de `TOTALES_DOCUMENTADOS`, cómo). Por SHA-256 si `expectativas.json` lo nombra; si
-    no, el literal cuyo TOTAL con IVA aparece en el texto del PDF (debe ser uno solo)."""
-    sha = hashlib.sha256(datos).hexdigest()
-    if sha in exp.pdf_sha:
-        return exp.pdf_sha[sha], "sha256"
-    texto = _texto_pdf(datos)
-    hallados = [k for k, t in TOTALES_DOCUMENTADOS.items() if _patron_monto(t.total).search(texto)]
-    if len(hallados) == 1:
-        return hallados[0], "literal"
-    return None, ("ningun literal" if not hallados else f"ambiguo ({', '.join(hallados)})")
-
-
-# --- Hallazgos: dónde y cuánto --------------------------------------------------------------------
-
-
-def _celda_de(origen: str) -> tuple[str, str] | None:
-    """`HOJA!CELDA` -> (HOJA normalizada, CELDA sin `$`). None si el origen no es una celda."""
-    if origen.startswith("PDF:") or "!" not in origen:
-        return None
-    hoja, ref = origen.rsplit("!", 1)
-    return _norm(hoja.strip().strip("'")), ref.replace("$", "").strip().upper()
-
-
-def _fila_de(ref: str) -> int | None:
-    m = _RE_REF.match(ref)
-    return int(m.group(2)) if m else None
-
-
-def _celdas(h: Any) -> set[tuple[str, str]]:
-    return {c for o in h.origen_ids if (c := _celda_de(str(o))) is not None}
-
-
-def _norm_origen(origen: str) -> str:
-    """`HOJA!CELDA` normalizada (hoja sin acentos en mayúsculas, celda sin `$`); otro origen, como
-    `~` + 10 cifras de su SHA-256 (así no se escriben rutas ni nombres de archivo)."""
-    c = _celda_de(origen)
-    if c is not None:
-        return f"{c[0]}!{c[1]}"
-    return "~" + hashlib.sha256(origen.encode("utf-8")).hexdigest()[:10]
-
-
-def _clave_hallazgo(h: Any) -> tuple[str, str, str]:
-    """(regla, severidad, celdas de origen en su orden, unidas por `|`)."""
-    celdas = "|".join(_norm_origen(str(o)) for o in h.origen_ids) or "~sin-origen"
-    return str(h.regla), str(h.severidad.name), celdas
-
-
-def _de(hallazgos: Iterable[Any], regla: str, severidad: str | None = None) -> list[Any]:
-    return [
-        h
-        for h in hallazgos
-        if h.regla == regla and (severidad is None or h.severidad.name == severidad)
-    ]
-
-
-def _en_hoja(hallazgos: Iterable[Any], hoja: str) -> list[Any]:
-    objetivo = _norm(hoja)
-    return [h for h in hallazgos if any(c[0] == objetivo for c in _celdas(h))]
-
-
-def _filas_en(hallazgos: Iterable[Any], hoja: str) -> set[int]:
-    objetivo = _norm(hoja)
-    return {
-        f
-        for h in hallazgos
-        for c in _celdas(h)
-        if c[0] == objetivo and (f := _fila_de(c[1])) is not None
-    }
-
-
-def _menciona(h: Any, texto: str) -> bool:
-    patron = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(texto)}(?![A-Za-z0-9_])", re.IGNORECASE)
-    return bool(patron.search(h.descripcion)) or any(patron.search(str(o)) for o in h.origen_ids)
-
-
-def _lista(valores: Iterable[object], maximo: int = 6) -> str:
-    vistos = sorted({str(v) for v in valores}, key=lambda s: (len(s), s))
-    resto = len(vistos) - maximo
-    return ", ".join(vistos[:maximo]) + (f" (+{resto})" if resto > 0 else "")
-
-
-# --- Oráculos sobre el libro RECIBIDO (openpyxl, aparte del lector) ------------------------------
-
-
-def _abrir_wb(datos: bytes, data_only: bool) -> Any:
-    return openpyxl.load_workbook(io.BytesIO(datos), data_only=data_only)
-
-
-def _hoja(wb: Any, nombre: str) -> Any | None:
-    objetivo = _norm(nombre)
-    return next((ws for ws in wb.worksheets if _norm(ws.title) == objetivo), None)
-
-
-def _formulas(wb: Any) -> Iterable[tuple[str, str, str]]:
-    for ws in wb.worksheets:
-        for fila in ws.iter_rows():
-            for c in fila:
-                v = c.value
-                texto = getattr(v, "text", v)  # ArrayFormula
-                if isinstance(texto, str) and texto.startswith("="):
-                    yield ws.title, c.coordinate, texto
-
-
-def _refs_rotas(wb_f: Any) -> list[tuple[str, str]]:
-    return [(_norm(h), ref) for h, ref, f in _formulas(wb_f) if "#REF!" in f.upper()]
-
-
-def _nombres_definidos(wb: Any) -> list[tuple[str, str]]:
-    nombres = [(n, d.attr_text or "") for n, d in wb.defined_names.items()]
-    for ws in wb.worksheets:
-        nombres.extend((n, d.attr_text or "") for n, d in ws.defined_names.items())
-    return nombres
-
-
-def _nombres_externos(wb_f: Any) -> list[str]:
-    return [n for n, texto in _nombres_definidos(wb_f) if "[" in texto]
-
-
-def _numeros_duplicados(wb_v: Any) -> dict[int, list[int]]:
-    """Número de partida (PRESUPUESTO col. B) -> filas, solo los repetidos. Una fila es partida si
-    B es un entero y E (unidad) tiene texto: así no cuentan los capítulos."""
-    ws = _hoja(wb_v, "PRESUPUESTO")
-    if ws is None:
-        return {}
-    por_numero: dict[int, list[int]] = {}
-    for fila in range(1, ws.max_row + 1):
-        numero = _dec(ws[f"B{fila}"].value)
-        unidad = ws[f"E{fila}"].value
-        if numero is None or numero != numero.to_integral_value() or not str(unidad or "").strip():
-            continue
-        por_numero.setdefault(int(numero), []).append(fila)
-    return {n: filas for n, filas in por_numero.items() if len(filas) > 1}
-
-
-def _apus_en_conflicto(wb_f: Any) -> dict[int, list[str]]:
-    """Fila de PRESUPUESTO -> hojas APU cuyo título (A2) la nombra, solo si son dos o más."""
-    por_fila: dict[int, list[str]] = {}
-    for ws in wb_f.worksheets:
-        if not _norm(ws.title).startswith("APU"):
-            continue
-        m = _RE_TITULO_APU.search(str(ws["A2"].value or ""))
-        if m:
-            por_fila.setdefault(int(m.group(1)), []).append(ws.title)
-    return {f: hojas for f, hojas in por_fila.items() if len(hojas) > 1}
-
-
-def _celdas_apu(wb_f: Any, hoja: str) -> tuple[list[str], list[str]]:
-    """En la hoja APU: celdas con el literal 0,02 (utilidad escrita a mano, H2) y fórmulas con
-    `/12` (rendimiento literal, H12)."""
-    ws = _hoja(wb_f, hoja)
-    if ws is None:
-        return [], []
-    literales, divisiones = [], []
-    for fila in ws.iter_rows():
-        for c in fila:
-            v = c.value
-            if (
-                isinstance(v, int | float)
-                and not isinstance(v, bool)
-                and _cerca(_dec(v), Decimal("0.02"), Decimal("0.0000001"))
-            ):
-                literales.append(c.coordinate)
-            if isinstance(v, str) and v.startswith("=") and _RE_DIV12.search(v):
-                divisiones.append(c.coordinate)
-    return literales, divisiones
-
-
-def _valor_nombre(wb_f: Any, wb_v: Any, nombre: str) -> Decimal | None:
-    definido = wb_f.defined_names.get(nombre)
-    if definido is None:
-        return None
-    for hoja, coord in definido.destinations:
-        ws = _hoja(wb_v, hoja)
-        if ws is not None:
-            return _dec(ws[coord.replace("$", "")].value)
-    return None
-
-
-# --- Lo que se evalúa de un libro -----------------------------------------------------------------
-
-
-@dataclass(slots=True)
-class Evaluacion:
-    caso: Caso
-    resultado: Any = None
-    hallazgos: list[Any] = field(default_factory=list)
-    error: str = ""
-    orig_f: Any = None
-    orig_v: Any = None
-    devolucion: bytes | None = None
-    ruta_devolucion: Path | None = None
-    error_devolucion: str = ""
-    dev_f: Any = None
-    dev_v: Any = None
-    error_reabrir: str = ""
-    #: (nombre neutro, clave documentada del PDF o None, hallazgos de `cotejar_con_libro`).
-    pdf_extra: list[tuple[str, str | None, list[Any]]] = field(default_factory=list)
-
-    @property
-    def etiqueta(self) -> str:
-        return self.caso.etiqueta
-
-
-Comprobacion = Callable[[Evaluacion], tuple[bool | Estado, str]]
-
-
-def _precios_silice(r: Any) -> dict[int, Decimal] | None:
-    """P.U. de Silice por fila de PRESUPUESTO, donde sea que `ResultadoFusion` lo guarde."""
-    for fuente in (r, getattr(r, "datos", None), getattr(r, "calculos", None)):
-        pu = getattr(fuente, "precios_unitarios", None)
-        if isinstance(pu, Mapping) and pu:
-            return {int(k): v for k, v in pu.items() if _dec(v) is not None}
-    calculos = getattr(r, "calculos", None)
-    if isinstance(calculos, Mapping) and calculos:
-        por_hoja = {str(k): _dec(getattr(v, "precio_unitario", None)) for k, v in calculos.items()}
-        salida = {
-            p.fila: pu
-            for p in r.libro.partidas
-            if p.hoja_apu and (pu := por_hoja.get(p.hoja_apu)) is not None
-        }
-        return salida or None
-    return None
-
-
-def _totales_silice(r: Any) -> dict[str, Decimal]:
-    totales = getattr(r, "totales_silice", None) or {}
-    return {str(k): d for k, v in totales.items() if (d := _dec(v)) is not None}
-
-
-# Comprobaciones de reglas ---------------------------------------------------------------------
-
-
-def _l1_en(hoja: str, minimo_filas: int) -> Comprobacion:
-    def comprobar(ev: Evaluacion) -> tuple[bool, str]:
-        en = _en_hoja(_de(ev.hallazgos, "L1", "ERROR"), hoja)
-        filas = _filas_en(en, hoja)
-        ok = len(en) > 0 and len(filas) >= minimo_filas
-        return ok, f"{len(en)} L1 ERROR en {hoja}; filas {_lista(filas) or 'ninguna'}"
-
-    return comprobar
-
-
-def _l1_rend_b2(ev: Evaluacion) -> tuple[bool, str]:
-    esperadas = {("PRESUPUESTO", "F26"), ("PRESUPUESTO", "F27")}
-    celdas = {c for h in _de(ev.hallazgos, "L1", "ERROR") for c in _celdas(h)}
-    faltan = esperadas - celdas
-    vistas = {f"{c[1]}" for c in celdas if c[0] == "PRESUPUESTO"}
-    return not faltan, (
-        f"L1 en PRESUPUESTO: {_lista(vistas) or 'ninguna'}; faltan {_lista(c[1] for c in faltan)}"
-        if faltan
-        else "L1 en PRESUPUESTO!F26 y F27 (REND de las partidas 15 y 16)"
-    )
-
-
-def _l5_refs(hoja: str | None, documentadas: int | None) -> Comprobacion:
-    """Cada `#REF!` del libro recibido (oráculo openpyxl) tiene un L5 con esa celda."""
-
-    def comprobar(ev: Evaluacion) -> tuple[bool, str]:
-        oraculo = [c for c in _refs_rotas(ev.orig_f) if hoja is None or c[0] == _norm(hoja)]
-        cubiertas = {c for h in _de(ev.hallazgos, "L5") for c in _celdas(h)}
-        faltan = [f"{c[0]}!{c[1]}" for c in oraculo if c not in cubiertas]
-        donde = hoja or "el libro"
-        texto = f"{len(oraculo) - len(faltan)}/{len(oraculo)} #REF! de {donde} con L5"
-        ok = not faltan and len(oraculo) > 0
-        if documentadas is not None and len(oraculo) != documentadas:
-            ok = False
-            texto += f"; el libro tiene {len(oraculo)} y las causas raiz dicen {documentadas}"
-        if faltan:
-            texto += f"; sin L5: {_lista(faltan)}"
-        return ok, texto
-
-    return comprobar
-
-
-def _l5_nombres(documentados: int | None) -> Comprobacion:
-    def comprobar(ev: Evaluacion) -> tuple[bool, str]:
-        oraculo = _nombres_externos(ev.orig_f)
-        l5 = _de(ev.hallazgos, "L5")
-        faltan = [n for n in oraculo if not any(_menciona(h, n) for h in l5)]
-        ok = not faltan
-        texto = f"{len(oraculo) - len(faltan)}/{len(oraculo)} nombres con vinculo externo con L5"
-        if documentados is not None and len(oraculo) != documentados:
-            ok = False
-            texto += f"; el libro tiene {len(oraculo)} y las causas raiz dicen {documentados}"
-        if faltan:
-            texto += f"; sin L5: {_lista(faltan)}"
-        return ok, texto
-
-    return comprobar
-
-
-def _l5_todo(ev: Evaluacion) -> tuple[bool, str]:
-    ok_refs, t_refs = _l5_refs(None, None)(ev)
-    ok_nom, t_nom = _l5_nombres(None)(ev)
-    if not _refs_rotas(ev.orig_f):  # un libro sin #REF! no exige L5 por celdas
-        ok_refs, t_refs = True, "sin #REF! en el libro"
-    return ok_refs and ok_nom, f"{t_refs}; {t_nom}"
-
-
-#: H12 (causas raíz): medidas escritas dentro de las fórmulas de MEDICIONES. Las tres formas
-#: documentadas, cada una en su sección: `=9.73*2.75`, `=2.75*3` y un factor `*0.28`.
-_FORMAS_H12: tuple[tuple[str, Callable[[str], bool]], ...] = (
-    ("=9.73*2.75", lambda f: f == "=9.73*2.75"),
-    ("=2.75*3", lambda f: f == "=2.75*3"),
-    ("*0.28", lambda f: re.search(r"\*\s*0?\.28(?!\d)", f) is not None),
-)
-
-
-def _l7_mediciones(ev: Evaluacion) -> tuple[bool, str]:
-    """Oráculo: las fórmulas de MEDICIONES leídas con openpyxl. Cada forma documentada de H12
-    debe existir en el libro y TODAS sus celdas deben estar en el origen de algún L7."""
-    ws = _hoja(ev.orig_f, "MEDICIONES")
-    if ws is None:
-        return False, "el libro no tiene MEDICIONES"
-    l7 = _en_hoja(_de(ev.hallazgos, "L7"), "MEDICIONES")
-    partes, ok = [], True
-    cubren: set[int] = set()
-    for nombre, es in _FORMAS_H12:
-        celdas = [
-            c.coordinate
-            for fila in ws.iter_rows()
-            for c in fila
-            if isinstance(c.value, str) and es(c.value.replace(" ", ""))
-        ]
-        por_celda = {
-            c: [k for k, h in enumerate(l7) if ("MEDICIONES", c) in _celdas(h)] for c in celdas
-        }
-        sin = [c for c, hs in por_celda.items() if not hs]
-        cubren.update(k for hs in por_celda.values() for k in hs)
-        ok = ok and bool(celdas) and not sin
-        partes.append(
-            f"{nombre} en {_lista(celdas, 3) or 'ninguna celda'}"
-            + (f" (sin L7: {_lista(sin, 3)})" if sin else "")
-        )
-    sev = Counter(h.severidad.name for h in l7)
-    return ok, (
-        f"oraculo: {'; '.join(partes)}; {len(l7)} L7 en MEDICIONES ({dict(sev) or 'ninguno'}), "
-        f"{len(cubren)} cubren las formas documentadas"
-    )
-
-
-def _l9_procura_b2(ev: Evaluacion) -> tuple[bool, str]:
-    esperados = (
-        Decimal("-6969.49"),
-        Decimal("-4861.47"),
-        Decimal("-246.69"),
-        Decimal("191309.86"),
-    )
-    impactos = [_dec(h.impacto) for h in _en_hoja(_de(ev.hallazgos, "L9"), "PROCURA")]
-    presentes = [i for i in impactos if i is not None]
-    faltan = [e for e in esperados if not any(_cerca(i, e, TOL_CENTIMO) for i in presentes)]
-    invertidos = [e for e in faltan if any(_cerca(i, -e, TOL_CENTIMO) for i in presentes)]
-    texto = f"impactos L9 en PROCURA: {_lista(_fmt(i) for i in presentes) or 'ninguno'}"
-    if faltan:
-        texto += f"; faltan {_lista(_fmt(e) for e in faltan)}"
-    if invertidos:
-        texto += f" (con signo opuesto: {_lista(_fmt(e) for e in invertidos)})"
-    return not faltan, texto
-
-
-def _signo(impactos: Iterable[Decimal | None], esperado: Decimal, tol: Decimal) -> str:
-    """Nota para la evidencia cuando el impacto solo aparece con el signo opuesto."""
-    presentes = [i for i in impactos if i is not None]
-    if any(_cerca(i, esperado, tol) for i in presentes):
-        return ""
-    return " (con signo opuesto)" if any(_cerca(i, -esperado, tol) for i in presentes) else ""
-
-
-def _f1_h1(ev: Evaluacion) -> tuple[bool, str]:
-    """F1 ERROR en la fila de H1 con impacto +205,92 ± 0,01: P.U. Silice - P guardado > 0 (el
-    libro cobra de menos; convención de `fusion.proceso._f1`)."""
-    f1 = _de(ev.hallazgos, "F1")
-    en_fila = [h for h in f1 if H1_FILA in _filas_en([h], "PRESUPUESTO")]
-    impactos = [_dec(h.impacto) for h in en_fila]
-    ok = any(
-        h.severidad.name == "ERROR" and _cerca(i, IMPACTO_H1, TOL_IMPACTO)
-        for h, i in zip(en_fila, impactos, strict=True)
-    )
-    otros = sorted(_filas_en(f1, "PRESUPUESTO"))
-    return ok, (
-        f"F1 en PRESUPUESTO fila {H1_FILA}: impacto "
-        f"{_lista(_fmt(i, 4) for i in impactos) or 'ninguno'} (esperado +{_fmt(IMPACTO_H1)} "
-        f"+-{TOL_IMPACTO}){_signo(impactos, IMPACTO_H1, TOL_IMPACTO)}; F1 en filas "
-        f"{_lista(otros) or 'ninguna'}"
-    )
-
-
-def _l4_h1(ev: Evaluacion) -> tuple[bool, str]:
-    """L4 ERROR en el APU de H1, en la celda del CD que el oráculo (openpyxl) encuentra con la
-    fórmula documentada `=G12+G21`, con impacto +205,92 ± 0,01 (la partida queda corta)."""
-    hoja = HOJA_H1[ev.etiqueta]
-    ws = _hoja(ev.orig_f, hoja)
-    oraculo = [
-        c.coordinate
-        for fila in (ws.iter_rows() if ws is not None else ())
-        for c in fila
-        if isinstance(c.value, str) and c.value.replace(" ", "").upper() == FORMULA_CD_H1
-    ]
-    en = _en_hoja(_de(ev.hallazgos, "L4", "ERROR"), hoja)
-    celdas = {c[1] for h in en for c in _celdas(h) if c[0] == _norm(hoja)}
-    impactos = [_dec(h.impacto) for h in en]
-    con_impacto = any(_cerca(i, IMPACTO_H1, TOL_IMPACTO) for i in impactos)
-    en_cd = len(oraculo) == 1 and oraculo[0] in celdas
-    return con_impacto and en_cd, (
-        f"oraculo CD {FORMULA_CD_H1} en {hoja}!{_lista(oraculo) or '-'}; {len(en)} L4 ERROR en "
-        f"{hoja} ({_lista(celdas) or 'sin celda'}); impacto "
-        f"{_lista(_fmt(i, 4) for i in impactos) or '-'} (esperado +{_fmt(IMPACTO_H1)} "
-        f"+-{TOL_IMPACTO}){_signo(impactos, IMPACTO_H1, TOL_IMPACTO)}"
-    )
-
-
-def _l6_h2(ev: Evaluacion) -> tuple[bool, str]:
-    """L6 en el APU de H1/H2: la utilidad 0,02 escrita a mano (oráculo openpyxl), con impacto
-    (global - local) x base x cantidad = +761,62 ± 0,01 (H2), y el `/12` literal (H12)."""
-    hoja = HOJA_H1[ev.etiqueta]
-    literales, divisiones = _celdas_apu(ev.orig_f, hoja)
-    l6 = _en_hoja(_de(ev.hallazgos, "L6", "ADVERTENCIA"), hoja)
-    celdas = {c[1] for h in l6 for c in _celdas(h) if c[0] == _norm(hoja)}
-    utilidad = bool(literales) and bool(celdas & set(literales))
-    div12 = bool(divisiones) and bool(celdas & set(divisiones))
-    en_util = [h for h in l6 if {c[1] for c in _celdas(h)} & set(literales)]
-    impactos = [_dec(h.impacto) for h in en_util]
-    h2 = any(_cerca(i, IMPACTO_H2, TOL_IMPACTO) for i in impactos)
-    return utilidad and div12 and h2, (
-        f"L6 en {hoja}: {_lista(celdas) or 'ninguna'}; oraculo utilidad 0,02 en "
-        f"{_lista(literales) or '-'} ({'OK' if utilidad else 'falta'}, impacto "
-        f"{_lista(_fmt(i) for i in impactos) or '-'}, H2 +{_fmt(IMPACTO_H2)} +-{TOL_IMPACTO}"
-        f"{_signo(impactos, IMPACTO_H2, TOL_IMPACTO)}), '/12' en {_lista(divisiones) or '-'} "
-        f"({'OK' if div12 else 'falta'})"
-    )
-
-
-#: H18 (causas raíz, V5): en B-2 la utilidad del APU-09 está escrita a mano en 30 %
-#: (`G59 = G58*0.3`) y no lee `=UTIL` (10 %). L6 la marca "a confirmar" con impacto informativo
-#: (global - local) x base x cantidad = -746,98 USD sin IVA (los 746,98 de más frente al 10 %).
-_RE_UTIL_30 = re.compile(r"^=\s*\+?\$?G\$?58\s*\*\s*0?\.30*\s*$", re.IGNORECASE)
-IMPACTO_H18 = Decimal("-746.98")
-
-
-def _l6_util30_b2(ev: Evaluacion) -> tuple[bool, str]:
-    ws = _hoja(ev.orig_f, "APU-09")
-    formula = str(ws["G59"].value or "") if ws is not None else ""
-    oraculo = bool(_RE_UTIL_30.match(formula.replace(" ", "")))
-    l6 = [
-        h for h in _de(ev.hallazgos, "L6", "ADVERTENCIA") if (_norm("APU-09"), "G59") in _celdas(h)
-    ]
-    impactos = [_dec(h.impacto) for h in l6]
-    con_impacto = any(_cerca(i, IMPACTO_H18, TOL_IMPACTO) for i in impactos)
-    invertido = any(_cerca(i, -IMPACTO_H18, TOL_IMPACTO) for i in impactos)
-    texto = (
-        f"oraculo APU-09!G59 {'= G58*0.3' if oraculo else 'sin G58*0.3'}; "
-        f"{len(l6)} L6 ADVERTENCIA en G59; impacto {_lista(_fmt(i) for i in impactos) or '-'} "
-        f"(H18: {_fmt(IMPACTO_H18)} +-{TOL_IMPACTO}, informativo)"
-    )
-    if invertido and not con_impacto:
-        texto += " (con signo opuesto)"
-    return oraculo and bool(l6) and con_impacto, texto
-
-
-def _l8_c2(ev: Evaluacion) -> tuple[bool, str]:
-    duplicados = _numeros_duplicados(ev.orig_v)
-    filas_l8 = _filas_en(_de(ev.hallazgos, "L8", "ADVERTENCIA"), "PRESUPUESTO")
-    faltan = [n for n, filas in duplicados.items() if not filas_l8 & set(filas)]
-    ok = set(duplicados) == {6, 7} and not faltan
-    return ok, (
-        f"oraculo: numeros repetidos {dict(sorted(duplicados.items())) or 'ninguno'} "
-        f"(documentados 6 y 7); L8 en filas {_lista(filas_l8) or 'ninguna'}"
-        + (f"; sin L8: {_lista(faltan)}" if faltan else "")
-    )
-
-
-def _l3_filas(filas: tuple[int, ...]) -> Comprobacion:
-    def comprobar(ev: Evaluacion) -> tuple[bool, str]:
-        vistas = _filas_en(_de(ev.hallazgos, "L3"), "PRESUPUESTO")
-        faltan = [f for f in filas if f not in vistas]
-        return not faltan, (
-            f"L3 en PRESUPUESTO filas {_lista(vistas) or 'ninguna'}"
-            + (f"; faltan {_lista(faltan)}" if faltan else "")
-        )
-
-    return comprobar
-
-
-def _c2_l3_o_parche(ev: Evaluacion) -> tuple[bool, str]:
-    """Spec §7 (errata RL-7): L2 ADVERTENCIA en las filas 19 y 22 de C-2 (el original pedía L3).
-    RL-7: ningún libro tiene valores guardados desactualizados (lo confirma un oráculo aparte
-    sobre las referencias directas de esas filas); el parche manual por fila es L2 ADVERTENCIA."""
-    ok_l3, t_l3 = _l3_filas((19, 22))(ev)
-    filas_l2 = _filas_en(_de(ev.hallazgos, "L2", "ADVERTENCIA"), "PRESUPUESTO")
-    ok_l2 = {19, 22} <= filas_l2
-    return ok_l3 or ok_l2, f"{t_l3}; L2 ADVERTENCIA en filas {_lista(filas_l2) or 'ninguna'}"
-
-
-def _l9_resumen_c2(ev: Evaluacion) -> tuple[bool, str]:
-    impactos = [_dec(h.impacto) for h in _en_hoja(_de(ev.hallazgos, "L9", "ERROR"), "RESUMEN")]
-    ok = any(_cerca(i, IMPACTO_H3, TOL_IMPACTO) for i in impactos)
-    return ok, (
-        f"impactos L9 ERROR en RESUMEN: {_lista(_fmt(i) for i in impactos) or 'ninguno'} "
-        f"(esperado H3 +{_fmt(IMPACTO_H3)} +-{TOL_IMPACTO}, composicion - subtotal)"
-        f"{_signo(impactos, IMPACTO_H3, TOL_IMPACTO)}"
-    )
-
-
-def _c1_l3_o_l2(ev: Evaluacion) -> tuple[bool, str]:
-    ok_l3, t_l3 = _l3_filas((23, 24))(ev)
-    conflicto = _apus_en_conflicto(ev.orig_f)
-    l2 = _de(ev.hallazgos, "L2")
-    hojas_conflicto = {_norm(h) for hojas in conflicto.values() for h in hojas}
-    ok_l2 = bool(conflicto) and any(
-        (_filas_en([h], "PRESUPUESTO") & set(conflicto))
-        or ({c[0] for c in _celdas(h)} & hojas_conflicto)
-        for h in l2
-    )
-    # Spec §7 (con la errata RL-7): el conflicto de APU (L2) Y los enlaces parcheados de las
-    # filas 23 y 24 (L2 ADVERTENCIA); L3 en esas filas vale en lugar del parche.
-    filas_adv = _filas_en(_de(ev.hallazgos, "L2", "ADVERTENCIA"), "PRESUPUESTO")
-    ok_parche = ok_l3 or {23, 24} <= filas_adv
-    return ok_l2 and ok_parche, (
-        f"{t_l3}; L2 ADVERTENCIA en filas {_lista(filas_adv) or 'ninguna'}; "
-        f"oraculo conflicto de APU: "
-        f"{ {f: len(h) for f, h in conflicto.items()} or 'ninguno' }; {len(l2)} L2"
-        f" ({'cubre el conflicto' if ok_l2 else 'no cubre el conflicto'})"
-    )
-
-
-def _celda_nombre(wb_f: Any, nombre: str) -> str | None:
-    """`HOJA!CELDA` normalizada a la que apunta un nombre definido (openpyxl)."""
-    definido = wb_f.defined_names.get(nombre)
-    if definido is None:
-        return None
-    for hoja, coord in definido.destinations:
-        return f"{_norm(hoja)}!{coord.replace('$', '').upper()}"
-    return None
-
-
-def _l11_esperado(
-    clave_pdf: str | None, ev: Evaluacion, hallazgos: Sequence[Any]
-) -> tuple[bool, str]:
-    """L11 contra un PDF cuyo literal documentado es `clave_pdf`: ERROR en exactamente los campos
-    (subtotal, IVA, total) en que el literal difiere del total guardado del libro (openpyxl, por
-    su nombre definido), cada uno en la celda de ese nombre y con impacto = PDF - libro (con
-    signo) ± 0,01; ninguna ADVERTENCIA."""
-    if clave_pdf is None:
-        return False, "PDF sin identificar por literal ni por SHA-256: no hay oraculo"
-    impreso = TOTALES_DOCUMENTADOS[clave_pdf]
-    esperados: dict[str, Decimal] = {}
-    for nombre, valor_pdf in zip(NOMBRES_TOTALES, impreso.campos(), strict=True):
-        guardado = _valor_nombre(ev.orig_f, ev.orig_v, nombre)
-        celda = _celda_nombre(ev.orig_f, nombre)
-        if guardado is None or celda is None:
-            return False, f"el libro no guarda {nombre} (oraculo openpyxl)"
-        if abs(valor_pdf - guardado) > TOL_CELDA:
-            esperados[celda] = valor_pdf - guardado
-    errores = _de(hallazgos, "L11", "ERROR")
-    avisos = _de(hallazgos, "L11", "ADVERTENCIA")
-    por_celda: dict[str, list[Decimal | None]] = {}
-    for h in errores:
-        for c in _celdas(h):
-            por_celda.setdefault(f"{c[0]}!{c[1]}", []).append(_dec(h.impacto))
-    malos = [
-        f"{c} {_fmt(d, signo=True)}"
-        for c, d in esperados.items()
-        if not any(_cerca(i, d, TOL_IMPACTO) for i in por_celda.get(c, []))
-    ]
-    ok = len(errores) == len(esperados) and not malos and not avisos
-    texto = (
-        f"PDF '{clave_pdf}' (sin IVA {_fmt(impreso.subtotal)}): esperados {len(esperados)} L11 "
-        f"ERROR, hay {len(errores)} ERROR y {len(avisos)} ADVERTENCIA"
-    )
-    if malos:
-        texto += f"; sin el impacto PDF-libro esperado: {_lista(malos, 3)}"
-    return ok, texto
-
-
-def _l11(ev: Evaluacion) -> tuple[bool, str]:
-    """L11 debe dispararse si y solo si los totales impresos del PDF emparejado difieren de los
-    guardados en el libro. Oráculo independiente: el literal documentado del PDF (identificado por
-    SHA-256 o por el literal que contiene su texto, nunca por `leer_totales_impresos`) contra los
-    totales del libro leídos con openpyxl. El PDF "del mismo nombre" puede ser de otra versión: en
-    los libros B, los nombres de archivo de los PDF están cruzados respecto de los `.xlsx`, y lo
-    correcto entonces es que L11 lo diga. Además, lo que Silice leyó del PDF (`pdf_totales`) debe
-    ser el literal."""
-    if ev.caso.pdf is None:
-        return False, "no se encontro el PDF impreso del libro en la carpeta"
-    ok, texto = _l11_esperado(ev.caso.pdf_id, ev, ev.hallazgos)
-    leido = getattr(ev.resultado, "pdf_totales", None)
-    if ev.caso.pdf_id is not None:
-        doc = TOTALES_DOCUMENTADOS[ev.caso.pdf_id].campos()
-        campos = (getattr(leido, n, None) for n in ("subtotal", "iva", "total"))
-        lectura = [_dec(x) for x in campos]
-        bien = all(_cerca(a, b, TOL_CELDA) for a, b in zip(lectura, doc, strict=True))
-        ok = ok and bien
-        if not bien:
-            texto += f"; Silice leyo {'/'.join(_fmt(x) for x in lectura)} del PDF"
-    for nombre, clave_pdf, hs in ev.pdf_extra:
-        ok_e, t_e = _l11_esperado(clave_pdf, ev, hs)
-        ok = ok and ok_e
-        texto += f"; extra {nombre.rsplit('_', 1)[-1]}: {t_e}"
-    return ok, texto
-
-
-# Comprobaciones de valores de Silice -----------------------------------------------------------
-
-
-def _pu_oraculo(ev: Evaluacion) -> dict[int, Decimal | None]:
-    """P.U. esperado por fila de PRESUPUESTO, sin Silice: el P guardado del libro RECIBIDO
-    (openpyxl) y, en la fila de H1 de C-1 y C-2, ese P más la memoria de H1 (`H1_DELTA_PU`).
-    Las filas son las partidas del libro (B entero y E con texto, como en `_numeros_duplicados`)."""
-    ws = _hoja(ev.orig_v, "PRESUPUESTO")
-    if ws is None:
-        return {}
-    salida: dict[int, Decimal | None] = {}
-    for fila in range(1, ws.max_row + 1):
-        numero = _dec(ws[f"B{fila}"].value)
-        if numero is None or numero != numero.to_integral_value():
-            continue
-        if not str(ws[f"E{fila}"].value or "").strip():
-            continue
-        p = _dec(ws[f"P{fila}"].value)
-        if ev.etiqueta in HOJA_H1 and fila == H1_FILA and p is not None:
-            p += H1_DELTA_PU
-        salida[fila] = p
-    return salida
-
-
-def _pu_igual_guardado(partidas_documentadas: int) -> Comprobacion:
-    """P.U. de Silice = P guardado (openpyxl) en cada partida; en C-1 y C-2, en las 8 que H1 no
-    toca, y en la de H1, P + 1,82565 x 1,10 x 1,02 (memoria de H1)."""
-
-    def comprobar(ev: Evaluacion) -> tuple[bool, str]:
-        pus = _precios_silice(ev.resultado)
-        if pus is None:
-            return False, "ResultadoFusion no expone el P.U. de Silice por fila"
-        oraculo = _pu_oraculo(ev)
-        malas = [
-            f"fila {fila}: {_fmt(pus.get(fila), 4)} vs {_fmt(esperado, 4)}"
-            for fila, esperado in oraculo.items()
-            if not _cerca(pus.get(fila), esperado, TOL_CELDA)
-        ]
-        sobran = sorted(set(pus) - set(oraculo))
-        ok = not malas and not sobran and len(oraculo) == partidas_documentadas
-        h1 = ev.etiqueta in HOJA_H1
-        texto = (
-            f"{len(oraculo) - len(malas)}/{len(oraculo)} partidas con |PU Silice - oraculo| <= "
-            f"0,005" + (f" (fila {H1_FILA}: P + {_fmt(H1_DELTA_PU, 7)} de H1)" if h1 else "")
-        )
-        if len(oraculo) != partidas_documentadas:
-            texto += f" (documentadas {partidas_documentadas})"
-        if malas:
-            texto += f"; {_lista(malas, 4)}"
-        if sobran:
-            texto += f"; Silice da P.U. en filas que no son partidas: {_lista(sobran)}"
-        return ok, texto
-
-    return comprobar
-
-
-def _totales_coherentes(ev: Evaluacion) -> tuple[bool, str]:
-    tot = _totales_silice(ev.resultado)
-    sub, iva, gen = (tot.get(n) for n in NOMBRES_TOTALES)
-    if sub is None or iva is None or gen is None:
-        return False, f"totales_silice incompletos: {sorted(tot)}"
-    problemas = []
-    if not _cerca(gen, sub + iva, TOL_CENTIMO):
-        problemas.append(f"TOTALGEN {_fmt(gen)} != SUB + IVA {_fmt(sub + iva)}")
-    sub_o = _valor_nombre(ev.orig_f, ev.orig_v, "SUBSINIVA")
-    iva_o = _valor_nombre(ev.orig_f, ev.orig_v, "IVATOT")
-    if sub_o and iva_o is not None:
-        razon = iva_o / sub_o
-        if not _cerca(iva, sub * razon, TOL_CENTIMO):
-            problemas.append(f"IVATOT {_fmt(iva)} != SUB x {_fmt(razon, 4)}")
-    pus = _precios_silice(ev.resultado) or {}
-    suma = sum(
-        (p.cantidad * pus[p.fila] for p in ev.resultado.libro.partidas if p.fila in pus),
-        Decimal(0),
-    )
-    if pus and not _cerca(sub, suma, TOL_CENTIMO):
-        problemas.append(f"SUB {_fmt(sub)} != sum(cant x PU) {_fmt(suma)}")
-    esperado = SUBTOTAL_SILICE.get(ev.etiqueta)
-    if esperado is not None and not _cerca(sub, esperado[0], esperado[1]):
-        problemas.append(f"SUB {_fmt(sub)} != documentado {_fmt(esperado[0])}")
-    texto = f"SUB {_fmt(sub)} IVA {_fmt(iva)} TOTAL {_fmt(gen)}"
-    if esperado is not None:
-        texto += f" (documentado {_fmt(esperado[0])})"
-    return not problemas, texto + (f"; {'; '.join(problemas)}" if problemas else "")
-
-
-# Comprobaciones de la devolución ---------------------------------------------------------------
-
-
-def _requiere_devolucion(comprobar: Comprobacion) -> Comprobacion:
-    def envuelta(ev: Evaluacion) -> tuple[bool, str]:
-        if ev.devolucion is None:
-            return False, f"sin devolucion: {ev.error_devolucion or 'no se genero'}"
-        if ev.dev_f is None:
-            return False, f"no reabre: {ev.error_reabrir}"
-        return comprobar(ev)
-
-    return envuelta
-
-
-def _d_reabre(ev: Evaluacion) -> tuple[bool, str]:
-    if ev.devolucion is None:
-        return False, f"sin devolucion: {ev.error_devolucion or 'no se genero'}"
-    if ev.dev_f is None:
-        return False, f"openpyxl no la reabre: {ev.error_reabrir}"
-    return True, f"reabre ({len(ev.dev_f.sheetnames)} hojas, {len(ev.devolucion)} bytes)"
-
-
-def _d_sin_ref(ev: Evaluacion) -> tuple[bool, str]:
-    rotas = [f"{h}!{c}" for h, c, f in _formulas(ev.dev_f) if "#REF!" in f.upper()]
-    return not rotas, f"{len(rotas)} formulas con #REF!" + (f": {_lista(rotas)}" if rotas else "")
-
-
-def _d_sin_indirect(ev: Evaluacion) -> tuple[bool, str]:
-    con = [f"{h}!{c}" for h, c, f in _formulas(ev.dev_f) if "INDIRECT(" in f.upper()]
-    nombres = [n for n, t in _nombres_definidos(ev.dev_f) if "INDIRECT(" in t.upper()]
-    malas = con + nombres
-    return not malas, f"{len(con)} formulas y {len(nombres)} nombres con INDIRECT" + (
-        f": {_lista(malas)}" if malas else ""
-    )
-
-
-def _d_sin_vinculos(ev: Evaluacion) -> tuple[bool, str]:
-    nombres = _nombres_definidos(ev.dev_f)
-    externos = [n for n, t in nombres if "[" in t]
-    rotos = [n for n, t in nombres if "#REF!" in t.upper()]
-    with zipfile.ZipFile(io.BytesIO(ev.devolucion or b"")) as z:
-        partes = [n for n in z.namelist() if n.startswith("xl/externalLinks/")]
-    en_formulas = [f"{h}!{c}" for h, c, f in _formulas(ev.dev_f) if _RE_VINCULO_FORMULA.search(f)]
-    ok = not (externos or rotos or partes or en_formulas)
-    return ok, (
-        f"nombres con '[': {len(externos)}; nombres rotos: {len(rotos)}; "
-        f"xl/externalLinks: {len(partes)}; formulas con [n]: {len(en_formulas)}"
-        + (f" ({_lista(externos + rotos + en_formulas)})" if not ok else "")
-    )
-
-
-def _hojas_xml(z: zipfile.ZipFile) -> list[tuple[str, str]]:
-    """(nombre de hoja, parte XML) leyendo workbook.xml y sus relaciones."""
-    libro = leer_xml(z.read("xl/workbook.xml"))
-    rels = leer_xml(z.read("xl/_rels/workbook.xml.rels"))
-    destino = {r.get("Id"): r.get("Target", "") for r in rels.iter(f"{NS_PKG_REL}Relationship")}
-    hojas = []
-    for s in libro.iter(f"{NS_MAIN}sheet"):
-        target = destino.get(s.get(f"{NS_REL}id"), "")
-        parte = target.lstrip("/") if target.startswith("/") else f"xl/{target}"
-        hojas.append((s.get("name", ""), parte))
-    return hojas
-
-
-def _texto_vacio_original(datos: bytes) -> set[tuple[str, str]]:
-    """(hoja normalizada, celda) del libro RECIBIDO cuyo valor guardado es texto vacío: cadena
-    compartida vacía, `t="str"`/`inlineStr` sin texto (XML crudo, no openpyxl, que confunde
-    texto vacío con celda vacía; una celda vacía en Excel vale 0, no `""`)."""
-    salida: set[tuple[str, str]] = set()
-    with zipfile.ZipFile(io.BytesIO(datos)) as z:
-        compartidas: list[str] = []
-        if "xl/sharedStrings.xml" in z.namelist():
-            raiz = leer_xml(z.read("xl/sharedStrings.xml"))
-            compartidas = [
-                "".join(t.text or "" for t in si.iter(f"{NS_MAIN}t"))
-                for si in raiz.iter(f"{NS_MAIN}si")
-            ]
-        for nombre, parte in _hojas_xml(z):
-            if parte not in z.namelist():
-                continue
-            for c in leer_xml(z.read(parte)).iter(f"{NS_MAIN}c"):
-                tipo, v = c.get("t", "n"), c.find(f"{NS_MAIN}v")
-                texto: str | None = None
-                if tipo == "s" and v is not None and (v.text or "").strip().isdigit():
-                    k = int(v.text or "0")
-                    texto = compartidas[k] if k < len(compartidas) else None
-                elif tipo == "str":
-                    texto = (v.text or "") if v is not None else ""
-                elif tipo == "inlineStr":
-                    texto = "".join(t.text or "" for t in c.iter(f"{NS_MAIN}t"))
-                if texto == "":
-                    salida.add((_norm(nombre), str(c.get("r", "")).upper()))
-    return salida
-
-
-def _formulas_con_valor_vacio(
-    ev: Evaluacion,
-) -> tuple[int, dict[tuple[str, str], str], set[tuple[str, str]]]:
-    """Del libro devuelto: cuántas fórmulas hay, las que tienen `<v>` vacío o no lo tienen
-    (hoja, celda -> fórmula) y, de ellas, las que no tienen `<v>`."""
-    total = 0
-    vacias: dict[tuple[str, str], str] = {}  # (hoja, celda) -> fórmula, con <v> vacío o sin <v>
-    sin_v: set[tuple[str, str]] = set()
-    with zipfile.ZipFile(io.BytesIO(ev.devolucion or b"")) as z:
-        for nombre, parte in _hojas_xml(z):
-            raiz = leer_xml(z.read(parte))
-            for c in raiz.iter(f"{NS_MAIN}c"):
-                f = c.find(f"{NS_MAIN}f")
-                if f is None:
-                    continue
-                total += 1
-                v = c.find(f"{NS_MAIN}v")
-                if v is not None and (v.text or ""):
-                    continue
-                celda = (_norm(nombre), str(c.get("r", "")).upper())
-                vacias[celda] = f.text or ""
-                if v is None:
-                    sin_v.add(celda)
-    return total, vacias, sin_v
-
-
-def _aceptar_por_referencia(
-    resultados: dict[tuple[str, str], list[str]],
-    aceptadas: set[tuple[str, str]],
-    vacio_original: set[tuple[str, str]],
-) -> int:
-    """Punto fijo: acepta la fórmula cuyo resultado es una referencia pura a una celda ya aceptada
-    o a un texto vacío del libro recibido; devuelve cuántas se aceptaron por el recibido."""
-    por_original = 0
-    cambio = True
-    while cambio:
-        cambio = False
-        for k, rs in resultados.items():
-            if k in aceptadas:
-                continue
-            for r in rs:
-                m = _RE_REF_PURA.match(r)
-                if m is None:
-                    continue
-                destino = (_norm(m.group(1)) if m.group(1) else k[0], f"{m.group(2)}{m.group(3)}")
-                if destino in aceptadas or destino in vacio_original:
-                    por_original += destino in vacio_original
-                    aceptadas.add(k)
-                    cambio = True
-                    break
-    return por_original
-
-
-def _d_valores_guardados(ev: Evaluacion) -> tuple[bool, str]:
-    """Cada `<c>` con `<f>` tiene `<v>`. Un `<v>` vacío es texto vacío: XlsxWriter escribe así un
-    resultado `""` (sin `t="str"`). Se acepta solo si la fórmula DEVUELVE texto vacío por su
-    forma: entre sus resultados posibles (`_resultados_posibles`, las ramas de IF/IFERROR/…) hay
-    un `""` literal, o una referencia pura a una celda que es texto vacío en el libro RECIBIDO o a
-    otra celda de la devolución ya aceptada (punto fijo). Un `""` que solo está en una condición
-    no cuenta. Un `<v>` vacío en cualquier otra fórmula es un valor que falta."""
-
-    total, vacias, sin_v = _formulas_con_valor_vacio(ev)
-    vacio_original = _texto_vacio_original(ev.caso.datos)
-    resultados = {k: _resultados_posibles(f) for k, f in vacias.items() if k not in sin_v}
-    aceptadas = {k for k, rs in resultados.items() if '""' in rs}
-    por_original = _aceptar_por_referencia(resultados, aceptadas, vacio_original)
-    sin_valor = [f"{h}!{r}" for h, r in vacias if (h, r) not in aceptadas]
-    return not sin_valor and total > 0, (
-        f"{total - len(sin_valor)}/{total} formulas con valor guardado "
-        f"({len(aceptadas)} texto vacio por su forma, {por_original} por referencia a texto "
-        "vacio del recibido)" + (f"; sin valor: {_lista(sin_valor)}" if sin_valor else "")
-    )
-
-
-def _d_valores_conservados(ev: Evaluacion) -> tuple[bool, str]:
-    """TRAZABILIDAD de la devolución: cada fila "Valor guardado conservado" es una fórmula que
-    el calculador de Silice no evaluó y cuyo valor viene del libro recibido. Se exige 0, o que la
-    celda (columna Origen) esté en la lista blanca local `valores_conservados` de
-    `expectativas.json`."""
-    origenes = _conservados_vistos(ev)
-    if origenes is None:
-        return False, "la devolucion no tiene TRAZABILIDAD"
-    fuera = [o for o in origenes if o not in ev.caso.lista_blanca]
-    return not fuera, (
-        f"{len(origenes)} valores guardados conservados; {len(origenes) - len(fuera)} en la "
-        f"lista blanca local ({len(ev.caso.lista_blanca)} celdas)"
-        + (f"; fuera de la lista: {_lista(fuera)}" if fuera else "")
-    )
-
-
-def _d_p_igual_silice(ev: Evaluacion) -> tuple[bool, str]:
-    pus = _precios_silice(ev.resultado)
-    if pus is None:
-        return False, "ResultadoFusion no expone el P.U. de Silice por fila"
-    ws = _hoja(ev.dev_v, "PRESUPUESTO")
-    if ws is None:
-        return False, "la devolucion no tiene PRESUPUESTO"
-    malas = []
-    for fila, pu in sorted(pus.items()):
-        guardado = _dec(ws[f"P{fila}"].value)
-        if not _cerca(guardado, pu, TOL_CELDA):
-            malas.append(f"P{fila}: {_fmt(guardado, 4)} vs {_fmt(pu, 4)}")
-    # Oráculo aparte de Silice: el P del libro recibido (y, en la fila de H1, P + memoria H1).
-    oraculo = _pu_oraculo(ev)
-    contra_oraculo = [
-        f"P{fila}: {_fmt(_dec(ws[f'P{fila}'].value), 4)} vs oraculo {_fmt(esperado, 4)}"
-        for fila, esperado in sorted(oraculo.items())
-        if not _cerca(_dec(ws[f"P{fila}"].value), esperado, TOL_CELDA)
-    ]
-    ok = not malas and not contra_oraculo and bool(oraculo)
-    return ok, (
-        f"{len(pus) - len(malas)}/{len(pus)} P de PRESUPUESTO = PU Silice; "
-        f"{len(oraculo) - len(contra_oraculo)}/{len(oraculo)} = oraculo (P recibido"
-        + (f", fila {H1_FILA} + H1" if ev.etiqueta in HOJA_H1 else "")
-        + ")"
-        + (f"; {_lista(malas + contra_oraculo, 4)}" if malas or contra_oraculo else "")
-    )
-
-
-def _totales_oraculo(etiqueta: str) -> tuple[Totales, Decimal] | None:
-    """Totales que debe guardar la devolución, sin Silice: en A y B, los documentados del libro
-    (Silice no cambia ningún P.U.); en C, el subtotal documentado de Silice (24 517,85) con el IVA
-    documentado del 16 %. Tolerancia: medio céntimo más el redondeo del literal en A y B; un
-    céntimo en C (el literal 24 517,85 ya está redondeado)."""
-    if etiqueta in ("A", "B-1", "B-2"):
-        return TOTALES_DOCUMENTADOS[etiqueta], TOL_CELDA + Decimal("0.001")
-    esperado = SUBTOTAL_SILICE.get(etiqueta)
-    if esperado is None:
-        return None
-    sub = esperado[0]
-    iva = sub * IVA_DOCUMENTADO
-    return Totales(sub, iva, sub + iva), TOL_IMPACTO
-
-
-def _d_nombres_totales(ev: Evaluacion) -> tuple[bool, str]:
-    tot = _totales_silice(ev.resultado)
-    oraculo = _totales_oraculo(ev.etiqueta)
-    partes, ok = [], oraculo is not None
-    campos = oraculo[0].campos() if oraculo else (None, None, None)
-    for n, esperado in zip(NOMBRES_TOTALES, campos, strict=True):
-        valor = _valor_nombre(ev.dev_f, ev.dev_v, n)
-        bien = _cerca(valor, tot.get(n), TOL_CELDA)
-        bien_o = oraculo is not None and _cerca(valor, esperado, oraculo[1])
-        ok = ok and bien and bien_o
-        partes.append(
-            f"{n} {_fmt(valor)}"
-            + ("" if bien else f" vs Silice {_fmt(tot.get(n))}")
-            + ("" if bien_o else f" vs oraculo {_fmt(esperado)}")
-        )
-    return ok, "; ".join(partes) + (
-        f" (oraculo documentado +-{oraculo[1]})" if oraculo else " (sin oraculo)"
-    )
-
-
-def _d_hojas_nuevas(ev: Evaluacion) -> tuple[bool, str]:
-    faltan = [h for h in HOJAS_NUEVAS if h not in ev.dev_f.sheetnames]
-    return not faltan, "AUDITORIA, TRAZABILIDAD y ALERTAS USD-Bs presentes" if not faltan else (
-        f"faltan {_lista(faltan)}; hojas: {_lista(ev.dev_f.sheetnames, 30)}"
-    )
-
-
-def _d_rotulo_pu(ev: Evaluacion) -> tuple[bool, str]:
-    objetivo = _norm(ROTULO_PU)
-    por_hoja: dict[str, str | None] = {}
-    for ws in ev.dev_f.worksheets:
-        if not _norm(ws.title).startswith("APU"):
-            continue
-        por_hoja[ws.title] = next(
-            (
-                c.coordinate
-                for fila in ws.iter_rows()
-                for c in fila
-                if isinstance(c.value, str) and objetivo in _norm(c.value)
-            ),
-            None,
-        )
-    sin = [h for h, c in por_hoja.items() if c is None]
-    distintas = Counter(c for c in por_hoja.values() if c is not None)
-    destinos = {
-        coord
-        for n, d in ev.dev_f.defined_names.items()
-        if re.fullmatch(r"APU_\w+_PU", n)
-        for _, coord in d.destinations
-    }
-    ok = bool(por_hoja) and not sin and len(distintas) == 1
-    return ok, (
-        f"{len(por_hoja)} APU; rotulo PU en {dict(distintas) or 'ninguna'}"
-        + (f"; sin rotulo: {_lista(sin)}" if sin else "")
-        + f"; nombres APU_*_PU apuntan a {_lista(destinos) or 'ninguno'}"
-    )
-
-
-def _d_huella(ev: Evaluacion) -> tuple[bool, str]:
-    esperada = hashlib.sha256(ev.caso.datos).hexdigest()
-    with zipfile.ZipFile(io.BytesIO(ev.devolucion or b"")) as z:
-        if "docProps/custom.xml" not in z.namelist():
-            return False, "la devolucion no tiene docProps/custom.xml"
-        raiz = leer_xml(z.read("docProps/custom.xml"))
-    valor = next(
-        ("".join(p.itertext()).strip() for p in raiz if p.get("name") == PROPIEDAD_SHA),
-        None,
-    )
-    if valor is None:
-        return False, f"sin propiedad {PROPIEDAD_SHA}"
-    ok = valor.lower() == esperada
-    return ok, f"{PROPIEDAD_SHA} {'=' if ok else '!='} SHA-256 del recibido ({esperada[:12]}...)"
-
-
-def _conjunto_actual(ev: Evaluacion) -> Counter[tuple[str, str, str]]:
-    return Counter(_clave_hallazgo(h) for h in ev.hallazgos)
-
-
-def _conjunto_exacto(ev: Evaluacion) -> tuple[Estado, str]:
-    """Control de falsos positivos: el multiconjunto (regla, severidad, celdas) de los hallazgos
-    del libro debe ser IDÉNTICO al congelado y revisado en `expectativas.json`. Sin expectativa,
-    PENDIENTE (no FALLA); recién congelado, PENDIENTE (congelar no demuestra nada)."""
-    actual = _conjunto_actual(ev)
-    if ev.caso.congelado_ahora:
-        return Estado.PENDIENTE, (
-            f"congelado en esta corrida ({sum(actual.values())} hallazgos): revisarlo a mano y "
-            "volver a correr sin --congelar"
-        )
-    esperado = ev.caso.hallazgos_esperados
-    if esperado is None:
-        return Estado.PENDIENTE, (
-            f"sin conjunto congelado para el libro en expectativas.json ({sum(actual.values())} "
-            "hallazgos); generarlo con --congelar y revisarlo"
-        )
-    sobran = actual - esperado
-    faltan = esperado - actual
-    if not sobran and not faltan:
-        conteo = Counter(f"{r}/{s[:3]}" for r, s, _ in actual.elements())
-        return Estado.OK, f"identico al congelado: {sum(actual.values())} hallazgos " + (
-            f"({', '.join(f'{k} {v}' for k, v in sorted(conteo.items()))})"
-        )
-
-    def fmt(c: Counter[tuple[str, str, str]]) -> str:
-        return _lista((f"{r} {s} {celdas}" for r, s, celdas in c.elements()), 6)
-
-    return Estado.FALLA, (
-        f"{sum(actual.values())} hallazgos, congelados {sum(esperado.values())}"
-        + (f"; sobran (posible falso positivo): {fmt(sobran)}" if sobran else "")
-        + (f"; faltan: {fmt(faltan)}" if faltan else "")
-    )
-
 
 # --- Tabla de metas -------------------------------------------------------------------------------
 
@@ -1833,21 +626,6 @@ def _evaluar_libro(
         ev.dev_f = ev.dev_v = None
         ev.error_reabrir = _falla(e)
     return ev
-
-
-def _conservados_vistos(ev: Evaluacion) -> list[str] | None:
-    """Origen (`HOJA!CELDA` normalizada) de cada fila "Valor guardado conservado" de la hoja
-    TRAZABILIDAD de la devolución (columna A el dato, C el origen). None si no hay TRAZABILIDAD."""
-    hojas = ev.dev_v.worksheets if ev.dev_v is not None else []
-    ws = next((w for w in hojas if _norm(w.title).startswith("TRAZABILIDAD")), None)
-    if ws is None:
-        return None
-    objetivo = _norm("Valor guardado conservado")
-    return sorted(
-        _norm_origen(str(ws.cell(f, 3).value or ""))
-        for f in range(1, ws.max_row + 1)
-        if _norm(ws.cell(f, 1).value or "") == objetivo
-    )
 
 
 def _congelar(
