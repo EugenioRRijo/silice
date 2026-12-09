@@ -532,3 +532,106 @@ def test_la_nota_de_pendientes_dice_sin_precio_con_la_lista_de_la_version():
     notas = presupuesto_pdf._notas(SimpleNamespace(version=None), resumen, 2)
     assert "2 partidas sin precio con la lista de esta versión: no suman al total." in notas
     assert not any("sin APU" in nota for nota in notas)
+
+
+# --- Caracterización previa al refactor de `pdf_en_bytes` (lote 4, ronda 3) ---------------------
+
+_ENCABEZADO = [
+    "Presupuesto",
+    "Obra ficticia «El Ñandú»",
+    "Versión 002",
+    "Fecha del presupuesto: 13/11/2026",
+    "Emitido el 13/11/2026",
+    "Moneda: USD",
+    "Versión 002 con 1 cambio sin guardar.",
+]
+_APU_FICTICIO = [
+    "Análisis de precio unitario",
+    "FIC-001 · Concreto f'c ≤ 250 kgf/cm² <b>&</b> curado",
+    "Unidad: m³ · Rendimiento: 12,5 m³ por día",
+    PARAMETROS,
+    "Materiales",
+    "Descripción Unidad Cantidad Precio",
+    "Cemento gris ficticio saco 7,5 10,20",
+    "Por unidad de partida 76,50",
+    "Equipos",
+    "Descripción Cantidad Precio Depreciación",
+    "Sin líneas",
+    "Por unidad de partida 0,00",
+    "Cierre",
+    "= Costo directo 76,50 USD",
+    "+ Administración 11,48 USD",
+    "= Precio unitario 96,78 USD",
+]
+_PIE = "Sílice · Obra ficticia «El Ñandú» · Versión 002 Página {n} de {total}"
+
+
+def test_sin_renglones_el_presupuesto_lo_dice_y_conserva_los_totales():
+    documento = replace(_documento(), grupos=(Grupo("", (), None),), apus=())
+    (pagina,) = _texto(pdf_en_bytes(documento))
+    assert pagina.split("\n") == [
+        *_ENCABEZADO,
+        "N° Código Descripción Unidad Cantidad Precio unitario Total (USD)",
+        "(USD)",
+        "El presupuesto no tiene renglones todavía.",
+        "Subtotal sin IVA 6.000,00 USD",
+        "IVA (16 %) 960,00 USD",
+        "Total con IVA 6.960,00 USD",
+        "La alícuota del IVA: a cotejar con la Gaceta vigente.",
+        _PIE.format(n=1, total=1),
+    ]
+
+
+def test_solo_apus_el_primero_va_en_la_primera_hoja_y_cada_otro_en_la_suya():
+    uno = replace(_documento(), grupos=(), totales=())
+    (pagina,) = _texto(pdf_en_bytes(uno))
+    assert pagina.split("\n") == [
+        *_ENCABEZADO,
+        *_APU_FICTICIO,
+        _PIE.format(n=1, total=1),
+    ]
+    dos = replace(uno, apus=uno.apus * 2)
+    primera, segunda = _texto(pdf_en_bytes(dos))
+    assert primera.split("\n") == [*_ENCABEZADO, *_APU_FICTICIO, _PIE.format(n=1, total=2)]
+    assert segunda.split("\n") == [*_APU_FICTICIO, _PIE.format(n=2, total=2)]
+
+
+def test_con_presupuesto_y_apu_el_apu_empieza_hoja_nueva():
+    primera, segunda = _texto(pdf_en_bytes(_documento()))
+    assert "Análisis de precio unitario" not in primera and "Precio unitario" in primera
+    assert segunda.split("\n") == [*_APU_FICTICIO, _PIE.format(n=2, total=2)]
+
+
+def test_solo_totales_sin_grupos_ni_apus_dibuja_la_tabla_vacia_y_los_totales():
+    (pagina,) = _texto(pdf_en_bytes(replace(_documento(), grupos=(), apus=())))
+    lineas = pagina.split("\n")
+    assert "El presupuesto no tiene renglones todavía." in lineas
+    assert "Total con IVA 6.960,00 USD" in lineas and "Análisis de precio unitario" not in lineas
+
+
+def test_un_grupo_sin_titulo_con_subtotal_y_otro_titulado_sin_renglones():
+    grupos = (Grupo("", (_renglon(1),), "1.000,00"), Grupo("Frente Z", (), None))
+    (pagina,) = _texto(pdf_en_bytes(replace(_documento(grupos=grupos), apus=())))
+    lineas = pagina.split("\n")
+    assert "1 FIC-001 Partida número 1: excavación m³ 1.234,5 12.345,67 1.000,00" in lineas
+    assert "Subtotal de 1.000,00" in lineas and "Frente Z" in lineas
+    assert "El presupuesto no tiene renglones todavía." not in lineas  # hay un grupo con renglones
+
+
+def test_con_grupos_y_sin_totales_el_dibujo_falla_como_hasta_hoy():
+    """Pin de la conducta actual: reportlab no admite la tabla de totales sin filas. Quien llama
+    (`documento_de_la_hoja`) siempre arma al menos un total."""
+    with pytest.raises(ValueError, match="at least a row and column"):
+        pdf_en_bytes(replace(_documento(), totales=()))
+
+
+def test_el_pie_se_corta_a_150_caracteres_y_el_titulo_del_pdf_lleva_la_obra():
+    documento = replace(
+        _documento(), encabezado=replace(_documento().encabezado, obra="O" * 200), apus=()
+    )
+    contenido = pdf_en_bytes(documento)
+    (pagina,) = _texto(contenido)
+    pie = pagina.split("\n")[-1]
+    assert pie.startswith("Sílice · " + "O" * 20)
+    assert pie.count("O") < 200 and "Versión 002" not in pie  # el pie no llega a la versión
+    assert b"/Author (S" in contenido and b"/Title" in contenido

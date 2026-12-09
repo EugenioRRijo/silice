@@ -18,7 +18,7 @@ from __future__ import annotations
 import ipaddress
 import logging
 import os
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -183,6 +183,46 @@ class _CuerpoExcedido(Exception):  # noqa: N818
     pass
 
 
+class _Medidor:
+    """Cuenta los bytes del cuerpo a medida que llegan y, si pasan del tope, sustituye lo que la
+    aplicación conteste por el 413 fijo (siempre que su respuesta no haya empezado)."""
+
+    def __init__(
+        self,
+        limite: int,
+        receive: Receive,
+        send: Send,
+        rechazar: Callable[[Send], Awaitable[None]],
+    ) -> None:
+        self.limite = limite
+        self._receive = receive
+        self._send = send
+        self._rechazar = rechazar
+        self.total = 0
+        self.empezo = False
+        self.excedido = False
+
+    async def recibir(self) -> Message:
+        mensaje = await self._receive()
+        if mensaje["type"] == "http.request":
+            self.total += len(mensaje.get("body", b""))
+            if self.total > self.limite:
+                self.excedido = True
+                raise _CuerpoExcedido
+        return mensaje
+
+    async def enviar(self, mensaje: Message) -> None:
+        if self.excedido:
+            # FastAPI convierte la excepcion del tope en un 400 al leer un cuerpo JSON: lo que
+            # la aplicacion conteste despues de exceder el tope se sustituye por el 413 fijo
+            if not self.empezo:
+                self.empezo = True
+                await self._rechazar(self._send)
+            return
+        self.empezo = self.empezo or mensaje["type"] == "http.response.start"
+        await self._send(mensaje)
+
+
 class LimiteDeCuerpo:
     """Middleware ASGI puro: 413 sin leer el cuerpo entero. Mira `Content-Length` y, si falta o
     miente, cuenta los bytes a medida que llegan."""
@@ -195,41 +235,19 @@ class LimiteDeCuerpo:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        declarado = dict(scope["headers"]).get(b"content-length")
-        if declarado is not None and declarado.isdigit() and int(declarado) > self.limite:
+        if self._declara_de_mas(scope):
             await self._rechazar(send)
             return
-        total = 0
-        empezo = False
-        excedido = False
-
-        async def recibir() -> Message:
-            nonlocal total, excedido
-            mensaje = await receive()
-            if mensaje["type"] == "http.request":
-                total += len(mensaje.get("body", b""))
-                if total > self.limite:
-                    excedido = True
-                    raise _CuerpoExcedido
-            return mensaje
-
-        async def enviar(mensaje: Message) -> None:
-            nonlocal empezo
-            if excedido:
-                # FastAPI convierte la excepcion del tope en un 400 al leer un cuerpo JSON: lo que
-                # la aplicacion conteste despues de exceder el tope se sustituye por el 413 fijo
-                if not empezo:
-                    empezo = True
-                    await self._rechazar(send)
-                return
-            empezo = empezo or mensaje["type"] == "http.response.start"
-            await send(mensaje)
-
+        medidor = _Medidor(self.limite, receive, send, self._rechazar)
         try:
-            await self.app(scope, recibir, enviar)
+            await self.app(scope, medidor.recibir, medidor.enviar)
         except _CuerpoExcedido:
-            if not empezo:
+            if not medidor.empezo:
                 await self._rechazar(send)
+
+    def _declara_de_mas(self, scope: Scope) -> bool:
+        declarado = dict(scope["headers"]).get(b"content-length")
+        return declarado is not None and declarado.isdigit() and int(declarado) > self.limite
 
     async def _rechazar(self, send: Send) -> None:
         cuerpo = '{"detalle":"El envío pasa del máximo de 20 MB."}'.encode()
