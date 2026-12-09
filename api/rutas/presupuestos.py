@@ -58,7 +58,6 @@ from api.rutas.presupuestos_ayudas import (
     _a_item_computo,
     _buscar_modelo,
     _cargar,
-    _detector_de_atipicos,
     _filas_comparativo,
     _parametros_costo,
     _pendientes,
@@ -361,9 +360,10 @@ def actualizar_presupuesto(
     (`comparativo.insumos_afectados == 0`) no hay nada que confirmar (409, sin `commit`).
 
     UC-07, paso 5 (INV-099): pasa al núcleo el detector de precios atípicos de `ml.anomaly`
-    (`_detector_de_atipicos`); los que marque entran como hallazgos `ATIPICO` en el informe de la
-    versión nueva, que sirve `GET /presupuestos/{codigo_nuevo}/informe`. Sin el extra `ml`, o con
-    menos variaciones de las que el detector necesita, no hay atípicos que declarar.
+    (`aplicacion.actualizacion.detector_de_atipicos`); los que marque entran como hallazgos
+    `ATIPICO` en el informe de la versión nueva, que sirve
+    `GET /presupuestos/{codigo_nuevo}/informe`. Sin el extra `ml`, o con menos variaciones de las
+    que el detector necesita, no hay atípicos que declarar.
     """
     modelo = _buscar_modelo(sesion, codigo, proyecto)
     lista_nueva = lista_por_nombre(sesion, peticion.lista)
@@ -439,7 +439,7 @@ def revalorar_presupuesto(
                 },
                 ruta,
                 dar_de_alta=elegidos,
-                detector=_detector_de_atipicos(),
+                detector=aplicacion_actualizacion.detector_de_atipicos(),
                 usuario=USUARIO_SIN_CLAVE if quien is None else quien.usuario,
             )
         except SQLAlchemyError as error:

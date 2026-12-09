@@ -39,7 +39,6 @@ from api.esquemas_ola2 import (
 from api.presentacion import DECIMALES_PRESENTACION, exacto
 from api.rutas.rendimientos import propuesta_respuesta
 from api.sesion_web import exigir_clave_o_sesion
-from aplicacion import actualizacion as aplicacion_actualizacion
 from aplicacion import elaboracion as aplicacion_elaboracion
 from aplicacion import presupuestos_del_caso
 from aplicacion.cifras import texto_de_cifra
@@ -58,7 +57,6 @@ if TYPE_CHECKING:
     from core import models
     from core.budget import (
         Comparativo,
-        DetectorAtipicos,
         Escenario,
         PeriodoPlan,
         ResultadoElaboracion,
@@ -246,12 +244,6 @@ def _generar_escenarios(
         for de_este in precios
     ]
     return modelo, base.elaboracion, escenarios, sin_efecto
-
-
-def _detector_de_atipicos() -> DetectorAtipicos | None:
-    """`aplicacion.actualizacion.detector_de_atipicos`: una sola definicion del detector (UC-07,
-    paso 5) para la pagina de Streamlit y la API."""
-    return aplicacion_actualizacion.detector_de_atipicos()
 
 
 def _proyecto(sesion: Session, nombre: str) -> models.Proyecto:

@@ -14,12 +14,12 @@ casos de uso devuelven: la ruta los presenta sin entrar a `core.catalog`.
 
 from __future__ import annotations
 
-import importlib.util
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
+from aplicacion.actualizacion import hay_extra_ml
 from core.catalog import (
     Catalogo,
     DispersionRendimiento,
@@ -166,16 +166,10 @@ def _advertencia(
 
 
 def _veredicto_bosque(valores_previos: list[Decimal], valor: Decimal):
-    """El veredicto de `ml.anomaly`, o `None` sin el extra `ml` o sin historico suficiente.
+    """El veredicto de `ml.anomaly`, o `None` sin el extra `ml` (`aplicacion.actualizacion.
+    hay_extra_ml`) o sin historico suficiente."""
+    if not hay_extra_ml():
+        return None
+    from ml.anomaly import evaluar_rendimiento
 
-    El extra se reconoce por `scikit-learn` (`importlib.util.find_spec`), no por `ml.anomaly`, que
-    se importa solo con `numpy`: el bosque importa `sklearn` al evaluar (ronda 1 de la pista A,
-    H3; el mismo criterio que `aplicacion.actualizacion.detector_de_atipicos`).
-    """
-    if importlib.util.find_spec("sklearn") is None:
-        return None
-    try:
-        from ml.anomaly import evaluar_rendimiento
-    except ImportError:
-        return None
     return evaluar_rendimiento(valores_previos, valor)
