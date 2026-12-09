@@ -354,38 +354,43 @@ def _f_concat(ev: Evaluador, a: list[object]) -> object:
     return "".join(_a_texto(_esc(ev, x)) for x in a)
 
 
-def _criterio(ev: Evaluador, crit: object) -> Callable[[object], bool]:
-    crit = _esc(ev, crit)
-    if isinstance(crit, Err):
-        raise _Propaga(crit)
-    if isinstance(crit, Decimal | bool) or crit is None:
-        objetivo = crit if crit is not None else _CERO
+_OPERADORES = ("<=", ">=", "<>", "<", ">", "=")
 
-        def igual(v: object) -> bool:
-            if isinstance(v, str):
-                n = _texto_a_numero(v)
-                return n is not None and isinstance(objetivo, Decimal) and n == objetivo
-            return isinstance(v, Decimal | bool) and _comparar(v, objetivo) == 0
 
-        return igual
-    s = str(crit)
-    op = "="
-    for p in ("<=", ">=", "<>", "<", ">", "="):
+def _separar_operador(s: str) -> tuple[str, str]:
+    """`"<=5"` → (`"<="`, `"5"`); sin operador, el criterio es una igualdad."""
+    for p in _OPERADORES:
         if s.startswith(p):
-            op, s = p, s[len(p) :]
-            break
-    n = _texto_a_numero(s)
-    if n is not None:
+            return p, s[len(p) :]
+    return "=", s
 
-        def num(v: object) -> bool:
-            if not isinstance(v, Decimal) or isinstance(v, bool):
-                return op == "<>"
-            k = _comparar(v, n)
-            return {"=": k == 0, "<>": k != 0, "<": k < 0, ">": k > 0, "<=": k <= 0, ">=": k >= 0}[
-                op
-            ]
 
-        return num
+def _criterio_igual_a(objetivo: Decimal | bool) -> Callable[[object], bool]:
+    """Criterio dado como número, lógico o celda vacía (0): el número y el texto que lo escribe."""
+
+    def igual(v: object) -> bool:
+        if isinstance(v, str):
+            n = _texto_a_numero(v)
+            return n is not None and isinstance(objetivo, Decimal) and n == objetivo
+        return isinstance(v, Decimal | bool) and _comparar(v, objetivo) == 0
+
+    return igual
+
+
+def _criterio_numerico(op: str, n: Decimal) -> Callable[[object], bool]:
+    """Criterio de texto que se lee como número (`">=5"`): compara solo números."""
+
+    def num(v: object) -> bool:
+        if not isinstance(v, Decimal) or isinstance(v, bool):
+            return op == "<>"
+        k = _comparar(v, n)
+        return {"=": k == 0, "<>": k != 0, "<": k < 0, ">": k > 0, "<=": k <= 0, ">=": k >= 0}[op]
+
+    return num
+
+
+def _criterio_textual(op: str, s: str) -> Callable[[object], bool]:
+    """Criterio de texto (`"ab*"`, `"<abd"`): sin mayúsculas y con comodines en la igualdad."""
     patron = s.casefold()
 
     def texto(v: object) -> bool:
@@ -400,6 +405,19 @@ def _criterio(ev: Evaluador, crit: object) -> Callable[[object], bool]:
         return {"<": k < 0, ">": k > 0, "<=": k <= 0, ">=": k >= 0}[op]
 
     return texto
+
+
+def _criterio(ev: Evaluador, crit: object) -> Callable[[object], bool]:
+    crit = _esc(ev, crit)
+    if isinstance(crit, Err):
+        raise _Propaga(crit)
+    if isinstance(crit, Decimal | bool) or crit is None:
+        return _criterio_igual_a(crit if crit is not None else _CERO)
+    op, s = _separar_operador(str(crit))
+    n = _texto_a_numero(s)
+    if n is not None:
+        return _criterio_numerico(op, n)
+    return _criterio_textual(op, s)
 
 
 def _como_rango(v: object) -> Rango:
