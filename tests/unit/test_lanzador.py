@@ -939,7 +939,9 @@ def test_una_carpeta_de_datos_en_ruta_de_red_se_avisa_y_se_arranca(entorno, monk
 
 def test_un_aviso_sale_antes_de_comprobar_el_puerto_y_lo_deja_en_el_registro(entorno) -> None:
     escenario = Escenario()
-    assert escenario.correr(entorno, tuneles=lambda: ["ngrok"], puerto_libre=lambda d, p: False) == 1
+    assert (
+        escenario.correr(entorno, tuneles=lambda: ["ngrok"], puerto_libre=lambda d, p: False) == 1
+    )
     assert escenario.lanzados == []
     avisos = [linea for linea in escenario.salida if linea.startswith("AVISO: Hay un túnel")]
     assert len(avisos) == 1 and "(ngrok)" in avisos[0]
