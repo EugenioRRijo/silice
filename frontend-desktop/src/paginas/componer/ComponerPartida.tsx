@@ -41,7 +41,7 @@ import type {
 } from "./cliente";
 import { ContextoDelBorradorAbierto, rutaDeVista } from "../../comun/borradorAbierto";
 import { ParametrosDelPrecio, esAvisoDeParametros, valoresDe } from "./ParametrosDelPrecio";
-import { AYUDA_CONDICIONES, AYUDA_DESCRIPCION, ayudaDelConsumo, ayudaDelRendimiento } from "./ayudas";
+import { AYUDA_CONDICIONES, AYUDA_DESCRIPCION, ayudaDeLaCabeceraBloqueada, ayudaDelConsumo, ayudaDelRendimiento } from "./ayudas";
 import type { OrigenDeParametros } from "./ParametrosDelPrecio";
 import "./componer.scss";
 import { DialogoVariantes } from "./DialogoVariantes";
@@ -226,6 +226,19 @@ export function ComponerPartida({ codigoInicial, descripcionInicial = "", nivelD
   // la pantalla) se dice. Al cambiar el codigo por otro, lo que puso el catalogo se vacia (se guarda en `retirado` para devolverlo
   // si el codigo vuelve al elegido, p. ej. con Esc en el panel); lo tecleado se queda.
   const delCatalogo = useRef<{ codigo?: string; descripcion?: string; unidad?: string }>({});
+  // RF-168 (ERS) y D-3 del diseño P-18, cerrada por Eugenio el 2026-12-09: el código con que se compone es el que se ELIGIÓ de la
+  // lista o se CONFIRMÓ como partida nueva («Usar «X» como código»); el que llega con la pantalla ya se decidió en el paso anterior
+  // (es el de «Componer una partida nueva con el código …» del panel). Un código tecleado y distinto está «escrito, sin
+  // confirmar»: Guardar espera. Si lo elegido es una partida existente del catálogo, su cabecera queda bloqueada en pantalla.
+  // Cambiar el código a otro lo suelta todo; volver a escribir el mismo es volver a la elección (como el Esc del panel).
+  const [eleccion, setEleccion] = useState<{ codigo: string; existente: boolean } | null>(() =>
+    codigoInicial.trim() === "" ? null : { codigo: codigoInicial.trim(), existente: false },
+  );
+  const codigoEscrito = cabecera.codigo.trim();
+  const codigoElegido = eleccion !== null && eleccion.codigo === codigoEscrito;
+  const cabeceraBloqueada = codigoElegido && eleccion.existente;
+  // Un código mal formado ya tiene su propio motivo (`codigoInvalido`): no se puede confirmar, solo corregir.
+  const codigoSinConfirmar = codigoEscrito !== "" && !codigoElegido && esCodigoValido(codigoEscrito) ? codigoEscrito : null;
   const retirado = useRef<{ descripcion?: string; unidad?: string }>({});
   const [avisoDeCabecera, setAvisoDeCabecera] = useState("");
   const elegirDelCatalogo = (p: PartidaHallada) => {
@@ -245,6 +258,7 @@ export function ComponerPartida({ codigoInicial, descripcionInicial = "", nivelD
     }
     delCatalogo.current.codigo = p.codigo;
     retirado.current = {};
+    setEleccion({ codigo: p.codigo.trim(), existente: true });
     cambiarCabecera(parcial);
     setAvisoDeCabecera(avisos.join(" "));
   };
@@ -261,9 +275,14 @@ export function ComponerPartida({ codigoInicial, descripcionInicial = "", nivelD
     }
     delCatalogo.current.codigo = codigo;
     retirado.current = {};
+    setEleccion({ codigo: codigo.trim(), existente: false });
     cambiarCabecera(parcial);
     setAvisoDeCabecera("");
   };
+  // «Usar «X» como código» (o una opción de la lista que no trae cabecera): es una partida nueva con ese código. Si el código es el
+  // de la partida del catálogo que ya estaba elegida, sigue siendo esa (no se la degrada a nueva).
+  const confirmarCodigo = (codigo: string) =>
+    setEleccion((e) => (e !== null && e.codigo === codigo.trim() ? e : { codigo: codigo.trim(), existente: false }));
   // Cualquier cambio del codigo que no sea elegir una partida del catalogo o una vial (teclear, «Usar … como codigo»).
   const cambiarCodigo = (codigo: string) => {
     const parcial: Partial<Cabecera> = { codigo };
@@ -577,13 +596,15 @@ export function ComponerPartida({ codigoInicial, descripcionInicial = "", nivelD
             alCambiar={cambiarCodigo}
             alElegirDelCatalogo={elegirDelCatalogo}
             alElegirVial={elegirVial}
+            alConfirmar={confirmarCodigo}
             alExpirar={expirar}
           />
           <CampoTexto
             id="componer-descripcion"
             size="sm"
             labelText="Descripción"
-            helperText={AYUDA_DESCRIPCION}
+            helperText={cabeceraBloqueada ? ayudaDeLaCabeceraBloqueada("descripción") : AYUDA_DESCRIPCION}
+            readOnly={cabeceraBloqueada}
             value={cabecera.descripcion}
             onChange={(e) => {
               cambiarCabecera({ descripcion: e.target.value });
@@ -594,6 +615,8 @@ export function ComponerPartida({ codigoInicial, descripcionInicial = "", nivelD
           <CampoDeUnidad
             id="componer-unidad"
             etiqueta="Unidad"
+            ayuda={cabeceraBloqueada ? ayudaDeLaCabeceraBloqueada("unidad") : undefined}
+            soloLectura={cabeceraBloqueada}
             texto={cabecera.unidad}
             alCambiar={(unidad) => {
               cambiarCabecera({ unidad });
@@ -758,6 +781,7 @@ export function ComponerPartida({ codigoInicial, descripcionInicial = "", nivelD
         alGuardar={(j) => void guardarComposicion(j)}
         sinLista={Boolean(carpeta?.aviso)}
         codigoInvalido={cabecera.codigo.trim() !== "" && !esCodigoValido(cabecera.codigo)}
+        codigoSinConfirmar={codigoSinConfirmar}
         refBoton={botonGuardar}
         nivel={nivel}
         siguiente={guardada !== null && pasoSiguiente !== undefined ? pasoSiguiente(guardada) : null}

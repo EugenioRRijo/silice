@@ -63,6 +63,9 @@ interface Props {
   alElegirDelCatalogo: (partida: PartidaHallada) => void;
   // Se eligió una partida vial de Sílice: quien compone pone su código y su descripción y su unidad donde estén vacías.
   alElegirVial?: (codigo: string, vial: { descripcion: string; unidad: string }) => void;
+  // RF-168: el código que la persona confirma como partida nueva («Usar «X» como código») o elige de la lista sin que traiga
+  // una cabecera. Un código tecleado y no confirmado no se guarda.
+  alConfirmar: (codigo: string) => void;
   alExpirar: () => void;
 }
 
@@ -70,7 +73,7 @@ interface Props {
 // (Eugenio pidió el 2026-10-21 un autocompletado guiado, como el de MaPreX). Es el campo con búsqueda de siempre
 // (`CampoConBusqueda`): se busca por la descripción o el código y se elige; uno propio se puede usar tal cual solo si
 // tiene forma de código. Mientras se escribe es una búsqueda, así que el formato se reclama al dejar el campo.
-export function CampoDelCodigo({ texto, alCambiar, alElegirDelCatalogo, alElegirVial, alExpirar }: Props): JSX.Element {
+export function CampoDelCodigo({ texto, alCambiar, alElegirDelCatalogo, alElegirVial, alConfirmar, alExpirar }: Props): JSX.Element {
   const [buscar] = useState(buscadorDeCodigos);
   const [revisado, setRevisado] = useState(false);
   // El último código confirmado (D16): elegir una opción de la lista llena la descripción, la unidad y las tablas de esa partida,
@@ -96,9 +99,12 @@ export function CampoDelCodigo({ texto, alCambiar, alElegirDelCatalogo, alElegir
         // Del catálogo: quien compone pone el código junto con la descripción y la unidad; si no, es un cambio de código más.
         if (opcion.valor.partida !== null) alElegirDelCatalogo(opcion.valor.partida);
         else if (opcion.valor.vial && alElegirVial) alElegirVial(opcion.valor.codigo, opcion.valor.vial);
-        else alCambiar(opcion.valor.codigo);
+        else {
+          alCambiar(opcion.valor.codigo);
+          alConfirmar(opcion.valor.codigo);
+        }
       }}
-      valorPropio={bienFormado ? { rotulo: (t) => `Usar «${t}» como código`, alUsar: (t) => { setConfirmado(t); alCambiar(t); } } : undefined}
+      valorPropio={bienFormado ? { rotulo: (t) => `Usar «${t}» como código`, alUsar: (t) => { setConfirmado(t); alCambiar(t); alConfirmar(t); } } : undefined}
       vacio={{
         titulo: "¿No lo encuentra?",
         pasos: "Pruebe con otra palabra de la descripción o escriba un código propio, por ejemplo «E-411».",
