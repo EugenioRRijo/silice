@@ -41,6 +41,7 @@ from aplicacion.presupuesto_pdf import (
     sin_agrupar,
 )
 from core.catalog import Catalogo, abrir_sesion, crear_motor
+from tests.fixtures.esperas import Solapamiento
 from tests.fixtures.hoja_en_base import NOMBRE_OF001, plantilla_of001
 
 D = Decimal
@@ -479,7 +480,6 @@ def test_dos_descargas_en_frio_a_la_vez_registran_la_letra_una_sola_vez(monkeypa
     """`_registrar_letras` se llama desde hilos distintos (cada petición va en el suyo): con la
     letra aún sin registrar, solo uno la registra."""
     import threading
-    import time
 
     from reportlab.pdfbase import pdfmetrics
 
@@ -491,11 +491,15 @@ def test_dos_descargas_en_frio_a_la_vez_registran_la_letra_una_sola_vez(monkeypa
     }
     registros: list[str] = []
     real = pdfmetrics.registerFont
+    # ensancha la carrera sin dormir: quien registra espera a que OTRO hilo también esté
+    # registrando. Sin el cerrojo el otro llega y se sueltan al instante; con él, el otro espera
+    # afuera y el primero agota el plazo.
+    ventana = Solapamiento(plazo_s=0.05)
 
     def contado(fuente):
         registros.append(fuente.fontName)
-        time.sleep(0.05)  # ensancha la carrera
-        real(fuente)
+        with ventana:
+            real(fuente)
 
     monkeypatch.setattr(pdfmetrics, "registerFont", contado)
     try:
@@ -513,6 +517,7 @@ def test_dos_descargas_en_frio_a_la_vez_registran_la_letra_una_sola_vez(monkeypa
             if fuente is not None:
                 pdfmetrics._fonts[nombre] = fuente  # noqa: SLF001
     assert sorted(registros) == ["SiliceVera", "SiliceVera-Negrita"]
+    assert not ventana.coincidieron  # nunca dos registros a la vez
 
 
 def test_dinero_y_celda_del_pdf_no_fallan_con_montos_de_27_o_mas_cifras_enteras():

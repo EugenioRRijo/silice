@@ -26,7 +26,6 @@ import copy
 import shutil
 import sqlite3
 import threading
-import time
 from collections.abc import Iterator
 from contextlib import closing
 from datetime import datetime
@@ -50,6 +49,7 @@ from operacion.base_datos import preparar_base
 from scripts import medir_rnf11 as medir
 from seguridad import sesiones
 from tests.fixtures.claves_api import CABECERA, crear_clave_de_prueba
+from tests.fixtures.esperas import CerrojoVigilado, esperar_hasta
 from tests.fixtures.hoja_en_base import (
     NOMBRE_OF001,
     NOMBRE_TI001,
@@ -966,14 +966,23 @@ def _carrera(navegador, ficha, id_, peticiones) -> list:
         respuestas[n] = peticiones[n]()
 
     hilos = [threading.Thread(target=correr, args=(n,)) for n in range(len(peticiones))]
-    with vivo.cerrojo:
+    # el cerrojo cuenta quién quedó esperando: se suelta cuando TODAS están en la puerta (antes, una
+    # pausa fija de 0.5 s que adivinaba cuánto tardaban en llegar)
+    vigilado = CerrojoVigilado(vivo.cerrojo)
+    with pytest.MonkeyPatch.context() as parche:
+        parche.setattr(vivo, "cerrojo", vigilado)
+        with vigilado:
+            for hilo in hilos:
+                hilo.start()
+            inicio.wait()
+            esperar_hasta(
+                lambda: vigilado.bloqueados == len(peticiones),
+                30,
+                que="que todas las peticiones esperen al cerrojo del borrador",
+            )
         for hilo in hilos:
-            hilo.start()
-        inicio.wait()
-        time.sleep(0.5)  # todas llegan y esperan al cerrojo
-    for hilo in hilos:
-        hilo.join(timeout=60)
-        assert not hilo.is_alive()
+            hilo.join(timeout=60)
+            assert not hilo.is_alive()
     return respuestas
 
 
