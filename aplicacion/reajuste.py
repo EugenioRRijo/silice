@@ -12,16 +12,17 @@ pantalla abre una por accion)."""
 from __future__ import annotations
 
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from contextlib import suppress
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from aplicacion.composicion import ComposicionInvalida, decimal_desde_texto, texto_de_celda
 from aplicacion.control import Hueco, PartidasDeUnaVersion, catalogo_de_frases
@@ -397,7 +398,7 @@ def periodos_desde_filas(
 # --- calcular, guardar y presentar ------------------------------------------------------------
 
 
-def _version(sesion, proyecto: str, codigo: str) -> models.Presupuesto:
+def _version(sesion: Session, proyecto: str, codigo: str) -> models.Presupuesto:
     version = sesion.scalars(
         select(models.Presupuesto)
         .join(models.Proyecto)
@@ -409,7 +410,7 @@ def _version(sesion, proyecto: str, codigo: str) -> models.Presupuesto:
 
 
 def calcular(
-    sesion,
+    sesion: Session,
     proyecto: str,
     codigo: str,
     clausula: Clausula,
@@ -448,7 +449,14 @@ def calcular(
     return resultado
 
 
-def _calcular(sesion, proyecto, codigo, clausula, periodos, fecha_calculo) -> ResultadoEstudio:
+def _calcular(
+    sesion: Session,
+    proyecto: str,
+    codigo: str,
+    clausula: Clausula,
+    periodos: Sequence[PeriodoDeclarado],
+    fecha_calculo: date,
+) -> ResultadoEstudio:
     try:
         estudio = guardar_estudio(
             sesion,
@@ -467,7 +475,7 @@ def _calcular(sesion, proyecto, codigo, clausula, periodos, fecha_calculo) -> Re
 
 
 def guardar(
-    sesion,
+    sesion: Session,
     proyecto: str,
     codigo: str,
     clausula: Clausula,
@@ -522,7 +530,7 @@ def _periodos_del_estudio(periodos: Sequence[Mapping[str, str]]) -> list[Periodo
 
 
 def periodos_desde_valuaciones(
-    sesion, proyecto: str, periodos: Sequence[Mapping[str, str]]
+    sesion: Session, proyecto: str, periodos: Sequence[Mapping[str, str]]
 ) -> list[PeriodoDeclarado]:
     """Los periodos de la pantalla con lo ejecutado de las valuaciones registradas y no anuladas
     (cada una al periodo que contiene su *hasta*; UC-18 enmendado, RF-72). No escribe nada."""
@@ -530,7 +538,7 @@ def periodos_desde_valuaciones(
 
 
 def guardar_con_valuaciones(
-    sesion,
+    sesion: Session,
     proyecto: str,
     codigo: str,
     clausula: Clausula,
@@ -569,7 +577,7 @@ def guardar_con_valuaciones(
     return estudio.id
 
 
-def parciales_por_reemplazar(sesion, proyecto: str, codigo: str) -> list[tuple[int, date]]:
+def parciales_por_reemplazar(sesion: Session, proyecto: str, codigo: str) -> list[tuple[int, date]]:
     """Los estudios «parcial al corte» de la version que nadie reemplazo aun (id, fecha de
     calculo): los unicos que un estudio cerrado puede reemplazar (S1-R21)."""
     version = _version(sesion, proyecto, codigo)
@@ -590,20 +598,20 @@ def parciales_por_reemplazar(sesion, proyecto: str, codigo: str) -> list[tuple[i
     ]
 
 
-def partidas_de_la_version(sesion, proyecto: str, codigo: str) -> PartidasDeUnaVersion:
+def partidas_de_la_version(sesion: Session, proyecto: str, codigo: str) -> PartidasDeUnaVersion:
     """Las partidas de la versión del contrato de `proyecto` (AC2): lo ejecutado solo puede citar
     una de ellas (`la partida X no está en la versión del contrato`). `HojaInvalida` si la versión
     no existe."""
     return partidas_del_presupuesto(sesion, _version(sesion, proyecto, codigo))
 
 
-def series_de_indices(sesion) -> list[models.SerieIndice]:
+def series_de_indices(sesion: Session) -> list[models.SerieIndice]:
     """Las series de índices guardadas (UC-17), por código: las que un componente puede citar.
     Solo se lee su definición; ningún valor sale de aquí."""
     return list(sesion.scalars(select(models.SerieIndice).order_by(models.SerieIndice.codigo)))
 
 
-def versiones_del_proyecto(sesion, proyecto: str) -> list[tuple[str, str]]:
+def versiones_del_proyecto(sesion: Session, proyecto: str) -> list[tuple[str, str]]:
     """(codigo, motivo) de cada version del proyecto, de la mas antigua a la mas reciente. El
     motivo «revaloracion» marca las versiones que sirven a la comprobacion directa (S1 §8.3)."""
     filas = sesion.execute(
@@ -622,7 +630,7 @@ def _monto(valor: Decimal | None) -> str:
     return NO_DISPONIBLE if valor is None else formatear_decimal(valor, 2)
 
 
-def _suma(valores) -> Decimal | None:
+def _suma(valores: Iterable[Decimal | None]) -> Decimal | None:
     presentes = [v for v in valores if v is not None]
     return sum(presentes, Decimal(0)) if presentes else None
 
@@ -631,9 +639,27 @@ def _periodo(desde: date, hasta: date) -> str:
     return f"{desde:%d/%m/%Y} a {hasta:%d/%m/%Y}"
 
 
-def _valores(resultado: ResultadoEstudio) -> list[tuple]:
+#: Una fila de la tabla lado a lado: el periodo, cuatro montos, el mecanismo, la moneda, tres montos
+#: en la otra moneda, la tasa y las marcas (`COLUMNAS_REAJUSTE`).
+type _Fila = tuple[
+    str,
+    Decimal | None,
+    Decimal | None,
+    Decimal | None,
+    Decimal | None,
+    str,
+    str,
+    Decimal | None,
+    Decimal | None,
+    Decimal | None,
+    Decimal | None,
+    str,
+]
+
+
+def _valores(resultado: ResultadoEstudio) -> list[_Fila]:
     """Una fila por periodo y la del total, con los montos como `Decimal` (o `None`)."""
-    filas = []
+    filas: list[_Fila] = []
     for p in resultado.periodos:
         c = p.comparacion
         filas.append(
@@ -680,13 +706,14 @@ def filas_lado_a_lado(resultado: ResultadoEstudio) -> list[dict[str, str]]:
     for fila in _valores(resultado):
         textos = list(fila)
         for i in (1, 2, 3, 4, 7, 8, 9):
-            textos[i] = _monto(fila[i])
+            textos[i] = _monto(cast(Decimal | None, fila[i]))  # las columnas de monto de `_Fila`
         textos[10] = (
             ""
             if fila[0] == "Total"
             else (NO_DISPONIBLE if fila[10] is None else formatear_decimal(fila[10]))
         )
-        salida.append(dict(zip(COLUMNAS_REAJUSTE, textos, strict=True)))
+        # Ya todo es texto: montos y tasa recién formateados; el resto es texto en `_Fila`.
+        salida.append(dict(zip(COLUMNAS_REAJUSTE, cast(list[str], textos), strict=True)))
     return salida
 
 
@@ -715,7 +742,7 @@ def tabla_ejecutado(periodos: Sequence[PeriodoDeclarado]) -> TablaExportable:
 
 
 def excel_en_bytes(
-    sesion,
+    sesion: Session,
     proyecto: str,
     codigo: str,
     resultado: ResultadoEstudio,
