@@ -34,13 +34,13 @@ suma la validación.
 producto (no sobre `scripts/` ni `tests/`, salvo donde se dice) y cada una se vigila con un trinquete en la CI que solo
 baja:
 
-| Qué se mide | Al 2026-12-08 (`main`; la cifra del 2026-12-06 entre paréntesis) | Meta al 2027-02-28 |
+| Qué se mide | Al 2026-12-09 (`main`; la cifra del 2026-12-06 entre paréntesis) | Meta al 2027-02-28 |
 |---|---|---|
-| Requisitos sin fila en la trazabilidad del plan de pruebas (`RF_SIN_PRUEBA`) | 31 (97 el 2026-12-06; PR #185) | 0 |
-| Funciones con complejidad ciclomática mayor que 10 (`scripts/trinquete_complejidad.json`, repositorio entero) | 61 (118 el 2026-12-06; PR #187, #188 y #190) | 40 o menos, y ninguna del producto por encima de 20 |
-| Módulos del producto de más de 1.000 líneas (`MODULOS_GRANDES`) | 9: 4 del producto y 5 de `scripts/` (12 el 2026-12-06) | 0 |
-| Rutas que llegan al núcleo profundo (`NUCLEO_PROFUNDO_EN_RUTAS`) | 21 | 0 |
-| Archivos con mypy estricto (`[tool.mypy] files`) | 3 entradas: `aplicacion/cifras.py`, `api/errores.py` y el paquete `seguridad/` (2 el 2026-12-06; PR #186) | todo `core/`, `aplicacion/`, `api/`, `seguridad/` y `asistente/` |
+| Requisitos sin fila en la trazabilidad del plan de pruebas (`RF_SIN_PRUEBA`) | 17 (97 el 2026-12-06; PR #185, #216 y #219) | 0 |
+| Funciones con complejidad ciclomática mayor que 10 (`scripts/trinquete_complejidad.json`, repositorio entero) | 40 (118 el 2026-12-06; PR #187, #188, #190, #214, #215 y #221). Falta: `operacion/lanzador.py::arrancar`, con 29, por encima de 20 en el producto | 40 o menos, y ninguna del producto por encima de 20 |
+| Módulos del producto de más de 1.000 líneas (`MODULOS_GRANDES`) | 0 (9 el 2026-12-08: 4 del producto y 5 de `scripts/`; 12 el 2026-12-06; PR #220 y #221) | 0 |
+| Rutas que llegan al núcleo profundo (`NUCLEO_PROFUNDO_EN_RUTAS`) | 0 (21 hasta el PR #218) | 0 |
+| Archivos con mypy estricto (`[tool.mypy] files`) | 3 entradas: `aplicacion/cifras.py`, `api/errores.py` y el paquete `seguridad/` (2 el 2026-12-06; PR #186). El lote 12 (en curso, sin PR) añade `api/` | todo `core/`, `aplicacion/`, `api/`, `seguridad/` y `asistente/` |
 | Mutantes detectados en el cálculo y las reglas (`core/costing/`, `core/verification/`) | 98,6 % (209 de 212; pasada 2, 2026-12-08, PR #192) | 80 % o más |
 | Hallazgos de la auditoría del tutor (H01 a H22) | en curso | todos cerrados o declarados con su razón |
 | Informe de calidad según ISO/IEC 25010 | existe en `docs/calidad_iso25010.md` desde 2026-08-31 (commit `7a206207`); falta comprobar que cubra cada característica | uno, con la evidencia de cada característica |
