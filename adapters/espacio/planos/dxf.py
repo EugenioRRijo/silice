@@ -71,6 +71,7 @@ from adapters.espacio.planos.comun import (
     decimal,
     digitos_finales,
     en_una_linea,
+    es_ambiguo,
     fuente_para,
     numero,
     sin_filas,
@@ -479,7 +480,12 @@ class _Lector:
         valor = numero(bruto)
         if valor is not None:
             return (valor * self.factor).quantize(Decimal("0.0001")), ""
-        motivo = "sin atributo ALTURA" if not bruto else f"ALTURA {bruto!r} no es un numero"
+        if not bruto:
+            motivo = "sin atributo ALTURA"
+        elif es_ambiguo(bruto):
+            motivo = f"ALTURA {bruto!r} es ambigua: escribala con coma decimal (por ejemplo 1,234)"
+        else:
+            motivo = f"ALTURA {bruto!r} no es un numero"
         return self._m(e.dxf.insert.z), motivo
 
     # puntos

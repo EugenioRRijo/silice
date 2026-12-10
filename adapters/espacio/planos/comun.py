@@ -84,6 +84,11 @@ def numero(texto: str | None) -> Decimal | None:
     return Decimal(limpio)
 
 
+def es_ambiguo(texto: str | None) -> bool:
+    """`True` si `texto` tiene forma de miles sin coma («1.234»), que `numero` rechaza."""
+    return texto is not None and _MILES_SIN_COMA.fullmatch(texto.strip()) is not None
+
+
 def decimal(valor: float, factor: Decimal = Decimal(1)) -> Decimal:
     """Un `float` de un archivo de plano en metros: `repr` (sin ruido binario) por el factor."""
     return (Decimal(repr(float(valor))) * factor).quantize(CUANTO)
