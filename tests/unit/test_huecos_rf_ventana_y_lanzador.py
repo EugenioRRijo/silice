@@ -76,7 +76,11 @@ def entorno(tmp_path: Path) -> dict[str, str]:
 
 
 def _hijo_real(orden, _entorno, _cwd) -> subprocess.Popen[str]:
-    """Un proceso de verdad que no termina solo (hace de Uvicorn)."""
+    """Un proceso de verdad que no termina solo (hace de Uvicorn).
+
+    Su pausa es el código del hijo, no una espera de la prueba: lo que se prueba es que cerrar la
+    ventana o Ctrl+C lo termina, y eso exige un proceso real vivo. Declarado en
+    `tests/unit/test_guardia_sin_sleep.py`."""
     return subprocess.Popen(  # noqa: S603 - la orden es la de la prueba
         [sys.executable, "-c", "import time; time.sleep(120)"],
         stdout=subprocess.PIPE,
