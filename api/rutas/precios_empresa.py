@@ -367,7 +367,7 @@ def hallazgos(lista_id: int, sesion: SesionDep, fecha: date | None = None) -> Ha
     """R11 y R12 de la lista sola a `fecha` (hoy si falta). No escribe nada."""
     with _caso_legible():
         _exigir_lista_de_empresa(sesion, lista_id)
-        filas = logica.hallazgos_de_lista(sesion, lista_id, fecha or date.today())
+        filas = logica.hallazgos_de_lista(sesion, lista_id, fecha or ahora().date())
     filas = [{**f, "Descripción": pulir(f["Descripción"])} for f in filas]
     return HallazgosRespuesta(
         columnas=list(logica.COLUMNAS_HALLAZGOS), filas=filas, nota=NOTA_HALLAZGOS
