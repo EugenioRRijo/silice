@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from adapters.espacio.especialidades import SUPUESTO_DECLARADO, Constante
 from adapters.espacio.modelo import (
@@ -58,15 +58,35 @@ FUENTES_DE = {
 }
 
 
+#: La regla de `adapters/vial/tabular.py` (copia obligada: un adaptador no importa a otro, y la
+#: de `aplicacion/cifras.py` no le es accesible). Con coma, la coma es el decimal y los puntos
+#: son de miles; sin coma, el punto es el decimal, salvo la forma de miles («1.234»), ambigua.
+_CON_COMA = re.compile(r"-?(?:[0-9]+|[1-9][0-9]{0,2}(?:\.[0-9]{3})+),[0-9]+")
+_SIN_COMA = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
+_MILES_SIN_COMA = re.compile(r"-?[1-9][0-9]{0,2}(?:\.[0-9]{3})+")
+
+
 def numero(texto: str | None) -> Decimal | None:
-    """`'2,5'` o `'2.5'` -> `Decimal('2.5')`; None si no es un numero finito."""
+    """`'2,5'`, `'1.234,5'` o `'2.5'` -> `Decimal`; None si no es una cifra bien escrita.
+
+    Solo cifras 0-9 y un «-» opcional: ni exponentes, ni NaN, ni infinitos. «1.234» (sin coma y con
+    forma de miles) es ambiguo y se rechaza.
+    """
     if texto is None:
         return None
-    try:
-        valor = Decimal(texto.strip().replace(",", "."))
-    except InvalidOperation:
+    limpio = texto.strip()
+    if "," in limpio:
+        if _CON_COMA.fullmatch(limpio) is None:
+            return None
+        limpio = limpio.replace(".", "").replace(",", ".")
+    elif _MILES_SIN_COMA.fullmatch(limpio) is not None or _SIN_COMA.fullmatch(limpio) is None:
         return None
-    return valor if valor.is_finite() else None
+    return Decimal(limpio)
+
+
+def es_ambiguo(texto: str | None) -> bool:
+    """`True` si `texto` tiene forma de miles sin coma («1.234»), que `numero` rechaza."""
+    return texto is not None and _MILES_SIN_COMA.fullmatch(texto.strip()) is not None
 
 
 def decimal(valor: float, factor: Decimal = Decimal(1)) -> Decimal:
