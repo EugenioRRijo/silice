@@ -20,6 +20,9 @@ from operacion import registro
 #: Cada valor sembrado y el fragmento que no puede llegar al archivo.
 SEMBRADOS = {
     "clave de IA": ("sk-ant-api03-ZXCVBNM1234567890", "sk-ant-api03"),
+    # Lote 16, A2: clave de Google/Gemini (inventada, `AIza` + 35, por partes) y su cabecera.
+    "clave de Gemini": ("AIza" + "PRUEBA-inventada_" + "0" * 14 + "9876", "PRUEBA-inventada"),
+    "cabecera de Google": ("x-goog-api-key: valorSecreto-e123", "valorSecreto"),
     "bearer": ("Bearer eyJhbGciOiJIUzI1NiJ9.cuerpo.firma", "eyJhbGci"),
     "cabecera de la API": ("X-Silice-Clave: AB12CD34.s3cretoDeClaveDeApi", "s3cretoDeClave"),
     "contraseña": ("contraseña=Tr0ub4dor&3xyz", "Tr0ub4dor"),

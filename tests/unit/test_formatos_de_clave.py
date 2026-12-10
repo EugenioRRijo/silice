@@ -1,0 +1,67 @@
+"""Una sola tabla de formatos de clave (lote 16, A2; auditoria ub-mode del 2026-12-09).
+
+Antes habia tres listas que solo conocian `sk-ant-` y `-----BEGIN`: la clave de Google/Gemini
+(`AIza` + 35) y la cabecera `x-goog-api-key` pasaban en claro a los registros. Las claves de esta
+prueba son inventadas y se arman por partes para que ningun escaner de secretos las confunda con
+una real.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+from seguridad import formatos_de_clave
+
+RAIZ = Path(__file__).resolve().parents[2]
+GEMINI = "AIza" + "PRUEBA-inventada_" + "0" * 14 + "9876"
+ANTHROPIC = "sk-ant-" + "api03-PRUEBA-inventada-1234"
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        f"usa {GEMINI} aqui",
+        f"usa {ANTHROPIC}",
+        "x-goog-api-key: valorSecreto-e123",
+        "-----BEGIN PRIVATE KEY-----",
+    ],
+)
+def test_reconoce_cada_formato(texto: str) -> None:
+    assert formatos_de_clave.contiene(texto)
+
+
+@pytest.mark.parametrize("texto", ["el ancho es 2,4 m", "AIzacorta", "sk-ant-", ""])
+def test_no_confunde_un_texto_comun(texto: str) -> None:
+    assert not formatos_de_clave.contiene(texto)
+
+
+def test_tapar_sustituye_solo_el_valor_de_la_cabecera() -> None:
+    tapado = formatos_de_clave.tapar("x-goog-api-key: valorSecreto-e123 y mas", lambda _f, _v: "#")
+    assert tapado == "x-goog-api-key: # y mas"
+
+
+#: Unico archivo de produccion que aun guarda su propia lista: esta en `archivos_del_auditor` del
+#: experimento congelado (RS-9) y no se toca sin volver a congelar; queda anotado en la bitacora.
+_CONGELADOS = {"asistente/privacidad.py"}
+_PATRON_DE_FORMATO = re.compile(r"sk-ant-|AIza|goog-api-key|-----BEGIN")
+
+
+def test_ningun_otro_modulo_de_produccion_compila_su_propio_formato_de_clave() -> None:
+    propio = RAIZ / "seguridad" / "formatos_de_clave.py"
+    paquetes = ("api", "aplicacion", "asistente", "operacion", "seguridad", "adapters", "ml")
+    ajenos = sorted(
+        ruta.relative_to(RAIZ).as_posix()
+        for paquete in paquetes
+        for ruta in (RAIZ / paquete).rglob("*.py")
+        if ruta != propio
+        and ruta.relative_to(RAIZ).as_posix() not in _CONGELADOS
+        and any(
+            _PATRON_DE_FORMATO.search(linea)
+            for linea in ruta.read_text(encoding="utf-8").splitlines()
+            if not linea.lstrip().startswith("#") and "`" not in linea
+        )
+    )
+    assert ajenos == [], "formatos de clave fuera de seguridad/formatos_de_clave.py: " + str(ajenos)
