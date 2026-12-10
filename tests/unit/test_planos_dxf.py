@@ -984,6 +984,16 @@ def test_el_atributo_altura_gana_sobre_la_cota_z_de_la_insercion():
     assert pto.posicion.z == D("0.3") and ALTURA_PENDIENTE not in pto.especificaciones
 
 
+def test_una_altura_con_forma_de_miles_dice_que_es_ambigua_y_como_escribirla():
+    p = plano_base()
+    p.bloque("PTO-DATOS", 1, 1, id="X", z=0.45, altura="1.234")
+    r = importar_dxf(p.bytes(), nombre="a.dxf")
+    assert ALTURA_PENDIENTE in r.puntos[0].especificaciones
+    mensajes = [i.mensaje for i in tipos(r, TipoItem.PENDIENTE)]
+    assert any("ALTURA '1.234' es ambigua" in m and "coma decimal" in m for m in mensajes)
+    assert not any("no es un numero" in m for m in mensajes)
+
+
 # --- RS-15: frontera del alto provisional (falso positivo declarado) ----------
 
 
