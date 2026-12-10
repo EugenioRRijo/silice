@@ -766,17 +766,52 @@ def restablecer(
 def cambiar_contrasena(
     session: Session, usuario_id: int, actual: str, nueva: str, ahora: datetime
 ) -> str:
-    """Cambia la contraseña propia: cierra todas las fichas y devuelve una NUEVA (S3 §5.3)."""
+    """Cambia la contraseña propia: cierra todas las fichas y devuelve una NUEVA (S3 §5.3).
+
+    La actual errada cuenta como un fallo de acceso de la cuenta, igual que al entrar (lote 16,
+    A4): `ErrorDeAcceso`, y al quinto `CuentaBloqueada`, que bloquea también la entrada. Argon2
+    corre antes de tomar el bloqueo de escritura, como en `autenticar`."""
     usuario = cuenta_existente(session, usuario_id)
-    if not _coincide(usuario.huella_clave, actual):
-        raise ErrorDeAcceso(MENSAJE_FALLO)
+    login, huella = usuario.login, usuario.huella_clave
+    correcta = _coincide(huella, actual)
+    session.rollback()
+    _tomar_escritura(session)
+    fila = _intento(session, login)
+    if _bloqueado(fila, ahora):
+        eventos.registrar(
+            session, "bloqueo", ahora, login=login, usuario_id=usuario_id, detalle="cambio de clave"
+        )
+        session.commit()
+        raise CuentaBloqueada(MENSAJE_BLOQUEO)
+    usuario = cuenta_existente(session, usuario_id)
+    if not correcta or usuario.huella_clave != huella:
+        _fallar_cambio(session, fila, usuario, ahora)
     validar_contrasena(nueva, usuario.login)
+    fila.fallos_seguidos, fila.bloqueado_hasta = 0, None
     usuario.huella_clave = _huella(nueva)
     usuario.debe_cambiar_clave, usuario.restablecida_por_admin = False, False
     sesiones.cerrar_todas(session, usuario.id, "cambio de clave")
     eventos.registrar(session, "cambio de clave", ahora, login=usuario.login, usuario_id=usuario.id)
     session.commit()
     return sesiones.abrir(session, usuario, ahora)
+
+
+def _fallar_cambio(
+    session: Session, fila: IntentoAcceso, usuario: Usuario, ahora: datetime
+) -> NoReturn:
+    """La contraseña actual errada al cambiarla: suma el fallo de la cuenta, lo registra, confirma
+    y lanza `ErrorDeAcceso` (o `CuentaBloqueada` si este fallo bloquea)."""
+    bloquea = _fallar(fila, ahora)
+    login, usuario_id = usuario.login, usuario.id
+    eventos.registrar(
+        session, "fallo", ahora, login=login, usuario_id=usuario_id, detalle="cambio de clave"
+    )
+    if bloquea:
+        eventos.registrar(
+            session, "bloqueo", ahora, login=login, usuario_id=usuario_id, detalle="5 fallos"
+        )
+    session.commit()
+    raise CuentaBloqueada(MENSAJE_BLOQUEO) if bloquea else ErrorDeAcceso(MENSAJE_FALLO)
 
 
 def usuarios(session: Session) -> list[Usuario]:

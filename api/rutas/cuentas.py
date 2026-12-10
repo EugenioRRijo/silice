@@ -38,6 +38,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from api.errores import base_no_disponible
 from api.rutas.sesion import Detalle
 from api.sesion_web import ahora, exigir_clave_o_sesion
 from api.sin_eco import RutaSinEco, sin_eco
@@ -215,7 +216,7 @@ def _actuar(
             except ErrorDeBase:
                 raise  # hereda de ValueError: va antes que los errores esperados (503, no 422)
             except cuentas.BaseOcupada as error:
-                raise HTTPException(status_code=503, detail=str(error)) from error
+                raise base_no_disponible(error, "_actuar") from error
             except ERRORES_ESPERADOS as error:
                 raise HTTPException(status_code=_estado(error), detail=str(error)) from None
             destino = _cuenta_resultante(bd, resultado, usuario_id)
@@ -227,7 +228,7 @@ def _actuar(
                 aviso=aviso_de_roles(roles) if aviso else None,
             )
     except ErrorDeBase as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
+        raise base_no_disponible(error, "_actuar") from error
 
 
 _RESPUESTAS: dict[int | str, dict[str, object]] = {
@@ -249,7 +250,7 @@ def listar_cuentas(_: Administrador) -> CuentasRespuesta:
                 aviso_arma_y_revisa=aviso_de_roles([Rol.ARMA, Rol.REVISA]) or "",
             )
     except ErrorDeBase as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
+        raise base_no_disponible(error, "listar_cuentas") from error
 
 
 @router.post(
@@ -377,4 +378,4 @@ def listar_accesos(
                 ],
             )
     except ErrorDeBase as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
+        raise base_no_disponible(error, "listar_accesos") from error

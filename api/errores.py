@@ -24,6 +24,8 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from aplicacion.errores_del_nucleo import CatalogoIncompleto
+from operacion.base_datos import BaseNoAdoptable, RespaldoFallido
+from seguridad.cuentas import BaseOcupada
 
 LOG = logging.getLogger("silice.api")
 
@@ -53,6 +55,36 @@ def rechazo(
         return HTTPException(422, str(error))
     LOG.error("%s: fallo inesperado (%s)", que, type(error).__name__, exc_info=error)
     return HTTPException(500, mensaje_fijo)
+
+
+#: Lo que la persona puede hacer ante dos fallos de la base, con textos escritos a mano: no se
+#: interpola nada de la excepcion, que mezcla rutas del equipo y texto de SQLite (revision del
+#: lote 16). Cualquier otro `ErrorDeBase` responde `MENSAJE_BASE`.
+MENSAJES_DE_LA_BASE: tuple[tuple[type[Exception], str], ...] = (
+    (
+        RespaldoFallido,
+        "No se pudo crear el respaldo. Revise el espacio libre y los permisos de la carpeta de "
+        "datos.",
+    ),
+    (
+        BaseNoAdoptable,
+        "La base de la carpeta de trabajo no es de Sílice o está dañada. Restaure un respaldo.",
+    ),
+)
+
+
+def base_no_disponible(error: Exception, que: str) -> HTTPException:
+    """El 503 de una base que no se pudo abrir, preparar o respaldar (`ErrorDeBase` y sus hijas):
+    el cuerpo es `MENSAJE_BASE`, sin rutas del equipo ni texto de SQLite, y el detalle va al
+    registro con su traza (`que` dice dónde; lote 16, A6). `BaseOcupada` conserva su mensaje:
+    ya es fijo y le pide a la persona que reintente."""
+    if isinstance(error, BaseOcupada):
+        return HTTPException(503, str(error))
+    LOG.error("%s: la base no está disponible (%s)", que, type(error).__name__, exc_info=error)
+    for clase, mensaje in MENSAJES_DE_LA_BASE:
+        if isinstance(error, clase):
+            return HTTPException(503, mensaje)
+    return HTTPException(503, MENSAJE_BASE)
 
 
 def manejar_catalogo_incompleto(_request: Request, exc: CatalogoIncompleto) -> JSONResponse:
