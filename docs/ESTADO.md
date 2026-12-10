@@ -110,7 +110,7 @@ y #212, que solo cambiaban `requirements.txt`, se cerraron sin fusionar. Los lot
 - **Capacidades A (cotizaciones) y B (sentido de los APU):** especificaciones aprobadas en `docs/especificaciones/` ([A](especificaciones/2026-12-02-capacidad-a-design.md), [B](especificaciones/2026-12-02-capacidad-b-design.md)). Sin construir.
 - **Front:** reabierto solo para las pantallas de A y B y la de miembros. El resto del plan del front está en §7.
 - **Corrida con la API real:** es el último paso. Diseño y tope de gasto en [corrida-api-design](especificaciones/2026-12-02-corrida-api-design.md).
-- **Hallazgos H01 a H22** de la auditoría técnica ([bitácora](bitacora/2026-12-03-auditoria-del-tutor.md)): H20 y H21 no están asignados a ninguna fase.
+- **Hallazgos H01 a H22** de la auditoría técnica: su estado al 2026-12-09 está en la [bitácora del cierre](bitacora/2026-12-09-cierre-hallazgos-tutor.md). Ninguno queda vigente sin razón: H08 pasa a después de defender, H20 queda declarado por diseño, CodeQL (H12) está activo sin bloquear y H21 quitó las pausas de reloj (#229).
 - **Pruebas de navegador (e2e):** sin fecha.
 
 ## 5. Trinquetes y metas técnicas

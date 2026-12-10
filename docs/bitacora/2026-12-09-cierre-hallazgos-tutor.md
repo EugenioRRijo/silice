@@ -140,3 +140,18 @@ Los estados significan:
 5. **Fechas que faltan en lo declarado** (tienen razón, pero no fecha):
    - las copias v2 del SQL y del documento al tutor (H01, H04 y H05);
    - los 19 `date.today()` fuera del núcleo y los 3 del núcleo, estos con su expediente (H07).
+
+## Decisiones tomadas el 2026-12-09
+
+Cierran la sección anterior. Las de H20, H21 y H12 son recomendaciones de ub-mode y ECC, adoptadas por la regla de Eugenio
+del 2026-12-01 (sus recomendaciones se adoptan salvo lo irreversible, lo que cuesta dinero o contradice el plan); la de
+H08 la aprobó Eugenio de forma expresa.
+
+| H | Decisión | Dónde consta |
+|---|---|---|
+| H08 | **Después de defender.** Sílice corre en un solo equipo, en bucle local (`operacion/lanzador.py`, `LOOPBACK`); TLS solo importa si varios equipos lo usan en red, y las sesiones con personas son en un solo equipo. Se retoma cuando la empresa quiera usarlo en red | Esta tabla; aprobado por Eugenio el 2026-12-09 |
+| H12 | **CodeQL activado** para Python y TypeScript (`.github/workflows/codeql.yml`, acciones fijadas por SHA), sin bloquear la fusión: informa en «Code scanning». Las auditorías de dependencias siguen sin bloquear (`ci.yml:84-89`) hasta después de defender | PR que trae esta sección |
+| H20 | **Declarado por diseño.** Las pruebas que leen `.md` vigilan que la documentación diga la verdad (trazabilidad del plan de pruebas, ESTADO, contexto de los agentes, manuales): son documentación tratada como contrato, no un defecto. Una prueba nueva que lea un `.md` debe vigilar una afirmación de ese documento, no su forma | Esta tabla |
+| H21 | **Las pausas de reloj, quitadas** (#229: sondeo, cerrojo vigilado y la guardia `tests/unit/test_guardia_sin_sleep.py`). **Hypothesis, después de defender**: es una dependencia nueva y la mutación del cálculo ya está en 98,6 %. **El e2e en navegador, en el margen de marzo de 2027**, como prueba de humo de los flujos principales, cuando A y B estén construidas | Esta tabla; #229 |
+
+Con esto, ningún hallazgo queda vigente sin razón.
