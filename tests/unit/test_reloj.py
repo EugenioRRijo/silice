@@ -13,7 +13,8 @@ y congelados que esperaban a `medicion-v1` (la Hoja, `api/rutas/libros.py` y
 
 Lote 15, «reloj único» (H07 fuera del núcleo): el detector ve también la fecha del equipo
 (`date.today()`), que en un equipo fuera de UTC−4 da otro día en las horas en que su desfase cruza
-la medianoche de Caracas. El producto toma el día de `reloj.ahora().date()`. Las listas de
+la medianoche de Caracas. El producto toma el día de `reloj.ahora().date()` (las rutas, de
+`api.sesion_web.ahora()`, que lo lee del mismo reloj). Las listas de
 pendientes solo se achican: un archivo nuevo que lea el reloj sin zona, o uno que ya no lo lea y
 siga en la lista, hace fallar la prueba.
 """

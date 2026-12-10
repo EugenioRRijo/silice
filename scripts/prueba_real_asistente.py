@@ -28,6 +28,7 @@ if str(RAIZ) not in sys.path:
 from asistente.experimento.banco import borrador_de_partida, cargar_banco  # noqa: E402
 from asistente.orquestador import ResultadoSesion, Servicios, Topes, ejecutar  # noqa: E402
 from asistente.proveedores.base import ProveedorIA, Tarifa, Turno  # noqa: E402
+from core import reloj  # noqa: E402
 
 BITACORA = RAIZ / "docs" / "bitacora" / "2026-10-silice-090.md"
 
@@ -157,10 +158,11 @@ def main(argv: list[str] | None = None) -> int:
 
     _, composiciones, catalogo, _, _ = contexto_del_experimento()
     tarifa = tarifa_de(proveedor.modelo, local=args.proveedor == "ollama")
-    resultado = correr(proveedor, args.tarea, tarifa, catalogo, composiciones, date.today())
+    hoy = reloj.ahora().date()
+    resultado = correr(proveedor, args.tarea, tarifa, catalogo, composiciones, hoy)
     lineas = resumen(resultado, proveedor)
     print("\n".join(lineas))
-    anotar(lineas, args.tarea, date.today())
+    anotar(lineas, args.tarea, hoy)
     if args.grabar:
         proveedor.guardar(args.grabar)
     return 0

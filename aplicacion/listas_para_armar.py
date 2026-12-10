@@ -36,7 +36,7 @@ from aplicacion.cifras import texto_de_cifra
 from aplicacion.precios_empresa import cargar_referencia_maprex
 from aplicacion.proyectos import proyecto_por_nombre
 from aplicacion.tablas_carpeta import CarpetaDeTrabajo
-from core import models
+from core import models, reloj
 from core.budget.moneda import moneda_del_proyecto
 from core.catalog import Catalogo
 from core.catalog.empresa import lista_de_referencia
@@ -141,7 +141,7 @@ def _moneda(sesion: Session, fecha: date) -> str | None:
 def moneda_de_la_carpeta(sesion: Session, fecha: date | None = None) -> str | None:
     """La moneda declarada; si no hay, la de la lista vigente a `fecha` (hoy, sin `fecha`); sin
     lista, `None`."""
-    return _moneda(sesion, date.today() if fecha is None else fecha)
+    return _moneda(sesion, reloj.ahora().date() if fecha is None else fecha)
 
 
 def exigir_responsable(responsable: str) -> str:

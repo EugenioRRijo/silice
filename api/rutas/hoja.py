@@ -100,7 +100,7 @@ from api.esquemas_hoja import (
     vista_plan_a_respuesta,
     vista_presupuesto_a_respuesta,
 )
-from api.sesion_web import exigir_clave_o_sesion
+from api.sesion_web import ahora, exigir_clave_o_sesion
 from api.sin_cache import RutaSinCache
 from api.sin_eco import RutaSinEco, sin_eco
 from api.sin_escribir import EscrituraNegada, sin_escribir
@@ -269,8 +269,8 @@ def _proyecto(sesion: SesionDep, referencia: str) -> models.Proyecto:
 
 
 def _hoy() -> date:
-    """El dia de la evaluacion de los precios: hoy (las pruebas lo fijan)."""
-    return date.today()
+    """El dia de la evaluacion de los precios: hoy en Caracas (las pruebas lo fijan)."""
+    return ahora().date()
 
 
 def _version_guardada(

@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 
 from aplicacion.cifras import texto_de_cifra
 from aplicacion.plural import plural
-from core import models
+from core import models, reloj
 from core.catalog import Catalogo, leer_lista_precios
 from core.catalog.empresa import (
     crear_lista_de_empresa,
@@ -191,7 +191,7 @@ def _separar(
 def revisar_archivo(sesion: Session, ruta: Path) -> RevisionDelArchivo:
     """Lo que la lista haria con el archivo, sin escribir nada: el mismo casado de
     `precios_propios_desde` (la fecha y la fuente no cuentan para reconocer una fila)."""
-    leidos = _con_la_lista(leer_lista_precios(ruta), date.today(), "revisión")
+    leidos = _con_la_lista(leer_lista_precios(ruta), reloj.ahora().date(), "revisión")
     _, desconocidos = precios_propios_desde(sesion, leidos)
     nuevos, avisos = _separar(sesion, desconocidos)
     return RevisionDelArchivo(len(leidos) - len(desconocidos), tuple(nuevos), tuple(avisos))

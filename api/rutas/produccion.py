@@ -404,7 +404,13 @@ def registrar_un_movimiento(
             )
         else:
             movimiento = registrar_ajuste_por_conteo(
-                sesion, material.id, fecha, cantidad, usuario=usuario, nota=nota
+                sesion,
+                material.id,
+                fecha,
+                cantidad,
+                usuario=usuario,
+                nota=nota,
+                hoy=_ahora().date(),
             )
     return _movimiento_respuesta(movimiento, material.codigo)
 
