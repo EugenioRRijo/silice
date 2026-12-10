@@ -1,8 +1,11 @@
 """Esperas de las pruebas sin dormir a ciegas (H21 de la auditoría del tutor, lote 14).
 
 Una pausa fija (un `sleep` de medio segundo) es lenta cuando todo va bien y frágil cuando el
-equipo va lento. Aquí viven las alternativas, y este es el ÚNICO archivo de `tests/` que duerme,
-y solo entre dos sondeos (`tests/unit/test_guardia_sin_sleep.py` lo vigila):
+equipo va lento. Aquí viven las alternativas. Este es el ÚNICO archivo de `tests/` que llama a
+`time.sleep`, y solo entre dos sondeos. Quedan otras esperas con techo (`Event.wait(N)`,
+`Barrier.wait(timeout=N)`, `Popen.wait(timeout=N)`, el plazo de `Solapamiento`): todas están
+declaradas con su motivo en `tests/unit/test_guardia_sin_sleep.py`, que falla ante una nueva.
+Las ayudas son:
 
 - `esperar_hasta` (y `esperar`, que devuelve el booleano): sondea una condición REAL (el puerto
   responde, el archivo existe, el contador llegó) y vuelve en cuanto se cumple; si no se cumple

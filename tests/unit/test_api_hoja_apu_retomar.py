@@ -977,7 +977,7 @@ def _carrera(navegador, ficha, id_, peticiones) -> list:
             inicio.wait()
             esperar_hasta(
                 lambda: vigilado.bloqueados == len(peticiones),
-                30,
+                10,
                 que="que todas las peticiones esperen al cerrojo del borrador",
             )
         for hilo in hilos:
