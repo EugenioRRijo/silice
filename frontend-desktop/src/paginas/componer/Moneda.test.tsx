@@ -7,6 +7,7 @@ import type { CarpetaRespuesta, SesionRespuesta } from "../../api/tipos";
 import { ContextoAplicacion } from "../../shell/contexto";
 import type { Aplicacion } from "../../shell/contexto";
 import { formulariosSucios, olvidarFormularios } from "../../shell/sucio";
+import { esperarFoco } from "../../test/ayudas";
 import type { Evaluacion } from "./cliente";
 import PaginaComponer from "./index";
 
@@ -241,7 +242,7 @@ describe("Componer en la moneda de la carpeta de trabajo", () => {
     expect(screen.queryByText(SIN_LISTA, { exact: false })).not.toBeInTheDocument();
     // Lo dice y el foco no se pierde con el botón que desaparece.
     const hecho = screen.getByText("Lista para armar creada: MaPreX ficticio en Bs al 26/10/2026. Ya puede guardar la composición.");
-    expect(hecho.closest("[tabindex='-1']")).toHaveFocus();
+    await esperarFoco(hecho.closest("[tabindex='-1']"));
   });
 
   // Prueba de punta a punta del 2026-11-13 (D-7): una carpeta en USD con la lista de su empresa en USD armaba solo con
@@ -331,7 +332,7 @@ describe("Componer en la moneda de la carpeta de trabajo", () => {
     await waitFor(() => expect(screen.queryByText(SIN_LISTA, { exact: false })).not.toBeInTheDocument(), ESPERA);
     expect(de("/v1/carpeta", "GET")).toHaveLength(2);
     const dicho = screen.getByText(YA_TIENE);
-    expect(dicho.closest("[tabindex='-1']")).toHaveFocus();
+    await esperarFoco(dicho.closest("[tabindex='-1']"));
     expect(screen.getByRole("button", { name: "Guardar composición" })).toBeEnabled();
   });
 

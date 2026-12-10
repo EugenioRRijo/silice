@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { SesionRespuesta } from "../../api/tipos";
 import { ContextoAplicacion } from "../../shell/contexto";
 import type { Aplicacion } from "../../shell/contexto";
-import { alertaConTexto } from "../../test/ayudas";
+import { alertaConTexto, esperarFoco } from "../../test/ayudas";
 import PaginaIndices from "./index";
 import { SeriesViales } from "./SeriesViales";
 import { resumenDeLaSerie, textoDeOmitidas } from "./logicaSeriesViales";
@@ -366,7 +366,7 @@ describe("Series del riesgo vial", () => {
     await usuario.click(screen.getByRole("button", { name: "Importar" }));
     await waitFor(() => expect(fuente).toHaveAttribute("aria-invalid", "true"));
     expect(mensajeDe(fuente)).toBe("Escriba de dónde bajó la serie.");
-    expect(fuente).toHaveFocus();
+    await esperarFoco(fuente);
     expect(llamadas("/v1/indices/series-viales/importar")).toHaveLength(0);
   });
 
@@ -378,7 +378,7 @@ describe("Series del riesgo vial", () => {
     await usuario.click(screen.getByRole("button", { name: "Importar" }));
     await waitFor(() => expect(fecha).toHaveAttribute("aria-invalid", "true"));
     expect(mensajeDe(fecha)).toBe("Escriba la fecha en que bajó el archivo.");
-    expect(fecha).toHaveFocus();
+    await esperarFoco(fecha);
     await usuario.type(fecha, "2999-01-01");
     await usuario.click(screen.getByRole("button", { name: "Importar" }));
     await waitFor(() => expect(mensajeDe(fecha)).toBe("La fecha de descarga no puede ser posterior a hoy."));
@@ -390,7 +390,7 @@ describe("Series del riesgo vial", () => {
     await screen.findByRole("combobox", { name: "Serie" });
     await userEvent.click(screen.getByRole("button", { name: "Importar" }));
     const aviso = await alertaConTexto();
-    expect(aviso.closest("[tabindex='-1']")).toHaveFocus();
+    await esperarFoco(aviso.closest("[tabindex='-1']"));
   });
 
   test("si el componente se desmonta durante la importación no vuelve a leer", async () => {

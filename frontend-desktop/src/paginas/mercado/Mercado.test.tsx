@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { fijarCsrf } from "../../api/cliente";
-import { alertaConTexto } from "../../test/ayudas";
+import { alertaConTexto, esperarFoco } from "../../test/ayudas";
 import type { SesionRespuesta } from "../../api/tipos";
 import { ContextoAplicacion } from "../../shell/contexto";
 import type { Aplicacion } from "../../shell/contexto";
@@ -386,7 +386,7 @@ describe("Estudio de mercado", () => {
     expect(screen.getByText("Cambiará el precio en OBRA-02 y OBRA-04.")).toBeInTheDocument();
     expect(llamadas("POST", /\/usar$/)).toEqual([]);
     // El foco va a la pregunta, para que se lea antes de confirmar.
-    expect(screen.getByText("Cambiará el precio en OBRA-02 y OBRA-04.").closest("[tabindex='-1']")).toHaveFocus();
+    await esperarFoco(screen.getByText("Cambiará el precio en OBRA-02 y OBRA-04.").closest("[tabindex='-1']"));
     await u.click(confirmar);
     await screen.findByText("Precio guardado en «Lista de la carpeta al 26/10/2026».");
     expect(llamadas("POST", /\/usar$/)).toEqual([
