@@ -80,7 +80,14 @@ from api.dependencias import (
     url_de_ruta,
     url_del_proceso,
 )
-from api.limites import MENSAJE_FALLOS, demasiadas, ip_de, registrar_fallo, ruta_de
+from api.limites import (
+    MENSAJE_FALLOS,
+    demasiadas,
+    exigir_sin_espera,
+    ip_de,
+    registrar_fallo,
+    ruta_de,
+)
 from api.origen import origen_ajeno
 from api.sesion_web import (
     COOKIE,
@@ -512,18 +519,24 @@ def _ficha_aunque_temporal(request: Request) -> tuple[str, SesionActiva]:
         401: {"model": Detalle, "description": "Sin sesión vigente."},
         403: {"model": Detalle, "description": "Contraseña actual errada, o sin CSRF u origen."},
         422: {"model": Detalle, "description": "La política la rechaza, o cuerpo inválido."},
+        423: {"model": Detalle, "description": "Cuenta bloqueada por intentos fallidos."},
+        429: {"model": Detalle, "description": "Fallos del equipo: reintentar tras `Retry-After`."},
     },
 )
 @sin_eco(MENSAJE_CONTRASENAS_INVALIDAS)
 def cambiar_contrasena(
     datos: CambioDeContrasena,
     vigente: Annotated[tuple[str, SesionActiva], Depends(_ficha_aunque_temporal)],
+    request: Request,
     response: Response,
 ) -> SesionRespuesta:
     """Cambia la contraseña propia: cierra todas las fichas de la cuenta y deja la cookie de una
-    nueva, ya sin restricción (el cambio obligatorio de la temporal, o uno voluntario)."""
+    nueva, ya sin restricción (el cambio obligatorio de la temporal, o uno voluntario). La actual
+    errada cuenta como un fallo de acceso, igual que al entrar: 429 si el equipo debe esperar
+    (antes de verificar), 403 y, al quinto fallo de la cuenta, 423 (lote 16, A4)."""
     ficha, activa = vigente
     momento = ahora()
+    exigir_sin_espera(request, limites.FALLOS, momento, MENSAJE_FRENO)
     try:
         with sesion_de_instalacion() as sesion:
             try:
@@ -533,9 +546,11 @@ def cambiar_contrasena(
             except cuentas.ContrasenaInvalida as error:
                 raise HTTPException(status_code=422, detail=str(error)) from None
             except cuentas.ErrorDeAcceso as error:  # mensaje fijo de `seguridad.cuentas`
-                raise HTTPException(status_code=403, detail=str(error)) from None
+                registrar_fallo(request, momento)
+                codigo = 423 if isinstance(error, cuentas.CuentaBloqueada) else 403
+                raise HTTPException(status_code=codigo, detail=str(error)) from None
             nueva_activa = sesiones.validar(sesion, nueva, momento)
-    except ErrorDeBase as error:
+    except (ErrorDeBase, cuentas.BaseOcupada) as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     caso_web.heredar(sesiones.huella_de(ficha), sesiones.huella_de(nueva))
     if nueva_activa is None:  # la cuenta cambió entre las dos lecturas: no hay sesión que dar
