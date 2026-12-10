@@ -80,7 +80,7 @@ from api.dependencias import (
     url_de_ruta,
     url_del_proceso,
 )
-from api.limites import demasiadas, ip_de, registrar_fallo, ruta_de
+from api.limites import MENSAJE_FALLOS, demasiadas, ip_de, registrar_fallo, ruta_de
 from api.origen import origen_ajeno
 from api.sesion_web import (
     COOKIE,
@@ -122,9 +122,7 @@ MENSAJE_CONTRASENAS_INVALIDAS = (
     "Escriba la contraseña actual y la nueva como texto (cada una admite hasta "
     f"{cuentas.MAXIMO_CONTRASENA} caracteres)."
 )
-MENSAJE_FRENO = (
-    "Demasiados intentos fallidos en este equipo. Espere unos segundos y vuelva a probar."
-)
+MENSAJE_FRENO = MENSAJE_FALLOS
 MENSAJE_CARPETA_PERDIDA = "La carpeta de trabajo «{nombre}» ya no existe; se abrió la de siempre."
 MENSAJE_OBRA_BORRADA = "Esa obra ya no existe"
 MENSAJE_OBRA_NO_COMPROBABLE = (

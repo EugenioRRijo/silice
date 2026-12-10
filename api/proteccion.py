@@ -28,11 +28,19 @@ from starlette.middleware import Middleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from api.limites import METODOS_QUE_ESCRIBEN, ip_de, ruta_de
+from api.limites import (
+    MENSAJE_FALLOS,
+    METODOS_QUE_ESCRIBEN,
+    RUTA_DE_LA_CLAVE,
+    exigir_sin_espera,
+    ip_de,
+    registrar_fallo,
+    ruta_de,
+)
 from core import reloj
 from operacion.base_datos import ErrorDeBase
 from operacion.instalacion import sesion_de_instalacion
-from seguridad import claves_api, eventos
+from seguridad import claves_api, eventos, limites
 from seguridad.permisos import Accion
 
 VARIABLE_DIRECCION = "SILICE_DIRECCION"
@@ -97,12 +105,17 @@ def exigir_clave_api(request: Request) -> None:
 def exigir_clave(request: Request, accion: Accion | None) -> None:
     """`exigir_clave_api` con el alcance de la clave (R5, H09): 403 si su rol no permite `accion`
     (con `None`, cualquier rol). En un método que escribe deja en la solicitud la etiqueta de la
-    clave, el método y la ruta, para que `FirmaDeLaClave` los anote si la acción se hace."""
+    clave, el método y la ruta, para que `FirmaDeLaClave` los anote si la acción se hace.
+
+    Los fallos cuentan en `limites.FALLOS`, juntos en todas las rutas (lote 16, A1): pasado el
+    tope, 429 antes de verificar y sin escribir otro evento, como el acceso con contraseña."""
     ahora = reloj.ahora_sin_zona()
+    exigir_sin_espera(request, limites.FALLOS, ahora, MENSAJE_FALLOS, ruta=RUTA_DE_LA_CLAVE)
     try:
         with sesion_de_instalacion() as sesion:
             fila = claves_api.verificar(sesion, request.headers.get(claves_api.CABECERA), ahora)
             if fila is None:
+                registrar_fallo(request, ahora, ruta=RUTA_DE_LA_CLAVE)
                 eventos.registrar(
                     sesion, "fallo", ahora, login="(api)", ip=ip_de(request), detalle="clave de api"
                 )
