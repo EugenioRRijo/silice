@@ -43,6 +43,13 @@ def test_tapar_sustituye_solo_el_valor_de_la_cabecera() -> None:
     assert tapado == "x-goog-api-key: # y mas"
 
 
+def test_una_clave_de_google_mas_larga_se_tapa_entera() -> None:
+    """Revision del lote 16: con `{35}` justo, una cadena mas larga dejaba ver su cola en claro."""
+    larga = "AIza" + "PRUEBAinventada" * 4  # 64 caracteres tras «AIza», inventados
+    tapado = formatos_de_clave.tapar(f"clave {larga} fin", formatos_de_clave.enmascarar)
+    assert tapado == f"clave AIza…{larga[-4:]} fin"
+
+
 #: Unico archivo de produccion que aun guarda su propia lista: esta en `archivos_del_auditor` del
 #: experimento congelado (RS-9) y no se toca sin volver a congelar; queda anotado en la bitacora.
 _CONGELADOS = {"asistente/privacidad.py"}
