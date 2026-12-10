@@ -24,8 +24,9 @@ permiten recalcularlo); cualquier otro error de datos se traduce a una de las do
 para el usuario y la causa encadenada. La interfaz y la API muestran el mensaje tal cual.
 
 Fechas (F-D8). La del libro es la de la PORTADA ("Julio 2026" -> 31/07/2026) salvo que quien llama
-dé otra. La de devolución la pasa explícita la interfaz o la API; `date.today()` es SOLO el valor
-por omisión de `procesar_libro` y nunca se lee dentro de las reglas ni de las alertas.
+dé otra. La de devolución la pasa explícita la interfaz o la API; el día de Caracas
+(`reloj.ahora().date()`) es SOLO el valor por omisión de `procesar_libro` y nunca se lee
+dentro de las reglas ni de las alertas.
 """
 
 from __future__ import annotations
@@ -64,6 +65,7 @@ from adapters.hoja_empresa.pdf import (
 from adapters.hoja_empresa.perfil import Perfil, cargar_perfil, normalizar
 from adapters.hoja_empresa.reglas import REGLAS_LIBRO, reglas_del_libro
 from adapters.hoja_empresa.reglas_calculo import ERRORES_DE_CALCULO
+from core import reloj
 from core.contracts.apu import ResultadoAPU
 from core.contracts.presupuesto import Presupuesto
 from core.contracts.verificacion import Hallazgo, Severidad
@@ -590,7 +592,7 @@ def procesar_libro(
     error de datos sin ese contexto.
     """
     if fecha_devolucion is None:
-        fecha_devolucion = date.today()
+        fecha_devolucion = reloj.ahora().date()
     perfil_pedido = cargar_perfil(perfil) if perfil is not None else None
     libro = leer_libro(datos, nombre, perfil_pedido)
     try:

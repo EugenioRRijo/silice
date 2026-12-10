@@ -248,8 +248,9 @@ def obras_con_tramos(_modulo: ModuloVial, sesion: SesionDep) -> ObrasViales:
 
 
 def _hoy() -> date:
-    """El día de la evaluación de precios al abrir la versión: hoy (las pruebas lo fijan)."""
-    return date.today()
+    """El día de la evaluación de precios al abrir la versión: hoy en Caracas (las pruebas lo
+    fijan)."""
+    return ahora().date()
 
 
 @router.post("/tramos/llevar", response_model=TramosLlevados)

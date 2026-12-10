@@ -75,6 +75,7 @@ from api.rutas.presupuestos_escenarios import (
     escenarios_en_csv,
 )
 from api.rutas.rendimientos import propuesta_respuesta
+from api.sesion_web import ahora
 from aplicacion import actualizacion as aplicacion_actualizacion
 from aplicacion import presupuestos_del_caso
 from aplicacion.carga_de_listas import comprobar_libro_legible, desconocidos_elegidos
@@ -488,6 +489,6 @@ def descartar_version_revalorada(
     versión del proyecto, y una sola vez; en otro caso 422 con el motivo del núcleo.
     """
     modelo = _buscar_modelo(sesion, codigo, proyecto)
-    hoy = date.today()
+    hoy = ahora().date()
     aplicacion_actualizacion.descartar(sesion, modelo.proyecto.nombre, codigo, hoy)
     return DescarteRespuesta(codigo=codigo, descartada=True, fecha=hoy)

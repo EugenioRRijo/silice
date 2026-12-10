@@ -114,6 +114,8 @@ RAIZ = Path(__file__).resolve().parents[1]
 if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
+from core import reloj  # noqa: E402
+
 # Las capas partidas el 2026-12-09 viven en los modulos hermanos y se reexportan: las pruebas y
 # quien importe este archivo toman los nombres de aqui.
 from scripts.fusion_verificar_base import (  # noqa: E402, F401
@@ -730,7 +732,7 @@ def _parsear_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--salida", type=Path, default=SALIDA_POR_DEFECTO)
     p.add_argument("--json", action="store_true", help="metas en JSON en vez de tabla")
     p.add_argument("--fecha-libro", type=_fecha, default=FECHA_LIBRO)
-    p.add_argument("--fecha-devolucion", type=_fecha, default=date.today())
+    p.add_argument("--fecha-devolucion", type=_fecha, default=reloj.ahora().date())
     p.add_argument("--pdf-simple", type=Path, nargs="*", default=list(PDF_SIMPLES))
     p.add_argument(
         "--expectativas",

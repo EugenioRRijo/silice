@@ -70,7 +70,7 @@ from aplicacion.tablas_vial import (
     crear_esquema_vial,
     hay_tablas_viales,
 )
-from core import models
+from core import models, reloj
 from core.catalog import Catalogo
 from operacion.config import carpeta_perfiles_libros
 from produccion.receta import Receta, receta_vigente
@@ -653,7 +653,7 @@ def reglas_viales(
     if receta is not None or codigo_ligante is not None:
         formula = formula_asfalto_de_receta(receta, codigo_ligante)
         return (ReglasViales(tramos, formula, lector_de_banda=lector),)
-    dia = hoy if hoy is not None else date.today()
+    dia = hoy if hoy is not None else reloj.ahora().date()
     formulas, sin_formula = formulas_de_trabajo(sesion, tramos, dia, instalacion)
     return (
         ReglasViales(tramos, formulas=formulas, sin_formula=sin_formula, lector_de_banda=lector),
