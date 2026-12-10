@@ -384,8 +384,15 @@ describe("Inicio › Resumen: «Problemas abiertos por obra»", () => {
 
       montar();
       const b = await bloque("Problemas abiertos por obra");
-      if (primero === "la cartera") await screen.findByText("Vista general · corte al 05/11/2026");
-      else await within(b).findByRole("table", { name: "Problemas abiertos de cada obra, con su gravedad" });
+      if (primero === "la cartera") {
+        await screen.findByText("Vista general · corte al 05/11/2026");
+        // el orden se forzó de verdad: la cartera ya llegó y los pendientes siguen retenidos, sin tabla
+        expect(within(b).queryByRole("table")).toBeNull();
+      } else {
+        await within(b).findByRole("table", { name: "Problemas abiertos de cada obra, con su gravedad" });
+        // el orden se forzó de verdad: los pendientes ya llegaron y la cartera sigue retenida, sin Galpón Sur
+        expect(within(b).queryByRole("link", { name: "Galpón Sur" })).toBeNull();
+      }
       soltar();
 
       // «Galpón Sur» viene de la cartera: se espera, no se supone ya presente.
