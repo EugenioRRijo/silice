@@ -37,6 +37,7 @@ from core import models
 from core.budget.presupuesto import CODIGO_ATIPICO
 from core.catalog.origen import OrigenEfectivo, origenes_efectivos
 from core.contracts.verificacion import Hallazgo, Severidad
+from core.verification.texto import formatear_decimal
 
 if TYPE_CHECKING:  # `ml` es un extra: en ejecución se carga perezoso (`_cargar_series`)
     from ml.anomaly.series import PuntoDePrecio, ResultadoDeSerie
@@ -109,7 +110,7 @@ def _cargar_series() -> ModuleType:
 
 
 def _porcentaje(valor: Decimal) -> str:
-    return format((valor * 100).quantize(DOS_DECIMALES), "f")
+    return formatear_decimal(valor * 100, 2)
 
 
 def _porcentaje_exacto(valor: Decimal) -> str:
