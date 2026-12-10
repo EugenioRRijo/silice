@@ -1,0 +1,41 @@
+# Análisis estático de seguridad con CodeQL (H12 de la auditoría del tutor, R8). El repositorio es
+# público, así que CodeQL no cuesta. Informa en «Security > Code scanning» y no bloquea la fusión:
+# no es un control requerido. Pasará a bloquear cuando Eugenio lo decida, con sus alertas revisadas.
+# Las acciones van fijadas por SHA, como exige tests/unit/test_ci_instalador.py.
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  analizar:
+    name: CodeQL (${{ matrix.lenguaje }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        lenguaje: [python, javascript-typescript]
+    steps:
+      - name: Código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Preparar CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.lenguaje }}
+          build-mode: none
+      - name: Analizar
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: "/lenguaje:${{ matrix.lenguaje }}"
