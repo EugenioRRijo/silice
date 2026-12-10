@@ -26,6 +26,7 @@ from seguridad.modelo import EventoAcceso, Usuario
 from seguridad.permisos import Rol
 from seguridad.sesiones import SesionActiva
 from tests.fixtures.claves_api import CABECERA, crear_clave_de_prueba
+from tests.fixtures.esperas import Solapamiento
 from tests.fixtures.sesion_web import (
     CUENTAS,
     MENSAJE_PERMISO,
@@ -722,9 +723,15 @@ def test_dos_administradores_que_se_desactivan_a_la_vez_no_dejan_cero(admin, mon
     ids = {"admin": _id_de(navegador, "admin"), "luis": _id_de(navegador, "luis")}
     original = nucleo_cuentas._exigir_otro_administrador
 
+    # La ventana se ensancha sin dormir: quien ya comprobó espera a que el OTRO también comprobó.
+    # Sin protección los dos llegan y se sueltan al instante; con ella (el candado de la ruta y el
+    # bloqueo de escritura) el otro queda afuera y el primero agota el plazo.
+    ventana = Solapamiento(plazo_s=0.4)
+
     def lenta(*args, **kwargs):
         original(*args, **kwargs)
-        threading.Event().wait(0.4)
+        with ventana:
+            pass
 
     monkeypatch.setattr(nucleo_cuentas, "_exigir_otro_administrador", lenta)
     # luis tiene la contraseña temporal: su ficha es restringida; la cambia para poder administrar
@@ -762,6 +769,7 @@ def test_dos_administradores_que_se_desactivan_a_la_vez_no_dejan_cero(admin, mon
         ]
     )
     assert len(activos) == 1, (resultados, activos)
+    assert not ventana.coincidieron, "las dos peticiones comprobaron a la vez: no hubo exclusión"
     assert sorted(resultados.values()) == [200, 403] or sorted(resultados.values()) == [200, 401]
 
 

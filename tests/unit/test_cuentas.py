@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import threading
-import time
 from datetime import timedelta
 from pathlib import Path
 
@@ -12,6 +11,7 @@ import pytest
 from seguridad import cuentas, eventos
 from seguridad.modelo import CodigoInstalacion, EventoAcceso, IntentoAcceso, Usuario
 from seguridad.permisos import PermisoDenegado
+from tests.fixtures.esperas import CerrojoVigilado, Solapamiento, esperar_hasta
 from tests.fixtures.instalacion import AHORA, CONTRASENA, administrador, instalacion, persona
 
 MALA = "mala contrasena larga"
@@ -210,23 +210,29 @@ def test_una_cuenta_desactivada_no_entra_con_el_mismo_mensaje(tmp_path: Path) ->
 
 
 def test_el_semaforo_limita_las_verificaciones_simultaneas(monkeypatch) -> None:
-    activas, maxima, candado = [0], [0], threading.Lock()
+    """16 hilos verifican a la vez y el hasher se queda detenido adentro hasta que todos llegaron
+    a la puerta: entran EXACTAMENTE `VERIFICACIONES_SIMULTANEAS` y los demás esperan afuera."""
+    liberar = threading.Event()
 
-    class HasherLento:
+    class HasherDetenido:
         def verify(self, huella: str, contrasena: str) -> bool:
-            with candado:
-                activas[0] += 1
-                maxima[0] = max(maxima[0], activas[0])
-            time.sleep(0.03)
-            with candado:
-                activas[0] -= 1
+            liberar.wait(30)  # adentro hasta que la prueba mire quién entró
             return True
 
-    monkeypatch.setattr(cuentas, "_hasher", HasherLento())
+    puerta = CerrojoVigilado(cuentas._semaforo)
+    monkeypatch.setattr(cuentas, "_semaforo", puerta)
+    monkeypatch.setattr(cuentas, "_hasher", HasherDetenido())
     hilos = [threading.Thread(target=cuentas._coincide, args=("h", "c")) for _ in range(16)]
-    [h.start() for h in hilos]
-    [h.join() for h in hilos]
-    assert 1 <= maxima[0] <= cuentas.VERIFICACIONES_SIMULTANEAS
+    try:
+        [h.start() for h in hilos]
+        esperar_hasta(lambda: puerta.llegados == 16, 30, que="que los 16 hilos lleguen al semáforo")
+        # 16 llegados: 4 adentro y 12 esperando. Nadie sale hasta que se libere, así que es exacto.
+        assert (puerta.dentro, puerta.bloqueados) == (cuentas.VERIFICACIONES_SIMULTANEAS, 12)
+    finally:
+        liberar.set()
+        [h.join(timeout=30) for h in hilos]
+    assert not any(h.is_alive() for h in hilos)
+    assert puerta.maximo_dentro == cuentas.VERIFICACIONES_SIMULTANEAS
 
 
 def test_los_contadores_de_logins_inexistentes_se_purgan_a_las_24_horas(tmp_path):
@@ -317,10 +323,16 @@ def test_dos_administradores_que_se_quitan_a_la_vez_dejan_uno(
     motor = crear_motor(tmp_path / "instalacion.db")
 
     original = cuentas._exigir_otro_administrador
+    # La ventana de la carrera (entre «queda otro» y la escritura) se ensancha sin dormir: quien
+    # ya comprobó espera a que el OTRO hilo también comprobó. Sin el bloqueo de escritura el otro
+    # llega y los dos se sueltan al instante (la carrera ocurre siempre); con él, el otro está
+    # bloqueado afuera y el primero agota el plazo (lo que NO ocurre necesita un plazo).
+    ventana = Solapamiento(plazo_s=0.4)
 
     def con_ventana(session, usuario):
         original(session, usuario)
-        time.sleep(0.4)  # la ventana de la carrera
+        with ventana:
+            pass
 
     monkeypatch.setattr(cuentas, "_exigir_otro_administrador", con_ventana)
     resultados: dict[str, object] = {}
@@ -355,6 +367,7 @@ def test_dos_administradores_que_se_quitan_a_la_vez_dejan_uno(
         ]
     motor.dispose()
     assert len(activos) == 1, resultados
+    assert not ventana.coincidieron, "los dos hilos comprobaron a la vez: no hubo bloqueo"
     # exactamente una operación se completa; la otra la rechaza la regla o la cuenta ya inactiva
     assert sorted(v == "ok" for v in resultados.values()) == [False, True], resultados
 

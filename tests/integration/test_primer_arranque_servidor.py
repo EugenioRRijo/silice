@@ -14,12 +14,12 @@ import json
 import socket
 import subprocess
 import sys
-import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 
 from operacion import config, lanzador
+from tests.fixtures.esperas import esperar_hasta
 
 PLAZO_S = 120
 CLAVE = "una clave larga de prueba del servidor 4417"
@@ -32,17 +32,16 @@ def _puerto_libre() -> int:
 
 
 def _esperar_salud(url: str, proceso: subprocess.Popen[str]) -> None:
-    limite = time.monotonic() + PLAZO_S
-    while time.monotonic() < limite:
+    def responde() -> bool:
         if proceso.poll() is not None:
             raise AssertionError("el servidor terminó antes de responder")
         try:
             with urllib.request.urlopen(url + "/salud", timeout=2) as respuesta:  # noqa: S310
-                if respuesta.status == 200:
-                    return
+                return respuesta.status == 200
         except (urllib.error.URLError, OSError):
-            time.sleep(0.5)
-    raise AssertionError("el servidor no respondió a tiempo")
+            return False
+
+    esperar_hasta(responde, PLAZO_S, que="el servidor respondiera a /salud", intervalo_s=0.1)
 
 
 def _pedir(url: str, ruta: str, datos: dict | None = None, origen: str | None = None):
