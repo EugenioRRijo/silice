@@ -80,6 +80,7 @@ from api.dependencias import (
     url_de_ruta,
     url_del_proceso,
 )
+from api.errores import base_no_disponible
 from api.limites import (
     MENSAJE_FALLOS,
     demasiadas,
@@ -346,7 +347,7 @@ def _restaurar(activa: SesionActiva) -> tuple[EleccionRespuesta | None, Preferen
             )
             sesion.commit()
     except ErrorDeBase as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
+        raise base_no_disponible(error, "_restaurar") from error
     # la memoria de la ficha cambia solo después de confirmar la instalación (C2)
     if carpeta.olvidar:
         caso_web.olvidar(huella)
@@ -450,7 +451,7 @@ def abrir_sesion_web(
             ficha = sesiones.abrir(sesion, usuario, momento)
             activa = sesiones.validar(sesion, ficha, momento)
     except (ErrorDeBase, cuentas.BaseOcupada) as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
+        raise base_no_disponible(error, "abrir_sesion_web") from error
     if activa is None:  # la cuenta cambió entre las dos lecturas: no hay sesión que dar
         raise HTTPException(status_code=401, detail=MENSAJE_SIN_SESION)
     poner_cookie(response, ficha)
@@ -495,7 +496,7 @@ def salir(request: Request) -> Response:
         with sesion_de_instalacion() as sesion:
             sesiones.cerrar(sesion, ficha, "salida", ahora())
     except ErrorDeBase as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
+        raise base_no_disponible(error, "salir") from error
     caso_web.olvidar(sesiones.huella_de(ficha))
     respuesta = Response(status_code=204)
     borrar_cookie(respuesta)
@@ -551,7 +552,7 @@ def cambiar_contrasena(
                 raise HTTPException(status_code=codigo, detail=str(error)) from None
             nueva_activa = sesiones.validar(sesion, nueva, momento)
     except (ErrorDeBase, cuentas.BaseOcupada) as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
+        raise base_no_disponible(error, "cambiar_contrasena") from error
     caso_web.heredar(sesiones.huella_de(ficha), sesiones.huella_de(nueva))
     if nueva_activa is None:  # la cuenta cambió entre las dos lecturas: no hay sesión que dar
         raise HTTPException(status_code=401, detail=MENSAJE_SIN_SESION)

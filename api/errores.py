@@ -24,6 +24,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from aplicacion.errores_del_nucleo import CatalogoIncompleto
+from seguridad.cuentas import BaseOcupada
 
 LOG = logging.getLogger("silice.api")
 
@@ -53,6 +54,17 @@ def rechazo(
         return HTTPException(422, str(error))
     LOG.error("%s: fallo inesperado (%s)", que, type(error).__name__, exc_info=error)
     return HTTPException(500, mensaje_fijo)
+
+
+def base_no_disponible(error: Exception, que: str) -> HTTPException:
+    """El 503 de una base que no se pudo abrir, preparar o respaldar (`ErrorDeBase` y sus hijas):
+    el cuerpo es `MENSAJE_BASE`, sin rutas del equipo ni texto de SQLite, y el detalle va al
+    registro con su traza (`que` dice dónde; lote 16, A6). `BaseOcupada` conserva su mensaje:
+    ya es fijo y le pide a la persona que reintente."""
+    if isinstance(error, BaseOcupada):
+        return HTTPException(503, str(error))
+    LOG.error("%s: la base no está disponible (%s)", que, type(error).__name__, exc_info=error)
+    return HTTPException(503, MENSAJE_BASE)
 
 
 def manejar_catalogo_incompleto(_request: Request, exc: CatalogoIncompleto) -> JSONResponse:

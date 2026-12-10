@@ -28,6 +28,7 @@ from starlette.middleware import Middleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from api.errores import base_no_disponible
 from api.limites import (
     MENSAJE_FALLOS,
     METODOS_QUE_ESCRIBEN,
@@ -130,7 +131,7 @@ def exigir_clave(request: Request, accion: Accion | None) -> None:
                     (claves_api.etiqueta(fila), f"{request.method} {ruta_de(request)}"),
                 )
     except ErrorDeBase as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
+        raise base_no_disponible(error, "exigir_clave") from error
 
 
 def _anotar_accion_con_clave(etiqueta: str, ip: str, detalle: str) -> None:

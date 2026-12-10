@@ -22,6 +22,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
 from api.admin_acceso import administrar, administrar_en_el_equipo
+from api.errores import base_no_disponible
 from api.rutas.admin_empresa import SensibleEstado
 from api.sin_cache import RutaSinCache
 from aplicacion import instalacion as logica
@@ -94,7 +95,7 @@ def respaldar() -> RespaldoCreado:
     try:
         return RespaldoCreado(nombre=base_datos.respaldar_todo().name)
     except base_datos.ErrorDeBase as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
+        raise base_no_disponible(error, "respaldar") from error
 
 
 @router.get(
