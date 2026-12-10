@@ -43,7 +43,7 @@ FORMATOS: tuple[FormatoDeClave, ...] = (
         muestra_final=False,
     ),
     FormatoDeClave("clave de Anthropic", re.compile(r"sk-ant-[A-Za-z0-9_\-]+"), "sk-ant-"),
-    FormatoDeClave("clave de Google", re.compile(r"AIza[0-9A-Za-z_\-]{35}"), "AIza"),
+    FormatoDeClave("clave de Google", re.compile(r"AIza[0-9A-Za-z_\-]{35,}"), "AIza"),
     FormatoDeClave(
         "cabecera de Google",
         re.compile(r"(?i)x-goog-api-key[\"']?\s*[:=]\s*[\"']?(?P<valor>[^\s\"',}]+)"),
