@@ -121,12 +121,15 @@ describe("Componer en la moneda de la carpeta de trabajo", () => {
   let prevision: () => Response;
   let guardado: () => Response;
   let evaluacion: () => Response;
+  // Si no es null, `GET /v1/carpeta` espera a que la prueba suelte la compuerta (para ordenar las respuestas).
+  let compuertaCarpeta: Promise<void> | null;
 
   beforeEach(() => {
     vi.stubGlobal("fetch", fetchFalso);
     fetchFalso.mockReset();
     fijarCsrf("tok");
     llamadas = [];
+    compuertaCarpeta = null;
     carpeta = () => json(CON_LISTA);
     crearLista = () => json(CREADA, 201);
     prevision = () => json(SIN_VARIANTES);
@@ -147,7 +150,11 @@ describe("Componer en la moneda de la carpeta de trabajo", () => {
       if (ruta.startsWith("/v1/composicion/referencia") || ruta.startsWith("/v1/composicion/similares")) return json([]);
       if (ruta === "/v1/composicion/prever") return prevision();
       if (ruta === "/v1/composicion/guardar") return guardado();
-      if (ruta === "/v1/carpeta" && metodo === "GET") return carpeta();
+      if (ruta === "/v1/carpeta" && metodo === "GET") {
+        const respuesta = carpeta();
+        if (compuertaCarpeta !== null) await compuertaCarpeta;
+        return respuesta;
+      }
       if (ruta === "/v1/carpeta/lista-para-armar" && metodo === "POST") return crearLista(cuerpo ?? {});
       return json({ detalle: "No encontrado." }, 404);
     });
@@ -333,6 +340,34 @@ describe("Componer en la moneda de la carpeta de trabajo", () => {
     expect(de("/v1/carpeta", "GET")).toHaveLength(2);
     const dicho = screen.getByText(YA_TIENE);
     await esperarFoco(dicho.closest("[tabindex='-1']"));
+    expect(screen.getByRole("button", { name: "Guardar composición" })).toBeEnabled();
+  });
+
+  // F3 (lote 17): una lectura vieja de la carpeta, todavía en vuelo, no debe revertir la lista recién creada.
+  test("una relectura de la carpeta que llega después de crear la lista no la borra", async () => {
+    const u = userEvent.setup();
+    const SIN_TASA = "No hay tasa del BCV de los últimos 7 días: cárguela en Índices y vuelva a intentar.";
+    carpeta = () => json(SIN_LISTA_BS);
+    crearLista = () => json({ detalle: SIN_TASA }, 409);
+    montar();
+    await conCondiciones(u);
+    const crear = await screen.findByRole("button", { name: "Crear la lista a partir de MaPreX" }, ESPERA);
+    // El 409 relee la carpeta (GET 2) y esa lectura queda retenida con la carpeta SIN lista.
+    let soltar: () => void = () => undefined;
+    compuertaCarpeta = new Promise<void>((resolver) => {
+      soltar = resolver;
+    });
+    await u.click(crear);
+    await waitFor(() => expect(de("/v1/carpeta", "GET")).toHaveLength(2), ESPERA);
+    // Se vuelve a intentar y esta vez la lista se crea (POST 2 termina antes que el GET 2).
+    crearLista = () => json(CREADA, 201);
+    await u.click(await screen.findByRole("button", { name: "Crear la lista a partir de MaPreX" }, ESPERA));
+    await screen.findByText(/Lista para armar creada: MaPreX ficticio en Bs/, {}, ESPERA);
+    // Llega la respuesta vieja: no revierte el estado.
+    soltar();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(SIN_LISTA, { exact: false })).not.toBeInTheDocument();
+    expect(screen.getByText(/Lista para armar creada: MaPreX ficticio en Bs/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Guardar composición" })).toBeEnabled();
   });
 
