@@ -180,7 +180,7 @@ def test_cifra_citada_exige_declarar_la_via_del_punto():
         cifra_citada("7.5")  # type: ignore[call-arg]
 
 
-# --- las cifras de un texto citado (tarea T1 de la capacidad A, §3.6; ADR 16) -----------------------
+# --- las cifras de un texto citado (tarea T1 de la capacidad A, §3.6; ADR 16) ---------------------
 # Oráculos escritos a mano, de la fila T1 de la §6 de
 # `docs/especificaciones/2026-12-02-capacidad-a-design.md`: el resultado va en el orden del texto.
 
@@ -198,6 +198,7 @@ def test_cifra_citada_exige_declarar_la_via_del_punto():
         ("a 12,5, y 30", False, (Decimal("12.5"), Decimal(30))),  # ni la coma que sigue
         ("12,5 y otra vez 12,5", False, (Decimal("12.5"), Decimal("12.5"))),
         ("sin cifras", False, ()),
+        ("a ,5 o .5", True, ()),  # «,5» no es cinco: la cifra no empieza tras una coma o un punto
     ],
 )
 def test_cifras_en_rastrea_y_lee_cada_cifra_del_texto(texto, con_punto, esperado):
