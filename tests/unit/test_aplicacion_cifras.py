@@ -26,6 +26,7 @@ from aplicacion.cifras import (
     CifraInvalida,
     cifra_citada,
     cifra_escrita,
+    cifras_en,
     decimal_de_maquina,
     texto_de_cifra,
 )
@@ -177,6 +178,58 @@ def test_la_capacidad_a_no_acepta_el_punto_de_maquina():
 def test_cifra_citada_exige_declarar_la_via_del_punto():
     with pytest.raises(TypeError):
         cifra_citada("7.5")  # type: ignore[call-arg]
+
+
+# --- las cifras de un texto citado (tarea T1 de la capacidad A, §3.6; ADR 16) -----------------------
+# Oráculos escritos a mano, de la fila T1 de la §6 de
+# `docs/especificaciones/2026-12-02-capacidad-a-design.md`: el resultado va en el orden del texto.
+
+
+@pytest.mark.parametrize(
+    ("texto", "con_punto", "esperado"),
+    [
+        ("Bs 1.250,00 c/u", False, (Decimal(1250),)),
+        ("1,250.00", False, (Decimal(1250),)),  # P6 b: la forma anglosajona inequívoca
+        ("1,25", False, (Decimal("1.25"),)),
+        ("25 sacos a 12,5", False, (Decimal(25), Decimal("12.5"))),
+        ("7.5", False, ()),  # P6 a: sin la vía del punto, «7.5» no es una cifra
+        ("7.5", True, (Decimal("7.5"),)),
+        ("fin de frase 30.", False, (Decimal(30),)),  # el punto de la frase no entra
+        ("a 12,5, y 30", False, (Decimal("12.5"), Decimal(30))),  # ni la coma que sigue
+        ("12,5 y otra vez 12,5", False, (Decimal("12.5"), Decimal("12.5"))),
+        ("sin cifras", False, ()),
+    ],
+)
+def test_cifras_en_rastrea_y_lee_cada_cifra_del_texto(texto, con_punto, esperado):
+    assert cifras_en(texto, con_punto_decimal=con_punto) == esperado
+
+
+#: Lo que el rastreo encuentra dentro de los textos de `cifras_citadas.json` que no son una sola
+#: cifra: lo que no es cifra, punto ni coma («e», «_», «+», el espacio) separa dos candidatos.
+_PEDAZOS = {
+    "1e3": ("1", "3"),
+    "1_000": ("1", "0"),
+    "+5": ("5",),
+    "1 000": ("1", "0"),
+}
+
+
+@pytest.mark.parametrize("caso", CITADAS, ids=lambda c: repr(c["texto"]))
+@pytest.mark.parametrize(("con_punto", "columna"), [(False, "sin_punto"), (True, "con_punto")])
+def test_cifras_en_lee_cada_caso_de_la_tabla_como_cifra_citada(caso, con_punto, columna):
+    """El contrato: la tabla de `cifra_citada` en los dos modos. Lo que la regla acepta sale solo,
+    con su escala; lo que rechaza no aporta número (salvo los pedazos de `_PEDAZOS`)."""
+    esperado = caso[columna]
+    halladas = cifras_en(caso["texto"], con_punto_decimal=con_punto)
+    if esperado is None:
+        assert tuple(format(v, "f") for v in halladas) == _PEDAZOS.get(caso["texto"], ())
+    else:
+        assert tuple(format(v, "f") for v in halladas) == (esperado,)
+
+
+def test_cifras_en_exige_declarar_la_via_del_punto():
+    with pytest.raises(TypeError):
+        cifras_en("7.5")  # type: ignore[call-arg]
 
 
 # --- escribir los miles: una sola regla (tarea 24 del plan D-1, R11, H17) -------------------------
