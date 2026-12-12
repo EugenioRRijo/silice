@@ -199,6 +199,22 @@ def test_cifra_citada_exige_declarar_la_via_del_punto():
         ("12,5 y otra vez 12,5", False, (Decimal("12.5"), Decimal("12.5"))),
         ("sin cifras", False, ()),
         ("a ,5 o .5", True, ()),  # «,5» no es cinco: la cifra no empieza tras una coma o un punto
+        # El punto de una abreviatura («Bs.», §3.6) va pegado a una letra: la cifra sí empieza ahí.
+        ("Bs.250", False, (Decimal(250),)),
+        ("Bs.1.250,00 c/u", False, (Decimal("1250.00"),)),
+        # Tras un punto que no va pegado a una letra, no: «$.5» es medio dólar, nunca 5.
+        ("$.5", True, ()),
+        (".5", True, ()),
+        ("precio: .5 USD", True, ()),
+        # Fronteras (revisión de T1, 2026-12-12): lo que no es cifra, punto ni coma separa.
+        ("10-12", False, (Decimal(10), Decimal(12))),
+        ("20/12/2026", False, (Decimal(20), Decimal(12), Decimal(2026))),
+        ("16%", False, (Decimal(16),)),
+        ("12,5kg", False, (Decimal("12.5"),)),
+        ("25 sacos\na 12,5", False, (Decimal(25), Decimal("12.5"))),
+        # El guion pegado a una letra se lee como signo: inocuo, porque la capa 1 rechaza el
+        # precio que no es positivo (`precio_no_positivo`, §3.6), así que -1 nunca coincide.
+        ("COT-001", False, (Decimal(-1),)),
     ],
 )
 def test_cifras_en_rastrea_y_lee_cada_cifra_del_texto(texto, con_punto, esperado):
@@ -207,6 +223,10 @@ def test_cifras_en_rastrea_y_lee_cada_cifra_del_texto(texto, con_punto, esperado
 
 #: Lo que el rastreo encuentra dentro de los textos de `cifras_citadas.json` que no son una sola
 #: cifra: lo que no es cifra, punto ni coma («e», «_», «+», el espacio) separa dos candidatos.
+#: Por eso estas cuatro no coinciden al pie de la letra con la tabla: `cifra_citada` lee un texto
+#: entero y `cifras_en` rastrea un texto libre. El número entero nunca aparece («1 000» da (1, 0),
+#: no 1000); el riesgo aguas abajo, un precio de 1 citado con «1 000», lo cubre el guion hostil de
+#: «miles con espacio» de la tarea T5 (§3.6 de la especificación de la capacidad A).
 _PEDAZOS = {
     "1e3": ("1", "3"),
     "1_000": ("1", "0"),
