@@ -1,4 +1,4 @@
-import { Button, Select, SelectItem } from "@carbon/react";
+import { Button, RadioButton, RadioButtonGroup, Select, SelectItem } from "@carbon/react";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { ErrorDeApi } from "../../api/cliente";
@@ -6,6 +6,7 @@ import { anotarObservacion } from "../../api/mercado";
 import type { Lado } from "../../api/mercado";
 import { AvisoError } from "../../comun/AvisoError";
 import { CampoTexto } from "../../comun/CampoTexto";
+import { MONEDAS, monedaDe, rotuloDeMoneda } from "../../comun/monedas";
 import { AYUDA_CIFRAS, leerCifra } from "../../indicadores/cifraEscrita";
 import { useAplicacion } from "../../shell/contexto";
 import { useFormularioSucio } from "../../shell/sucio";
@@ -21,15 +22,19 @@ interface Props {
   alCambiarSucio?: (sucio: boolean) => void;
 }
 
-// «Anotar una observación»: un precio visto en el mercado, en la moneda de la carpeta. El precio se envia tal como se
-// escribio (lo interpreta el servidor); antes se revisa con la misma regla para decir el error en el campo. Los demas
-// errores de la API (fuente vacia, fecha futura, precio no positivo) se dicen con su mensaje tal cual.
+// «Anotar una observación»: un precio visto en el mercado, en Bs o en USD (RF-230). La moneda arranca en la de la carpeta
+// y se elige a la vista (dos opciones: botones de opción); en la otra, la pantalla dice que entra en las cifras convertida
+// con la tasa del BCV de su día (la cuenta la hace el servidor). Tras anotar, la moneda elegida se queda: la siguiente
+// cotización suele venir en la misma. El precio se envia tal como se escribio (lo interpreta el servidor); antes se
+// revisa con la misma regla para decir el error en el campo. Los demas errores de la API (fuente vacia, fecha futura,
+// precio no positivo) se dicen con su mensaje tal cual.
 export function AnotarObservacion({ lado, codigo, moneda, alCambiar, alCambiarSucio }: Props) {
   const { alExpirar } = useAplicacion();
   const [tipo, setTipo] = useState(fuenteInicial(lado));
   const [fuente, setFuente] = useState("");
   const [fecha, setFecha] = useState(hoyIso);
   const [precio, setPrecio] = useState("");
+  const [monedaDelPrecio, setMonedaDelPrecio] = useState(() => monedaDe(moneda) ?? MONEDAS[0]);
   const [nota, setNota] = useState("");
   const [errorDelPrecio, setErrorDelPrecio] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -55,7 +60,7 @@ export function AnotarObservacion({ lado, codigo, moneda, alCambiar, alCambiarSu
     }
     setEnviando(true);
     try {
-      const r = await anotarObservacion({ lado, codigo, fuente_tipo: tipo, fuente, fecha, precio, nota });
+      const r = await anotarObservacion({ lado, codigo, fuente_tipo: tipo, fuente, fecha, precio, moneda: monedaDelPrecio, nota });
       setFuente("");
       setPrecio("");
       setNota("");
@@ -99,9 +104,24 @@ export function AnotarObservacion({ lado, codigo, moneda, alCambiar, alCambiarSu
           value={fecha}
           onChange={(e) => setFecha(e.target.value)}
         />
+        <RadioButtonGroup
+          name={`${id}-moneda`}
+          legendText="Moneda del precio"
+          valueSelected={monedaDelPrecio}
+          helperText={
+            monedaDelPrecio === moneda
+              ? undefined
+              : `Entra en las cifras convertido a ${moneda} con la tasa del BCV del día de la observación.`
+          }
+          onChange={(valor) => setMonedaDelPrecio((actual) => monedaDe(valor) ?? actual)}
+        >
+          {MONEDAS.map((m) => (
+            <RadioButton key={m} id={`${id}-moneda-${m}`} labelText={rotuloDeMoneda(m)} value={m} />
+          ))}
+        </RadioButtonGroup>
         <CampoTexto
           id={`${id}-precio`}
-          labelText={`Precio (${moneda})`}
+          labelText={`Precio (${monedaDelPrecio})`}
           helperText={AYUDA_CIFRAS}
           size="md"
           inputMode="decimal"

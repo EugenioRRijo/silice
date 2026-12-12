@@ -517,7 +517,8 @@ describe("Estudio de mercado", () => {
     montar();
     await elegirInsumo(u);
     const formulario = screen.getByRole("form", { name: "Anotar una observación" });
-    const grupo = within(formulario).getByRole("radiogroup", { name: "Moneda del precio" });
+    // Carbon arma el grupo como `fieldset` con su `legend`: un grupo con nombre.
+    const grupo = within(formulario).getByRole("group", { name: "Moneda del precio" });
     expect(within(grupo).getByRole("radio", { name: "Bolívares (Bs)" })).toBeChecked();
     // En la moneda de la carpeta no hay nada que explicar.
     expect(within(formulario).queryByText(/con la tasa del BCV/)).toBeNull();

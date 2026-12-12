@@ -16,7 +16,9 @@ sesión (`SesionDep`); las que escriben van con `BEGIN IMMEDIATE` y confirman aq
   tasa de ese día `sin_tasa` dice «sin tasa del BCV del dd/mm/aaaa», no entra en las cifras y se
   cuenta en `estadisticas.sin_tasa` (antes `otras_monedas`). En cobro,
   `proyecto` (código o nombre de la obra abierta) da los parámetros del piso.
-- `POST /observaciones` → 201 `{id}`; `POST /observaciones/{id}/anular` → 200 `{id, anulada_por}`.
+- `POST /observaciones` `{…, moneda}` → 201 `{id}`: `moneda` es Bs, USD o nula (la de la carpeta),
+  y en la otra moneda la observación se guarda tal cual y se cita convertida (RF-230);
+  `POST /observaciones/{id}/anular` → 200 `{id, anulada_por}`.
 - `GET /compra/{codigo}/afectados` → `{apus}` (lo que se muestra antes de «Usar este precio»).
 - `POST /compra/{codigo}/usar` `{precio, observacion_id, declarar_en}` → 200 `{lista, corte,
   equivalencia}` (el nombre de la lista). Con `declarar_en` (el código o el nombre de una obra), el
@@ -39,15 +41,15 @@ sesión (`SesionDep`); las que escriben van con `BEGIN IMMEDIATE` y confirman aq
   ambos van vacíos. Un `pu` mal formado es un 422 con su propio mensaje fijo, y una `moneda` que
   no sea Bs ni USD (`MONEDAS_DEL_PROYECTO`, las del núcleo) también, sin repetir lo enviado.
 
-Errores: el 422 de forma (lado, fuente, fecha, precio que no es texto, códigos largos, ventana
-fuera de 1 a 3.650 días) es un mensaje fijo que no repite lo enviado; el 422 de una regla
-(`CifraInvalida` y `ReglaDeMercado`: fuente, nota, fecha futura, precio no positivo, objetivo de
-más de 2 decimales, observación ajena o de otra moneda) lleva el mensaje de `aplicacion.mercado`, y
-cualquier otro `ValueError` un texto fijo; 404 lo que no existe (también la obra de `declarar_en` o
-un material que no está en su línea base); 409 sin moneda, sin lista para armar, una partida cuyo
-costo no se puede calcular, una observación ya anulada, un precio del corte que la obra no admite
-(sin línea base) o sin tasa del BCV para convertirlo a la moneda de la obra; 503 fijo ante un
-fallo de la base.
+Errores: el 422 de forma (lado, fuente, fecha, precio que no es texto, moneda que no es Bs ni USD,
+códigos largos, ventana fuera de 1 a 3.650 días) es un mensaje fijo que no repite lo enviado; el 422
+de una regla (`CifraInvalida` y `ReglaDeMercado`: fuente, nota, fecha futura, precio no positivo,
+objetivo de más de 2 decimales, observación ajena o de otra moneda) lleva el mensaje de
+`aplicacion.mercado`, y cualquier otro `ValueError` un texto fijo; 404 lo que no existe (también la
+obra de `declarar_en` o un material que no está en su línea base); 409 sin moneda, sin lista para
+armar, una partida cuyo costo no se puede calcular, una observación ya anulada, un precio del corte
+que la obra no admite (sin línea base) o sin tasa del BCV para convertirlo a la moneda de la obra;
+503 fijo ante un fallo de la base.
 `Cache-Control: no-store` en toda respuesta. Quien escribe consta como la cuenta de la sesión (o
 `USUARIO_API` con la clave). Montos como texto con punto decimal, nunca como número.
 """
@@ -99,7 +101,8 @@ from seguridad.sesiones import SesionActiva
 MENSAJE_FORMA = (
     "Los datos del estudio de mercado no son válidos: el lado es compra o cobro; la fuente es "
     "proveedor, competidor, cotización, MaPreX o compra; la fecha va como aaaa-mm-dd; el precio "
-    "va como texto; los códigos admiten hasta 40 caracteres y la ventana va de 1 a 3.650 días."
+    "va como texto y su moneda, si se indica, es Bs o USD; los códigos admiten hasta 40 "
+    "caracteres y la ventana va de 1 a 3.650 días."
 )
 #: El 422 de `pu` en `GET /objetivos` (los precios unitarios que manda la Hoja): fijo, sin eco.
 MENSAJE_PU = (
@@ -113,9 +116,11 @@ MENSAJE_INESPERADO = "No se pudo procesar el estudio de mercado con esos datos."
 _LARGO_CODIGO = 40
 _DIAS_MAXIMO = 3650
 
-#: Los valores de `aplicacion.mercado.LADOS` y `FUENTES` (una prueba vigila que coincidan).
+#: Los valores de `aplicacion.mercado.LADOS` y `FUENTES`, y de `core.catalog.moneda.MONEDAS` (una
+#: prueba vigila que coincidan).
 Lado = Literal["compra", "cobro"]
 FuenteTipo = Literal["proveedor", "competidor", "cotizacion", "maprex", "compra"]
+Moneda = Literal["Bs", "USD"]
 
 
 class _RutaMercado(RutaSinCache, RutaSinEco):
@@ -201,6 +206,10 @@ class ObservacionNueva(BaseModel):
     fuente: str = Field(max_length=1000)
     fecha: date
     precio: str = Field(max_length=60)
+    moneda: Moneda | None = Field(
+        default=None,
+        description="La moneda del precio (RF-230); sin ella, la de la carpeta de trabajo",
+    )
     nota: str = Field(default="", max_length=2000)
 
 
@@ -491,7 +500,7 @@ def leer_estudio(
 
 @router.post("/observaciones", response_model=Creada, status_code=201, dependencies=[EDITAR_HOJA])
 def registrar(sesion: SesionDeEscrituraDep, datos: ObservacionNueva, activa: Activa) -> Creada:
-    """Anota un precio visto en el mercado (en la moneda de la carpeta)."""
+    """Anota un precio visto en el mercado, en Bs o en USD (sin moneda, la de la carpeta)."""
 
     def escribir() -> int:
         ident = registrar_observacion(
@@ -505,6 +514,7 @@ def registrar(sesion: SesionDeEscrituraDep, datos: ObservacionNueva, activa: Act
             nota=datos.nota,
             responsable=_responsable(activa),
             ahora=ahora(),
+            moneda=datos.moneda,
         )
         sesion.commit()
         return ident
