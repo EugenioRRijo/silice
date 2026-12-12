@@ -30,6 +30,48 @@ suma la validación.
 | Marzo de 2027 | Margen de pruebas y control: solo arreglos | Revisar el programa terminado |
 | Abril a junio de 2027 | Etapa 4 sin cambios: evaluación, capítulos IV y V, entrega | |
 
+**Enmienda del 2026-12-12 (Eugenio): todo terminado el 31 de enero de 2027.** «Quisiera que para finales de enero
+terminar lo que estaba en marzo», y después: «empecemos con lo nuevo». Prevalece sobre las filas de la tabla anterior
+desde el 2026-12-17. El contenido de cada etapa no cambia; febrero y marzo quedan de margen y para escribir.
+
+| Cuándo | Claude | Eugenio | Nicolaz y el tutor |
+|---|---|---|---|
+| 2026-12-12 → 2026-12-16 | Cerrar lo que está en curso; empezar la T1 de A | Fusionar lo pendiente | Nicolaz empieza los dos catálogos |
+| 2026-12-17 → 2026-12-31 | El re-congelado con acta; A de T1 a T11 y el adaptador de Gemini con el cliente de mentira; B de T0 a T5; **la validación (metas de abajo) en paralelo** | | El tutor firma la §7 del protocolo (antes del 2026-12-19); Nicolaz cierra los catálogos (2026-12-19) y arma los bancos |
+| 2027-01-01 → 2027-01-07 | **Peldaño 1** del [diseño de la corrida](../especificaciones/2026-12-02-corrida-api-design.md): llamadas reales, gratis y con casos ficticios; se congelan las instrucciones; B se termina | | Nicolaz entrega los bancos (2027-01-06) y las huellas (2027-01-07) |
+| **2027-01-08** | El sello: el código medido queda congelado | Sella los bancos | — |
+| 2027-01-09 → 2027-01-23 | **La corrida oficial**: A (180 peticiones) y después B (42 turnos), repartida en días | | — |
+| 2027-01-24 → 2027-01-31 | Medición, la marca `v2.0-tesis` y solo arreglos fuera de lo medido | Revisa | — |
+
+**Por qué cambia el orden de la validación.** La tabla del 2026-12-06 la ponía después de la corrida. Comprimida, eso
+cambiaría el código ya medido. Por eso las metas de código ordenado se cumplen antes del 2027-01-08, y desde ese día
+el código que se mide no cambia (protocolo, §0, paso 3).
+
+**La API solo en la capa gratuita.** El proyecto de Google no tiene facturación (2026-12-12), así que el plan B pagado
+del diseño de la corrida (§3) no está disponible. Los límites de `gemini-4-hydrogen` en la capa gratuita, vistos en AI
+Studio ese día: 5 peticiones por minuto, 250.000 fichas de entrada por minuto y **20 peticiones por día**. Unas 222
+peticiones (más los reintentos) dan de 13 a 15 días de corrida. Se vuelven a comprobar en el peldaño 1.
+
+**El banco B de evaluación: 7 libros base sanos.** Nicolaz siembra a mano sobre 7 libros construidos sin errores (9
+partidas cada uno, 63 en total, con una semilla distinta de la del banco de desarrollo y sin la variante hermana de
+ese banco). Los genera Claude con el mismo generador de libros del banco de desarrollo; los errores y la clave son
+solo de Nicolaz. Se declara como amenaza a la validez (protocolo, §9, «Sesgo del banco de desarrollo»): las partidas
+sanas son de los mismos 9 oficios con los que se afinan las instrucciones.
+
+**Si el 2027-01-08 no hay bancos sellados:** A se mide primero, cuando lleguen, y **B pasa a exploratoria** (§6: «B
+pasa a exploratoria solo si el tiempo no alcanza»). Cada día de retraso del sello corre un día el final de la corrida.
+
+**Un solo re-congelado para la capacidad A (Eugenio, 2026-12-12: «Uno solo al final»).** T3, T5, T6 y T7 tocan
+archivos congelados del experimento (`asistente/propuestas.py`, `validacion.py`, `proveedores/base.py`,
+`orquestador.py`, `tarifas.py`, `privacidad.py` y `precios_ia.json`; lista `archivos_del_auditor` de
+`asistente/experimento/protocolo.json`). Se construyen en un carril propio y, antes del peldaño 1 (hacia el
+2027-01-05), se hace **un** re-congelado con acta, como el del 2026-12-07, después de que un árbitro independiente
+confirme que lo que decide el auditor no cambia. Lo que no toca congelados (T1, T2, T4 y T8 a T11) sigue por su
+cuenta. La fila «el re-congelado con acta» de la tabla de arriba es este.
+
+**Lo que queda igual:** la Parte II (los tres grupos con personas) sigue en abril de 2027, y la entrega en junio. Lo
+que se adelanta es la Parte I del protocolo (los bancos), que su §0 ponía en la Fase 4.
+
 **Metas de código ordenado y validado (adoptadas por Eugenio el 2026-12-06: «Adoptarlas»).** Se miden sobre el
 producto (no sobre `scripts/` ni `tests/`, salvo donde se dice) y cada una se vigila con un trinquete en la CI que solo
 baja:
