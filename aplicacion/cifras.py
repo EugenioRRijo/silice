@@ -78,8 +78,10 @@ _DECIMAL_DE_MAQUINA = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
 #: Miles con coma y decimales con punto, las dos cosas a la vez: «1,250.00» no tiene otra lectura.
 _ANGLOSAJONA = re.compile(r"-?[0-9]{1,3}(?:,[0-9]{3})+\.[0-9]+")
 #: Dónde hay una cifra en un texto libre (el rastreo de `cifras_en`, no la regla): cifras con sus
-#: puntos y comas internos, sin pegarse a otra cifra, punto o coma por delante; acaba en cifra.
-_CANDIDATO = re.compile(r"(?<![0-9.,])-?[0-9](?:[0-9.,]*[0-9])?")
+#: puntos y comas internos, que acaba en cifra. No empieza tras una cifra ni tras una coma («,5»
+#: no es cinco); tras un punto, solo si ese punto va pegado a una letra, como el de «Bs.250»:
+#: «$.5» (medio dólar) y «.5» no dan 5. `[^\W\d_]` es cualquier letra, también «Ñ» o «é».
+_CANDIDATO = re.compile(r"(?<![0-9,])(?<!(?<![^\W\d_])\.)-?[0-9](?:[0-9.,]*[0-9])?")
 #: Falso por la pregunta P6 (a) de la especificación de la capacidad A, decidida el 2026-12-02. Es
 #: el único lugar donde se decide si la capacidad A (cotizaciones) acepta la vía del punto: la
 #: capacidad A pasa siempre esta constante a `cifra_citada`, nunca un literal.
@@ -154,10 +156,11 @@ def cifras_en(texto: str, *, con_punto_decimal: bool) -> tuple[Decimal, ...]:
     capacidad A): «25 sacos a 12,5» da (25, 12,5).
 
     El rastreo solo encuentra los candidatos: cada tramo de cifras con sus puntos y comas internos,
-    limitado por algo que no es cifra, punto ni coma; un punto o una coma final, como el de una
-    frase, no entra. Cada candidato se lee con `cifra_citada` (no hay otra gramática), con
-    `con_punto_decimal` tal cual; el que la regla no acepta («1.2345» sin la vía del punto) no
-    aporta número ni da error. Un candidato repetido sale tantas veces como aparece.
+    limitado por algo que no es cifra, punto ni coma (o por el punto de una abreviatura, «Bs.250»);
+    un punto o una coma final, como el de una frase, no entra. Cada candidato se lee con
+    `cifra_citada` (no hay otra gramática), con `con_punto_decimal` tal cual; el que la regla no
+    acepta («1.2345» sin la vía del punto) no aporta número ni da error. Un candidato repetido sale
+    tantas veces como aparece.
     """
     halladas: list[Decimal] = []
     for candidato in _CANDIDATO.findall(texto):
