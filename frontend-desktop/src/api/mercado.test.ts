@@ -143,16 +143,19 @@ describe("las llamadas del estudio de mercado", () => {
     expect(estudio.observaciones[1]?.sin_tasa).toBe("sin tasa del BCV del 03/10/2026");
   });
 
-  test("anotarObservacion envía el cuerpo tal cual y devuelve el id; sin id es respuesta_invalida", async () => {
+  test("anotarObservacion envía el cuerpo tal cual, con su moneda, y devuelve el id; sin id es respuesta_invalida", async () => {
     const cuerpo = {
       lado: "compra" as const,
       codigo: "CEM-GRIS",
-      fuente_tipo: "proveedor",
+      fuente_tipo: "cotizacion",
       fuente: "X",
       fecha: "2026-10-01",
-      precio: "1.234,50",
+      precio: "31,50",
+      moneda: "USD" as const,
       nota: "",
     };
+    // RF-230: el cuerpo que arma el front tiene exactamente las claves de `ObservacionNueva` del contrato publicado.
+    expect(claves(cuerpo)).toEqual(clavesDelContrato("ObservacionNueva"));
     responder({ id: 7 }, 201);
     expect(await anotarObservacion(cuerpo)).toEqual({ id: 7 });
     expect(fetchFalso.mock.calls[0]?.[0]).toBe("/v1/mercado/observaciones");

@@ -33,6 +33,7 @@ from aplicacion.mercado import (
     CarpetaSinMoneda,
     Estadisticas,
     Propuesta,
+    ReglaDeMercado,
     centimos,
     estadisticas,
     margen,
@@ -47,6 +48,7 @@ from aplicacion.tablas_mercado import (
 )
 from core import models
 from core.catalog import Catalogo
+from tests.fixtures.hoja_versiones_api import registrar_tasa_en
 from tests.fixtures.mercado_ficticio import (
     AHORA,
     HOY,
@@ -201,6 +203,52 @@ def test_registrar_admite_los_largos_justos(s: Session) -> None:
     ident = _registrar(s, fuente="F" * 200, nota="n" * 500)
     fila = s.get(ObservacionDeMercado, ident)
     assert fila is not None and (len(fila.fuente), len(fila.nota)) == (200, 500)
+
+
+# --- la moneda de la observación (RF-230, T2 de la capacidad A) -------------------------------
+
+
+def test_rf230_una_observacion_en_usd_se_registra_en_usd_y_entra_convertida(s: Session) -> None:
+    """Carpeta en Bs, tasa del BCV de 36,50 Bs/USD con fecha valor 20/10/2026. Oráculo a mano:
+    3,00 USD del 20/10 × 36,50 = 109,50 Bs; con 100,00 Bs de hoy, [100; 109,50]: mínimo 100,
+    primer cuartil (posición 0,25) 100 + 0,25 × 9,50 = 102,375, mediana (posición 0,5) 104,75,
+    promedio 209,50 / 2 = 104,75, máximo 109,50. Es la cuenta de la observación insertada a
+    mano de `test_mercado_convertido.py`, ahora tecleada."""
+    registrar_tasa_en(s, date(2026, 10, 20), "36.50")
+    en_bs = _registrar(s, precio="100,00")
+    en_usd = _registrar(s, precio="3,00", moneda="USD", fecha=date(2026, 10, 20))
+    fila = s.get(ObservacionDeMercado, en_usd)
+    assert fila is not None
+    assert (fila.moneda, fila.precio) == ("USD", Decimal("3.00"))
+    est = estadisticas(s, lado="compra", codigo="MAT-001", hoy=HOY)
+    assert (est.moneda, est.n, est.convertidas, est.sin_tasa, set(est.ids)) == (
+        "Bs",
+        2,
+        1,
+        0,
+        {en_bs, en_usd},
+    )
+    assert (est.minimo, est.q1, est.mediana, est.promedio, est.maximo) == (
+        Decimal("100"),
+        Decimal("102.375"),
+        Decimal("104.75"),
+        Decimal("104.75"),
+        Decimal("109.50"),
+    )
+
+
+def test_rf230_sin_moneda_o_con_la_de_la_carpeta_queda_en_la_de_la_carpeta(s: Session) -> None:
+    for moneda in (None, "Bs"):
+        fila = s.get(ObservacionDeMercado, _registrar(s, moneda=moneda))
+        assert fila is not None and fila.moneda == "Bs"
+
+
+@pytest.mark.parametrize("moneda", ["EUR", "usd", "", "Bs "])
+def test_rf230_una_moneda_fuera_de_la_tabla_es_regla_de_mercado(s: Session, moneda: str) -> None:
+    with pytest.raises(ReglaDeMercado) as error:
+        _registrar(s, moneda=moneda)
+    assert str(error.value) == "La moneda del precio es Bs o USD."
+    assert s.scalars(select(ObservacionDeMercado)).all() == []
 
 
 def test_sin_moneda_en_la_carpeta_no_se_registra_ni_se_calcula() -> None:
