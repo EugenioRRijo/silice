@@ -61,6 +61,14 @@ sanas son de los mismos 9 oficios con los que se afinan las instrucciones.
 **Si el 2027-01-08 no hay bancos sellados:** A se mide primero, cuando lleguen, y **B pasa a exploratoria** (§6: «B
 pasa a exploratoria solo si el tiempo no alcanza»). Cada día de retraso del sello corre un día el final de la corrida.
 
+**Un solo re-congelado para la capacidad A (Eugenio, 2026-12-12: «Uno solo al final»).** T3, T5, T6 y T7 tocan
+archivos congelados del experimento (`asistente/propuestas.py`, `validacion.py`, `proveedores/base.py`,
+`orquestador.py`, `tarifas.py`, `privacidad.py` y `precios_ia.json`; lista `archivos_del_auditor` de
+`asistente/experimento/protocolo.json`). Se construyen en un carril propio y, antes del peldaño 1 (hacia el
+2027-01-05), se hace **un** re-congelado con acta, como el del 2026-12-07, después de que un árbitro independiente
+confirme que lo que decide el auditor no cambia. Lo que no toca congelados (T1, T2, T4 y T8 a T11) sigue por su
+cuenta. La fila «el re-congelado con acta» de la tabla de arriba es este.
+
 **Lo que queda igual:** la Parte II (los tres grupos con personas) sigue en abril de 2027, y la entrega en junio. Lo
 que se adelanta es la Parte I del protocolo (los bancos), que su §0 ponía en la Fase 4.
 
