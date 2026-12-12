@@ -151,6 +151,9 @@ def test_todos_los_campos_son_obligatorios_y_no_admite_otros(modelo):
         ({"moneda": "EUR"}, (("literal_error", ("moneda",)),)),
         ({"fecha": "25/10/2026"}, (("string_pattern_mismatch", ("fecha",)),)),
         ({"fecha": "2026-02-30"}, (("value_error", ("fecha",)),)),
+        # solo las cifras 0-9 de la regla única, no las arábigas ni las de ancho completo
+        ({"fecha": "٢٠٢٦-10-25"}, (("string_pattern_mismatch", ("fecha",)),)),
+        ({"fecha": "２０２６-10-25"}, (("string_pattern_mismatch", ("fecha",)),)),
         ({"validez_dias": 0}, (("greater_than_equal", ("validez_dias",)),)),
         ({"validez_dias": 366}, (("less_than_equal", ("validez_dias",)),)),
         ({"iva_incluido": "true"}, (("bool_type", ("iva_incluido",)),)),
