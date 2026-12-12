@@ -6,6 +6,7 @@
 import { pedir } from "./cliente";
 import { booleano, decimal, entero, lista, nulable, objeto, opcional, texto, uno } from "./lectores";
 import type { Lector } from "./lectores";
+import type { Moneda } from "../comun/monedas";
 
 export type Lado = "compra" | "cobro";
 
@@ -111,6 +112,9 @@ export interface CuerpoDeObservacion {
   fuente: string;
   fecha: string;
   precio: string;
+  // RF-230: la moneda del precio, Bs o USD aunque la carpeta tenga la otra (la API la cita convertida con la tasa del BCV
+  // de su día). La API admite también `null` (la de la carpeta); la pantalla siempre envía la que eligió la persona.
+  moneda: Moneda;
   nota: string;
 }
 
