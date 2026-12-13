@@ -88,8 +88,6 @@ MENSAJES: dict[MotivoFin, str] = {
     MotivoFin.CANCELADO: "Sesion cancelada.",
     MotivoFin.ERROR_DE_PROVEEDOR: "El proveedor no respondio.",
     MotivoFin.ESPERANDO_RESPUESTA: "El asistente espera su respuesta.",
-    MotivoFin.TOPE_DE_TIEMPO: "La lectura paso del tope de tiempo; teclee la cotizacion.",
-    MotivoFin.ESQUEMA_INVALIDO: "La respuesta no cumplio el esquema; teclee la cotizacion.",
 }
 
 

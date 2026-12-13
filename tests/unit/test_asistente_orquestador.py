@@ -352,9 +352,10 @@ def test_si_el_proveedor_cae_a_mitad_de_la_sesion_se_conserva_lo_ya_validado():
 
 def test_los_dos_motivos_nuevos_de_la_capacidad_a_caben_y_tienen_mensaje():
     """§3.3 de la capacidad A: `tope_de_tiempo` y `esquema_invalido` (T7). Ningun motivo pasa
-    del largo de `ia_sesiones.motivo_fin`, y cada uno tiene su mensaje para la persona."""
+    del largo de `ia_sesiones.motivo_fin`. «Armar» no los produce: su mensaje lo da el servicio de
+    la lectura (`asistente/cotizaciones/servicio.py`), no `MENSAJES`."""
     assert MotivoFin("tope_de_tiempo") is MotivoFin.TOPE_DE_TIEMPO
     assert MotivoFin("esquema_invalido") is MotivoFin.ESQUEMA_INVALIDO
     largo = ia_sesiones.c.motivo_fin.type.length
     assert largo == 40 and all(len(motivo.value) <= largo for motivo in MotivoFin)
-    assert set(MENSAJES) == set(MotivoFin)
+    assert MotivoFin.TOPE_DE_TIEMPO not in MENSAJES and MotivoFin.ESQUEMA_INVALIDO not in MENSAJES
