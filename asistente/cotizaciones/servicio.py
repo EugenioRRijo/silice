@@ -4,13 +4,14 @@ RNF-32).
 `leer_cotizacion` hace, en orden:
 
 1. **Al recibir** (§3.11, 422): el documento tiene como mucho 10 MB, 5 páginas de PDF y 20.000
-   caracteres de texto, y no está vacío. Antes, el tope mensual (D3, 503): con lo gastado en el mes
+   caracteres de texto. Antes, el tope mensual (D3, 503): con lo gastado en el mes
    (`asistente/gasto.py`, que el llamador calcula) en el tope o por encima, no se lee.
 2. **La preparación del envío** (§3.10, RNF-33): `preparar_envio` sanea, niega un secreto, reemplaza
    los nombres conocidos y aplica D2. El texto que devuelve es el que ve el modelo, y **es el que se
-   valida** (diferido de T6): las citas del modelo se comparan con él, no con el original. Si al
-   reemplazar los nombres pasa de 20.000 caracteres, se niega aquí, porque el validador lo
-   rechazaría después de pagar.
+   valida** (diferido de T6): las citas del modelo se comparan con él, no con el original. Si queda
+   vacío (un texto de blancos o de invisibles, o un PDF con la capa de texto en blanco), no se
+   envía. Si al reemplazar los nombres pasa de 20.000 caracteres, se niega aquí, porque el
+   validador lo rechazaría después de pagar.
 3. **La cota de costo** (§3.11; diseño de la corrida, §5): `tarifa.cota(fichas_de_entrada_cota(…),
    4.096)`. Si pasa de 0,10 USD, no se envía (422).
 4. **La sesión** `ia_*` con `capacidad="cotizaciones"` (RF-231), `proyecto=""` y
@@ -26,6 +27,10 @@ RNF-32).
    (`resultado` = `propuesta` o `rechazo`, `motivo` = la causa y `respuesta` = el id de la
    propuesta o el detalle del rechazo), y cada ilegible la suya (`resultado = "ilegible"`). Cada
    línea válida es una propuesta **pendiente** de tipo `observacion_precio`.
+
+Con la sesión abierta, cualquier excepción que no sea `ErrorDeProveedor` (del adaptador, del
+validador o al registrar) cierra la sesión como `error_de_proveedor` y sigue su camino; lo ya
+escrito, como el costo del turno, queda.
 
 Antes de la sesión, todo lo que se niega devuelve `LecturaNegada` y no deja registro ni llama a
 nadie. El resultado nunca lleva el costo (§3.12): queda en el registro.
@@ -311,8 +316,6 @@ def _al_recibir(
         return _negada(MotivoDeNegativa.DEMASIADAS_PAGINAS)
     if documento.texto is not None and len(documento.texto) > topes.caracteres:
         return _negada(MotivoDeNegativa.DEMASIADOS_CARACTERES)
-    if documento.formato is Formato.TEXTO and not (documento.texto or "").strip():
-        return _negada(MotivoDeNegativa.DOCUMENTO_VACIO)
     return None
 
 
@@ -470,6 +473,9 @@ def leer_cotizacion(
     if isinstance(preparado, EnvioNegado):
         return LecturaNegada(preparado.motivo, preparado.mensaje)
     enviado = preparado.texto
+    if documento.texto is not None and not enviado.strip():
+        # H1: se mira lo que se enviaría, ya saneado («​​​» o un PDF en blanco no se pagan).
+        return _negada(MotivoDeNegativa.DOCUMENTO_VACIO)
     if len(enviado) > topes.caracteres:
         return _negada(MotivoDeNegativa.DEMASIADOS_CARACTERES)
     mensaje = Mensaje("usuario", delimitar(enviado) if enviado else "", adjuntos=preparado.adjuntos)
@@ -486,6 +492,29 @@ def leer_cotizacion(
         pedido=_pedido(documento, enviado),
         topes=topes.registrados(),
     )
+    try:
+        return _leer_en_la_sesion(
+            documento, proveedor, mensaje, enviado, registro, sesion, tarifa, topes, reloj
+        )
+    except Exception:
+        # H5: cualquier otra falla (del adaptador, del validador o al registrar) no deja la sesión
+        # abierta. Lo ya escrito, como el costo del turno, queda; la excepción sigue su camino.
+        registro.cerrar(sesion, MotivoFin.ERROR_DE_PROVEEDOR.value)
+        raise
+
+
+def _leer_en_la_sesion(
+    documento: Documento,
+    proveedor: ProveedorIA,
+    mensaje: Mensaje,
+    enviado: str,
+    registro: RegistroIA,
+    sesion: int,
+    tarifa: Tarifa,
+    topes: TopesDeLectura,
+    reloj: Callable[[], float],
+) -> ResultadoLectura:
+    """El turno, su registro y la validación, con la sesión ya abierta."""
     inicio = reloj()
     try:
         turno = proveedor.turno(INSTRUCCIONES, (mensaje,), (HERRAMIENTA_DE_LECTURA,))
