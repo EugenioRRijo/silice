@@ -67,6 +67,9 @@ QUE_ESCRIBEN = [
     # Mejora de la DS-81 (DS-91): el mapa de series que recuerda Riesgo, en una ruta aparte de la
     # proyeccion para no retener el bloqueo de escritura durante el Monte Carlo.
     ("PUT", "/v1/riesgo/mapa"),
+    # Capacidad A, T9 (H2 de la revision de T8): aceptar y rechazar una propuesta de lectura.
+    ("POST", "/v1/cotizaciones/lecturas/{sesion_id}/propuestas/{propuesta_id}/aceptar"),
+    ("POST", "/v1/cotizaciones/lecturas/{sesion_id}/propuestas/{propuesta_id}/rechazar"),
 ]
 
 _BORRADOR = "/v1/hoja/borradores/{id}"
@@ -105,6 +108,10 @@ SOLO_LEEN_EL_CASO: dict[tuple[str, str], str] = {
     ("POST", "/v1/riesgo/proyeccion"): "proyeccion de la obra",
     ("POST", "/v1/riesgo/comprobacion"): "comprobacion de la obra",
     ("POST", "/v1/produccion/calculos"): "el calculo se registra en instalacion.db",
+    ("POST", "/v1/cotizaciones/lecturas"): (
+        "la sesion comun solo lee la tasa del aviso; el registro ia_* de la lectura escribe por "
+        "su propia conexion (ConexionDelCasoDep), que confirma cada sentencia (capacidad A, T9)"
+    ),
     ("POST", f"{_BORRADOR}/partidas"): _EDITA_EL_BORRADOR,
     ("POST", f"{_BORRADOR}/partidas/quitar"): _EDITA_EL_BORRADOR,
     ("PUT", f"{_BORRADOR}/espacio"): _EDITA_EL_BORRADOR,

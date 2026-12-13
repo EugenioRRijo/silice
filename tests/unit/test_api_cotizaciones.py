@@ -27,7 +27,6 @@ from __future__ import annotations
 import io
 import json
 import threading
-import time
 from collections.abc import Iterator
 from datetime import date, datetime
 from decimal import Decimal
@@ -61,6 +60,7 @@ from core import models
 from core.catalog import abrir_sesion, crear_motor
 from operacion import config
 from operacion.base_datos import preparar_base
+from tests.fixtures.esperas import Solapamiento
 from tests.fixtures.hoja_versiones_api import registrar_tasa_en
 from tests.fixtures.sesion_web import (
     MENSAJE_PERMISO,
@@ -814,38 +814,35 @@ def test_dos_aceptaciones_a_la_vez_dan_201_y_409_y_una_sola_observacion(
     ana, caso: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """H2 de la revisión de T8 (§3.8): aceptar usa la sesión de escritura (`BEGIN IMMEDIATE`)
-    sobre el archivo del caso. La primera aceptación toma el bloqueo antes de leer la propuesta y
-    lo suelta al confirmar (aquí, medio segundo después de anotar la observación); la segunda
-    espera, lee la propuesta ya aceptada y responde 409. Con la sesión diferida, la segunda leería
-    una foto vieja («pendiente») y SQLite rechazaría su escritura (`SQLITE_BUSY_SNAPSHOT`): un
-    503 y no el 409."""
+    sobre el archivo del caso. Tras leer la propuesta, cada aceptación entra en un `Solapamiento`
+    que espera a la otra. Con `BEGIN IMMEDIATE` la otra queda bloqueada antes de leer: la primera
+    agota el plazo, anota y confirma; la segunda lee la propuesta ya aceptada y responde 409. Con
+    la sesión diferida las dos leerían «pendiente», coincidirían en el acto y SQLite rechazaría la
+    escritura de la segunda (`SQLITE_BUSY_SNAPSHOT`): un 503 y no el 409."""
     from aplicacion import cotizaciones as logica
 
     sesion_id = _leida(ana)
-    original = logica.registrar_observacion
-    anotada = threading.Event()
+    original = logica._linea_pendiente
+    tras_leer = Solapamiento(plazo_s=2.0)
 
-    def lenta(*args: Any, **kwargs: Any) -> int:
-        ident = original(*args, **kwargs)
-        if not anotada.is_set():
-            anotada.set()
-            time.sleep(0.5)
-        return ident
+    def leida_y_solapada(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        linea = original(*args, **kwargs)
+        with tras_leer:
+            return linea
 
-    monkeypatch.setattr(logica, "registrar_observacion", lenta)
+    monkeypatch.setattr(logica, "_linea_pendiente", leida_y_solapada)
     codigos: list[int] = []
 
     def aceptar() -> None:
         codigos.append(_aceptar(ana, sesion_id, "P5").status_code)
 
-    primera = threading.Thread(target=aceptar)
-    primera.start()
-    assert anotada.wait(10)
-    segunda = threading.Thread(target=aceptar)
-    segunda.start()
-    primera.join(20)
-    segunda.join(20)
-    assert codigos == [201, 409]
+    hilos = [threading.Thread(target=aceptar) for _ in range(2)]
+    for hilo in hilos:
+        hilo.start()
+    for hilo in hilos:
+        hilo.join(30)
+    assert sorted(codigos) == [201, 409]
+    assert not tras_leer.coincidieron  # la segunda nunca leyó «pendiente» a la vez
     motor = crear_motor(f"sqlite:///{caso.as_posix()}")
     try:
         with motor.connect() as conexion:
