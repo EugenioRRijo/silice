@@ -19,7 +19,7 @@ from typing import Final
 
 from asistente.cotizaciones.esquema import Moneda
 
-__all__ = ["MARCAS", "monedas_en"]
+__all__ = ["MARCAS", "es_marca", "monedas_en"]
 
 #: Cada marca de moneda y la moneda que marca (especificación §3.6).
 MARCAS: Final[Mapping[str, Moneda]] = {
@@ -62,3 +62,11 @@ def monedas_en(texto: str) -> frozenset[Moneda]:
     """Las monedas que marca un texto: ninguna, una o las dos («a tasa 47,33 Bs/$»)."""
     plegado = _plegado(texto)
     return frozenset(moneda for patron, moneda in _PATRONES if patron.search(plegado))
+
+
+_PLEGADAS: Final = frozenset(_plegado(marca) for marca in MARCAS)
+
+
+def es_marca(palabra: str) -> bool:
+    """La palabra es una marca de la tabla, sin mayúsculas ni tildes («USD», «Dólares»)."""
+    return _plegado(palabra) in _PLEGADAS

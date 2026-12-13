@@ -22,7 +22,7 @@ Los errores propios del esquema llevan el nombre de su causa del catálogo (`num
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated, Literal
+from typing import Annotated, Final, Literal
 
 from pydantic import AfterValidator, Field, StrictBool, StrictInt, StringConstraints
 from pydantic_core import PydanticCustomError
@@ -31,6 +31,7 @@ from aplicacion.cifras import CifraInvalida, cifra_escrita
 from asistente.herramientas import _Estricto
 
 __all__ = [
+    "CARACTERES_DEL_DOCUMENTO",
     "CitaDeLinea",
     "Ilegible",
     "LecturaDeCotizacion",
@@ -56,6 +57,10 @@ def fecha_iso(texto: str) -> str:
     date.fromisoformat(texto)
     return texto
 
+
+#: El tope de texto de una cotización (§3.11): el de la transcripción del modelo y el del texto
+#: propio que valida `asistente/cotizaciones/validacion.py`. Un solo número.
+CARACTERES_DEL_DOCUMENTO: Final = 20_000
 
 Moneda = Literal["Bs", "USD"]
 Fragmento = Annotated[str, StringConstraints(min_length=1, max_length=300)]
@@ -109,6 +114,6 @@ class LecturaDeCotizacion(_Estricto):
     """La envoltura: los argumentos de `leer_cotizacion`. Cada línea se valida aparte."""
 
     #: Solo de una imagen o de un PDF sin capa de texto: contra ella se comprueban las citas.
-    transcripcion: Annotated[str, StringConstraints(max_length=20_000)] | None
+    transcripcion: Annotated[str, StringConstraints(max_length=CARACTERES_DEL_DOCUMENTO)] | None
     lineas: Annotated[list[dict[str, object]], Field(max_length=60)]
     ilegibles: Annotated[list[Ilegible], Field(max_length=60)]
