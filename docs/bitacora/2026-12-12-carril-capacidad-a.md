@@ -334,6 +334,247 @@ Diff literal de las correcciones en los congelados:
 - **`es_bucle_local` da el mismo resultado que antes en toda la tabla de RNF-18 (a)**
   (`test_el_bucle_local_se_decide_por_la_ip_resuelta_y_no_por_el_nombre`).
 
+## T7 (RF-226, RF-231, RNF-32): el servicio de lectura, el gasto del mes y la cota única
+
+Rojo y verde, en orden:
+- la cota, la forma de `precios_ia.json` y los dos motivos: rojo `33b066c7`, verde `08da882d`;
+- `gasto_del_mes`: rojo `1d89df41`, verde `97e7fb05`;
+- el diff de `orquestador.py` se achica a `MotivoFin`: `7362af21`;
+- el servicio: rojo `f92f9534`, verde `0b1ff7eb`.
+
+| Tarea | Commit | Archivo congelado | Por qué | Diff mínimo |
+|---|---|---|---|---|
+| T7 | `08da882d`, `7362af21` | `asistente/orquestador.py` | Los dos motivos nuevos de la §3.3 | +3 líneas al final de `MotivoFin`. `MENSAJES` no cambia: «armar» no produce esos motivos y el mensaje lo da el servicio de A |
+| T7 | `08da882d` | `asistente/proveedores/base.py` | Las piezas puras de la cota (diseño de la corrida, §5 y §6) | +2 importaciones (`base64`, `json`); `Tarifa.cota`; `a_json`, mudada de `privacidad.py`; `_mensaje_plano` y `fichas_de_entrada_cota`, al final |
+| T7 | `08da882d` | `asistente/privacidad.py` | `a_json` es una sola y vive en `base.py` | −`import json`; −`a_json` (4 líneas); +1 importación: `from asistente.proveedores.base import a_json`. `privacidad.a_json` sigue existiendo (es la misma función) |
+| T7 | `08da882d` | `asistente/tarifas.py` | La forma nueva de `precios_ia.json` (diseño de la corrida, §2) | `cargar_precios`, `PrecioDeModelo` y `TarifaInvalida`; `cargar_tarifas` sale de `cargar_precios`; `fecha_de_los_precios(modelo)` recibe el modelo. `tarifa_de` no cambia de firma |
+| T7 | `08da882d` | `asistente/precios_ia.json` | Fecha y fuente por modelo; los cuatro campos en cada modelo | Los mismos valores, dentro de `{"modelos": {m: {fecha_verificacion, fuente, usd_por_millon_de_fichas}}}` |
+
+Diff literal de T7 en los congelados (`git diff 62a780ae`):
+
+```diff
+--- a/asistente/orquestador.py
++++ b/asistente/orquestador.py
+@@ -71,6 +71,9 @@ class MotivoFin(StrEnum):
+     CANCELADO = "cancelado"
+     ERROR_DE_PROVEEDOR = "error_de_proveedor"
+     ESPERANDO_RESPUESTA = "esperando_respuesta"
++    #: De la lectura de cotizaciones (capacidad A, §3.3); «armar» no los produce.
++    TOPE_DE_TIEMPO = "tope_de_tiempo"
++    ESQUEMA_INVALIDO = "esquema_invalido"
+--- a/asistente/privacidad.py
++++ b/asistente/privacidad.py
+@@ -17,7 +17,6 @@
+-import json
+ import unicodedata
+@@ -25,6 +24,7 @@ from decimal import Decimal
+ from asistente.catalogo import PartidaVista
++from asistente.proveedores.base import a_json
+ from core.verification.informe import InformeAuditoria
+@@ -66,10 +66,6 @@ def delimitar(contenido: str) -> str:
+-def a_json(datos: object) -> str:
+-    return json.dumps(datos, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+-
+-
+--- a/asistente/proveedores/base.py
++++ b/asistente/proveedores/base.py
+@@ -8,6 +8,8 @@
+ from __future__ import annotations
+ 
++import base64
++import json
+ from collections.abc import Mapping, Sequence
+@@ -48,6 +50,18 @@ class Tarifa:
+         return total / Decimal(1_000_000)
+ 
++    def cota(self, fichas_entrada: int, tope_salida: int) -> Decimal:
++        """El costo maximo de una peticion, ANTES de enviarla (diseno de la corrida, §5): toda la
++        entrada a precio de entrada (sin cache, lo mas caro) y la salida hasta su tope."""
++        if fichas_entrada < 0 or tope_salida < 0:
++            raise ValueError("la cota no admite fichas negativas")
++        return (fichas_entrada * self.entrada + tope_salida * self.salida) / Decimal(1_000_000)
++
++
++def a_json(datos: object) -> str:
++    """El JSON unico del asistente: claves ordenadas, sin espacios y sin escapar las tildes."""
++    return json.dumps(datos, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
++
+@@ -129,3 +143,42 @@ class ProveedorIA(Protocol):
+     ) -> Turno: ...
++
++
++def _mensaje_plano(mensaje: Mensaje) -> dict[str, object]:
++    return {
++        "rol": mensaje.rol,
++        "texto": mensaje.texto,
++        "llamadas": [
++            {"id": c.id, "nombre": c.nombre, "argumentos": dict(c.argumentos)}
++            for c in mensaje.llamadas
++        ],
++        "resultados": [
++            {"llamada_id": r.llamada_id, "contenido": r.contenido, "es_error": r.es_error}
++            for r in mensaje.resultados
++        ],
++    }
++
++
++def fichas_de_entrada_cota(
++    sistema: str,
++    mensajes: Sequence[Mensaje],
++    herramientas: Sequence[EsquemaHerramienta],
++    esquema_salida: Mapping[str, object] | None = None,
++) -> int:
++    """(…) los bytes UTF-8 de `a_json` de todo lo que se envia, mas los bytes en base64 de cada
++    adjunto. `crudo` no cuenta (…). La cuenta fija por imagen o pagina la agrega T12 [verificar]."""
++    enviado = {
++        "sistema": sistema,
++        "mensajes": [_mensaje_plano(m) for m in mensajes],
++        "herramientas": [
++            {"nombre": h.nombre, "descripcion": h.descripcion, "esquema": dict(h.esquema)}
++            for h in herramientas
++        ],
++        "esquema_salida": None if esquema_salida is None else dict(esquema_salida),
++    }
++    adjuntos = sum(len(base64.b64encode(a.datos)) for m in mensajes for a in m.adjuntos)
++    return len(a_json(enviado).encode("utf-8")) + adjuntos
+--- a/asistente/tarifas.py
++++ b/asistente/tarifas.py
+ (docstring nuevo con la forma de precios_ia.json)
+-from decimal import Decimal
++from dataclasses import dataclass
++from datetime import date
++from decimal import Decimal, InvalidOperation
++LOCAL = "local"
++CAMPOS = ("entrada", "salida", "cache_lectura", "cache_escritura")
++_NUNCA_CERO_EN_LA_NUBE = ("entrada", "salida", "cache_lectura")
++class TarifaInvalida(ValueError): ...
++class PrecioDeModelo: tarifa, fecha, fuente
++def _cifra(modelo, campo, valor) -> Decimal: cifra finita >= 0; en la nube, entrada, salida y
++    cache_lectura > 0
++def _tarifa(modelo, precios) -> Tarifa: exactamente los cuatro CAMPOS
++def _precio(modelo, datos) -> PrecioDeModelo: fecha AAAA-MM-DD y fuente no vacia
++def cargar_precios(ruta=RUTA_PRECIOS) -> dict[str, PrecioDeModelo]
+ def cargar_tarifas(ruta: Path = RUTA_PRECIOS) -> dict[str, Tarifa]:
+-    datos = json.loads(ruta.read_text(encoding="utf-8"))["usd_por_millon_de_fichas"]
+-    return {
+-        modelo: Tarifa(**{campo: Decimal(valor) for campo, valor in precios.items()})
+-        for modelo, precios in datos.items()
+-    }
++    return {modelo: precio.tarifa for modelo, precio in cargar_precios(ruta).items()}
+-def fecha_de_los_precios(ruta: Path = RUTA_PRECIOS) -> str:
+-    return json.loads(ruta.read_text(encoding="utf-8"))["fecha_verificacion"]
++def fecha_de_los_precios(modelo: str, ruta: Path = RUTA_PRECIOS) -> str:
++    return cargar_precios(ruta)[modelo].fecha.isoformat()
+ def tarifa_de(modelo: str, *, local: bool = False) -> Tarifa:
+-    return cargar_tarifas()["local" if local else modelo]
++    return cargar_tarifas()[LOCAL if local else modelo]
+--- a/asistente/precios_ia.json
++++ b/asistente/precios_ia.json
+ {
+-  "fecha_verificacion": "2026-10-12",
+-  "fuente": "https://platform.claude.com/docs/en/about-claude/pricing (…)",
+-  "usd_por_millon_de_fichas": {
++  "modelos": {
+     "claude-opus-5-5": {
+-      "entrada": "4.00", (…los cuatro campos…)
++      "fecha_verificacion": "2026-10-12",
++      "fuente": "https://platform.claude.com/docs/en/about-claude/pricing (…)",
++      "usd_por_millon_de_fichas": {"entrada": "4.00", "salida": "20.00",
++                                    "cache_lectura": "0.20", "cache_escritura": "5.00"}
+     },
+     "local": {
+-      "entrada": "0", (…los cuatro en cero…)
++      "fecha_verificacion": "2026-10-12",
++      "fuente": "Sin costo por ficha: el modelo corre en este equipo y se registran el tiempo y el equipo (S4 §8.4)",
++      "usd_por_millon_de_fichas": {"entrada": "0", "salida": "0",
++                                    "cache_lectura": "0", "cache_escritura": "0"}
+     }
+   }
+ }
+```
+
+El diff completo de `tarifas.py` y de `precios_ia.json` sale con `git diff 62a780ae -- asistente/tarifas.py
+asistente/precios_ia.json`. Arriba se resume lo que no cambia de lógica (docstrings y formato).
+
+**Lo que el árbitro tiene que comprobar en T7:**
+- **«Armar» carga sus tarifas igual.** `tarifa_de("claude-opus-5-5")` y `tarifa_de(…, local=True)` dan los mismos
+  valores que antes (`tests/unit/test_asistente_tarifas.py::test_armar_sigue_cargando_sus_tarifas_igual`).
+  `scripts/evaluar_asistente.py` y `scripts/_experimento.py`, del auditor, solo usan `tarifa_de`, que no cambió de
+  firma. `fecha_de_los_precios` ahora pide el modelo; solo la usaban dos pruebas.
+- **`a_json` da la misma cadena.** El cuerpo no cambió de una letra; `privacidad.a_json is base.a_json`. El registro
+  (`registro._json`, que no es del congelado) usa la misma.
+- **Los dos motivos nuevos** no los produce «armar» ni el auditor: solo `asistente/cotizaciones/servicio.py`.
+- `Tarifa.cota` y `fichas_de_entrada_cota` no las llama ningún camino de «armar».
+
+**Fuera de los congelados, en T7:**
+- `asistente/cotizaciones/servicio.py`: `leer_cotizacion`, `Documento`, `TopesDeLectura`, `LecturaNegada`,
+  `ResultadoLectura`, `estado_de` y `nombres_conocidos`.
+- `asistente/cotizaciones/instrucciones.txt`: las instrucciones al modelo, en su archivo propio. Es un borrador; se
+  afinan en el peldaño 1 (T12) y su huella va al manifiesto (T11). Su SHA-256 ya va en `ia_sesiones.pedido`.
+- `asistente/cotizaciones/esquema.py`: `esquema_de_la_herramienta`. La envoltura valida `lineas` sin tipar, pero el
+  modelo tiene que ver los campos de la línea, así que el esquema que viaja apunta cada elemento a
+  `LineaDeCotizacion`.
+- `asistente/gasto.py`: `gasto_del_mes` y `gasto_de_la_base`. Usa `operacion.respaldo.abrir_solo_lectura` y
+  `tablas_de`, y `operacion.base_datos.listar_casos`; la arista `asistente -> operacion` ya estaba en la matriz.
+- `asistente/registro.py`: `_json` desaparece y se usa `a_json` de `base.py`.
+- Las pruebas: `test_asistente_cota_de_costo.py`, `test_asistente_tarifas.py`, `test_asistente_gasto.py`,
+  `test_asistente_cotizaciones_servicio.py`, dos pruebas en `test_asistente_cotizaciones_esquema.py` y una en
+  `test_asistente_orquestador.py`. Se ajustaron `test_config_ia.py`, `test_asistente_claude.py` y
+  `test_asistente_proveedores.py` a la forma nueva. El ERS llama a las del servicio `test_cotizaciones_servicio.py`;
+  se siguió el nombre de T4 a T6.
+
+**Decisiones de T7, con su porqué:**
+1. **La cotización va entre los delimitadores de `privacidad.delimitar`.** Es la defensa que la §3.6 declara contra
+   la orden inyectada (R1). Se valida contra el texto de dentro (`Mensaje.texto` de `preparar_envio`: saneado, en
+   NFC y con los nombres reemplazados), no contra el envoltorio: los renglones de las marcas no tienen cifras, y el
+   escape de «<<<» no toca un precio.
+2. **El tope de 20.000 caracteres se aplica dos veces antes de enviar:** al recibir y después de reemplazar los
+   nombres. «Ana» pasa a «<usuario>» y el texto crece; sin la segunda, el validador rechazaría la lectura entera
+   después de pagarla.
+3. **El tope de tiempo lo decide el servicio con su reloj** (90 s o más), sobre el `ErrorDeProveedor` del adaptador.
+   No se crea una subclase en `base.py`: el diff del congelado queda más chico. Un turno que vuelve pasado el tope se
+   registra, porque se pagó, y no propone nada.
+4. **El tope mensual se cumple «al llegar»** (RNF-32): con lo gastado en 5 USD o más, 503. No se le suma la cota de
+   la lectura. Lo gastado lo calcula el llamador con `gasto_del_mes`: el servicio no lee el disco.
+5. **`ia_llamadas`:** `resultado` es `propuesta` o `rechazo`, como manda la §3.4, y `motivo` es la causa. En
+   `respuesta` va el id de la propuesta o el detalle del rechazo, para que `GET /v1/cotizaciones/lecturas/{id}` (T9)
+   arme la respuesta desde el registro. **Se agrega `resultado = "ilegible"`**, una fila por ilegible, por la misma
+   razón; la §3.4 no lo nombraba.
+6. **La envoltura fuera del esquema** deja una sola fila: la llamada ajena con su nombre (hasta 40 caracteres) y sus
+   argumentos, o, si llegaron varias, `{"llamadas": [nombres]}`.
+7. **Con `FinTurno.LIMITE` no hay propuestas,** como en «armar» (9j) y en la tabla de la §3.6 («sin propuestas»).
+8. **Una negativa nueva: `documento_vacio`.** Un texto de solo blancos no se envía: sería una llamada pagada para nada.
+9. **`precios_ia.json`:** en la nube, `entrada`, `salida` y `cache_lectura` no van en cero; **`cache_escritura` sí
+   puede ser cero**, escrito a propósito, porque la caché implícita de Gemini no la cobra [verificar en T12]. Los
+   cuatro campos son obligatorios en todo modelo: ninguno queda gratis por omisión. `Tarifa` conserva sus valores
+   por omisión (cambiarlos tocaría más el congelado); el que los exige es el cargador.
+10. **`fichas_de_entrada_cota` no cuenta `crudo`** (solo lo reenvía «armar», que no usa la cota) y cuenta cada
+    adjunto por sus bytes en base64. La cuenta fija por imagen o página que publique el proveedor la suma T12.
+11. **Los nombres conocidos:** el nombre de la empresa propia y el de cada usuario, de `instalacion.db`, y el de cada
+    obra (`proyecto.nombre`) del caso. Se leen con SQL de texto, porque `asistente` no puede importar
+    `seguridad.modelo` (`test_arquitectura_asistente.py`). El `login` de los usuarios no se reemplaza: es corto y
+    rompería palabras comunes sin proteger mucho.
+12. **`ia_sesiones.pedido`** lleva también la huella de las instrucciones (`instrucciones`), para saber con cuáles se
+    leyó. **`topes`** lleva los de la §3.11, sin la cota.
+
+**Diferido a T8-T12:**
+- **T8:** aceptar, editar y rechazar (`decidir_con_conteo`).
+- **T9:**
+  - la ruta arma el `Documento`: extrae la capa de texto del PDF con `pdfplumber` y cuenta sus páginas;
+  - traduce `LecturaNegada` a 422 (o a 503 con `tope_mensual`) y `categoria` a la del 503;
+  - arma `GET …/lecturas/{id}` desde el registro;
+  - calcula lo gastado con `gasto_del_mes(hoy, entorno=…)`;
+  - pasa a la frontera de errores la excepción del proveedor que no sea `ErrorDeProveedor`: hoy deja la sesión
+    abierta, sin `motivo_fin`, como en «armar».
+- **T11:** la huella de `instrucciones.txt` en el manifiesto; `ExtractorIA` puede leer el registro con `volcado`.
+- **T12:**
+  - el adaptador real recibe los 90 s y las 4.096 fichas al construirse;
+  - la cuenta fija por imagen o página en `fichas_de_entrada_cota`;
+  - las tarifas de Gemini (normal y `:lotes`) con su fecha y su fuente;
+  - afinar `instrucciones.txt` en el peldaño 1.
+- **Cierre del carril:** el ERS (RNF-32) nombra `tests/unit/test_cotizaciones_servicio.py`; el archivo real es
+  `tests/unit/test_asistente_cotizaciones_servicio.py`.
+
 ## Rojo esperado en la suite del carril
 
 | Tras | Prueba en rojo | Mensaje | Se arregla con |

@@ -390,6 +390,20 @@ Todos los valores son **propuestas** que fija Eugenio con D3.
 - El tope de 2 USD por sesión de «armar» (`asistente/orquestador.py:99-103`; `configuracion.py:26`) no cambia.
 - `precios_ia.json` hoy trae solo `claude-opus-5-5` y `local` (`asistente/precios_ia.json:4-16`). La tarifa de Gemini se agrega en T12, verificada en la página de precios de ese día.
 
+*Nota del 2026-12-13 (T7).* El servicio vive en `asistente/cotizaciones/servicio.py` (`leer_cotizacion`) y el gasto
+del mes en `asistente/gasto.py`. Lo que T7 decidió, con su porqué, está en la
+[bitácora del carril](../bitacora/2026-12-12-carril-capacidad-a.md) (sección T7). En corto:
+- la cotización viaja entre los delimitadores de `privacidad.delimitar` (R1), y las citas se validan contra el texto de
+  dentro, el que devuelve `preparar_envio`;
+- el tope de 20.000 caracteres se comprueba al recibir y otra vez después de reemplazar los nombres, porque el texto
+  crece;
+- el tope de tiempo lo decide el servicio con su reloj, sobre el `ErrorDeProveedor` del adaptador;
+- el tope mensual se cumple al llegar (5 USD o más, 503), con lo gastado que calcula el llamador con `gasto_del_mes`;
+- `ia_llamadas` lleva una fila por línea (`propuesta` o `rechazo`, con la causa en `motivo` y en `respuesta` el id o
+  el detalle) y una por ilegible (`resultado = "ilegible"`);
+- un texto vacío no se envía (`documento_vacio`, 422);
+- en `precios_ia.json`, `cache_escritura` de la nube puede ser cero, escrito a propósito.
+
 ### 3.12 Las rutas de la API y sus pruebas de contrato (ADR 18)
 
 **El prefijo es nuevo: `/v1/cotizaciones`.** Bajo `/v1/mercado`, un `GET` nuevo chocaría con `GET /v1/mercado/{lado}/{codigo:path}` (`api/rutas/mercado.py:432`). Todas las rutas exigen `editar_hoja` (`api/rutas/mercado.py:133`).
