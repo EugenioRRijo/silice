@@ -13,7 +13,15 @@ from sqlalchemy import create_engine
 
 from aplicacion import hoja
 from aplicacion.hoja import Borrador
-from asistente.orquestador import MotivoFin, Servicios, Topes, ejecutar, herramientas_visibles
+from asistente.orquestador import (
+    MENSAJES,
+    MotivoFin,
+    Servicios,
+    Topes,
+    ejecutar,
+    herramientas_visibles,
+)
+from asistente.registro import ia_sesiones
 from asistente.propuestas import EstadoPropuesta, TipoPropuesta
 from asistente.proveedores.base import (
     ErrorDeProveedor,
@@ -341,3 +349,13 @@ def test_si_el_proveedor_cae_a_mitad_de_la_sesion_se_conserva_lo_ya_validado():
     _, r = correr([turno(AMBIENTE_OK), ErrorDeProveedor("sin_conexion", "Sin conexion.")])
     assert r.motivo is MotivoFin.ERROR_DE_PROVEEDOR and r.turnos == 1
     assert [p.id for p in r.propuestas] == ["P1"] and r.mensaje == "Sin conexion."
+
+
+def test_los_dos_motivos_nuevos_de_la_capacidad_a_caben_y_tienen_mensaje():
+    """§3.3 de la capacidad A: `tope_de_tiempo` y `esquema_invalido` (T7). Ningun motivo pasa
+    del largo de `ia_sesiones.motivo_fin`, y cada uno tiene su mensaje para la persona."""
+    assert MotivoFin("tope_de_tiempo") is MotivoFin.TOPE_DE_TIEMPO
+    assert MotivoFin("esquema_invalido") is MotivoFin.ESQUEMA_INVALIDO
+    largo = ia_sesiones.c.motivo_fin.type.length
+    assert largo == 40 and all(len(motivo.value) <= largo for motivo in MotivoFin)
+    assert set(MENSAJES) == set(MotivoFin)

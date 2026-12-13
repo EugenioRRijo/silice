@@ -30,7 +30,7 @@ def test_las_tarifas_salen_del_archivo_con_fecha_y_el_modo_local_cuesta_cero():
     tarifas = cargar_tarifas()
     assert tarifa_de("claude-opus-5-5").costo(USO) == Decimal("0.1012")
     assert tarifas["local"].costo(USO) == 0 and tarifa_de("cualquiera", local=True).costo(USO) == 0
-    assert fecha_de_los_precios()[:2] == "20"
+    assert fecha_de_los_precios("claude-opus-5-5")[:2] == "20"
     with pytest.raises(KeyError):
         tarifa_de("modelo-sin-tarifa")
 
