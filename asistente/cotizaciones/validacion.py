@@ -67,6 +67,7 @@ __all__ = [
     "LecturaValidada",
     "LineaAceptada",
     "LineaRechazada",
+    "saneado",
     "validar_lectura",
 ]
 
@@ -128,7 +129,7 @@ class LecturaValidada:
     ilegibles: tuple[Ilegible, ...]
 
 
-def _saneado(texto: str) -> str:
+def saneado(texto: str) -> str:
     """Sin los caracteres de formato (categoría `Cf`: U+200B, U+FEFF, U+00AD, U+200E…; H3) y con
     cada guion o signo menos de Unicode escrito «-»."""
     return "".join(c for c in texto if unicodedata.category(c) != "Cf").translate(_GUIONES)
@@ -142,13 +143,13 @@ def _juntado(texto: str) -> str:
     """
     return _TIRADA_DE_BLANCOS.sub(
         lambda tirada: "\n" if _SALTOS.intersection(tirada[0]) else " ",
-        _saneado(texto).strip(),
+        saneado(texto).strip(),
     )
 
 
 def _plano(texto: str) -> str:
     """Sin invisibles y con todos los blancos juntados en un espacio: lo que compara la cita."""
-    return " ".join(_saneado(texto).split())
+    return " ".join(saneado(texto).split())
 
 
 class _Fuente:

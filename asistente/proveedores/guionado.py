@@ -1,7 +1,8 @@
 """Proveedor guionado: reproduce turnos grabados (doble de prueba, S4 §10.1). Sin red.
 
 Mismo guion, mismas propuestas, mismo orden, mismo registro. Guarda lo que recibe (`recibidos`)
-para que las pruebas comprueben el historial y las herramientas enviadas.
+para que las pruebas comprueben el historial, las herramientas y los adjuntos enviados. Si lee
+adjuntos lo dice `admite_adjuntos`: por omision `False`, como en los adaptadores de hoy.
 """
 
 from __future__ import annotations
@@ -31,10 +32,12 @@ class ProveedorGuionado:
         nombre: str = "guionado",
         modelo: str = "guion-1",
         envia_fuera_del_equipo: bool = False,
+        admite_adjuntos: bool = False,
     ) -> None:
         self.nombre = nombre
         self.modelo = modelo
         self.envia_fuera_del_equipo = envia_fuera_del_equipo
+        self.admite_adjuntos = admite_adjuntos
         self._guion = list(guion)
         self.recibidos: list[tuple[str, tuple[Mensaje, ...], tuple[EsquemaHerramienta, ...]]] = []
 

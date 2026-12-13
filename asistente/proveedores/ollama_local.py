@@ -86,6 +86,7 @@ def instruccion_estructurada(herramientas: Sequence[EsquemaHerramienta]) -> str:
 
 class ProveedorOllama:
     nombre = "ollama"
+    admite_adjuntos = False
 
     def __init__(
         self,

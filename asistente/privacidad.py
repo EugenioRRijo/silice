@@ -1,8 +1,11 @@
 """Lo que se envia al modelo y lo que no (S4 §8.1, §8.2, §8.7): la lista blanca, una sola vez.
 
 * Lista blanca: ids, geometria, codigos, descripciones, unidades y cantidades. Nunca precios,
-  montos, totales, APU, curva, punto de equilibrio, cotizaciones, nombres de proyecto, de empresa,
-  de usuarios ni archivos; el campo `impacto` de un hallazgo tampoco.
+  montos, totales, APU, curva, punto de equilibrio, nombres de proyecto, de empresa, de usuarios
+  ni archivos; el campo `impacto` de un hallazgo tampoco.
+* Cotizaciones (capacidad A, §3.10, RNF-33): solo la cotizacion del proveedor, solo si D2 lo
+  permite (`D2_VIGENTE`, en `asistente/cotizaciones/envio.py`; hoy «No»: no sale del equipo), sin
+  secretos y con los nombres conocidos reemplazados (`preparar_envio`).
 * De las partidas de MaPreX, en modo nube solo el codigo y la unidad (P7, ratificada por Eugenio el
   2026-10-11).
 * Todo texto que una herramienta devuelve es dato NO confiable: se limpia (categorias Unicode `Cc`

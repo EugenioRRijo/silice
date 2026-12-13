@@ -64,12 +64,19 @@ class ResultadoHerramienta:
 
 
 @dataclass(frozen=True, slots=True)
+class Adjunto:
+    tipo: Literal["application/pdf", "image/png", "image/jpeg"]
+    datos: bytes
+
+
+@dataclass(frozen=True, slots=True)
 class Mensaje:
     rol: Literal["usuario", "asistente"]
     texto: str = ""
     llamadas: tuple[LlamadaHerramienta, ...] = ()
     resultados: tuple[ResultadoHerramienta, ...] = ()
     crudo: object | None = None
+    adjuntos: tuple[Adjunto, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,6 +119,7 @@ class ProveedorIA(Protocol):
     nombre: str
     modelo: str
     envia_fuera_del_equipo: bool
+    admite_adjuntos: bool
 
     def disponible(self) -> Disponibilidad: ...
 
