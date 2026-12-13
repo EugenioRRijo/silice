@@ -15,10 +15,12 @@ Oráculos a mano:
 
 from __future__ import annotations
 
+import ast
 import json
 from collections.abc import Iterator
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -207,11 +209,57 @@ def test_sin_proveedor_ni_condiciones_la_fuente_y_la_nota_dicen_solo_lo_que_hay(
     assert aceptada.estado == "aceptada"
 
 
-def test_la_nota_que_escribe_la_persona_reemplaza_la_de_la_cotizacion(s):
+NOTA_DE_P1 = "Tasa declarada: 36,50 Bs/USD; IVA incluido: sí; flete aparte: no; validez: 3 días"
+
+
+def test_la_nota_de_la_cotizacion_se_anexa_a_la_que_escribe_la_persona(s):
+    """H5 de la revisión de T8: lo que declara la cotización (tasa, IVA, flete…) no se pierde."""
     sesion_ia = _leer(s)
-    _aceptar(s, sesion_ia, _como_propuesta(nota="Llamar antes de ir"))
-    assert _observaciones(s)[0].nota == "Llamar antes de ir"
+    _aceptar(s, sesion_ia, _como_propuesta(nota="Llamar antes de ir."))
+    assert _observaciones(s)[0].nota == f"Llamar antes de ir. {NOTA_DE_P1}"
     assert _estado(s, sesion_ia, "P1")[0] == "aceptada"
+
+
+def test_una_nota_propia_en_blanco_deja_solo_la_de_la_cotizacion(s):
+    sesion_ia = _leer(s)
+    _aceptar(s, sesion_ia, _como_propuesta(nota="   "))
+    assert _observaciones(s)[0].nota == NOTA_DE_P1
+
+
+def test_la_nota_anexada_no_pasa_del_largo_maximo_y_conserva_entera_la_propia(s):
+    """La nota de `mp_observacion` admite 500 caracteres: la propia va entera y lo de la
+    cotización se recorta con «…» para caber."""
+    propia = "N" * 480
+    sesion_ia = _leer(s)
+    _aceptar(s, sesion_ia, _como_propuesta(nota=propia))
+    nota = _observaciones(s)[0].nota
+    assert len(nota) == 500
+    assert nota.startswith(f"{propia}. Tasa declarada")
+    assert nota.endswith("…")
+
+
+def test_una_nota_propia_de_mas_del_largo_maximo_se_rechaza_como_al_teclear(s):
+    sesion_ia = _leer(s)
+    with pytest.raises(ReglaDeMercado):
+        _aceptar(s, sesion_ia, _como_propuesta(nota="N" * 501))
+    assert _observaciones(s) == []
+    assert _estado(s, sesion_ia, "P1")[0] == "pendiente"
+
+
+def test_un_fallo_inesperado_del_aviso_no_deshace_la_aceptacion(s, monkeypatch, caplog):
+    """H6 de la revisión de T8: el aviso es informativo; si falla, la aceptación queda y el aviso
+    es `None` (la traza va al registro)."""
+
+    def rota(*_args, **_kwargs):
+        raise RuntimeError("tasa rota")
+
+    monkeypatch.setattr(cotizaciones, "tasa_del_dia", rota)
+    sesion_ia = _leer(s, tasa="40,00")
+    aceptada = _aceptar(s, sesion_ia, _como_propuesta())
+    assert aceptada.aviso_de_tasa is None
+    assert len(_observaciones(s)) == 1
+    assert _estado(s, sesion_ia, "P1")[0] == "aceptada"
+    assert "tasa rota" in caplog.text
 
 
 # --- aceptada frente a editada (§3.3) -----------------------------------------------------------
@@ -493,3 +541,62 @@ def test_solo_la_aceptacion_lleva_una_propuesta_a_mp_observacion():
         ruta(a) for a in produccion if "ia_propuestas" in a.read_text(encoding="utf-8")
     }
     assert leen_propuestas == {"aplicacion/cotizaciones.py"}
+
+
+#: Los paquetes de producción donde se busca otra puerta a `mp_observacion` (H1 de la revisión de
+#: T8). Las migraciones (`migraciones/`) crean la tabla y quedan fuera.
+PRODUCCION = ("api", "aplicacion", "asistente", "adapters", "ml", "paquete", "scripts", "operacion")
+#: Donde puede aparecer la tabla: la lógica del estudio de mercado, su tabla y la lista de tablas
+#: del paquete de entrega.
+DONDE_VIVE_LA_TABLA = {
+    "aplicacion/mercado.py",
+    "aplicacion/tablas_mercado.py",
+    "paquete/anexos.py",
+}
+
+
+def _nombra(archivo: Path, nombre: str) -> bool:
+    """`archivo` usa `nombre` de cualquier forma: lo importa (también con otro nombre, `as`), lo
+    llama, lo nombra o accede a él como atributo (`mercado.registrar_observacion`)."""
+    for nodo in ast.walk(ast.parse(archivo.read_text(encoding="utf-8"))):
+        if isinstance(nodo, ast.ImportFrom) and any(a.name == nombre for a in nodo.names):
+            return True
+        if (isinstance(nodo, ast.Name) and nodo.id == nombre) or (
+            isinstance(nodo, ast.Attribute) and nodo.attr == nombre
+        ):
+            return True
+    return False
+
+
+def test_la_guardia_de_la_unica_puerta_ve_un_alias(tmp_path):
+    archivo = tmp_path / "otra_puerta.py"
+    archivo.write_text(
+        "from aplicacion.mercado import registrar_observacion as anotar\n\n\n"
+        "def f(s):\n    return anotar(s)\n",
+        encoding="utf-8",
+    )
+    assert _nombra(archivo, "registrar_observacion")
+    assert not llamadas(archivo, "registrar_observacion")  # por qué no basta mirar las llamadas
+
+
+def test_en_toda_la_produccion_la_tabla_y_su_registro_tienen_su_lista_cerrada():
+    """H1 de la revisión de T8: en ningún paquete de producción hay otra puerta al estudio de
+    mercado. `registrar_observacion` (también con alias o como atributo) solo la usan teclear (la
+    ruta), la compra recibida y la aceptación (su módulo solo la define); `ObservacionDeMercado(` y el texto
+    `mp_observacion`, solo donde vive la tabla."""
+    produccion = [a for paquete in PRODUCCION for a in archivos(paquete)]
+    assert len({ruta(a).split("/")[0] for a in produccion}) == len(PRODUCCION)
+    usan = {ruta(a) for a in produccion if _nombra(a, "registrar_observacion")}
+    assert usan == {
+        "api/rutas/mercado.py",
+        "aplicacion/procura.py",
+        "aplicacion/cotizaciones.py",
+    }
+    construyen = {
+        ruta(a) for a in produccion if "ObservacionDeMercado(" in a.read_text(encoding="utf-8")
+    }
+    nombran_la_tabla = {
+        ruta(a) for a in produccion if "mp_observacion" in a.read_text(encoding="utf-8")
+    }
+    assert construyen <= DONDE_VIVE_LA_TABLA, construyen
+    assert nombran_la_tabla <= DONDE_VIVE_LA_TABLA, nombran_la_tabla
