@@ -204,12 +204,143 @@ Diff literal de T6 en los congelados:
     `test_cotizaciones_envio.py`; se siguió el nombre de T4 y T5;
   - `test_cada_proveedor_declara_si_admite_adjuntos`, en `tests/unit/test_asistente_proveedores.py`.
 
+### T6, correcciones de seguridad (2026-12-13)
+
+La revisión de seguridad de T6 aprobó con observaciones (H1 a H5). Se corrigieron con TDD, con la entrada del guion de
+ataque del revisor:
+- rojo: `1cc35817`;
+- verde de H3: `fc96f6d6`;
+- verde de H1 y H2: `6451d73c`;
+- verde de H5: `69f60b53`.
+
+H4, la ruta de la medición con casos construidos, no se implementa en T6. Su diseño está en la nota del 2026-12-13 de
+la §3.13 y se construye en T11 y T12.
+
+**La unión del PR #232** (`origin/feature/pulido-antes-de-gemini`) entró en `efe009c1`, con `git merge --no-ff` y sin
+conflictos de texto. La pidió H3, por su tabla `seguridad/formatos_de_clave.py`. Pero **su CI no estaba en verde**:
+`pruebas` fallaba en ubuntu y en windows 1/4, 3/4 y 4/4. La unión trajo al carril cuatro pruebas en rojo:
+- `tests/unit/test_arquitectura_asistente.py::test_asistente_solo_importa_seguridad_secretos_de_seguridad[asistente/clave.py]`.
+  Se corrigió en `fc96f6d6`: `asistente` puede importar `seguridad.formatos_de_clave`, la capa más baja según su propio
+  docstring, y H3 también lo necesita.
+- Tres pruebas de los 503 de la base, del trabajo A6 del mismo PR. Fallan también en la CI del PR y no son de T6, así
+  que no se tocaron:
+  - `tests/unit/test_api_admin.py::test_respaldar_con_error_de_base_da_503_y_no_422`;
+  - `tests/unit/test_api_casos.py::test_un_caso_que_no_se_puede_preparar_da_503_y_no_queda_elegido`;
+  - `tests/integration/test_api_preparar_base.py::test_una_base_mas_nueva_responde_503_y_no_se_toca`.
+  Se arreglan en el PR #232, y su arreglo llega al carril con una nueva unión.
+
+Se intentó deshacer la unión, que aún no estaba subida, para traer solo los commits de A2. El guardián de órdenes
+destructivas no dejó correr `git reset --hard` (se reintentó y no se esquivó), así que la unión quedó, como pedía el
+encargo.
+
+| Tarea | Commit | Archivo congelado | Por qué | Diff mínimo |
+|---|---|---|---|---|
+| T6, seguridad (H3) | `fc96f6d6`, `6451d73c` | `asistente/privacidad.py` | `contiene_secreto` delega en la tabla única; desaparece `MARCAS_DE_SECRETO` | 1 importación; −1 constante; el cuerpo de `contiene_secreto` (2 líneas) y una línea del docstring |
+| T6, seguridad (H5) | `69f60b53` | `asistente/proveedores/ollama_local.py` | El rebinding de DNS: el cliente se conecta a la IP de bucle local ya comprobada | `direccion_de_bucle_local` (sale de `es_bucle_local`, que la usa), `con_direccion` y `_destino`; el cliente y `_version_del_servicio` usan `_destino()` |
+
+Fuera de los congelados:
+- `asistente/cotizaciones/envio.py`: la `preparar_envio` pública ya no recibe `d2`; están `_preparar_envio` y
+  `puede_leer_cotizaciones`, y el texto pasa a NFC.
+- `asistente/fabrica.py`: la capacidad es obligatoria, y con «cotizaciones» la fábrica devuelve `NO_AUTORIZADO`.
+- `asistente/instalacion.py`: pasa `capacidad=ARMAR`.
+- `seguridad/formatos_de_clave.py`: tiene el formato `AQ.`.
+- Las pruebas.
+
+Diff literal de las correcciones en los congelados:
+
+```diff
+--- a/asistente/privacidad.py
++++ b/asistente/privacidad.py
+@@ -10,7 +10,8 @@
+-* Una respuesta del usuario con `sk-ant-` o `-----BEGIN` no se envia ni se registra.
++* Una respuesta del usuario con un secreto de `seguridad/formatos_de_clave.py` no se envia ni se
++  registra.
+@@ -25,13 +26,13 @@
+ from core.verification.informe import InformeAuditoria
++from seguridad import formatos_de_clave
+@@
+-MARCAS_DE_SECRETO = ("sk-ant-", "-----BEGIN")
+@@ -74,7 +75,8 @@
+ def contiene_secreto(texto: str) -> bool:
+-    return any(marca in texto for marca in MARCAS_DE_SECRETO)
++    """Un secreto de la tabla de `seguridad/formatos_de_clave.py`, tambien partido por blancos."""
++    return formatos_de_clave.contiene(texto) or formatos_de_clave.contiene("".join(texto.split()))
+--- a/asistente/proveedores/ollama_local.py
++++ b/asistente/proveedores/ollama_local.py
+@@ -38,19 +38,35 @@
+-def es_bucle_local(url: str, resolver: Resolvedor = socket.getaddrinfo) -> bool:
+-    """True solo si TODAS las IP a las que resuelve el anfitrion son de bucle local."""
++def direccion_de_bucle_local(url: str, resolver: Resolvedor = socket.getaddrinfo) -> str | None:
++    """Una IP de bucle local del anfitrion si TODAS las que resuelve lo son; si no, `None`."""
+     nombre = _anfitrion(url)
+     if not nombre:
+-        return False
++        return None
+     try:
+-        direcciones = {info[4][0].split("%", 1)[0] for info in resolver(nombre, None)}
++        direcciones = sorted({info[4][0].split("%", 1)[0] for info in resolver(nombre, None)})
+     except OSError:
+-        return False
++        return None
+     try:
+-        return bool(direcciones) and all(ipaddress.ip_address(d).is_loopback for d in direcciones)
++        locales = bool(direcciones) and all(
++            ipaddress.ip_address(d).is_loopback for d in direcciones
++        )
+     except ValueError:
+-        return False
++        return None
++    return direcciones[0] if locales else None
++
++
++def es_bucle_local(url: str, resolver: Resolvedor = socket.getaddrinfo) -> bool:
++    """True solo si TODAS las IP a las que resuelve el anfitrion son de bucle local."""
++    return direccion_de_bucle_local(url, resolver) is not None
++
++
++def con_direccion(url: str, ip: str) -> str:
++    """`url` con el nombre del anfitrion cambiado por la IP ya comprobada (H5: rebinding de DNS)."""
++    partes = urlparse(url if "//" in url else f"http://{url}")
++    anfitrion = f"[{ip}]" if ":" in ip else ip
++    puerto = f":{partes.port}" if partes.port else ""
++    return partes._replace(netloc=f"{anfitrion}{puerto}").geturl()
+@@ -105,7 +121,10 @@ class ProveedorOllama:
+-        self._local = es_bucle_local(anfitrion, resolver)
++        #: La IP de bucle local comprobada UNA vez: el cliente se conecta a ella y no vuelve a
++        #: resolver el nombre, que podria apuntar fuera del equipo despues (rebinding de DNS).
++        self._direccion = direccion_de_bucle_local(anfitrion, resolver)
++        self._local = self._direccion is not None
+@@ -117,11 +136,17 @@ class ProveedorOllama:
++    def _destino(self) -> str:
++        """A donde se conecta de verdad: la IP comprobada si es local; si no, el anfitrion."""
++        if self._direccion is None:
++            return self._anfitrion
++        return con_direccion(self._anfitrion, self._direccion)
++
+@@
+-            self._cliente = ollama.Client(host=self._anfitrion)
++            self._cliente = ollama.Client(host=self._destino())
+@@ -146,7 +171,8 @@ class ProveedorOllama:
+-        base = self._anfitrion if "//" in self._anfitrion else f"http://{self._anfitrion}"
++        destino = self._destino()
++        base = destino if "//" in destino else f"http://{destino}"
+```
+
+**Lo que el árbitro tiene que comprobar en estas correcciones:**
+- **`contiene_secreto` también la usa «armar»** (`orquestador.py:313`, sobre la respuesta del usuario). Ahora detecta
+  más: `AIza`, `AQ.`, `x-goog-api-key` y claves partidas por blancos. Hay que confirmar que ningún texto del banco
+  del experimento cae en la tabla nueva. Un «sk-ant-» suelto, sin nada detrás, ya no es secreto, como decide la tabla
+  del PR #232.
+- **`es_bucle_local` da el mismo resultado que antes en toda la tabla de RNF-18 (a)**
+  (`test_el_bucle_local_se_decide_por_la_ip_resuelta_y_no_por_el_nombre`).
+
 ## Rojo esperado en la suite del carril
 
 | Tras | Prueba en rojo | Mensaje | Se arregla con |
 |---|---|---|---|
 | T3 | `tests/unit/test_experimento_congelado_vigente.py::test_los_archivos_del_auditor_siguen_como_se_congelaron` | `assert ['auditor cambio desde el congelado'] == []` | El re-congelado con acta al final del carril |
 | T6 | La misma, y ninguna otra | El mismo | El mismo |
+| T6, seguridad (unión del PR #232) | `test_api_admin.py::test_respaldar_con_error_de_base_da_503_y_no_422`, `test_api_casos.py::test_un_caso_que_no_se_puede_preparar_da_503_y_no_queda_elegido`, `integration/test_api_preparar_base.py::test_una_base_mas_nueva_responde_503_y_no_se_toca` | `assert 'versión más nueva' in 'No se pudo leer o guardar en la carpeta de trabajo. Intente de nuevo.'` | El PR #232 (fallan también en su CI); no son de T6 |
 
 Suite completa tras T3 (`uv run pytest -W error -n auto --dist loadfile`, 2026-12-12): `2 failed, 16393 passed in
 1655.50s`. La segunda falla, `tests/integration/test_arranque_real.py::test_arranca_en_el_bucle_local_y_se_detiene`
@@ -218,3 +349,9 @@ funciona. No es del carril.
 
 Suite completa tras T6 (`uv run pytest -W error -q -n auto --dist loadfile`, 2026-12-13, en `ad8aaa9b`): 16.685 pruebas, **1 en rojo** (la del congelado) y 16.684 en verde, sin omitidas. Con `-q` en `addopts` y `-q` en la
 orden, pytest no imprime la línea del total: los números salen de contar los caracteres de progreso. `test_arranque_real` pasó esta vez.
+
+Suite completa tras las correcciones de seguridad de T6 (`uv run pytest -W error -n auto --dist loadfile`, 2026-12-13, en `69f60b53`): `5 failed, 16728 passed in 1925.12s`. Las cinco son:
+- la del congelado;
+- las tres del PR #232 (tabla de arriba);
+- `tests/integration/test_arranque_real.py::test_arranca_en_el_bucle_local_y_se_detiene`, de carga en paralelo: sola pasa
+  (`1 passed in 34.70s`).

@@ -346,6 +346,28 @@ Por eso la guarda de «pendiente» y los estados finales viven en `decidir_con_c
 - **El modo local queda como único destino.** Con D2 = «No», la lectura con IA solo puede ir al modelo local, que sigue en pausa (RS-8). Mientras Eugenio no levante la pausa, A funciona tecleando (RNF-31).
 - **`admite_adjuntos`.** Los adaptadores de hoy, Claude y Ollama, declaran `False`, porque no envían adjuntos. El guionado lo recibe al construirse, y por omisión es `False`.
 
+*Nota del 2026-12-13 (revisión de seguridad de T6, aprobada con observaciones).*
+- **Nadie elige D2 al llamar (H1).** `preparar_envio` ya no recibe `d2`: lee `D2_VIGENTE` cada vez que se llama. Solo las pruebas usan `_preparar_envio`, que la recibe.
+- **La fábrica también aplica D2 (H1).** `asistente/fabrica.py` exige la capacidad (`CapacidadIA`). Con «cotizaciones» no ofrece un proveedor que D2 no autoriza (`puede_leer_cotizaciones`): con D2 = «No», ninguno que envíe fuera del equipo. Es el criterio de RNF-33.
+- **Ningún adaptador de nube se declara local (H1).** Una guardia de arquitectura (`tests/unit/test_arquitectura_asistente.py`) exige que todo adaptador de `asistente/proveedores/`, salvo `guionado` y `ollama_local`, declare `envia_fuera_del_equipo = True` como constante de clase. Así el adaptador de Gemini (T12) no puede decir que es local.
+- **Las tildes descompuestas (H2).** El texto saneado y cada nombre se pasan a NFC antes de reemplazar, y lo que se envía es el texto en NFC. T7 valida ese texto.
+- **Las claves de Google (H3).** `contiene_secreto` delega en la tabla única `seguridad/formatos_de_clave.py`, que trae `AIza`, `AQ.`, `x-goog-api-key`, `sk-ant-` y PEM. También busca en el texto sin blancos, para atrapar una clave partida («sk - ant - …»).
+- **El rebinding de DNS (H5).** El modo local se conecta a la IP de bucle local ya comprobada, y no vuelve a resolver el nombre.
+
+**El reemplazo de nombres nunca es completo, y esa es una razón de fondo de D2 = «No».** El reemplazo solo encuentra los nombres tal como la instalación los conoce, con las variantes de mayúsculas, tildes, blancos e invisibles. La revisión de seguridad comprobó que estas variantes se escapan todavía (guion de ataque del revisor, 2026-12-13):
+- unidos por un guion o un guion bajo: «Ana-Pérez», «Ana_Pérez»;
+- solo el apellido o con la inicial: «Sr. Pérez», «A. Pérez»;
+- la razón social sin la coma, sin «C.A.», con «CA» sin puntos o abreviada: «Const. Ficticia del Llano»;
+- partida por un guion de fin de renglón: «Fic-⏎ticia»;
+- dentro de un correo o de un URL: «ana.perez@…», «ficticia-del-llano.com/obras/galpon-modelo-siete»;
+- con letras de ancho completo («Ａｎａ») o con una letra cirílica que se ve igual («Аna»);
+- pegada a una letra: «…, C.A.Xyz»;
+- solapada con otro nombre: en «Ficticia del Llano Alto», con la obra «Llano Alto», queda «<empresa> Alto».
+
+Tampoco se detectan como secreto una clave con el prefijo en mayúsculas («SK-ANT-») ni una clave de otros proveedores, como `sk-proj-` de OpenAI, porque no están en la tabla.
+
+**Pasar D2 a «Solo texto» o a «Sí» exige cerrar antes estas variantes** (o aceptar por escrito, con la empresa, las que queden), además de tener el proyecto con facturación. Mientras D2 sea «No», nada de esto sale del equipo.
+
 ### 3.11 Los topes de costo y de tiempo
 
 Todos los valores son **propuestas** que fija Eugenio con D3.
@@ -409,6 +431,15 @@ Todos los valores son **propuestas** que fija Eugenio con D3.
   4. La medición **reproduce esas grabaciones con `ProveedorGrabado`** (diseño de la corrida, §4), por clave, por el mismo `ExtractorIA`. Se paga una vez y se puede volver a medir sin costo, y el validador que mide es el mismo del producto.
 - El manifiesto (protocolo §3.6) lleva la lista única del [diseño de la corrida](2026-12-02-corrida-api-design.md) (§4), con el SHA-256 calculado por `huella_lf` (`__init__.py:72-74`).
 - Las instrucciones al modelo viven en un archivo propio y versionado. Se afinan solo en el peldaño 1 del [diseño de la corrida](2026-12-02-corrida-api-design.md) (§3: proyecto sin facturación y banco de desarrollo) y se congelan, con su huella en el manifiesto, antes del peldaño 2.
+
+*Nota del 2026-12-13 (revisión de seguridad de T6, H4): la ruta de la medición con D2 = «No».* Con D2 = «No», `preparar_envio` niega todo envío a la nube, también el de la medición con Gemini. La medición necesita una ruta propia que **solo** acepte casos construidos. Se construye en T11 y T12; T6 no la implementa. El diseño:
+- **`CasoConstruido`**, un tipo que solo se construye con `cargar(ruta)`:
+  - desde `tests/fixtures/medicion_ia/` o desde la carpeta del banco que fije la corrida;
+  - con su SHA-256 en el manifiesto sellado ([diseño de la corrida](2026-12-02-corrida-api-design.md), §4);
+  - un archivo fuera de esa carpeta, o con otra huella, no se carga.
+- **`preparar_envio_de_caso(caso, proveedor, nombres)`** salta **solo** la tabla de D2. Sigue negando un secreto y sigue reemplazando los nombres conocidos. El `Mensaje` que devuelve lleva la marca de caso construido.
+- **El adaptador de Gemini** rechaza en `turno` todo `Mensaje` sin esa marca mientras D2 sea «No». Así una cotización de la empresa no sale aunque alguien llame al adaptador directamente.
+- **Una guardia de arquitectura** comprueba que `api/`, `aplicacion/` y `asistente/servicio*` no importan el módulo de los casos construidos: el producto no puede tomar la ruta de la medición.
 
 ### 3.14 Requisitos nuevos propuestos para el ERS
 
