@@ -206,6 +206,7 @@ Va en `asistente/cotizaciones/validacion.py`. Es una **función pura**: `validar
   - Se parece a `_MONTO` (`validacion.py:81-84`), pero esa expresión es la guarda de las notas de «armar» y no se toca aquí.
   - La línea base congelada tiene su propia tabla (`scripts/medicion_ia/linea_base_cotizaciones.py`, `_moneda`). No se unifica, porque su SHA-256 se sella antes de medir (protocolo §3.7).
 - **Las causas se agregan a `Causa`** (`validacion.py:37-50`): `precio_no_positivo`, `moneda_sin_cita`, `moneda_contradice_la_cita` y `linea_repetida`. El catálogo sigue cerrado: cada causa tiene su prueba.
+- **Nota para T5 (2026-12-12, revisión de T4, O1 y O2):** el esquema devuelve `precio` y `tasa_declarada` tal como llegan; `cifra_escrita` tolera blancos (" 1.250,00", "1.250,00\n"), así que T5 guarda la línea normalizada (`strip(BLANCOS)`) y decide si `insumo` hecho solo de blancos se rechaza.
 
 **Pruebas de hostilidad (G2).** Cada una es un guion grabado en `tests/fixtures/asistente/grabaciones/cotizaciones/` (la carpeta no existe todavía) sobre una cotización del banco de desarrollo (`tests/fixtures/cotizaciones/COT-*.txt`):
 
