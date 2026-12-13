@@ -704,6 +704,118 @@ Rojo y verde:
 `NoExiste` a 404, y el aviso al mostrar la lectura. **Al cierre del carril:** en el ERS, RF-228 y RF-229 dicen
 «`tests/unit/test_aplicacion_cotizaciones.py` (por crear en T8 de A)»; el archivo ya existe.
 
+### T8, correcciones de la revisión (2026-12-13)
+
+La revisión de T8 aprobó con observaciones (H1 a H6). Se corrigieron con TDD, en commits aparte de T9:
+- rojo: `5a2039df` (cinco pruebas en rojo: la nota se reemplazaba, `RuntimeError: tasa rota` deshacía la aceptación,
+  y `aplicacion/cotizaciones.py` nombraba `mp_observacion` en su docstring);
+- guardia de la carrera (H2): `67f5a970`. Rojo visto por mutación: con la sesión diferida en la ruta de aceptar,
+  `assert [503, 201] == [201, 409]`;
+- verde: `682da663`.
+
+| Tarea | Commit | Archivo congelado | Por qué | Diff mínimo |
+|---|---|---|---|---|
+| T8, revisión | `682da663` | ninguno | `aplicacion/cotizaciones.py` y `aplicacion/mercado.py` no son del congelado | — |
+
+**Qué se corrigió:**
+- **H1, la única puerta en toda la producción.** La guardia mira `api/`, `aplicacion/`, `asistente/`, `adapters/`,
+  `ml/`, `paquete/`, `scripts/` y `operacion/`. `registrar_observacion` (importada, llamada, con alias o como atributo)
+  solo la usan `api/rutas/mercado.py`, `aplicacion/procura.py` y `aplicacion/cotizaciones.py`; `ObservacionDeMercado(` y
+  el texto `mp_observacion`, solo `aplicacion/mercado.py`, `aplicacion/tablas_mercado.py` y `paquete/anexos.py` (las
+  migraciones quedan fuera). Comprobado a mano: un `aplicacion/zz_otra_puerta_temporal.py` con
+  `registrar_observacion as anotar` hace fallar la guardia; se borró. Una prueba fija lo mismo con un archivo temporal.
+- **H2, la carrera.** Aceptar y rechazar usan `SesionDeEscrituraDep` (`BEGIN IMMEDIATE`). Prueba por HTTP sobre el
+  archivo del caso: dos aceptaciones a la vez de la misma propuesta dan 201 y 409 y queda una sola observación.
+- **H3.** El docstring dice que la sesión es la de escritura y llega limpia: la función confirma o deshace todo lo que
+  la sesión traiga.
+- **H4.** Nota fechada en la §3.3: poner fecha a una cotización que no la traía y cambiar la nota no son editar.
+- **H5, la nota.** Si la persona escribe la suya, la de la cotización se anexa detrás (con «. » si la propia no acaba en
+  puntuación). La propia va entera; lo anexado se recorta con «…» hasta `LARGO_NOTA` (500), que pasa a ser público en
+  `aplicacion/mercado.py` (la regla única de la nota). Una propia de más de 500 se rechaza como al teclear.
+- **H6, el aviso.** `aviso_de_tasa` atrapa un fallo inesperado, deja la traza en el registro (`WARNING`) y da `None`:
+  el aviso nunca deshace una aceptación ni tumba la lectura que lo muestra.
+- **Para T10 (nota fechada en la §3.2 y P11 en la §5):** un insumo con otra unidad que la de la cotización entra sin
+  convertir; la pantalla muestra las dos unidades.
+
+## T9 (§3.12, ADR 18; RNF-31 y RNF-32): las rutas `/v1/cotizaciones` y sus contratos
+
+Rojo y verde:
+- rojo: `388d425f`. Los módulos de prueba no cargaban (`ModuleNotFoundError` de `asistente.cotizaciones.entrada`,
+  `.disponibilidad` y `api.rutas.cotizaciones`); `test_el_contrato_de_las_cotizaciones` y la tabla de acceso por ruta
+  fallaban porque las rutas no existían; vitest no resolvía `./cotizaciones`;
+- verde: `2e34ded9`.
+
+| Tarea | Commit | Archivo congelado | Por qué | Diff mínimo |
+|---|---|---|---|---|
+| T9 | `2e34ded9` | ninguno | Las rutas, la lectora, la entrada y la consulta viven fuera del congelado; tampoco se tocó nada de `SELLOS` ni `core/` | — |
+
+**Rutas y códigos:**
+
+| Ruta | Éxito | Errores |
+|---|---|---|
+| `GET /v1/cotizaciones/lectura/disponible` | 200 `CotizacionDisponible` | — (sin IA: 200 con `disponible=false`, su `categoria` y su `motivo`) |
+| `POST /v1/cotizaciones/lecturas` (multipart `texto` o `archivo`) | 201 `LecturaRespuesta` | 422 (sin entrada o con las dos; formato por los bytes; PDF dañado, cifrado o con JavaScript; más de 10 MB; más de 5 páginas; más de 20.000 caracteres; vacía; secreto; destino que D2 no autoriza; proveedor sin adjuntos; costo estimado); 503 `{detalle, categoria}`; 500 fijo si falla el programa |
+| `GET /v1/cotizaciones/lecturas/{sesion_id}` | 200 `LecturaRespuesta` | 404; 422 de forma |
+| `POST …/propuestas/{propuesta_id}/aceptar` | 201 `{observacion_id, estado, aviso_de_tasa}` | 404 (lectura, propuesta o insumo); 409 (ya decidida o carpeta sin moneda); 422 (`ReglaDeMercado`, `CifraInvalida`, forma) |
+| `POST …/propuestas/{propuesta_id}/rechazar` | 200 `{estado: "rechazada"}` | 404; 409 |
+
+Todas con `EDITAR_HOJA` (revisa: 403), CSRF en los `POST` y `Cache-Control: no-store`.
+
+**Cómo se ve hoy, con D2 = «No»:** con el asistente apagado (de fábrica), `disponible=false`, `categoria="apagado"` y
+el motivo «El asistente esta apagado: lo activa el administrador de la instalacion.»; leer da 503 con lo mismo. Con el
+asistente encendido y sin modelo local, `categoria="no_autorizado"` y el motivo «La empresa no autorizo que sus
+cotizaciones salgan del equipo (D2 = «No»): solo se ofrece el modelo local. No hay un modelo local configurado.». La
+pantalla ofrece «Teclear la observación» (RNF-31).
+
+**Diferidos de T6 y T7 que se cerraron aquí:**
+- el `Documento` (`asistente/cotizaciones/entrada.py`): el tipo real por los bytes iniciales; la capa de texto del PDF
+  con `pdfplumber` en `adapters/hoja_empresa/pdf.py::capa_de_texto`, que reutiliza las defensas de `_abrir` (cabecera,
+  `/Encrypt`, `/JavaScript`, páginas); un PDF sin capa viaja como adjunto; más de 10 MB no se abre;
+- `LecturaNegada` a 422, salvo `tope_mensual`, que es 503 (`disponibilidad.sin_lectura`);
+- `GET …/lecturas/{id}` desde el registro (`asistente/cotizaciones/consulta.py`), el mismo camino que la respuesta del
+  `POST`;
+- lo gastado con `gasto_del_mes(ahora().date())`, el reloj de la sesión (`api.sesion_web.ahora`); `entorno` es el del
+  proceso, como el resto de la API;
+- una excepción del proveedor que no es `ErrorDeProveedor` llega a `api.errores.rechazo`: 500 con «No se pudo leer la
+  cotización; teclee la observación.» y la traza en el registro; la sesión queda cerrada como `error_de_proveedor`;
+- `SECRETO`, `DESTINO_NO_AUTORIZADO` y `PROVEEDOR_SIN_ADJUNTOS` son 422 con su mensaje;
+- aceptar y rechazar, con `YaDecidida` a 409 y `NoExiste` a 404, y el aviso de la tasa al mostrar la lectura.
+
+**Decisiones de T9, con su porqué:**
+1. **Una categoría nueva, `no_autorizado`.** Con D2 = «No» y sin modelo local no hay proveedor por decisión, no por una
+   falla; decir `sin_conexion` sería falso. `sin_clave` no se agrega: con D2 = «No» no se produce (dead code).
+2. **El modo local no se bloquea por RS-8 en el código.** La prueba aprobada de T6
+   (`test_con_d2_no_la_fabrica_no_ofrece_para_cotizaciones_un_proveedor_que_envia_fuera`) ofrece el local con D2 =
+   «No». Si un administrador configura Ollama, la lectura va al equipo. Que RS-8 lo impida es una decisión de Eugenio
+   (P7); hoy no hay modelo local configurado y la lectura no está disponible.
+3. **Un proveedor que no contestó es 503; uno que contestó es 201.** Así lo dicen la tabla de guiones de la §3.6
+   (`sin_conexion` y tiempo: 503; `rechazo` y `cortado`: `fallida` e `incompleta`).
+4. **La respuesta sale siempre del registro.** El `POST` y el `GET` arman la lectura con `lectura_registrada`: una sola
+   forma. `segundos` es lo que duró la sesión (fin menos inicio), entero.
+5. **Los precios con punto (`exacto`)**, no con `texto_de_cifra` como decía la §3.12: es el contrato de toda la API y el
+   del lector `decimal` del front (D-1, tarea 13). La coma la pone el navegador.
+6. **La lectura escribe por una conexión propia** (`ConexionDelCasoDep`, `RegistroIA(confirmar=True)`): el bloqueo de
+   SQLite dura una sentencia y no los 90 s del proveedor, y una lectura que falla queda cerrada aunque la ruta responda
+   500.
+7. **`CarpetaSinMoneda` es 409 al aceptar**, como en `/v1/mercado`: la misma regla por las dos puertas.
+8. **DRY:** `responsable_de` en `api/dependencias.py` reemplaza las dos copias idénticas de `_responsable` de
+   `mercado.py` y `procura.py` (la de `control.py` usa otro usuario y se queda). `LINEAS_DE_LA_LECTURA` (60) es una
+   constante del esquema y la informa `TopesDeLectura.lineas`. `proveedores_de_la_instalacion` pide la capacidad, como
+   la fábrica.
+9. **El tope de tiempo no se prueba por la API:** el reloj del servicio es un argumento por omisión que la ruta no pasa;
+   la traducción a 503 `tope_de_tiempo` se prueba en `test_asistente_cotizaciones_disponibilidad.py`.
+
+**Para T10 y T11:**
+- **T10:** la pantalla usa `frontend-desktop/src/api/cotizaciones.ts` (`disponibilidadDeLectura`, `leerCotizacion`,
+  `lecturaDeCotizacion`, `aceptarPropuesta`, `rechazarPropuesta`, `categoriaSinLectura`). Muestra la unidad del insumo
+  junto a la de la propuesta (P11), «Teclear esta línea» con `insumo`, `precio` y `fragmento` de cada rechazo, el
+  `mensaje` de la lectura y el `aviso_de_tasa`. «Editar» abre el formulario de teclear ya lleno: el precio llega con
+  punto y se muestra con coma.
+- **T11:** la huella de `instrucciones.txt` en el manifiesto; `ExtractorIA` puede leer el registro con `volcado` o con
+  `lectura_registrada`.
+- **Al cierre del carril:** el ERS (RNF-31 y RNF-32) dice `tests/unit/test_api_cotizaciones.py` «(por crear en T9 de
+  A)»: ya existe.
+
 ## Rojo esperado en la suite del carril
 
 | Tras | Prueba en rojo | Mensaje | Se arregla con |

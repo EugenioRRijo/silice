@@ -74,6 +74,11 @@ Todas pasan antes por `disenar-desde-la-tarea` e `interfaz-silice`, con la ficha
 
 No hay «Aceptar todas»: cada línea necesita su insumo de la carpeta.
 
+*Nota del 2026-12-13 para T10 (revisión de T8).* Elegir un insumo con otra unidad que la de la cotización («saco» frente
+a «kg») hoy entra como `aceptada`, sin convertir: `aceptar_propuesta` no compara unidades. La pantalla tiene que mostrar
+la unidad del insumo de la carpeta junto a la de la propuesta, para que la persona lo vea antes de aceptar. Si se
+convierte (y con qué factor) queda como **pregunta abierta** (P11, §5).
+
 ### 3.3 Estados y transiciones
 
 **Una lectura** (una fila de `ia_sesiones`, §3.4):
@@ -97,6 +102,9 @@ No hay «Aceptar todas»: cada línea necesita su insumo de la carpeta.
 - `editada`: la persona cambió precio, moneda o fecha. Quedan las dos cosas: lo propuesto en `ia_propuestas.filas` y lo que entró en `mp_observacion`.
 - `rechazada`: la rechazó la persona. **Una línea que rechaza el validador no es una propuesta.** Queda como fila de `ia_llamadas` con `resultado = "rechazo"` y su causa, y el protocolo la cuenta como omitida (protocolo §3.5).
 - La transición se guarda **una sola vez** (§3.8, idempotencia).
+- *Nota del 2026-12-13 (revisión de T8, H4).* Poner fecha a una cotización que no la traía no cuenta como edición
+  (faltaba el dato; la IA no se equivocó), y cambiar la nota tampoco: solo precio, moneda y fecha. Desde la misma
+  revisión (H5), si la persona escribe su nota, la de la cotización se anexa detrás y no se reemplaza.
 
 ### 3.4 Datos: el tipo nuevo y la marca en `ia_*`
 
@@ -426,6 +434,26 @@ del mes en `asistente/gasto.py`. Lo que T7 decidió, con su porqué, está en la
 - La observación con moneda (T2) va en `frontend-desktop/src/api/mercado.ts`, que crea la **tarea 14 (A5-b) de D-1** (líneas 381-401).
 - **Los errores pasan por la frontera única** `api/errores.py` (`rechazo`: 422 con el mensaje de la persona para los errores suyos, 500 con mensaje fijo y la traza en el registro para los del programa). La crea la **tarea 6 (A2) de D-1** (líneas 259-288). `ReglaDeMercado`, `CifraInvalida`, `NoExiste` y `CarpetaSinMoneda` son del usuario; `YaDecidida` es 409, y la falta de IA es 503.
 
+*Nota del 2026-12-13 (T9).* Las rutas viven en `api/rutas/cotizaciones.py`; lo que T9 decidió, con su porqué, está en
+la [bitácora del carril](../bitacora/2026-12-12-carril-capacidad-a.md) (sección T9). En corto:
+- **El 503 es `{detalle, categoria}`** con las categorías `apagado`, `no_autorizado` (nueva: ningún proveedor que D2
+  autorice está configurado; es la de hoy con el asistente encendido), `sin_conexion`, `tope_mensual` y, si el proveedor
+  no contesta en plena lectura, `sin_conexion`, `clave_invalida`, `otro` o `tope_de_tiempo`. `sin_clave` no se produce
+  con D2 = «No» (la nube se niega antes de mirar la clave): se agrega cuando D2 cambie.
+- **Una lectura que el proveedor contestó** (`rehusado`, `esquema_invalido`, `limite_de_salida`) es 201 con su estado;
+  solo un proveedor que no contestó (error o tope de tiempo) es 503.
+- **`LecturaRespuesta`** suma `mensaje` (el texto para la persona) y `rechazo_de_la_lectura` (el de toda la lectura fuera
+  del esquema, que no es una línea); `estado` admite `en_curso` (una sesión sin motivo de fin, vista desde el registro);
+  `segundos` es lo que duró la sesión, en segundos enteros. Cada propuesta lleva su `aviso_de_tasa`. Una línea rechazada
+  se muestra con `insumo`, `precio` (tal como lo escribió el modelo) y `fragmento`, solo si llegaron como texto.
+- **Los precios van como decimal con punto** (`api.presentacion.exacto`), como en toda la API y como exige el lector
+  `decimal` del front: la coma la pone el navegador. Esta tabla decía `texto_de_cifra`; se corrige aquí.
+- **`CarpetaSinMoneda` es 409** al aceptar, como en `/v1/mercado`: el mismo error da el mismo código por las dos puertas.
+- **La aceptación responde también `aviso_de_tasa`** (`{observacion_id, estado, aviso_de_tasa}`).
+- La lectura escribe su registro por una conexión propia que confirma cada escritura (`ConexionDelCasoDep`): el
+  bloqueo de escritura no dura lo que tarda el proveedor. Aceptar y rechazar usan la sesión de escritura (`BEGIN
+  IMMEDIATE`): dos aceptaciones a la vez dan 201 y 409 (H2 de la revisión de T8).
+
 ### 3.13 La medición: el adaptador real tiene que poder medirse
 
 - **`ExtractorIA`**, en `scripts/medicion_ia/extractor_ia.py`, cumple el protocolo `Extractor` (`scripts/medicion_ia/__init__.py:107-115`):
@@ -506,6 +534,7 @@ Hoy los últimos números son **RF-214** y **RNF-30**: lo comprobé con `grep` s
 | P8 | En el ERS: ¿caso de uso nuevo («Leer una cotización») o UC-09 ampliado? | Eugenio, en la enmienda del ERS | La traza de RF-226 a RF-232 |
 | P9 | ¿Hace falta apagar la IA por capacidad (protocolo Q14)? **Hallazgo:** en `api/` el único módulo que importa `asistente` es `api/rutas/admin_asistente.py:33-36`; ninguna ruta usa el orquestador ni `explicar_riesgo`, así que hoy «armar con IA» no se puede usar desde el front de React. A sería la primera IA al alcance del usuario, y la consigna de S+IA quizá baste | Eugenio | La versión medida |
 | P10 | ¿Se acepta JPEG en el producto aunque el banco solo trae PNG (`__init__.py:80-85`)? Las fotos de WhatsApp llegan en JPEG | Eugenio | T5 y T10 |
+| P11 | (2026-12-13, revisión de T8) Si el insumo elegido tiene otra unidad que la de la cotización («saco» frente a «kg»), ¿se convierte el precio al aceptar, y con qué factor? Hoy entra sin convertir y la pantalla de T10 muestra las dos unidades | Eugenio | T10 |
 
 **Detalle de P6:**
 - **(a) La vía de máquina («7.5») de `cifra_citada`:** ¿vale en las cotizaciones? Mientras no se decida, no vale: `PUNTO_DECIMAL_EN_COTIZACIONES = False` (§3.6), en un solo lugar: `aplicacion/cifras.py`.
