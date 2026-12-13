@@ -1,0 +1,85 @@
+"""El manifiesto de la medición de la capacidad A: la lista única del diseño de la corrida (§4;
+protocolo §3.6; RF-232; T11).
+
+Lleva, cada uno con su SHA-256 calculado con `huella_lf` (el mismo en Windows y Linux):
+
+- el banco (las cotizaciones del índice) y la clave (su verdad), cada uno como la huella de la lista
+  `nombre:huella` de sus archivos, ordenada; más el índice y, por cotización, su huella (`casos`),
+  que es la que exige `CasoConstruido.cargar` para un banco fuera de las fixtures;
+- la línea base;
+- las instrucciones al modelo (`asistente/cotizaciones/instrucciones.txt`);
+- el validador: `asistente/cotizaciones/validacion.py` y `aplicacion/cifras.py`;
+- las grabaciones (`grabaciones.jsonl` de la carpeta de la corrida; nulo si todavía no hay);
+- `asistente/precios_ia.json`;
+- el nombre exacto del modelo, el nivel de razonamiento y la temperatura.
+
+El `sha256` global es el de todo lo anterior en forma canónica: si cambia cualquier cosa, cambia.
+No consulta el reloj: mismas entradas, mismo diccionario. Un archivo del índice que no está en el
+disco (el banco de desarrollo no versiona los PDF ni las PNG) se nombra en `archivos_que_faltan`.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Final
+
+from scripts.medicion_ia import huella_lf, leer_json
+
+__all__ = ["manifiesto_de_a"]
+
+RAIZ: Final = Path(__file__).resolve().parents[2]
+_VALIDADOR: Final = ("asistente/cotizaciones/validacion.py", "aplicacion/cifras.py")
+
+
+def _de_la_lista(huellas: Mapping[str, str]) -> str:
+    """La huella de una lista de archivos: sus líneas `nombre:huella`, ordenadas por nombre."""
+    lista = "\n".join(f"{nombre}:{huella}" for nombre, huella in sorted(huellas.items()))
+    return hashlib.sha256(lista.encode("utf-8")).hexdigest()
+
+
+def manifiesto_de_a(
+    banco: Path,
+    grabaciones: Path | None,
+    *,
+    modelo: str,
+    razonamiento: str,
+    temperatura: float | int | str,
+    raiz: Path = RAIZ,
+) -> dict[str, object]:
+    """El manifiesto de la medición de A sobre `banco`, con las `grabaciones` de la corrida."""
+    indice = Path(banco) / "indice.json"
+    cotizaciones = leer_json(indice).get("cotizaciones", [])
+    del_banco: dict[str, str] = {}
+    de_la_clave: dict[str, str] = {}
+    faltan: list[str] = []
+    for entrada in cotizaciones:
+        archivo = Path(banco) / entrada["archivo"]
+        if archivo.is_file():
+            del_banco[entrada["archivo"]] = huella_lf(archivo)
+        else:
+            faltan.append(entrada["archivo"])
+        verdad = Path(banco) / entrada["verdad"]
+        de_la_clave[entrada["verdad"]] = huella_lf(verdad)
+    contenido: dict[str, object] = {
+        "capacidad": "A",
+        "modelo": modelo,
+        "razonamiento": razonamiento,
+        "temperatura": temperatura,
+        "sha256_indice": huella_lf(indice),
+        "sha256_banco": _de_la_lista(del_banco),
+        "sha256_clave": _de_la_lista(de_la_clave),
+        "casos": dict(sorted(del_banco.items())),
+        "archivos_que_faltan": sorted(faltan),
+        "sha256_linea_base": huella_lf(raiz / "scripts/medicion_ia/linea_base_cotizaciones.py"),
+        "sha256_instrucciones": huella_lf(raiz / "asistente/cotizaciones/instrucciones.txt"),
+        "sha256_validador": {ruta: huella_lf(raiz / ruta) for ruta in _VALIDADOR},
+        "sha256_grabaciones": (
+            huella_lf(grabaciones) if grabaciones is not None and grabaciones.is_file() else None
+        ),
+        "sha256_precios": huella_lf(raiz / "asistente/precios_ia.json"),
+    }
+    canonico = json.dumps(contenido, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return {**contenido, "sha256": hashlib.sha256(canonico.encode("utf-8")).hexdigest()}
