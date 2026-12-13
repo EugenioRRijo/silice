@@ -462,3 +462,30 @@ def test_h5_el_motivo_de_una_linea_tiene_tope_aunque_el_campo_extra_sea_enorme()
     linea = _una(_texto("COT-001"), {**_linea(PORTLAND), "X" * 5000: "1"})
     assert isinstance(linea, LineaRechazada) and linea.rechazo.causa is Causa.CAMPO_EXTRA
     assert len(linea.rechazo.motivo) <= 200
+
+
+# Los guiones y signos menos de Unicode (revisión de T5, 2026-12-13)
+GUIONES = ["\u2010", "\u2011", "\u2012", "\u2013", "\u2014", "\u2015", "\u2212", "\ufe63", "\uff0d"]
+
+
+@pytest.mark.parametrize("guion", GUIONES)
+def test_un_guion_unicode_delante_de_la_cifra_es_un_signo_menos(guion):
+    # «Descuento ‐5 Bs» no cita un precio de 5, igual que «Descuento -5 Bs»
+    texto = f"Descuento {guion}5 Bs por pago de contado\n"
+    linea = _una(texto, _linea(texto.strip(), "5", moneda="Bs"))
+    assert isinstance(linea, LineaRechazada)
+    assert linea.rechazo.causa is AUSENTE
+
+
+@pytest.mark.parametrize("guion", ["-", "\u2010", "\u2212"])
+def test_una_cita_no_empieza_entre_el_signo_menos_y_su_cifra(guion):
+    texto = f"Descuento {guion}5 Bs por pago de contado\n"
+    linea = _una(texto, _linea("5 Bs por pago de contado", "5", moneda="Bs"))
+    assert isinstance(linea, LineaRechazada)
+    assert linea.rechazo.causa is Causa.CITA_NO_LITERAL
+
+
+def test_un_codigo_con_guion_unicode_sigue_citando_su_precio():
+    texto = "Emulsión asfáltica RC\u2010250 1,41$ x litro\n"
+    linea = _una(texto, _linea("Emulsión asfáltica RC-250 1,41$ x litro", "1,41"))
+    assert isinstance(linea, LineaAceptada)
