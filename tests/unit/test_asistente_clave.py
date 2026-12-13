@@ -33,6 +33,9 @@ from tests.fixtures.asistente_clave import (
 )
 
 CLAVE = "sk-ant-api03-CLAVE-DE-PRUEBA-1234"
+#: Clave de Google/Gemini inventada (`AIza` + 35): se arma por partes para que ningun escaner de
+#: secretos la confunda con una real.
+GEMINI = "AIza" + "PRUEBA-inventada_" + "0" * 14 + "9876"
 CONTRASENA = "contrasena larga 1"
 
 
@@ -213,6 +216,12 @@ def test_el_filtro_enmascara_la_clave_en_los_registros(caplog):
         (f"{CLAVE},sk-ant-OTRA_9876", "sk-ant-…1234,sk-ant-…9876"),
         # el prefijo solo, sin cuerpo, no es una clave
         ("sk-ant-", "sk-ant-"),
+        # lote 16, A2: la clave de Google/Gemini y su cabecera tambien se enmascaran
+        (f"usa {GEMINI} aqui", "usa AIza…9876 aqui"),
+        ("x-goog-api-key: valorSecreto-e123", "x-goog-api-key: …e123"),
+        ("{'x-goog-api-key': 'valorSecreto-e123'}", "{'x-goog-api-key': '…e123'}"),
+        # `AIza` con menos de 35 caracteres detras no es una clave de Google
+        ("AIzacorta", "AIzacorta"),
     ],
 )
 def test_enmascarar(texto, esperado):

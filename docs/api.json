@@ -2116,7 +2116,7 @@
           "sesion"
         ],
         "summary": "Cambiar Contrasena",
-        "description": "Cambia la contraseña propia: cierra todas las fichas de la cuenta y deja la cookie de una\nnueva, ya sin restricción (el cambio obligatorio de la temporal, o uno voluntario).",
+        "description": "Cambia la contraseña propia: cierra todas las fichas de la cuenta y deja la cookie de una\nnueva, ya sin restricción (el cambio obligatorio de la temporal, o uno voluntario). La actual\nerrada cuenta como un fallo de acceso, igual que al entrar: 429 si el equipo debe esperar\n(antes de verificar), 403 y, al quinto fallo de la cuenta, 423 (lote 16, A4).",
         "operationId": "cambiar_contrasena_v1_sesion_contrasena_post",
         "requestBody": {
           "content": {
@@ -2161,6 +2161,26 @@
           },
           "422": {
             "description": "La política la rechaza, o cuerpo inválido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Cuenta bloqueada por intentos fallidos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Fallos del equipo: reintentar tras `Retry-After`.",
             "content": {
               "application/json": {
                 "schema": {

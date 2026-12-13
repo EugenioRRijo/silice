@@ -32,6 +32,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from api import caso_web
+from api.errores import base_no_disponible
 from api.sesion_web import COOKIE, sesion_vigente
 from core.catalog import abrir_sesion, abrir_sesion_de_escritura, crear_motor
 from operacion.base_datos import ErrorDeBase, preparar_base
@@ -144,7 +145,7 @@ def obtener_motor(url: str) -> Engine:
                 try:
                     preparar_base(ruta)
                 except ErrorDeBase as error:
-                    raise HTTPException(status_code=503, detail=str(error)) from error
+                    raise base_no_disponible(error, "obtener_motor") from error
             motor = _motores[url] = crear_motor(url)
         return motor
 
@@ -224,7 +225,7 @@ def _transaccion_de_instalacion(*, escritura: bool) -> Iterator[Session]:
     try:
         motor_de_instalacion()  # la prepara y migra una vez por proceso; una base mala es un 503
     except ErrorDeBase as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
+        raise base_no_disponible(error, "_transaccion_de_instalacion") from error
     with sesion_de_instalacion(escritura=escritura) as sesion:
         if not escritura:
             # `BEGIN` explícito: `pysqlite` no emite `BEGIN` antes de un `SAVEPOINT` (solo antes

@@ -32,6 +32,7 @@ from datetime import datetime
 from fastapi import HTTPException, Request, Response
 
 from api import caso_web
+from api.errores import base_no_disponible
 from api.origen import origen_propio
 from api.proteccion import exigir_clave
 from aplicacion import equipo
@@ -101,7 +102,7 @@ def _validar(ficha: str) -> tuple[str, SesionActiva] | None:
         with sesion_de_instalacion() as sesion:
             activa = sesiones.validar(sesion, ficha, ahora())
     except ErrorDeBase as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
+        raise base_no_disponible(error, "_validar") from error
     if activa is None:
         caso_web.olvidar(sesiones.huella_de(ficha))
         return None
