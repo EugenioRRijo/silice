@@ -575,6 +575,78 @@ asistente/precios_ia.json`. Arriba se resume lo que no cambia de lógica (docstr
 - **Cierre del carril:** el ERS (RNF-32) nombra `tests/unit/test_cotizaciones_servicio.py`; el archivo real es
   `tests/unit/test_asistente_cotizaciones_servicio.py`.
 
+### T7, correcciones de la revisión (2026-12-13)
+
+La revisión de T7 aprobó con observaciones. Se corrigieron con TDD, con el escenario del revisor:
+- rojo: `258896a7`;
+- verde de H2 y de la clave «modelos»: `7f062945`;
+- verde de H4: `c6376287`;
+- verde de H1 y H5: `3742671d`.
+
+Qué se corrigió:
+- **H1, se pagaba una lectura vacía.** `Documento.de_texto("​​​")` y un PDF con `texto="  "` o `texto=""` llegaban
+  al proveedor. El vacío se mira ahora sobre el texto que se enviaría, ya saneado, para el texto y para el PDF con
+  capa de texto (`documento_vacio`, 422). La comprobación de antes, sobre el texto recibido, se quitó, porque esta la
+  cubre.
+- **H2, la cota con caché.** `claude.py` marca bloques con `cache_control`, que se cobran como escritura de caché
+  (5 USD por millón en Opus, más que los 4 de la entrada). La cota cobra ahora cada ficha de entrada a
+  `max(entrada, cache_escritura)`: `OPUS.cota(10 000, 4 096)` = 10.000·5/10⁶ + 4.096·20/10⁶ = **0,13192**. La
+  prueba decía que la caché no entraba porque «lo más caro» era no leerla; eso era falso con escritura.
+- **H4, `-wal` y `-shm` en una base WAL.** `mode=ro` sobre `instalacion.db` en WAL y cerrada creaba los dos archivos.
+  Ahora, si la cabecera dice WAL y no hay `-wal`, se abre con `immutable=1`; si hay `-wal` (un escritor vivo), con
+  `mode=ro`, que lee lo confirmado sin crear nada. El riesgo residual está en el docstring de `_abrir`: un escritor
+  que abra la base y haga un punto de control justo durante la lectura. Entonces la suma sale con lo de un instante
+  antes, o falla como base dañada (un error, no un cero). `respaldo.abrir_solo_lectura` no cambia: la copia de
+  respaldo necesita los cerrojos.
+- **H5, una excepción que no es `ErrorDeProveedor`.** Con la sesión abierta, cualquier excepción (del adaptador, del
+  validador o al registrar) la cierra como `error_de_proveedor` y se relanza. El costo del turno, si ya se escribió,
+  queda.
+- **H6, las bases de prueba.** Las de `test_asistente_gasto.py` y las del servicio se copian ahora de plantillas
+  migradas con Alembic (`aplicar_revisiones`, una vez por módulo), no de `create_all` ni de `crear_esquema_ia`.
+  `instalacion.db` todavía no tiene tablas `ia_*`, porque las agrega la migración de B. Hasta entonces su plantilla
+  se migra con Alembic y se le agrega `METADATA_IA` con `crear_esquema_ia`.
+- **Menor.** `precios_ia.json` sin «modelos», o que no es un objeto, da `TarifaInvalida` y no `KeyError`.
+- **H3, no se implementa en T7.** Queda en la fila de T12 de la especificación, con fecha 2026-12-13. El adaptador
+  real aplica como máximo de salida el mismo número que `TOPES.fichas_de_salida` (4.096), con una prueba de contrato.
+  El servicio registra si `uso.salida` de un turno lo excede.
+
+| Tarea | Commit | Archivo congelado | Por qué | Diff mínimo |
+|---|---|---|---|---|
+| T7, revisión (H2) | `7f062945` | `asistente/proveedores/base.py` | La cota cobra la entrada a lo más caro entre la entrada y la escritura de caché | El docstring de `Tarifa.cota` (3 líneas) y 2 líneas de su cuerpo |
+| T7, revisión (menor) | `7f062945` y el commit de esta fila | `asistente/tarifas.py` | Sin «modelos», `TarifaInvalida` | +3 líneas en `cargar_precios` |
+
+Diff literal:
+
+```diff
+--- a/asistente/proveedores/base.py
++++ b/asistente/proveedores/base.py
+@@ -51,11 +51,13 @@ class Tarifa:
+     def cota(self, fichas_entrada: int, tope_salida: int) -> Decimal:
+-        """El costo maximo de una peticion, ANTES de enviarla (diseno de la corrida, §5): toda la
+-        entrada a precio de entrada (sin cache, lo mas caro) y la salida hasta su tope."""
++        """El costo maximo de una peticion, ANTES de enviarla (diseno de la corrida, §5): cada
++        ficha de entrada a lo mas caro entre la entrada y la escritura de cache (un bloque con
++        `cache_control` se cobra como escritura), y la salida hasta su tope."""
+         if fichas_entrada < 0 or tope_salida < 0:
+             raise ValueError("la cota no admite fichas negativas")
+-        return (fichas_entrada * self.entrada + tope_salida * self.salida) / Decimal(1_000_000)
++        por_entrada = max(self.entrada, self.cache_escritura)
++        return (fichas_entrada * por_entrada + tope_salida * self.salida) / Decimal(1_000_000)
+--- a/asistente/tarifas.py
++++ b/asistente/tarifas.py
+@@ -74,7 +74,10 @@ def _precio(modelo: str, datos: dict[str, object]) -> PrecioDeModelo:
+ def cargar_precios(ruta: Path = RUTA_PRECIOS) -> dict[str, PrecioDeModelo]:
+-    modelos = json.loads(ruta.read_text(encoding="utf-8"))["modelos"]
++    archivo = json.loads(ruta.read_text(encoding="utf-8"))
++    modelos = archivo.get("modelos") if isinstance(archivo, dict) else None
++    if not isinstance(modelos, dict):
++        raise TarifaInvalida(f"{ruta.name}: falta «modelos» con la tarifa de cada modelo")
+     return {modelo: _precio(modelo, datos) for modelo, datos in modelos.items()}
+```
+
+**Lo que el árbitro tiene que comprobar:** ningún camino de «armar» llama a `Tarifa.cota`. «Armar» cuida su gasto con
+`Tarifa.costo` y con el tope de 2 USD por sesión, y `estimar_costo` no usa la cota.
+
 ## Rojo esperado en la suite del carril
 
 | Tras | Prueba en rojo | Mensaje | Se arregla con |
