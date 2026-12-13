@@ -16,14 +16,18 @@ El valor de fábrica es «No» (decisión de Eugenio del 2026-12-12: «No, hasta
 
 from __future__ import annotations
 
+import inspect
+
 import pytest
 
+from asistente.cotizaciones import envio
 from asistente.cotizaciones.envio import (
     D2,
     D2_VIGENTE,
     EnvioNegado,
     MotivoDeNoEnvio,
     NombresConocidos,
+    _preparar_envio,
     preparar_envio,
 )
 from asistente.proveedores.base import Adjunto, FinTurno, Mensaje, Turno, Uso
@@ -63,7 +67,7 @@ def test_d2_de_fabrica_es_no():
 
 def test_el_nombre_sembrado_de_la_empresa_no_llega_al_proveedor():
     proveedor = _proveedor(nube=False)
-    mensaje = preparar_envio(COTIZACION, (), proveedor, NOMBRES, d2=D2.NO)
+    mensaje = _preparar_envio(COTIZACION, (), proveedor, NOMBRES, d2=D2.NO)
     assert isinstance(mensaje, Mensaje)
     recibido = _enviar(proveedor, mensaje).casefold()
     for nombre in ("constructora ficticia", "galpón", "modelo", "siete", "ana", "perez", "pérez"):
@@ -94,7 +98,7 @@ def test_el_nombre_mas_largo_gana_y_los_vacios_no_reemplazan_nada():
 )
 def test_un_secreto_no_se_envia(texto):
     proveedor = _proveedor(nube=False)
-    negado = preparar_envio(f"Cemento Bs 10,00\n{texto}", (), proveedor, NOMBRES, d2=D2.SI)
+    negado = _preparar_envio(f"Cemento Bs 10,00\n{texto}", (), proveedor, NOMBRES, d2=D2.SI)
     assert isinstance(negado, EnvioNegado)
     assert negado.motivo is MotivoDeNoEnvio.SECRETO
     assert "sk-" not in negado.mensaje and "BEGIN" not in negado.mensaje
@@ -120,7 +124,7 @@ TABLA_D2 = [
 def test_la_tabla_de_d2(d2, nube, con_imagen, sale):
     proveedor = _proveedor(nube=nube)
     adjuntos = (PNG,) if con_imagen else ()
-    resultado = preparar_envio(COTIZACION, adjuntos, proveedor, NOMBRES, d2=d2)
+    resultado = _preparar_envio(COTIZACION, adjuntos, proveedor, NOMBRES, d2=d2)
     if sale:
         assert isinstance(resultado, Mensaje)
         assert resultado.rol == "usuario" and resultado.adjuntos == adjuntos
@@ -131,7 +135,7 @@ def test_la_tabla_de_d2(d2, nube, con_imagen, sale):
 
 def test_con_d2_solo_texto_una_imagen_no_va_a_la_nube():
     proveedor = _proveedor(nube=True)
-    negado = preparar_envio(COTIZACION, (PNG,), proveedor, NOMBRES, d2=D2.SOLO_TEXTO)
+    negado = _preparar_envio(COTIZACION, (PNG,), proveedor, NOMBRES, d2=D2.SOLO_TEXTO)
     assert isinstance(negado, EnvioNegado)
     assert negado.motivo is MotivoDeNoEnvio.DESTINO_NO_AUTORIZADO
     assert proveedor.recibidos == []
@@ -153,6 +157,60 @@ def test_con_el_valor_de_fabrica_todo_va_al_equipo():
 
 def test_un_adjunto_no_va_a_un_proveedor_que_no_los_admite():
     proveedor = _proveedor(nube=False, admite_adjuntos=False)
-    negado = preparar_envio(COTIZACION, (PNG,), proveedor, NOMBRES, d2=D2.SI)
+    negado = _preparar_envio(COTIZACION, (PNG,), proveedor, NOMBRES, d2=D2.SI)
     assert isinstance(negado, EnvioNegado)
     assert negado.motivo is MotivoDeNoEnvio.PROVEEDOR_SIN_ADJUNTOS
+
+
+def test_la_funcion_publica_no_deja_elegir_d2():
+    """H1 de la revision de seguridad de T6: la defensa no depende del llamador."""
+    assert "d2" not in inspect.signature(preparar_envio).parameters
+    with pytest.raises(TypeError):
+        preparar_envio(COTIZACION, (), _proveedor(nube=True), NOMBRES, d2=D2.SI)  # type: ignore[call-arg]
+
+
+def test_la_funcion_publica_lee_d2_vigente_al_llamarla(monkeypatch):
+    monkeypatch.setattr(envio, "D2_VIGENTE", D2.SOLO_TEXTO)
+    assert isinstance(preparar_envio(COTIZACION, (), _proveedor(nube=True), NOMBRES), Mensaje)
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("Atención: Ana Pe\u0301rez", "Atención: <usuario>"),
+        ("Constructora Ficticia del Llano, C.A. (Galpo\u0301n Modelo Siete)", "<empresa> (<obra>)"),
+    ],
+)
+def test_un_nombre_con_la_tilde_descompuesta_tambien_se_reemplaza(texto, esperado):
+    """H2: el texto con la tilde aparte (NFD) se pasa a NFC antes de reemplazar."""
+    mensaje = preparar_envio(texto, (), _proveedor(nube=False), NOMBRES)
+    assert isinstance(mensaje, Mensaje)
+    assert mensaje.texto == esperado
+
+
+def test_un_nombre_guardado_con_la_tilde_descompuesta_reemplaza_al_texto_compuesto():
+    nombres = NombresConocidos(usuarios=("Ana Pe\u0301rez",))
+    mensaje = preparar_envio("Atención: Ana Pérez", (), _proveedor(nube=False), nombres)
+    assert isinstance(mensaje, Mensaje)
+    assert mensaje.texto == "Atención: <usuario>"
+
+
+#: Claves INVENTADAS, armadas por partes: ninguna es real.
+_GOOGLE = "AIza" + "PRUEBAinventada_" + "0" * 15 + "9876"
+_GOOGLE_AQ = "AQ." + "Ab8PRUEBAinventada" + "x" * 30
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        _GOOGLE,
+        _GOOGLE_AQ,
+        "x-goog-api-key: valorinventado",
+        "sk-ant-\napi03-inventada",
+        "sk - ant - api03-inventada",
+    ],
+)
+def test_una_clave_de_google_o_partida_por_blancos_no_se_envia(texto):
+    """H3: `contiene_secreto` usa la tabla única de `seguridad/formatos_de_clave.py`."""
+    negado = preparar_envio(f"Cemento Bs 10,00\n{texto}", (), _proveedor(nube=False), NOMBRES)
+    assert isinstance(negado, EnvioNegado) and negado.motivo is MotivoDeNoEnvio.SECRETO

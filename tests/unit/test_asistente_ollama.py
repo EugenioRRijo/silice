@@ -223,3 +223,70 @@ def test_plan_b_no_envia_tools_y_describe_el_formato_en_el_sistema():
 def test_extraer_objeto_ignora_corchetes_que_no_son_objeto():
     assert extraer_objeto('[1, 2] {"a": 1}') == {"a": 1}
     assert extraer_objeto("{") is None
+
+
+def test_el_cliente_se_conecta_a_la_ip_comprobada_y_no_vuelve_a_resolver_el_nombre(monkeypatch):
+    """H5 de la revision de seguridad de T6: el rebinding de DNS.
+
+    El nombre resuelve a bucle local al construir el proveedor y despues a una IP externa. El
+    cliente de Ollama y la consulta de la version tienen que ir a la IP ya comprobada.
+    """
+    respuestas = iter([["127.0.0.1"], ["203.0.113.9"], ["203.0.113.9"]])
+    llamadas_al_resolver = []
+
+    def resolver_que_cambia(nombre, puerto):
+        llamadas_al_resolver.append(nombre)
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (d, 0)) for d in next(respuestas)]
+
+    hosts = []
+
+    class ClienteFalso:
+        def __init__(self, host):
+            hosts.append(host)
+
+        def chat(self, **pedido):
+            return SimpleNamespace(message=SimpleNamespace(content="listo", tool_calls=None))
+
+    monkeypatch.setitem(__import__("sys").modules, "ollama", SimpleNamespace(Client=ClienteFalso))
+    urls = []
+
+    class RespuestaFalsa:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def read(self):
+            return b'{"version": "0.35.0"}'
+
+    def urlopen_falso(url, timeout):
+        urls.append(url)
+        return RespuestaFalsa()
+
+    monkeypatch.setattr("urllib.request.urlopen", urlopen_falso)
+    proveedor = ProveedorOllama(
+        "m",
+        anfitrion="http://rebind.ejemplo:11434",
+        version_minima=MINIMA,
+        resolver=resolver_que_cambia,
+    )
+    assert not proveedor.envia_fuera_del_equipo
+    assert proveedor.turno("s", [Mensaje("usuario", "hola")], []).texto == "listo"
+    assert proveedor._version_del_servicio() == "0.35.0"
+    assert hosts == ["http://127.0.0.1:11434"]
+    assert urls == ["http://127.0.0.1:11434/api/version"]
+    assert llamadas_al_resolver == ["rebind.ejemplo"]
+    assert proveedor.anfitrion == "http://rebind.ejemplo:11434"  # lo que se muestra no cambia
+
+
+def test_un_anfitrion_ipv6_de_bucle_local_se_conecta_entre_corchetes(monkeypatch):
+    hosts = []
+    monkeypatch.setitem(
+        __import__("sys").modules, "ollama", SimpleNamespace(Client=lambda host: hosts.append(host))
+    )
+    proveedor = ProveedorOllama(
+        "m", anfitrion="http://localhost:11434", version_minima=MINIMA, resolver=resolvedor("::1")
+    )
+    proveedor._crear_cliente()
+    assert hosts == ["http://[::1]:11434"]

@@ -18,6 +18,8 @@ from seguridad import formatos_de_clave
 RAIZ = Path(__file__).resolve().parents[2]
 GEMINI = "AIza" + "PRUEBA-inventada_" + "0" * 14 + "9876"
 ANTHROPIC = "sk-ant-" + "api03-PRUEBA-inventada-1234"
+#: Clave de Google con el prefijo `AQ.` (revision de seguridad de T6, H3), inventada y por partes.
+GOOGLE_AQ = "AQ." + "Ab8PRUEBA-inventada_" + "x" * 30
 
 
 @pytest.mark.parametrize(
@@ -25,6 +27,8 @@ ANTHROPIC = "sk-ant-" + "api03-PRUEBA-inventada-1234"
     [
         f"usa {GEMINI} aqui",
         f"usa {ANTHROPIC}",
+        f"clave={GOOGLE_AQ}",
+        f"({GOOGLE_AQ})",
         "x-goog-api-key: valorSecreto-e123",
         "-----BEGIN PRIVATE KEY-----",
     ],
@@ -33,7 +37,18 @@ def test_reconoce_cada_formato(texto: str) -> None:
     assert formatos_de_clave.contiene(texto)
 
 
-@pytest.mark.parametrize("texto", ["el ancho es 2,4 m", "AIzacorta", "sk-ant-", ""])
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "el ancho es 2,4 m",
+        "AIzacorta",
+        "sk-ant-",
+        "",
+        "Ver el anexo AQ. de la cotizacion",
+        "AQ.corta",
+        "XAQ." + "Ab8PRUEBA-inventada_" + "x" * 30,
+    ],
+)
 def test_no_confunde_un_texto_comun(texto: str) -> None:
     assert not formatos_de_clave.contiene(texto)
 
@@ -50,10 +65,10 @@ def test_una_clave_de_google_mas_larga_se_tapa_entera() -> None:
     assert tapado == f"clave AIza…{larga[-4:]} fin"
 
 
-#: Unico archivo de produccion que aun guarda su propia lista: esta en `archivos_del_auditor` del
-#: experimento congelado (RS-9) y no se toca sin volver a congelar; queda anotado en la bitacora.
-_CONGELADOS = {"asistente/privacidad.py"}
-_PATRON_DE_FORMATO = re.compile(r"sk-ant-|AIza|goog-api-key|-----BEGIN")
+#: `asistente/privacidad.py` guardaba su propia lista hasta la revision de seguridad de T6 (H3, en
+#: el carril de la capacidad A): desde entonces `contiene_secreto` delega en esta tabla.
+_CONGELADOS: set[str] = set()
+_PATRON_DE_FORMATO = re.compile(r"sk-ant-|AIza|AQ\.|goog-api-key|-----BEGIN")
 
 
 def test_ningun_otro_modulo_de_produccion_compila_su_propio_formato_de_clave() -> None:
