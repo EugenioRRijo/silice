@@ -25,13 +25,13 @@ from adapters.espacio import Espacio
 from aplicacion.hoja import Borrador
 from asistente.catalogo import PartidaVista
 from core.verification.informe import InformeAuditoria
+from seguridad import formatos_de_clave
 
 LIMITE_DE_TEXTO = 80
 TOPE_DE_PARTIDAS = 50
 VERSION_DE_INSTRUCCIONES = "s4-1"
 DELIMITADOR_INICIO = "<<<DATOS_DE_HERRAMIENTA"
 DELIMITADOR_FIN = "FIN_DATOS_DE_HERRAMIENTA>>>"
-MARCAS_DE_SECRETO = ("sk-ant-", "-----BEGIN")
 #: Reglas cuya descripcion lleva montos: se reemplaza por un texto fijo (S4 §8.1; R11-R14 de S1/S2).
 REGLAS_CON_DINERO = frozenset({"R2", "R7", "R11", "R12", "R13", "R14"})
 TEXTO_SIN_MONTOS = "hallazgo con montos omitido; el informe completo esta en la hoja"
@@ -74,7 +74,8 @@ def resultado_para_el_modelo(datos: object) -> str:
 
 
 def contiene_secreto(texto: str) -> bool:
-    return any(marca in texto for marca in MARCAS_DE_SECRETO)
+    """Un secreto de la tabla unica (`seguridad/formatos_de_clave.py`), tambien partido por blancos."""
+    return formatos_de_clave.contiene(texto) or formatos_de_clave.contiene("".join(texto.split()))
 
 
 def _n(valor: Decimal) -> str:

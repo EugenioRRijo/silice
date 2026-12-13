@@ -44,6 +44,11 @@ FORMATOS: tuple[FormatoDeClave, ...] = (
     ),
     FormatoDeClave("clave de Anthropic", re.compile(r"sk-ant-[A-Za-z0-9_\-]+"), "sk-ant-"),
     FormatoDeClave("clave de Google", re.compile(r"AIza[0-9A-Za-z_\-]{35,}"), "AIza"),
+    #: El formato nuevo de las claves de Google (`AQ.` y el valor); no una «AQ.» suelta en un texto
+    #: (revision de seguridad de T6, H3).
+    FormatoDeClave(
+        "clave de Google (AQ.)", re.compile(r"(?<![A-Za-z0-9])AQ\.[A-Za-z0-9_\-]{20,}"), "AQ."
+    ),
     FormatoDeClave(
         "cabecera de Google",
         re.compile(r"(?i)x-goog-api-key[\"']?\s*[:=]\s*[\"']?(?P<valor>[^\s\"',}]+)"),

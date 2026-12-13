@@ -63,7 +63,10 @@ def test_de_aplicacion_asistente_solo_importa_la_hoja_los_errores_y_las_cifras(a
 @pytest.mark.parametrize("archivo", ASISTENTE, ids=ruta)
 def test_asistente_solo_importa_seguridad_secretos_de_seguridad(archivo):
     de_seguridad = {n for n in importaciones(archivo) if _raiz(n) == "seguridad"}
-    assert de_seguridad <= {"seguridad", "seguridad.secretos"}, (ruta(archivo), de_seguridad)
+    assert de_seguridad <= {"seguridad", "seguridad.secretos", "seguridad.formatos_de_clave"}, (
+        ruta(archivo),
+        de_seguridad,
+    )
 
 
 @pytest.mark.parametrize("archivo", ASISTENTE, ids=ruta)
