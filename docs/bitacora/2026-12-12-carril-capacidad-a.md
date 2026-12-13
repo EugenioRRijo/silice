@@ -54,6 +54,50 @@ Diff literal de T3 en los congelados:
   `caso_0025_ia_capacidad`; la nota del 2026-12-12 en su §3.4 da el nombre real.
 - Las pruebas.
 
+## T5 (RF-227): el validador puro y la tabla de monedas
+
+**Uniones previas (2026-12-12).** T5 usa `cifras_en` de T1 y el esquema de T4, que aún no están en `main`. Se unieron
+al carril con `git merge --no-ff`, sin conflictos:
+- `origin/feature/capacidad-a-t1` (PR #234), en `35343609`;
+- `origin/feature/capacidad-a-t4` (PR #236), en `4c1d6b50`.
+
+Al fusionar el carril, los PR #234 y #236 quedan contenidos en él.
+
+| Tarea | Commit | Archivo congelado | Por qué | Diff mínimo |
+|---|---|---|---|---|
+| T5 (RF-227) | `3f05ad06` | `asistente/validacion.py` | Las cuatro causas nuevas de la §3.6, en el catálogo cerrado `Causa` | +4 líneas (52-55) al final de `Causa`. No cambia `_rechazar_pydantic` ni ninguna capa de «armar» |
+
+Diff literal de T5 en el congelado:
+
+```diff
+--- a/asistente/validacion.py
++++ b/asistente/validacion.py
+@@ -49,6 +49,10 @@ class Causa(StrEnum):
+     NUMERO_AUSENTE_DE_LA_CITA = "numero_ausente_de_la_cita"
+     FILA_NO_CONSTRUIBLE = "fila_no_construible"
+     NOTAS_CON_MONTOS = "notas_con_montos"
++    PRECIO_NO_POSITIVO = "precio_no_positivo"
++    MONEDA_SIN_CITA = "moneda_sin_cita"
++    MONEDA_CONTRADICE_LA_CITA = "moneda_contradice_la_cita"
++    LINEA_REPETIDA = "linea_repetida"
+```
+
+**Lo que el árbitro tiene que comprobar en T5:**
+- Ningún camino de «armar con IA» ni del auditor produce las causas nuevas. Solo las produce
+  `asistente/cotizaciones/validacion.py`, y el esquema de T4 las nombra en sus errores.
+- `validar_llamada` y `_rechazar_pydantic` no cambian. El validador de A traduce aparte los errores del esquema que
+  ya traen el nombre de su causa, en `_rechazo_del_esquema`.
+
+**Fuera de los congelados, en T5:**
+- `asistente/cotizaciones/validacion.py`, con `validar_lectura`, y `asistente/cotizaciones/monedas.py`, con `MARCAS` y
+  `monedas_en`.
+- Los guiones de `tests/fixtures/asistente/grabaciones/cotizaciones/`. Dos de ellos van con su texto construido:
+  `orden_inyectada.txt` y `miles_con_espacio.txt`.
+- Las pruebas `tests/unit/test_asistente_cotizaciones_validacion.py` y
+  `tests/unit/test_asistente_cotizaciones_monedas.py`. El ERS las llamaba `test_cotizaciones_validacion.py`; se
+  siguió el nombre que eligió T4, `test_asistente_cotizaciones_esquema.py`.
+- Las notas fechadas de la §3.6: la defensa de «miles con espacio», la línea recortada y la firma.
+
 ## Rojo esperado en la suite del carril
 
 | Tras | Prueba en rojo | Mensaje | Se arregla con |
