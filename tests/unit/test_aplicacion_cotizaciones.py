@@ -582,8 +582,8 @@ def test_la_guardia_de_la_unica_puerta_ve_un_alias(tmp_path):
 def test_en_toda_la_produccion_la_tabla_y_su_registro_tienen_su_lista_cerrada():
     """H1 de la revisión de T8: en ningún paquete de producción hay otra puerta al estudio de
     mercado. `registrar_observacion` (también con alias o como atributo) solo la usan teclear (la
-    ruta), la compra recibida y la aceptación (su módulo solo la define); `ObservacionDeMercado(` y el texto
-    `mp_observacion`, solo donde vive la tabla."""
+    ruta), la compra recibida y la aceptación (su módulo solo la define);
+    `ObservacionDeMercado(` y el texto `mp_observacion`, solo donde vive la tabla."""
     produccion = [a for paquete in PRODUCCION for a in archivos(paquete)]
     assert len({ruta(a).split("/")[0] for a in produccion}) == len(PRODUCCION)
     usan = {ruta(a) for a in produccion if _nombra(a, "registrar_observacion")}

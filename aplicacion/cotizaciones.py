@@ -3,7 +3,7 @@
 La aceptación de una persona es **la única puerta** por la que un precio leído por la IA entra al
 estudio de mercado y, de ahí, al cálculo (ADR 13): `aceptar_propuesta` registra la observación con
 `registrar_observacion`, la misma función y la misma validación que al teclear, y no hay otro
-camino de una propuesta a `mp_observacion`.
+camino de una propuesta a la tabla de observaciones.
 
 **Una sola transacción**, que esta función confirma (§3.8, paso 4):
 1. lee la propuesta: de una sesión con `capacidad="cotizaciones"`, de tipo `observacion_precio` y
@@ -17,8 +17,17 @@ camino de una propuesta a `mp_observacion`.
 `aceptada` si precio, moneda y fecha son los propuestos (el precio se compara leído con
 `cifra_escrita`); `editada` si alguno cambió (§3.3). Elegir el insumo no es editar, ni cambiar la
 nota, ni poner fecha a una cotización que no la traía. Lo propuesto queda en `ia_propuestas.filas`
-y lo que entró, en `mp_observacion`. `rechazar_propuesta` marca `rechazada` con la misma guarda y
-no escribe en `mp_observacion`.
+y lo que entró, en la observación. `rechazar_propuesta` marca `rechazada` con la misma guarda y no
+registra ninguna observación.
+
+**La sesión es la de escritura** (`BEGIN IMMEDIATE`, `SesionDeEscrituraDep` en la API) y **llega
+limpia**: estas funciones confirman o deshacen TODO lo que la sesión traiga, no solo lo suyo (H3 de
+la revisión de T8). Con la sesión diferida, una segunda aceptación simultánea leería una foto vieja
+y SQLite rechazaría su escritura (`SQLITE_BUSY_SNAPSHOT`): un 503 en lugar del 409 (H2).
+
+**La nota** es la de la cotización; si la persona escribe la suya, la de la cotización se anexa
+detrás (H5): lo que declara la cotización (tasa, IVA, flete…) no se pierde. La propia va entera (si
+pasa del largo, se rechaza como al teclear) y lo anexado se recorta con «…» para caber.
 
 **La tasa declarada es un dato** (§3.7, RF-228): va en la `nota` y ningún cálculo la lee; la
 conversión es la del BCV del día de la observación. `aviso_de_tasa` la compara con la del BCV y
@@ -31,6 +40,7 @@ a RP9-3 en `docs/arquitectura.md`).
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -41,7 +51,7 @@ from sqlalchemy.orm import Session
 
 from aplicacion.cifras import cifra_escrita, texto_de_cifra
 from aplicacion.hoja import PREFIJO_ORIGEN_IA
-from aplicacion.mercado import NoExiste, registrar_observacion, sin_tasa_del
+from aplicacion.mercado import LARGO_NOTA, NoExiste, registrar_observacion, sin_tasa_del
 from aplicacion.tasa_del_dia import SinTasaDelDia, tasa_del_dia
 from asistente import registro as registro_ia
 
@@ -65,6 +75,7 @@ TOLERANCIA_DE_TASA: Final = Decimal("0.01")
 ACEPTADA: Final = "aceptada"
 EDITADA: Final = "editada"
 RECHAZADA: Final = "rechazada"
+_LOG = logging.getLogger(__name__)
 
 
 class YaDecidida(ValueError):  # noqa: N818 (identificadores en español, NORMAS.md §3)
@@ -173,12 +184,36 @@ def nota_de_la_cotizacion(linea: dict[str, Any]) -> str:
     return texto[:1].upper() + texto[1:]
 
 
+def _nota(de_la_cotizacion: str, propia: str | None) -> str:
+    """La propia y, detrás, la de la cotización, recortada con «…» para no pasar de `LARGO_NOTA`
+    (H5). Sin propia (o en blanco), la de la cotización."""
+    propia = (propia or "").strip()
+    if not propia or not de_la_cotizacion:
+        return propia or de_la_cotizacion
+    separador = " " if propia[-1] in ".;:!?…" else ". "
+    nota = f"{propia}{separador}{de_la_cotizacion}"
+    if len(nota) <= LARGO_NOTA:
+        return nota
+    if len(propia) + len(separador) + 1 >= LARGO_NOTA:
+        return propia  # no cabe nada de lo anexado; si la propia pasa del largo, se rechaza
+    return nota[: LARGO_NOTA - 1] + "…"
+
+
 def aviso_de_tasa(sesion: Session, tasa_declarada: str | None, fecha: date) -> str | None:
     """El aviso de la tasa que declara la cotización (§3.7, RF-228), comparada con la del BCV de
     `fecha` (la de la cotización o, si no trae, la de la observación): `None` sin tasa declarada o
-    dentro de la tolerancia. Solo lee; nunca bloquea."""
+    dentro de la tolerancia. Solo lee; nunca bloquea: un fallo inesperado deja la traza en el
+    registro y da `None`, para que el aviso no deshaga una aceptación (H6 de la revisión de T8)."""
     if tasa_declarada is None:
         return None
+    try:
+        return _aviso(sesion, tasa_declarada, fecha)
+    except Exception:  # noqa: BLE001 (el aviso es informativo: no tumba lo que acompaña)
+        _LOG.warning("no se pudo armar el aviso de la tasa declarada", exc_info=True)
+        return None
+
+
+def _aviso(sesion: Session, tasa_declarada: str, fecha: date) -> str | None:
     declarada = cifra_escrita(tasa_declarada)
     try:
         oficial = tasa_del_dia(sesion, fecha, "Bs").valor
@@ -207,7 +242,7 @@ def aceptar_propuesta(
     nada escrito."""
     try:
         linea = _linea_pendiente(sesion, sesion_ia, propuesta)
-        nota = nota_de_la_cotizacion(linea) if decidido.nota is None else decidido.nota
+        nota = _nota(nota_de_la_cotizacion(linea), decidido.nota)
         ident = registrar_observacion(
             sesion,
             lado="compra",
@@ -238,7 +273,7 @@ def rechazar_propuesta(
     sesion: Session, *, sesion_ia: int, propuesta: str, responsable: str, ahora: datetime
 ) -> str:
     """Marca la propuesta `rechazada` (con la misma guarda que aceptar) y confirma; no escribe en
-    `mp_observacion`. Devuelve el estado."""
+    estudio de mercado. Devuelve el estado."""
     try:
         _linea_pendiente(sesion, sesion_ia, propuesta)
         _marcar(sesion, sesion_ia, propuesta, RECHAZADA, responsable, ahora)

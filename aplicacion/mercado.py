@@ -128,7 +128,8 @@ RAZON_POR_ENCIMA = "Primer cuartil del mercado, igual o por encima de su costo."
 RAZON_POR_DEBAJO = "La competencia cobra menos que su costo: se propone su costo."
 FUENTE_DEL_PRECIO = "Estudio de mercado"
 _LARGO_FUENTE = 200
-_LARGO_NOTA = 500
+#: El largo de la nota de una observación (`ObservacionDeMercado.nota`).
+LARGO_NOTA = 500
 _LARGO_RESPONSABLE = 200
 #: Largo de `mp_precio_objetivo.observaciones` (los ids en JSON).
 _LARGO_CITAS = 400
@@ -298,7 +299,7 @@ def registrar_observacion(
     fuente = _texto_acotado(fuente, _LARGO_FUENTE, "fuente")
     if not fuente:
         raise ReglaDeMercado("Escriba de dónde sale el precio (la fuente).")
-    nota = _texto_acotado(nota, _LARGO_NOTA, "nota")
+    nota = _texto_acotado(nota, LARGO_NOTA, "nota")
     valor = _precio_positivo(precio)
     if fecha > ahora.date():
         raise ReglaDeMercado("La fecha de la observación no puede ser posterior a hoy.")
