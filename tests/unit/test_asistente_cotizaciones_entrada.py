@@ -56,7 +56,7 @@ def test_una_imagen_se_reconoce_por_su_firma_y_viaja_entera(datos: bytes, format
         b" %PDF-1.4",  # la firma no está al principio
         b"\x89PNG\r\n",  # la firma de PNG a medias
         b"\xff\xd8",
-        "Cemento gris USD 10,00".encode(),
+        b"Cemento gris USD 10,00",
     ],
 )
 def test_lo_que_no_empieza_con_una_firma_admitida_se_rechaza(datos: bytes):

@@ -62,6 +62,8 @@ def fecha_iso(texto: str) -> str:
 #: El tope de texto de una cotización (§3.11): el de la transcripción del modelo y el del texto
 #: propio que valida `asistente/cotizaciones/validacion.py`. Un solo número.
 CARACTERES_DEL_DOCUMENTO: Final = 20_000
+#: Las líneas y los ilegibles que admite una lectura (§3.11, RNF-32).
+LINEAS_DE_LA_LECTURA: Final = 60
 
 Moneda = Literal["Bs", "USD"]
 Fragmento = Annotated[str, StringConstraints(min_length=1, max_length=300)]
@@ -116,8 +118,8 @@ class LecturaDeCotizacion(_Estricto):
 
     #: Solo de una imagen o de un PDF sin capa de texto: contra ella se comprueban las citas.
     transcripcion: Annotated[str, StringConstraints(max_length=CARACTERES_DEL_DOCUMENTO)] | None
-    lineas: Annotated[list[dict[str, object]], Field(max_length=60)]
-    ilegibles: Annotated[list[Ilegible], Field(max_length=60)]
+    lineas: Annotated[list[dict[str, object]], Field(max_length=LINEAS_DE_LA_LECTURA)]
+    ilegibles: Annotated[list[Ilegible], Field(max_length=LINEAS_DE_LA_LECTURA)]
 
 
 def esquema_de_la_herramienta() -> dict[str, object]:

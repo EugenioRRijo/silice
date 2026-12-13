@@ -59,6 +59,7 @@ from asistente.cotizaciones.envio import (
 )
 from asistente.cotizaciones.esquema import (
     CARACTERES_DEL_DOCUMENTO,
+    LINEAS_DE_LA_LECTURA,
     Ilegible,
     LineaDeCotizacion,
     esquema_de_la_herramienta,
@@ -102,8 +103,11 @@ __all__ = [
     "ResultadoLectura",
     "TopesDeLectura",
     "estado_de",
+    "fin_de",
     "leer_cotizacion",
+    "negativa",
     "nombres_conocidos",
+    "tope_mensual_alcanzado",
 ]
 
 #: Las instrucciones al modelo, en su archivo propio y versionado (§3.13); su huella va al pedido.
@@ -165,7 +169,8 @@ class Documento:
 @dataclass(frozen=True, slots=True)
 class TopesDeLectura:
     """Los topes de la §3.11, aceptados por Eugenio el 2026-12-02 (P2 y P3; RNF-32). Las 60
-    líneas son el `max_length` del esquema (`LecturaDeCotizacion.lineas`)."""
+    líneas son el `max_length` del esquema (`LecturaDeCotizacion.lineas`): aquí solo se informan
+    (la disponibilidad de la API, T9)."""
 
     fichas_de_salida: int = 4_096
     segundos: int = 90
@@ -174,6 +179,7 @@ class TopesDeLectura:
     bytes: int = 10 * 1024 * 1024
     paginas: int = 5
     caracteres: int = CARACTERES_DEL_DOCUMENTO
+    lineas: int = LINEAS_DE_LA_LECTURA
 
     def registrados(self) -> dict[str, object]:
         """Los que se anotan en `ia_sesiones.topes`."""
@@ -227,6 +233,9 @@ class EstadoLectura(StrEnum):
     COMPLETA = "completa"
     INCOMPLETA = "incompleta"
     FALLIDA = "fallida"
+    #: Una sesión sin motivo de fin, vista desde el registro (`consulta.py`); `leer_cotizacion`
+    #: nunca la devuelve.
+    EN_CURSO = "en_curso"
 
 
 #: Los motivos de fin de una lectura, su estado (§3.3) y su mensaje para la persona.
@@ -259,6 +268,12 @@ def estado_de(motivo: MotivoFin) -> EstadoLectura | None:
     """El estado de una lectura que terminó por `motivo`; `None` si no es un motivo de lectura."""
     fin = _FINES.get(motivo)
     return None if fin is None else fin[0]
+
+
+def fin_de(motivo: MotivoFin) -> tuple[EstadoLectura, str] | None:
+    """El estado y el mensaje para la persona de una lectura que terminó por `motivo` (los mismos
+    que da `leer_cotizacion`); `None` si no es un motivo de lectura."""
+    return _FINES.get(motivo)
 
 
 @dataclass(frozen=True, slots=True)
@@ -301,21 +316,27 @@ def nombres_conocidos(caso: Connection, instalacion: Connection) -> NombresConoc
     )
 
 
-def _negada(motivo: MotivoDeNegativa) -> LecturaNegada:
+def negativa(motivo: MotivoDeNegativa) -> LecturaNegada:
+    """La negativa de `motivo` con su mensaje para la persona."""
     return LecturaNegada(motivo, _NEGATIVAS[motivo])
+
+
+def tope_mensual_alcanzado(gastado: Decimal, topes: TopesDeLectura = TOPES) -> bool:
+    """RNF-32: el tope mensual se cumple al llegar (lo gastado en el tope o por encima)."""
+    return gastado >= topes.mensual
 
 
 def _al_recibir(
     documento: Documento, gastado: Decimal, topes: TopesDeLectura
 ) -> LecturaNegada | None:
-    if gastado >= topes.mensual:
-        return _negada(MotivoDeNegativa.TOPE_MENSUAL)
+    if tope_mensual_alcanzado(gastado, topes):
+        return negativa(MotivoDeNegativa.TOPE_MENSUAL)
     if len(documento.datos) > topes.bytes:
-        return _negada(MotivoDeNegativa.DOCUMENTO_GRANDE)
+        return negativa(MotivoDeNegativa.DOCUMENTO_GRANDE)
     if documento.formato is Formato.PDF and documento.paginas > topes.paginas:
-        return _negada(MotivoDeNegativa.DEMASIADAS_PAGINAS)
+        return negativa(MotivoDeNegativa.DEMASIADAS_PAGINAS)
     if documento.texto is not None and len(documento.texto) > topes.caracteres:
-        return _negada(MotivoDeNegativa.DEMASIADOS_CARACTERES)
+        return negativa(MotivoDeNegativa.DEMASIADOS_CARACTERES)
     return None
 
 
@@ -475,13 +496,13 @@ def leer_cotizacion(
     enviado = preparado.texto
     if documento.texto is not None and not enviado.strip():
         # H1: se mira lo que se enviaría, ya saneado («​​​» o un PDF en blanco no se pagan).
-        return _negada(MotivoDeNegativa.DOCUMENTO_VACIO)
+        return negativa(MotivoDeNegativa.DOCUMENTO_VACIO)
     if len(enviado) > topes.caracteres:
-        return _negada(MotivoDeNegativa.DEMASIADOS_CARACTERES)
+        return negativa(MotivoDeNegativa.DEMASIADOS_CARACTERES)
     mensaje = Mensaje("usuario", delimitar(enviado) if enviado else "", adjuntos=preparado.adjuntos)
     fichas = fichas_de_entrada_cota(INSTRUCCIONES, (mensaje,), (HERRAMIENTA_DE_LECTURA,))
     if tarifa.cota(fichas, topes.fichas_de_salida) > topes.costo:
-        return _negada(MotivoDeNegativa.COSTO_ESTIMADO)
+        return negativa(MotivoDeNegativa.COSTO_ESTIMADO)
 
     sesion = registro.iniciar(
         capacidad=CapacidadIA.COTIZACIONES,

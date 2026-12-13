@@ -65,7 +65,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 
-from api.dependencias import USUARIO_API, SesionDeEscrituraDep, SesionDep
+from api.dependencias import SesionDeEscrituraDep, SesionDep, responsable_de
 from api.esquemas_corte import EquivalenciaRespuesta, equivalencia_a_respuesta
 from api.presentacion import exacto, exacto_o_nada, monto, monto_o_nada
 from api.sesion_web import ahora, exigir_clave_o_sesion
@@ -295,10 +295,6 @@ class ObjetivosRespuesta(BaseModel):
 # --- traducción de errores ----------------------------------------------------------------------
 
 
-def _responsable(activa: SesionActiva | None) -> str:
-    return USUARIO_API if activa is None else activa.usuario
-
-
 def _traducir[T](hacer: Callable[[], T]) -> T:
     """Corre `hacer` y lleva cada error de la lógica a su código HTTP (sin SQL ni rutas)."""
     try:
@@ -512,7 +508,7 @@ def registrar(sesion: SesionDeEscrituraDep, datos: ObservacionNueva, activa: Act
             fecha=datos.fecha,
             precio=datos.precio,
             nota=datos.nota,
-            responsable=_responsable(activa),
+            responsable=responsable_de(activa),
             ahora=ahora(),
             moneda=datos.moneda,
         )
@@ -534,7 +530,7 @@ def anular(
 
     def escribir() -> int:
         contra = anular_observacion(
-            sesion, observacion_id, responsable=_responsable(activa), ahora=ahora()
+            sesion, observacion_id, responsable=responsable_de(activa), ahora=ahora()
         )
         sesion.commit()
         return contra
@@ -552,7 +548,7 @@ def usar_compra(
 
     def escribir() -> UsarCompraRespuesta:
         momento = ahora()
-        responsable = _responsable(activa)
+        responsable = responsable_de(activa)
         lista = usar_precio_de_compra(
             sesion,
             codigo,
@@ -603,7 +599,7 @@ def usar_cobro(
             codigo,
             datos.precio,
             observaciones=datos.observaciones,
-            responsable=_responsable(activa),
+            responsable=responsable_de(activa),
             ahora=ahora(),
         )
         respuesta = ObjetivoRespuesta(

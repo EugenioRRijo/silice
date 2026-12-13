@@ -53,6 +53,7 @@ __all__ = [
     "NombresConocidos",
     "preparar_envio",
     "puede_leer_cotizaciones",
+    "puede_recibir_adjuntos",
 ]
 
 
@@ -171,6 +172,14 @@ def puede_leer_cotizaciones(proveedor: ProveedorIA) -> bool:
     """Si D2, la vigente, deja que `proveedor` lea el texto de una cotización (para la fábrica)."""
     return _destino_autorizado(
         D2_VIGENTE, fuera_del_equipo=proveedor.envia_fuera_del_equipo, con_adjuntos=False
+    )
+
+
+def puede_recibir_adjuntos(proveedor: ProveedorIA) -> bool:
+    """Si `proveedor` lee una imagen o un PDF sin capa de texto con la D2 vigente: los admite y D2
+    deja que el adjunto vaya a donde está (para la disponibilidad de la lectura, T9)."""
+    return proveedor.admite_adjuntos and _destino_autorizado(
+        D2_VIGENTE, fuera_del_equipo=proveedor.envia_fuera_del_equipo, con_adjuntos=True
     )
 
 

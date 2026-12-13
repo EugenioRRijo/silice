@@ -16,6 +16,8 @@ from asistente.proveedores.ollama_local import ProveedorOllama
 from asistente.registro import CapacidadIA
 
 Oferta = tuple[ProveedorIA | None, str]
+APAGADO = "El asistente esta apagado: lo activa el administrador de la instalacion."
+SIN_MODELO_LOCAL = "No hay un modelo local configurado."
 #: Por que no se ofrece un proveedor para leer cotizaciones con D2 = «No» (RNF-33).
 NO_AUTORIZADO = (
     "La empresa no autorizo que sus cotizaciones salgan del equipo (D2 = «No»): "
@@ -38,8 +40,7 @@ def proveedores(
     La capacidad es obligatoria para que la defensa no dependa de quien llama.
     """
     if not configuracion.activo:
-        motivo = "El asistente esta apagado: lo activa el administrador de la instalacion."
-        return {n: (None, motivo) for n in ("claude", "ollama")}
+        return {n: (None, APAGADO) for n in ("claude", "ollama")}
     ofertas: dict[str, Oferta] = {}
     claude = ProveedorClaude(
         clave.vigente if clave is not None else None, modelo=configuracion.modelo_claude
@@ -54,7 +55,7 @@ def proveedores(
         )
         ofertas["ollama"] = _oferta(local, capacidad)
     else:
-        ofertas["ollama"] = (None, "No hay un modelo local configurado.")
+        ofertas["ollama"] = (None, SIN_MODELO_LOCAL)
     return ofertas
 
 

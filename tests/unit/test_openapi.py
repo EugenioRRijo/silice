@@ -165,6 +165,10 @@ def test_el_contrato_de_las_cotizaciones():
         "aviso_de_tasa",
     }
     planos = json.dumps(
-        {n: v for n, v in componentes.items() if n.startswith(("Lectura", "Propuesta", "Cotizacion"))}
+        {
+            n: v
+            for n, v in componentes.items()
+            if n.startswith(("Lectura", "Propuesta", "Cotizacion"))
+        }
     )
     assert "costo" not in planos

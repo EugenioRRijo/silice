@@ -1,11 +1,11 @@
-"""`/v1/cotizaciones`: leer una cotización con IA y decidir cada propuesta (capacidad A, §3.12, ADR 18;
-RF-226 a RF-229, RNF-31 y RNF-32; tarea T9).
+"""`/v1/cotizaciones`: leer una cotización con IA y decidir cada propuesta (capacidad A, §3.12,
+ADR 18; RF-226 a RF-229, RNF-31 y RNF-32; tarea T9).
 
 Contrato (todas con `EDITAR_HOJA`: arma o la clave de API; revisa recibe 403; `Cache-Control:
 no-store` en toda respuesta; ninguna lleva costo):
 
-- `GET /v1/cotizaciones/lectura/disponible` → 200 `{disponible, categoria, motivo, proveedor, modelo,
-  envia_fuera_del_equipo, destino, formatos, topes}`.
+- `GET /v1/cotizaciones/lectura/disponible` → 200 `{disponible, categoria, motivo, proveedor,
+  modelo, envia_fuera_del_equipo, destino, formatos, topes}`.
 - `POST /v1/cotizaciones/lecturas` (multipart: `texto` o `archivo`, uno solo) → 201 la lectura; 422
   sin entrada o con las dos, por el formato real del archivo, el tamaño, las páginas, un secreto o
   el costo estimado; 503 `{detalle, categoria}` sin IA, con el tope mensual alcanzado o si el
@@ -214,7 +214,9 @@ def _linea(**cambios: Any) -> dict[str, Any]:
 def _leer(ana, *, texto: str | None = None, archivo: bytes | None = None, nombre: str = "c.pdf"):
     navegador, cabeceras = ana
     datos = {} if texto is None else {"texto": texto}
-    archivos = None if archivo is None else {"archivo": (nombre, archivo, "application/octet-stream")}
+    archivos = (
+        None if archivo is None else {"archivo": (nombre, archivo, "application/octet-stream")}
+    )
     return navegador.post(f"{RUTA}/lecturas", data=datos, files=archivos, headers=cabeceras)
 
 

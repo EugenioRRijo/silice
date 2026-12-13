@@ -34,7 +34,7 @@ import json
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -87,8 +87,7 @@ class LoDecidido:
 @dataclass(frozen=True, slots=True)
 class Aceptada:
     observacion_id: int
-    #: `aceptada` o `editada`.
-    estado: str
+    estado: Literal["aceptada", "editada"]
     #: El aviso de la tasa declarada (RF-228), o `None`.
     aviso_de_tasa: str | None
 
@@ -133,7 +132,9 @@ def _marcar(
         )
 
 
-def _estado_al_aceptar(linea: dict[str, Any], decidido: LoDecidido) -> str:
+def _estado_al_aceptar(
+    linea: dict[str, Any], decidido: LoDecidido
+) -> Literal["aceptada", "editada"]:
     cambio_el_precio = cifra_escrita(decidido.precio) != cifra_escrita(linea["precio"])
     cambio_la_fecha = linea["fecha"] is not None and decidido.fecha != date.fromisoformat(
         linea["fecha"]

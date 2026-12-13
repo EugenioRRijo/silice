@@ -70,6 +70,7 @@ __all__ = [
     "PdfSimple",
     "RenglonPdf",
     "TotalesImpresos",
+    "capa_de_texto",
     "cotejar_con_libro",
     "leer_pdf_simple",
     "leer_totales_impresos",
@@ -168,6 +169,19 @@ def _abrir(datos: bytes, nombre: str) -> Iterator[Any]:
         raise ArchivoRechazado(_PDF_ILEGIBLE.format(nombre=nombre)) from exc
     finally:
         doc.close()
+
+
+def capa_de_texto(datos: bytes, nombre: str, *, paginas_maximas: int) -> tuple[str | None, int]:
+    """El texto de un PDF, página tras página, y su número de páginas, con las defensas de
+    `_abrir` (`ArchivoRechazado` si no se debe abrir o falla al leerse). Con más de
+    `paginas_maximas` no lee ninguna página: `(None, páginas)`. La usa la lectura de cotizaciones
+    (capacidad A, T9), que lee en el equipo la capa de texto de un PDF."""
+    with _abrir(datos, nombre) as doc:
+        paginas = len(doc.pages)
+        if paginas > paginas_maximas:
+            return None, paginas
+        texto = "\n".join(pagina.extract_text() or "" for pagina in doc.pages)
+    return texto, paginas
 
 
 def leer_pdf_simple(datos: bytes, nombre: str) -> PdfSimple:
