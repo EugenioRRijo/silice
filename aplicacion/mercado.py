@@ -11,7 +11,8 @@ Diseño de montar un presupuesto §5.1 y §10, con las decisiones que Eugenio ra
   ese día queda fuera de las cifras con «sin tasa del BCV del dd/mm/aaaa» y se cuenta aparte
   (`sin_tasa`). La observación original no se toca: se convierte al leer (la tasa queda en los
   índices, y la equivalencia reconstruye la cuenta). El precio tecleado se lee con `cifra_escrita`
-  (coma decimal, punto de miles).
+  (coma decimal, punto de miles), y se registra en Bs o en USD aunque la carpeta tenga la otra
+  (RF-230, T2 de la capacidad A); sin moneda, en la de la carpeta.
 - Ventana: las observaciones con `hoy − dias <= fecha <= hoy` (90 días por omisión, cambiable).
 - Cuartiles como `CUARTIL.INC` de Excel (interpolación lineal tipo 7): sobre los precios ordenados,
   posición `(n − 1)·p`. Las cifras de `Estadisticas` son **exactas**; se muestran en céntimos con
@@ -68,6 +69,7 @@ from core import models
 from core.budget.edicion import version_vigente
 from core.catalog import Catalogo
 from core.catalog.errores import CatalogoIncompleto
+from core.catalog.moneda import MONEDAS
 from core.contracts.apu import ParametrosCosto
 from core.costing import calcular_apu
 
@@ -78,6 +80,7 @@ __all__ = [
     "DIAS_POR_OMISION",
     "FUENTES",
     "LADOS",
+    "MENSAJE_MONEDA",
     "MENSAJE_OBSERVACION_AJENA",
     "MENSAJE_SIN_MONEDA",
     "CarpetaSinMoneda",
@@ -116,6 +119,8 @@ MENSAJE_SIN_MONEDA = (
     "Esta carpeta de trabajo aún no tiene moneda: declárela o cree su lista para armar antes de "
     "estudiar el mercado."
 )
+#: RF-230: la moneda de una observación es una de `MONEDAS` (las del núcleo).
+MENSAJE_MONEDA = "La moneda del precio es Bs o USD."
 MENSAJE_OBSERVACION_AJENA = (
     "La observación elegida no es un precio vigente de este insumo o partida."
 )
@@ -272,14 +277,17 @@ def registrar_observacion(
     nota: str,
     responsable: str,
     ahora: datetime,
+    moneda: str | None = None,
 ) -> int:
     """Anota un precio visto en el mercado y devuelve su `id`.
 
     `precio` es el texto tal como lo tecleó la persona (`CifraInvalida` si no sigue la regla) y
-    debe ser mayor que cero; la moneda es la de la carpeta (`CarpetaSinMoneda` si no la tiene).
-    `codigo` es un insumo de la carpeta (compra) o una partida de su catálogo (cobro): si no,
-    `NoExiste`. La fecha no puede ser posterior a `ahora`. `ValueError` con el mensaje para la
-    persona en lo demás. No confirma."""
+    debe ser mayor que cero. `moneda` es la del precio: `None` es la de la carpeta; si no, una de
+    `MONEDAS` (Bs o USD), aunque la carpeta tenga la otra, y otra cualquiera es `ReglaDeMercado`
+    (RF-230). Se guarda tal cual: la de otra moneda se cita convertida al leer, con la tasa del BCV
+    de su día. La carpeta tiene que tener moneda (`CarpetaSinMoneda`). `codigo` es un insumo de la
+    carpeta (compra) o una partida de su catálogo (cobro): si no, `NoExiste`. La fecha no puede ser
+    posterior a `ahora`. `ValueError` con el mensaje para la persona en lo demás. No confirma."""
     _exigir_lado(lado)
     if fuente_tipo not in FUENTES:
         raise ValueError(
@@ -294,7 +302,10 @@ def registrar_observacion(
     valor = _precio_positivo(precio)
     if fecha > ahora.date():
         raise ReglaDeMercado("La fecha de la observación no puede ser posterior a hoy.")
-    moneda = _exigir_moneda(sesion, ahora.date())
+    if moneda is not None and moneda not in MONEDAS:
+        raise ReglaDeMercado(MENSAJE_MONEDA)
+    de_la_carpeta = _exigir_moneda(sesion, ahora.date())
+    moneda = de_la_carpeta if moneda is None else moneda
     codigo = exigir_codigo(sesion, lado, codigo)
     fila = ObservacionDeMercado(
         lado=lado,

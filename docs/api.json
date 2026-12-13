@@ -12940,7 +12940,7 @@
           "mercado"
         ],
         "summary": "Registrar",
-        "description": "Anota un precio visto en el mercado (en la moneda de la carpeta).",
+        "description": "Anota un precio visto en el mercado, en Bs o en USD (sin moneda, la de la carpeta).",
         "operationId": "registrar_v1_mercado_observaciones_post",
         "requestBody": {
           "content": {
@@ -26648,6 +26648,22 @@
             "type": "string",
             "maxLength": 60,
             "title": "Precio"
+          },
+          "moneda": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Bs",
+                  "USD"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moneda",
+            "description": "La moneda del precio (RF-230); sin ella, la de la carpeta de trabajo"
           },
           "nota": {
             "type": "string",

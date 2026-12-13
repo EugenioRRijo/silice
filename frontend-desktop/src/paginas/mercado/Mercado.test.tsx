@@ -501,6 +501,7 @@ describe("Estudio de mercado", () => {
           fuente: "Ferretería Demo, C.A.",
           fecha: "2026-10-21",
           precio: "1.234,50",
+          moneda: "Bs",
           nota: "Pago a 30 días",
         },
       },
@@ -508,6 +509,31 @@ describe("Estudio de mercado", () => {
     expect(llamadas("GET", /\/v1\/mercado\/compra\/CEM-GRIS\?/)).toHaveLength(2);
     expect(within(formulario).getByRole("textbox", { name: "Fuente" })).toHaveValue("");
     expect(formulariosSucios()).toEqual([]);
+  });
+
+  test("la moneda del precio está a la vista, arranca en la de la carpeta y una en USD se envía en USD (RF-230)", async () => {
+    const u = userEvent.setup();
+    responder("POST", /^\/v1\/mercado\/observaciones$/, () => json({ id: 8 }, 201));
+    montar();
+    await elegirInsumo(u);
+    const formulario = screen.getByRole("form", { name: "Anotar una observación" });
+    // Carbon arma el grupo como `fieldset` con su `legend`: un grupo con nombre.
+    const grupo = within(formulario).getByRole("group", { name: "Moneda del precio" });
+    expect(within(grupo).getByRole("radio", { name: "Bolívares (Bs)" })).toBeChecked();
+    // En la moneda de la carpeta no hay nada que explicar.
+    expect(within(formulario).queryByText(/con la tasa del BCV/)).toBeNull();
+    await u.click(within(grupo).getByRole("radio", { name: "Dólares (USD)" }));
+    // El rótulo del precio dice la moneda elegida, y la pantalla dice cómo entra en las cifras.
+    expect(within(formulario).getByText("Entra en las cifras convertido a Bs con la tasa del BCV del día de la observación.")).toBeInTheDocument();
+    await u.type(within(formulario).getByRole("textbox", { name: "Fuente" }), "Proveedor en divisas ficticio");
+    await u.type(within(formulario).getByRole("textbox", { name: "Precio (USD)" }), "31,50");
+    await u.click(within(formulario).getByRole("button", { name: "Anotar observación" }));
+    await screen.findByText("Observación n.º 8 anotada.");
+    expect(llamadas("POST", /\/v1\/mercado\/observaciones$/).map((l) => l.cuerpo)).toEqual([
+      expect.objectContaining({ precio: "31,50", moneda: "USD" }),
+    ]);
+    // La siguiente cotización suele venir en la misma moneda: la elección se queda.
+    expect(within(grupo).getByRole("radio", { name: "Dólares (USD)" })).toBeChecked();
   });
 
   test("anular una observación pide confirmarlo y vuelve a leer las cifras", async () => {
