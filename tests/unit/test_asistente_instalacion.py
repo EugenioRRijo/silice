@@ -20,9 +20,10 @@ from asistente import instalacion
 from asistente.clave import SERVICIO, ClaveDeIA, es_bucle_local
 from asistente.configuracion import ConfiguracionIA, guardar
 from asistente.cotizaciones import envio
+from asistente.cotizaciones.disponibilidad import CategoriaSinLectura, Lectora, SinLectora
 from asistente.cotizaciones.envio import D2
 from asistente.fabrica import proveedores
-from asistente.proveedores.base import FALTA_EL_COMPONENTE
+from asistente.proveedores.base import FALTA_EL_COMPONENTE, Tarifa
 from asistente.registro import CapacidadIA
 from tests.fixtures.asistente_clave import AlmacenFalso, AlmacenRoto, SecretosFalsos
 
@@ -143,7 +144,7 @@ def test_de_la_instalacion_apagado_no_toca_la_clave_ni_seguridad(datos, monkeypa
         raise AssertionError("apagado: no se toca la clave")
 
     monkeypatch.setattr(instalacion, "clave_de_la_instalacion", no_debe_llamarse)
-    assert instalacion.proveedores_de_la_instalacion() == {
+    assert instalacion.proveedores_de_la_instalacion(capacidad=ARMAR) == {
         "claude": (None, APAGADO),
         "ollama": (None, APAGADO),
     }
@@ -155,7 +156,7 @@ def test_al_reiniciar_la_clave_guardada_vuelve_del_almacen(datos):
     """Ronda 1 de T15: el proceso arranca sin la clave en memoria y la trae del almacen."""
     datos.almacen.set_password(SERVICIO, instalacion.EMPRESA_DE_LA_CLAVE, CLAVE)
     guardar(datos.ruta, ConfiguracionIA(activo=True))
-    ofertas = instalacion.proveedores_de_la_instalacion()
+    ofertas = instalacion.proveedores_de_la_instalacion(capacidad=ARMAR)
     assert ofertas["claude"][0] is not None and ofertas["claude"][1] == ""
     assert instalacion.clave_de_la_instalacion().vigente == CLAVE
 
@@ -174,7 +175,7 @@ def test_sin_el_extra_ia_la_hoja_no_se_cae(datos, monkeypatch):
 
     monkeypatch.setattr(instalacion, "clave_de_la_instalacion", sin_keyring)
     guardar(datos.ruta, ConfiguracionIA(activo=True))
-    assert instalacion.proveedores_de_la_instalacion() == {
+    assert instalacion.proveedores_de_la_instalacion(capacidad=ARMAR) == {
         "claude": (None, FALTA_EL_COMPONENTE),
         "ollama": (None, FALTA_EL_COMPONENTE),
     }
@@ -277,3 +278,48 @@ def test_con_d2_solo_texto_la_fabrica_ofrece_la_nube_para_cotizaciones(tmp_path,
 def test_la_capacidad_es_obligatoria():
     with pytest.raises(TypeError):
         proveedores(ConfiguracionIA(), None, MINIMA)  # type: ignore[call-arg]
+
+
+# --- la lectora de cotizaciones de la instalacion (capacidad A, T9; RNF-31) ----------------------
+
+
+def test_la_lectora_de_cotizaciones_con_el_asistente_apagado_no_toca_la_clave(datos, monkeypatch):
+    def no_debe_llamarse(*args, **kwargs):
+        raise AssertionError("apagado: no se toca la clave")
+
+    monkeypatch.setattr(instalacion, "clave_de_la_instalacion", no_debe_llamarse)
+    assert instalacion.lectora_de_cotizaciones() == SinLectora(CategoriaSinLectura.APAGADO, APAGADO)
+
+
+def test_con_d2_no_y_sin_modelo_local_la_instalacion_no_tiene_lectora(datos):
+    """Hoy, en el producto, con el asistente encendido y la clave de Claude registrada: D2 = «No»
+    no deja salir la cotizacion y no hay modelo local. La persona teclea (RNF-31)."""
+    datos.almacen.set_password(SERVICIO, instalacion.EMPRESA_DE_LA_CLAVE, CLAVE)
+    guardar(datos.ruta, ConfiguracionIA(activo=True))
+    elegida = instalacion.lectora_de_cotizaciones()
+    assert elegida == SinLectora(
+        CategoriaSinLectura.NO_AUTORIZADO,
+        f"{NO_AUTORIZADO} No hay un modelo local configurado.",
+    )
+
+
+def test_la_lectora_local_cobra_la_tarifa_local(datos, monkeypatch):
+    from asistente import fabrica
+
+    guardar(datos.ruta, ConfiguracionIA(activo=True, modelo_local="m", proveedor="ollama"))
+    monkeypatch.setattr(fabrica, "ProveedorOllama", _ollama_falso)
+    elegida = instalacion.lectora_de_cotizaciones()
+    assert isinstance(elegida, Lectora)
+    assert elegida.proveedor.modelo == "m"
+    assert elegida.tarifa == Tarifa(Decimal(0), Decimal(0))
+
+
+def _ollama_falso(modelo, *, anfitrion, version_minima, **_ollama):
+    from asistente.proveedores.ollama_local import ProveedorOllama
+
+    return ProveedorOllama(modelo, anfitrion=anfitrion, version_minima=version_minima, **local())
+
+
+def test_los_proveedores_de_la_instalacion_piden_la_capacidad(datos):
+    with pytest.raises(TypeError):
+        instalacion.proveedores_de_la_instalacion()  # type: ignore[call-arg]

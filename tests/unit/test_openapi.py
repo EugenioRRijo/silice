@@ -92,3 +92,79 @@ def test_el_contrato_de_los_miembros_de_una_carpeta():
     miembro = componentes["MiembroRespuesta"]
     assert set(miembro["properties"]) == {"id", "login", "nombre", "activa"}
     assert set(miembro["required"]) == {"id", "login", "nombre", "activa"}
+
+
+COTIZACIONES = "/v1/cotizaciones"
+#: Capacidad A, §3.12 (ADR 18): cada operación documenta sus estados, con el 503 `{detalle,
+#: categoria}` donde la lectura puede no estar disponible. Oráculo a mano.
+ESTADOS_DE_LAS_COTIZACIONES = {
+    (f"{COTIZACIONES}/lectura/disponible", "get"): {"200"},
+    (f"{COTIZACIONES}/lecturas", "post"): {"201", "422", "503"},
+    (f"{COTIZACIONES}/lecturas/{{sesion_id}}", "get"): {"200", "404", "422"},
+    (f"{COTIZACIONES}/lecturas/{{sesion_id}}/propuestas/{{propuesta_id}}/aceptar", "post"): {
+        "201",
+        "404",
+        "409",
+        "422",
+    },
+    (f"{COTIZACIONES}/lecturas/{{sesion_id}}/propuestas/{{propuesta_id}}/rechazar", "post"): {
+        "200",
+        "404",
+        "409",
+        "422",
+    },
+}
+
+
+def test_el_contrato_de_las_cotizaciones():
+    """T9 de la capacidad A: las cinco rutas, sus estados y los campos de la lectura; ninguna
+    respuesta lleva costo (§3.12)."""
+    esquema = json.loads(RUTA.read_text(encoding="utf-8"))
+    rutas, componentes = esquema["paths"], esquema["components"]["schemas"]
+    assert sorted(r for r in rutas if r.startswith(COTIZACIONES)) == sorted(
+        r for r, _ in ESTADOS_DE_LAS_COTIZACIONES
+    )
+    for (ruta, metodo), estados in ESTADOS_DE_LAS_COTIZACIONES.items():
+        assert set(rutas[ruta][metodo]["responses"]) == estados, (ruta, metodo)
+    no_disponible = rutas[f"{COTIZACIONES}/lecturas"]["post"]["responses"]["503"]
+    assert no_disponible["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/LecturaNoDisponible"
+    }
+    assert set(componentes["LecturaNoDisponible"]["properties"]) == {"detalle", "categoria"}
+    assert set(componentes["LecturaRespuesta"]["properties"]) == {
+        "sesion_id",
+        "estado",
+        "motivo",
+        "mensaje",
+        "propuestas",
+        "rechazos",
+        "ilegibles",
+        "rechazo_de_la_lectura",
+        "segundos",
+    }
+    assert set(componentes["PropuestaLeida"]["properties"]) == {
+        "id",
+        "estado",
+        "insumo",
+        "unidad",
+        "precio",
+        "moneda",
+        "tasa_declarada",
+        "fecha",
+        "validez_dias",
+        "proveedor",
+        "iva_incluido",
+        "flete_aparte",
+        "condiciones",
+        "cita",
+        "aviso_de_tasa",
+    }
+    assert set(componentes["PropuestaAceptada"]["properties"]) == {
+        "observacion_id",
+        "estado",
+        "aviso_de_tasa",
+    }
+    planos = json.dumps(
+        {n: v for n, v in componentes.items() if n.startswith(("Lectura", "Propuesta", "Cotizacion"))}
+    )
+    assert "costo" not in planos
