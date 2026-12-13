@@ -41,7 +41,7 @@ from __future__ import annotations
 import hashlib
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
@@ -98,9 +98,12 @@ __all__ = [
     "Formato",
     "LecturaNegada",
     "MotivoDeNegativa",
+    "PedidoDeLectura",
+    "Preparador",
     "PropuestaDeObservacion",
     "ResultadoLectura",
     "TopesDeLectura",
+    "armar_pedido",
     "estado_de",
     "leer_cotizacion",
     "nombres_conocidos",
@@ -451,6 +454,54 @@ class _Lectura:
         )
 
 
+#: La preparación del envío: `preparar_envio` en el producto. La medición con casos construidos
+#: pasa otra (`casos_construidos.preparar_envio_de_caso`); el producto no la conoce.
+Preparador = Callable[
+    [str, tuple[Adjunto, ...], ProveedorIA, NombresConocidos], Mensaje | EnvioNegado
+]
+
+
+@dataclass(frozen=True, slots=True)
+class PedidoDeLectura:
+    """Lo que se envía en una lectura: el mensaje (con el texto entre los delimitadores de datos),
+    el texto que ve el modelo y la cota de fichas de entrada (`fichas_de_entrada_cota`)."""
+
+    mensaje: Mensaje
+    enviado: str
+    fichas: int
+
+
+def armar_pedido(
+    documento: Documento,
+    proveedor: ProveedorIA,
+    *,
+    tarifa: Tarifa,
+    nombres: NombresConocidos,
+    topes: TopesDeLectura = TOPES,
+    preparar: Preparador = preparar_envio,
+) -> PedidoDeLectura | LecturaNegada:
+    """Los pasos 2 y 3 del módulo: la preparación del envío y la cota de costo. Pura, sin red.
+
+    La usan `leer_cotizacion` y el ensayo en seco de la medición (`preparar_lote`), así el pedido
+    que se prueba es el que se enviaría."""
+    preparado = preparar(documento.texto or "", _adjuntos(documento), proveedor, nombres)
+    if isinstance(preparado, EnvioNegado):
+        return LecturaNegada(preparado.motivo, preparado.mensaje)
+    enviado = preparado.texto
+    if documento.texto is not None and not enviado.strip():
+        # H1: se mira lo que se enviaría, ya saneado («​​​» o un PDF en blanco no se pagan).
+        return _negada(MotivoDeNegativa.DOCUMENTO_VACIO)
+    if len(enviado) > topes.caracteres:
+        return _negada(MotivoDeNegativa.DEMASIADOS_CARACTERES)
+    # `replace` conserva el tipo del mensaje: si la preparación lo marcó (caso construido), la marca
+    # llega al proveedor.
+    mensaje = replace(preparado, texto=delimitar(enviado) if enviado else "")
+    fichas = fichas_de_entrada_cota(INSTRUCCIONES, (mensaje,), (HERRAMIENTA_DE_LECTURA,))
+    if tarifa.cota(fichas, topes.fichas_de_salida) > topes.costo:
+        return _negada(MotivoDeNegativa.COSTO_ESTIMADO)
+    return PedidoDeLectura(mensaje, enviado, fichas)
+
+
 def leer_cotizacion(
     documento: Documento,
     proveedor: ProveedorIA,
@@ -461,27 +512,22 @@ def leer_cotizacion(
     gastado_en_el_mes: Decimal,
     topes: TopesDeLectura = TOPES,
     reloj: Callable[[], float] = time.monotonic,
+    preparar: Preparador = preparar_envio,
 ) -> ResultadoLectura | LecturaNegada:
     """Lee `documento` con `proveedor` en UN turno y deja su sesión `ia_*` (ver el módulo).
 
     `gastado_en_el_mes` es `gasto_del_mes` de la instalación (`asistente/gasto.py`). `reloj` se
-    llama dos veces, antes y después del turno."""
+    llama dos veces, antes y después del turno. `preparar` es la preparación del envío: el producto
+    no la pasa (usa `preparar_envio`, con D2); solo la medición con casos construidos."""
     negada = _al_recibir(documento, gastado_en_el_mes, topes)
     if negada is not None:
         return negada
-    preparado = preparar_envio(documento.texto or "", _adjuntos(documento), proveedor, nombres)
-    if isinstance(preparado, EnvioNegado):
-        return LecturaNegada(preparado.motivo, preparado.mensaje)
-    enviado = preparado.texto
-    if documento.texto is not None and not enviado.strip():
-        # H1: se mira lo que se enviaría, ya saneado («​​​» o un PDF en blanco no se pagan).
-        return _negada(MotivoDeNegativa.DOCUMENTO_VACIO)
-    if len(enviado) > topes.caracteres:
-        return _negada(MotivoDeNegativa.DEMASIADOS_CARACTERES)
-    mensaje = Mensaje("usuario", delimitar(enviado) if enviado else "", adjuntos=preparado.adjuntos)
-    fichas = fichas_de_entrada_cota(INSTRUCCIONES, (mensaje,), (HERRAMIENTA_DE_LECTURA,))
-    if tarifa.cota(fichas, topes.fichas_de_salida) > topes.costo:
-        return _negada(MotivoDeNegativa.COSTO_ESTIMADO)
+    pedido = armar_pedido(
+        documento, proveedor, tarifa=tarifa, nombres=nombres, topes=topes, preparar=preparar
+    )
+    if isinstance(pedido, LecturaNegada):
+        return pedido
+    mensaje, enviado = pedido.mensaje, pedido.enviado
 
     sesion = registro.iniciar(
         capacidad=CapacidadIA.COTIZACIONES,
