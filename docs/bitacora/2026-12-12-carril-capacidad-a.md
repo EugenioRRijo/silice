@@ -581,6 +581,7 @@ asistente/precios_ia.json`. Arriba se resume lo que no cambia de lógica (docstr
 |---|---|---|---|
 | T3 | `tests/unit/test_experimento_congelado_vigente.py::test_los_archivos_del_auditor_siguen_como_se_congelaron` | `assert ['auditor cambio desde el congelado'] == []` | El re-congelado con acta al final del carril |
 | T6 | La misma, y ninguna otra | El mismo | El mismo |
+| T7 | La del congelado, y ninguna otra de T7. Las tres del PR #232 ya no fallan: las arregló la unión de `ea93c105` (`62a780ae`) | El mismo | El re-congelado |
 | T6, seguridad (unión del PR #232) | `test_api_admin.py::test_respaldar_con_error_de_base_da_503_y_no_422`, `test_api_casos.py::test_un_caso_que_no_se_puede_preparar_da_503_y_no_queda_elegido`, `integration/test_api_preparar_base.py::test_una_base_mas_nueva_responde_503_y_no_se_toca` | `assert 'versión más nueva' in 'No se pudo leer o guardar en la carpeta de trabajo. Intente de nuevo.'` | El PR #232 (fallan también en su CI); no son de T6 |
 
 Suite completa tras T3 (`uv run pytest -W error -n auto --dist loadfile`, 2026-12-12): `2 failed, 16393 passed in
@@ -596,3 +597,13 @@ Suite completa tras las correcciones de seguridad de T6 (`uv run pytest -W error
 - las tres del PR #232 (tabla de arriba);
 - `tests/integration/test_arranque_real.py::test_arranca_en_el_bucle_local_y_se_detiene`, de carga en paralelo: sola pasa
   (`1 passed in 34.70s`).
+
+Suite completa tras T7 (`uv run pytest -W error -n auto --dist loadfile`, 2026-12-13, en `0b1ff7eb`): `3 failed, 16828
+passed in 2179.53s`. Las tres son:
+- la del congelado;
+- `tests/integration/test_arranque_real.py::test_arranca_en_el_bucle_local_y_se_detiene` («Uvicorn no respondió en
+  150 s»), de carga en paralelo;
+- `tests/integration/test_primer_arranque_servidor.py::test_un_servidor_real_emite_el_codigo_crea_al_administrador_y_no_imprime_secretos`
+  (`ConnectionAbortedError` 10053), de la misma carga.
+
+Las dos de arranque pasan solas: `2 passed in 54.40s`.
