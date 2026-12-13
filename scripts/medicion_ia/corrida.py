@@ -2,30 +2,95 @@
 
 Esta es la capa de la **medición** (`scripts/`): la API y `aplicacion/` no la importan. El adaptador
 y los clientes reales viven en `asistente/proveedores/` (T12); aquí solo hay lo que se prueba sin
-red, con un cliente de mentira inyectado.
+red, con un cliente inyectado (`ClienteDeLotes`, y uno de mentira en las pruebas).
 
 - `ProveedorGrabado` reproduce las respuestas ya grabadas, por clave y sin orden.
+- `Corrida` es el conductor. `preparar` es el ensayo en seco (cota y tope, sin red); `enviar` toma
+  el cerrojo, vuelve a comprobar el tope con él tomado, anota `por_crear`, crea el trabajo y anota
+  `creado`; `recoger` guarda lo crudo antes de analizarlo y graba cada respuesta; `correr` es la
+  reanudación: envía solo las claves sin respuesta y sin trabajo vivo.
+- `gastado_en` es lo gastado, una función pura de la carpeta: el costo de las respuestas grabadas
+  con la clave del proyecto con facturación, con la tarifa que cada una guarda, más la cota de los
+  trabajos vivos de esa clave. Lo enviado con la clave gratuita no cuesta y no suma.
+- **Los reintentos viven solo aquí**, y solo sobre lo que se puede repetir sin efecto (estado,
+  descarga y lista): ante una falla pasajera (sin conexión, 429 o 5xx), como máximo 2 reintentos con
+  una espera que crece (1 s, 2 s). Crear un trabajo no se reintenta: si se agota la espera, se lista
+  por `display_name` antes de decidir. Un 400, 401 o 403 detiene la corrida de una vez.
+- **Una falla del modelo es un resultado**; una falla técnica de una línea deja su clave pendiente
+  y vuelve en la ronda siguiente, con un tope de 2 rondas por clave.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+import json
+import os
+import time
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from decimal import Decimal
+from enum import StrEnum
+from pathlib import Path
+from types import TracebackType
+from typing import Final, Protocol, TypeVar
 
 from asistente.proveedores.base import (
     Disponibilidad,
     ErrorDeProveedor,
     EsquemaHerramienta,
     Mensaje,
+    Tarifa,
     Turno,
+    Uso,
 )
-from scripts.medicion_ia.grabaciones import Grabacion, clave_de_peticion
+from scripts.medicion_ia.diario import Diario, Situacion, Trabajo, contenido_del_lote
+from scripts.medicion_ia.grabaciones import (
+    CLAVES_DE_GOOGLE,
+    GRATIS,
+    PAGADA,
+    Grabacion,
+    Peticion,
+    anexar_grabacion,
+    clave_de_peticion,
+    leer_grabaciones,
+    respuestas_por_clave,
+)
 
 __all__ = [
+    "ClienteDeLotes",
+    "CombinacionNoPermitida",
     "ConstructorDePeticion",
+    "Corrida",
+    "CorridaDetenida",
+    "CorridaEnCurso",
+    "ErrorDeTransporte",
+    "EstadoDeCorrida",
+    "EstadoDeTrabajo",
     "LectorDeRespuesta",
+    "LotePreparado",
     "ProveedorGrabado",
+    "ResultadoDeCorrida",
+    "ResultadoDeLinea",
     "SinGrabacion",
+    "TopeExcedido",
+    "TrabajoListado",
+    "gastado_en",
 ]
+
+#: El tope de la corrida de RNF-32: 20 USD para A y B juntas (ratificado por Eugenio el 2026-12-02).
+TOPE_DE_LA_CORRIDA: Final = Decimal(20)
+#: El tope PROPUESTO del peldaño 1 del plan B (RNF-32; Eugenio solo ratificó los 20 USD).
+LLAMADAS_DEL_PELDANO_1: Final = 30
+USD_DEL_PELDANO_1: Final = Decimal(1)
+#: Segundos entre una consulta y otra del estado de un trabajo vivo.
+INTERVALO_DE_CONSULTA: Final = 30.0
+#: Consultas que `correr` hace antes de dejar un trabajo vivo para otra reanudación (3 horas).
+CONSULTAS: Final = 360
+REINTENTOS: Final = 2
+RONDAS_POR_CLAVE: Final = 2
+CERROJO: Final = "corrida.lock"
+_FALLA_MAXIMA: Final = 200
+
+T = TypeVar("T")
 
 #: El constructor del cuerpo exacto de la petición: `peticion_gemini` en T12, uno de mentira en T11.
 ConstructorDePeticion = Callable[
@@ -33,6 +98,9 @@ ConstructorDePeticion = Callable[
 ]
 #: Lo que vuelve una respuesta cruda en un `Turno`: `turno_de_respuesta` en T12.
 LectorDeRespuesta = Callable[[Mapping[str, object]], Turno]
+
+
+# --- ProveedorGrabado ----------------------------------------------------------------------------
 
 
 class SinGrabacion(ErrorDeProveedor):
@@ -90,3 +158,513 @@ class ProveedorGrabado:
                 self.pendientes.append(clave)
             raise SinGrabacion(clave)
         return self._lector(grabada.respuesta_cruda)
+
+
+# --- el cliente del trabajo ----------------------------------------------------------------------
+
+
+class EstadoDeTrabajo(StrEnum):
+    """Los estados de un trabajo en Google [verificar los nombres en T12] y qué se hace (§4)."""
+
+    PENDIENTE = "pendiente"
+    EN_CURSO = "en_curso"
+    CON_EXITO = "con_exito"
+    FALLIDO = "fallido"
+    CANCELADO = "cancelado"
+    VENCIDO = "vencido"
+
+
+_VIVOS: Final = frozenset({EstadoDeTrabajo.PENDIENTE, EstadoDeTrabajo.EN_CURSO})
+
+
+@dataclass(frozen=True, slots=True)
+class TrabajoListado:
+    display_name: str
+    nombre: str
+    estado: EstadoDeTrabajo
+
+
+@dataclass(frozen=True, slots=True)
+class ResultadoDeLinea:
+    """Una línea del archivo de resultados ya analizada: la clave, la respuesta o la falla técnica
+    y el uso que el cliente sacó de ella (el análisis del formato real es de T12)."""
+
+    clave: str
+    respuesta_cruda: Mapping[str, object] | None
+    falla_tecnica: str | None
+    uso: Uso
+
+
+class ErrorDeTransporte(Exception):  # noqa: N818 (nombre de dominio)
+    """Una falla de la llamada al servicio. `codigo` es el HTTP, o `None` si no hubo conexión."""
+
+    def __init__(self, codigo: int | None, mensaje: str) -> None:
+        super().__init__(mensaje)
+        self.codigo = codigo
+
+    @property
+    def pasajera(self) -> bool:
+        """Sin conexión, 429 o 5xx pasan con el tiempo; 400, 401 o 403 no se arreglan esperando."""
+        return self.codigo is None or self.codigo == 429 or 500 <= self.codigo < 600
+
+
+class ClienteDeLotes(Protocol):
+    """El cliente de un trabajo: por lotes de Google, o uno por uno en la capa gratuita.
+
+    Los dos cumplen el mismo `Protocol`; el conductor no distingue más que por `uno_por_uno` (un
+    envío uno por uno que se detiene en el límite diario deja sus claves sin respuesta). `tarifa`
+    es el identificador de la tarifa que declara: la normal o la de lotes (§5)."""
+
+    tarifa: str
+    uno_por_uno: bool
+
+    def crear(self, display_name: str, peticiones: Sequence[Peticion]) -> str: ...
+    def estado(self, nombre: str) -> EstadoDeTrabajo: ...
+    def resultados(self, nombre: str) -> str: ...
+    def listar(self) -> Sequence[TrabajoListado]: ...
+    def analizar(self, linea: str) -> ResultadoDeLinea: ...
+
+
+# --- lo que la corrida dice --------------------------------------------------------------------
+
+
+class CorridaDetenida(Exception):  # noqa: N818 (nombre de dominio)
+    """La corrida se detuvo y queda lista para reanudar cuando se corrija la causa."""
+
+
+class CorridaEnCurso(CorridaDetenida):
+    """Hay un cerrojo de otra corrida en la carpeta: dos procesos leerían el mismo gasto."""
+
+
+class TopeExcedido(Exception):  # noqa: N818 (nombre de dominio)
+    """Lo gastado más la cota pasa un tope: no se envía."""
+
+
+class CombinacionNoPermitida(ValueError):  # noqa: N818 (nombre de dominio)
+    """El cliente y la clave de Google no van juntos (§7): se rechaza antes de enviar."""
+
+
+class EstadoDeCorrida(StrEnum):
+    COMPLETA = "completa"
+    #: Un trabajo sigue vivo en Google: se reanuda más tarde.
+    EN_ESPERA = "en_espera"
+    #: El límite diario de la capa gratuita: se reanuda mañana. No es un error.
+    EN_PAUSA = "en_pausa"
+
+
+@dataclass(frozen=True, slots=True)
+class ResultadoDeCorrida:
+    estado: EstadoDeCorrida
+    pendientes: int
+    trabajos_creados: int
+
+
+def _usd(monto: Decimal) -> str:
+    return f"{monto.normalize():f}"
+
+
+@dataclass(frozen=True, slots=True)
+class LotePreparado:
+    """El ensayo en seco: lo que se enviaría, sin red. `resumen` no imprime contenido."""
+
+    peticiones: int
+    por_enviar: int
+    cota: Decimal
+    gastado: Decimal
+    tope: Decimal
+    huella: str
+    #: Si la cota cuenta para el tope: la de la clave gratuita no se puede cobrar.
+    cuenta_para_el_tope: bool
+
+    def resumen(self) -> str:
+        return (
+            f"{self.peticiones} peticiones, {self.por_enviar} por enviar; huella {self.huella}; "
+            f"cota {_usd(self.cota)} USD; gastado {_usd(self.gastado)} USD; "
+            f"tope {_usd(self.tope)} USD"
+        )
+
+
+# --- lo gastado ----------------------------------------------------------------------------------
+
+
+def gastado_en(carpeta: Path, tarifas: Mapping[str, Tarifa]) -> Decimal:
+    """Lo gastado en la carpeta de la corrida (§7): una función pura, sin estado guardado.
+
+    Es el costo de las respuestas grabadas con la clave del proyecto con facturación, cada una con
+    la tarifa que guarda, más la cota de los trabajos vivos de esa clave. Una tarifa que no se
+    conoce es un error (`KeyError`), no un cero."""
+    grabado = sum(
+        (
+            g.costo(tarifas[g.tarifa])
+            for g in leer_grabaciones(carpeta / "grabaciones.jsonl")
+            if g.clave_de_google == PAGADA
+        ),
+        Decimal(0),
+    )
+    vivo = sum(
+        (
+            t.cota
+            for t in Diario(carpeta / "diario.jsonl").trabajos().values()
+            if t.vivo and t.clave_de_google == PAGADA
+        ),
+        Decimal(0),
+    )
+    return grabado + vivo
+
+
+# --- el conductor --------------------------------------------------------------------------------
+
+
+class Corrida:
+    """El conductor de UNA carpeta de corrida, con su cliente y la clave de Google con que envía.
+
+    Se usa como contexto: al salir suelta el cerrojo que tomó. Si el proceso muere, el cerrojo queda
+    puesto y se quita a mano, después de comprobar en el diario que no hay trabajos vivos."""
+
+    def __init__(
+        self,
+        carpeta: Path,
+        cliente: ClienteDeLotes,
+        *,
+        clave_de_google: str,
+        tarifas: Mapping[str, Tarifa],
+        tope: Decimal = TOPE_DE_LA_CORRIDA,
+        peldano_1_del_plan_b: bool = False,
+        esperar: Callable[[float], None] = time.sleep,
+    ) -> None:
+        _combinacion_permitida(cliente, clave_de_google, peldano_1_del_plan_b)
+        self.carpeta = carpeta
+        self.cliente = cliente
+        self.clave_de_google = clave_de_google
+        self.tarifas = tarifas
+        self.tope = tope
+        self.peldano_1 = peldano_1_del_plan_b
+        self._esperar = esperar
+        self.diario = Diario(carpeta / "diario.jsonl")
+        self._grabaciones = carpeta / "grabaciones.jsonl"
+        self._cerrojo = False
+        self._se_detuvo_el_limite = False
+
+    def __enter__(self) -> Corrida:
+        return self
+
+    def __exit__(
+        self,
+        tipo: type[BaseException] | None,
+        error: BaseException | None,
+        traza: TracebackType | None,
+    ) -> None:
+        self.cerrar()
+
+    def cerrar(self) -> None:
+        """Suelta el cerrojo, si es de esta corrida."""
+        if self._cerrojo:
+            (self.carpeta / CERROJO).unlink(missing_ok=True)
+            self._cerrojo = False
+
+    def gastado(self) -> Decimal:
+        return gastado_en(self.carpeta, self.tarifas)
+
+    # --- el ensayo en seco ---
+
+    def preparar(self, peticiones: Iterable[Peticion]) -> LotePreparado:
+        """`preparar_lote`: la cota de lo que falta por enviar, sin red; se niega si lo gastado más
+        la cota pasa el tope de la corrida."""
+        plan = _sin_repetir(peticiones)
+        pendientes = self._pendientes({p.clave: p for p in plan})
+        cota = self._cota(pendientes)
+        gastado = self.gastado()
+        self._comprobar_tope(gastado, cota)
+        return LotePreparado(
+            len(plan),
+            len(pendientes),
+            cota,
+            gastado,
+            self.tope,
+            contenido_del_lote(p.clave for p in plan),
+            self.clave_de_google == PAGADA,
+        )
+
+    # --- enviar ---
+
+    def enviar(self, peticiones: Iterable[Peticion]) -> str:
+        """`enviar_lote`: toma el cerrojo, recalcula el tope con él tomado, anota `por_crear`, crea
+        el trabajo y anota `creado`. Devuelve su `display_name`."""
+        lote = _sin_repetir(peticiones)
+        if not lote:
+            raise ValueError("no hay peticiones que enviar")
+        self._tomar_cerrojo()
+        cota = self._cota(lote)
+        self._comprobar_tope(self.gastado(), cota)
+        if self.peldano_1:
+            self._comprobar_peldano_1(len(lote), cota)
+        huella = contenido_del_lote(p.clave for p in lote)
+        display = f"{huella}-{self.diario.intento_de(huella)}"
+        self.diario.anotar(
+            "por_crear",
+            display_name=display,
+            claves=[p.clave for p in lote],
+            cota=_usd(cota),
+            tarifa=self.cliente.tarifa,
+            clave_de_google=self.clave_de_google,
+            peldano_1=self.peldano_1,
+        )
+        self._crear(display, lote)
+        return display
+
+    def _crear(self, display: str, lote: Sequence[Peticion]) -> None:
+        """Crear no se reintenta a ciegas: si falla, se lista por `display_name` y se decide."""
+        try:
+            nombre = self.cliente.crear(display, lote)
+        except ErrorDeTransporte as error:
+            if not error.pasajera:
+                raise _detener("crear el trabajo", error) from error
+            nombre = self._buscar(display)
+            if nombre is None:
+                raise CorridaDetenida(
+                    f"No se pudo crear el trabajo {display[:12]}…: {error}. "
+                    "Reanudar lo vuelve a buscar por su nombre antes de crear otro."
+                ) from error
+        self.diario.anotar("creado", display_name=display, nombre=nombre)
+
+    def _buscar(self, display: str) -> str | None:
+        """El nombre que dio Google al trabajo con ese `display_name`, o `None` si no existe."""
+        listado = self._reintentar(self.cliente.listar, "listar los trabajos")
+        return next((t.nombre for t in listado if t.display_name == display), None)
+
+    # --- recoger ---
+
+    def recoger(self, peticiones: Iterable[Peticion]) -> int:
+        """Recoge los trabajos creados que ya terminaron; devuelve las grabaciones nuevas."""
+        plan = {p.clave: p for p in peticiones}
+        nuevas = 0
+        for trabajo in self.diario.trabajos().values():
+            if trabajo.situacion is Situacion.CREADO:
+                nuevas += self._recoger_trabajo(trabajo, plan)
+        return nuevas
+
+    def _recoger_trabajo(self, trabajo: Trabajo, plan: Mapping[str, Peticion]) -> int:
+        nombre = trabajo.nombre or ""
+        estado = self._reintentar(lambda: self.cliente.estado(nombre), "consultar el trabajo")
+        if estado in _VIVOS:
+            return 0
+        if estado is not EstadoDeTrabajo.CON_EXITO:
+            self.diario.anotar("descartado", display_name=trabajo.display_name, estado=estado.value)
+            return 0
+        texto = self._reintentar(
+            lambda: self.cliente.resultados(nombre), "descargar los resultados"
+        )
+        crudo = self.carpeta / "resultados" / f"{trabajo.display_name}.crudo"
+        recogida_a_medias = crudo.is_file()  # un corte entre grabar y anotar «recogido»
+        crudo.parent.mkdir(parents=True, exist_ok=True)
+        crudo.write_bytes(texto.encode("utf-8"))  # lo crudo se guarda ANTES de analizarlo
+        resultados = [self.cliente.analizar(x) for x in texto.splitlines() if x.strip()]
+        for resultado in resultados:
+            if resultado.clave not in plan:
+                raise CorridaDetenida(
+                    f"clave desconocida en los resultados: {resultado.clave[:12]}…"
+                )
+        nuevas = sum(
+            self._grabar(resultado, plan[resultado.clave], omitir_repetida=recogida_a_medias)
+            for resultado in resultados
+        )
+        if self.cliente.uno_por_uno and len(resultados) < len(trabajo.claves):
+            self._se_detuvo_el_limite = True
+        self.diario.anotar("recogido", display_name=trabajo.display_name, lineas=len(resultados))
+        return nuevas
+
+    def _grabar(
+        self, resultado: ResultadoDeLinea, peticion: Peticion, *, omitir_repetida: bool
+    ) -> int:
+        falla = resultado.falla_tecnica
+        grabacion = Grabacion(
+            resultado.clave,
+            peticion.r,
+            resultado.uso,
+            self.cliente.tarifa,
+            self.clave_de_google,
+            respuesta_cruda=None if falla is not None else resultado.respuesta_cruda,
+            falla_tecnica=None if falla is None else (falla[:_FALLA_MAXIMA] or "falla sin texto"),
+        )
+        return int(anexar_grabacion(self._grabaciones, grabacion, omitir_repetida=omitir_repetida))
+
+    # --- reanudar ---
+
+    def correr(
+        self, peticiones: Iterable[Peticion], *, consultas: int = CONSULTAS
+    ) -> ResultadoDeCorrida:
+        """Lleva `peticiones` hasta tener respuesta de cada una, sin pagar dos veces.
+
+        En cada vuelta: reconcilia los trabajos vivos del diario (los recoge o los descarta), espera
+        los que siguen vivos y envía solo las claves sin respuesta y sin trabajo vivo. Termina
+        `COMPLETA`; `EN_ESPERA` si un trabajo sigue vivo tras `consultas` consultas; `EN_PAUSA` si
+        una ronda no trajo nada (el límite diario de la capa gratuita). Se detiene con
+        `CorridaDetenida` ante un error de clave o si una clave falla 2 rondas."""
+        plan = {p.clave: p for p in _sin_repetir(peticiones)}
+        creados = 0
+        restantes = consultas
+        lineas_antes_de_enviar: int | None = None
+        self._se_detuvo_el_limite = False
+        while True:
+            while True:
+                self._reconciliar(plan)
+                if not self.diario.vivos():
+                    break
+                if restantes == 0:
+                    return self._resultado(EstadoDeCorrida.EN_ESPERA, plan, creados)
+                self._esperar(INTERVALO_DE_CONSULTA)
+                restantes -= 1
+            pendientes = self._pendientes(plan)
+            if not pendientes:
+                return self._resultado(EstadoDeCorrida.COMPLETA, plan, creados)
+            self._comprobar_rondas(pendientes)
+            if self._se_detuvo_el_limite or (
+                lineas_antes_de_enviar == len(leer_grabaciones(self._grabaciones))
+            ):
+                return self._resultado(EstadoDeCorrida.EN_PAUSA, plan, creados)
+            lineas_antes_de_enviar = len(leer_grabaciones(self._grabaciones))
+            self.enviar(pendientes)
+            creados += 1
+
+    def _reconciliar(self, plan: Mapping[str, Peticion]) -> None:
+        """Pone al día cada trabajo del diario con lo que dice Google (tabla de §4)."""
+        for trabajo in list(self.diario.trabajos().values()):
+            if trabajo.situacion is Situacion.POR_CREAR:
+                self._terminar_de_crear(trabajo, plan)
+        for trabajo in list(self.diario.trabajos().values()):
+            if trabajo.situacion is Situacion.CREADO:
+                self._recoger_trabajo(trabajo, plan)
+
+    def _terminar_de_crear(self, trabajo: Trabajo, plan: Mapping[str, Peticion]) -> None:
+        """Un corte entre `por_crear` y `creado`: se lista por `display_name` y solo si no existe
+        se crea (con el mismo nombre)."""
+        nombre = self._buscar(trabajo.display_name)
+        if nombre is not None:
+            self.diario.anotar("creado", display_name=trabajo.display_name, nombre=nombre)
+            return
+        faltan = [c for c in trabajo.claves if c not in plan]
+        if faltan:
+            raise CorridaDetenida(f"clave desconocida en el diario: {faltan[0][:12]}…")
+        self._tomar_cerrojo()
+        self._crear(trabajo.display_name, [plan[c] for c in trabajo.claves])
+
+    def _resultado(
+        self, estado: EstadoDeCorrida, plan: Mapping[str, Peticion], creados: int
+    ) -> ResultadoDeCorrida:
+        sin_respuesta = len(plan.keys() - self._respondidas().keys())
+        return ResultadoDeCorrida(estado, sin_respuesta, creados)
+
+    # --- las cuentas ---
+
+    def _respondidas(self) -> dict[str, Grabacion]:
+        return respuestas_por_clave(leer_grabaciones(self._grabaciones))
+
+    def _pendientes(self, plan: Mapping[str, Peticion]) -> list[Peticion]:
+        """Las claves sin respuesta grabada y sin trabajo vivo: lo que enviaría una reanudación."""
+        respondidas = self._respondidas()
+        en_vuelo = {c for t in self.diario.vivos() for c in t.claves}
+        return [p for c, p in plan.items() if c not in respondidas and c not in en_vuelo]
+
+    def _comprobar_rondas(self, pendientes: Sequence[Peticion]) -> None:
+        fallas: dict[str, int] = {}
+        for g in leer_grabaciones(self._grabaciones):
+            if g.falla_tecnica is not None:
+                fallas[g.clave] = fallas.get(g.clave, 0) + 1
+        for p in pendientes:
+            if fallas.get(p.clave, 0) >= RONDAS_POR_CLAVE:
+                raise CorridaDetenida(
+                    f"La clave {p.clave[:12]}… falló técnicamente en {RONDAS_POR_CLAVE} rondas; "
+                    "la corrida se detiene (revise la causa antes de reanudar)."
+                )
+
+    def _cota(self, peticiones: Iterable[Peticion]) -> Decimal:
+        """La suma de las cotas de las peticiones con la tarifa que declara el cliente (§5)."""
+        tarifa = self.tarifas[self.cliente.tarifa]
+        return sum((tarifa.cota(p.fichas, p.tope_salida) for p in peticiones), Decimal(0))
+
+    # --- los topes ---
+
+    def _comprobar_tope(self, gastado: Decimal, cota: Decimal) -> None:
+        if self.clave_de_google != PAGADA:
+            return  # la capa gratuita no se puede cobrar: su cota no cuenta
+        if gastado + cota > self.tope:
+            raise TopeExcedido(
+                f"Lo gastado ({_usd(gastado)} USD) más la cota ({_usd(cota)} USD) pasa el tope "
+                f"de la corrida, {_usd(self.tope)} USD."
+            )
+
+    def _comprobar_peldano_1(self, nuevas: int, cota: Decimal) -> None:
+        """El tope propio del peldaño 1 del plan B: 30 llamadas y 1 USD (propuesto, RNF-32)."""
+        enviadas = sum(len(t.claves) for t in self.diario.trabajos().values() if t.peldano_1)
+        if enviadas + nuevas > LLAMADAS_DEL_PELDANO_1:
+            raise TopeExcedido(
+                f"El peldaño 1 del plan B llegaría a la llamada {enviadas + nuevas}; el tope es de "
+                f"{LLAMADAS_DEL_PELDANO_1}."
+            )
+        if self.gastado() + cota > USD_DEL_PELDANO_1:
+            raise TopeExcedido(
+                f"El peldaño 1 del plan B pasaría de {_usd(USD_DEL_PELDANO_1)} USD "
+                f"(gastado {_usd(self.gastado())} USD, cota {_usd(cota)} USD)."
+            )
+
+    # --- el cerrojo y los reintentos ---
+
+    def _tomar_cerrojo(self) -> None:
+        """`corrida.lock`, de creación exclusiva: A y B no corren al mismo tiempo (§7)."""
+        if self._cerrojo:
+            return
+        self.carpeta.mkdir(parents=True, exist_ok=True)
+        try:
+            with (self.carpeta / CERROJO).open("x", encoding="utf-8") as archivo:
+                archivo.write(json.dumps({"pid": os.getpid()}))
+        except FileExistsError:
+            raise CorridaEnCurso(
+                f"Hay otra corrida en {self.carpeta} ({CERROJO}). Si ningún proceso corre, "
+                "compruebe en el diario que no haya trabajos vivos y quite el cerrojo a mano."
+            ) from None
+        self._cerrojo = True
+
+    def _reintentar(self, llamar: Callable[[], T], que: str) -> T:
+        """Solo sobre lo que se repite sin efecto: máximo 2 reintentos, esperando 1 s y 2 s."""
+        for intento in range(REINTENTOS + 1):
+            try:
+                return llamar()
+            except ErrorDeTransporte as error:
+                if not error.pasajera:
+                    raise _detener(que, error) from error
+                if intento == REINTENTOS:
+                    raise CorridaDetenida(
+                        f"No se pudo {que} tras {REINTENTOS} reintentos: {error}. "
+                        "Reanudar sigue donde quedó."
+                    ) from error
+                self._esperar(float(2**intento))
+        raise AssertionError("inalcanzable")  # pragma: no cover
+
+
+def _detener(que: str, error: ErrorDeTransporte) -> CorridaDetenida:
+    return CorridaDetenida(
+        f"Error {error.codigo} al {que}: {error}. No se arregla esperando; corrija la causa "
+        "(la clave o la petición) y reanude."
+    )
+
+
+def _sin_repetir(peticiones: Iterable[Peticion]) -> list[Peticion]:
+    """Las peticiones sin repetir clave y en orden de clave: el orden no cambia nada."""
+    return sorted({p.clave: p for p in peticiones}.values(), key=lambda p: p.clave)
+
+
+def _combinacion_permitida(cliente: ClienteDeLotes, clave: str, peldano_1: bool) -> None:
+    """Las combinaciones de la §7; cualquier otra se rechaza antes de enviar."""
+    if clave not in CLAVES_DE_GOOGLE:
+        raise CombinacionNoPermitida(f"clave de Google desconocida: {clave!r}")
+    if cliente.uno_por_uno:
+        permitida = clave == GRATIS or (clave == PAGADA and peldano_1)
+        explicacion = (
+            "el envío uno por uno va con la clave gratuita "
+            "(o con la pagada solo en el peldaño 1 del plan B)"
+        )
+    else:
+        permitida = clave == PAGADA
+        explicacion = "el cliente de lotes va solo con la clave del proyecto con facturación"
+    if not permitida:
+        raise CombinacionNoPermitida(f"{explicacion}; no con {clave}")

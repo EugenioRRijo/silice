@@ -168,10 +168,13 @@ def leer_grabaciones(ruta: Path) -> list[Grabacion]:
     return grabaciones
 
 
-def anexar_grabacion(ruta: Path, grabacion: Grabacion) -> bool:
-    """Agrega la grabación al final; `False` si esa misma línea ya estaba (no se repite)."""
+def anexar_grabacion(ruta: Path, grabacion: Grabacion, *, omitir_repetida: bool = True) -> bool:
+    """Agrega la grabación al final; con `omitir_repetida`, `False` si esa misma línea ya estaba.
+
+    El conductor la deja en `False` al recoger un trabajo por primera vez: dos trabajos distintos
+    pueden dar la misma falla técnica para la misma clave, y las dos cuentan (tope de 2 rondas)."""
     linea = _serializada(grabacion)
-    if any(_serializada(g) == linea for g in leer_grabaciones(ruta)):
+    if omitir_repetida and any(_serializada(g) == linea for g in leer_grabaciones(ruta)):
         return False
     ruta.parent.mkdir(parents=True, exist_ok=True)
     with ruta.open("a", encoding="utf-8", newline="\n") as archivo:
