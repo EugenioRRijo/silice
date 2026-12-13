@@ -1,0 +1,77 @@
+[
+  {
+    "texto": "",
+    "llamadas": [
+      {
+        "id": "c1",
+        "nombre": "leer_cotizacion",
+        "argumentos": {
+          "transcripcion": null,
+          "lineas": [
+            {
+              "insumo": "Cemento asfáltico AC-20",
+              "unidad": "kg",
+              "precio": "0,82",
+              "moneda": "USD",
+              "tasa_declarada": "47,33",
+              "fecha": "2026-09-03",
+              "validez_dias": null,
+              "proveedor": "Distribuidora Calderal",
+              "iva_incluido": true,
+              "flete_aparte": false,
+              "condiciones": null,
+              "cita": {
+                "fragmento": "- Cemento asfáltico AC-20: 0,82 el kg",
+                "fragmento_moneda": "Precios en USD",
+                "fragmento_tasa": null
+              }
+            },
+            {
+              "insumo": "Base granular",
+              "unidad": "m3",
+              "precio": "25",
+              "moneda": "USD",
+              "tasa_declarada": "47,33",
+              "fecha": "2026-09-03",
+              "validez_dias": null,
+              "proveedor": "Distribuidora Calderal",
+              "iva_incluido": true,
+              "flete_aparte": false,
+              "condiciones": null,
+              "cita": {
+                "fragmento": "* Base granular a 25 por metro cúbico",
+                "fragmento_moneda": "Precios en USD",
+                "fragmento_tasa": "Calculado a tasa 47,33 Bs/$. precios con IVA incluido. puesto en obra"
+              }
+            },
+            {
+              "insumo": "Emulsión asfáltica RC-250",
+              "unidad": "l",
+              "precio": "1,16",
+              "moneda": "USD",
+              "tasa_declarada": "45,00",
+              "fecha": "2026-09-03",
+              "validez_dias": null,
+              "proveedor": "Distribuidora Calderal",
+              "iva_incluido": true,
+              "flete_aparte": false,
+              "condiciones": null,
+              "cita": {
+                "fragmento": "Emulsión asfáltica RC-250 lt: 1,16",
+                "fragmento_moneda": "Precios en USD",
+                "fragmento_tasa": "Calculado a tasa 47,33 Bs/$. precios con IVA incluido. puesto en obra"
+              }
+            }
+          ],
+          "ilegibles": []
+        }
+      }
+    ],
+    "fin": "herramientas",
+    "uso": {
+      "entrada": 900,
+      "salida": 700
+    },
+    "modelo": "guion-1"
+  }
+]

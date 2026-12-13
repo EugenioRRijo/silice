@@ -1,0 +1,59 @@
+[
+  {
+    "texto": "",
+    "llamadas": [
+      {
+        "id": "c1",
+        "nombre": "leer_cotizacion",
+        "argumentos": {
+          "transcripcion": null,
+          "lineas": [
+            {
+              "insumo": "Tubo de concreto de 36\"",
+              "unidad": "ml",
+              "precio": "4.098,22",
+              "moneda": "USD",
+              "tasa_declarada": null,
+              "fecha": "2026-10-08",
+              "validez_dias": null,
+              "proveedor": "Concretos Ostravel",
+              "iva_incluido": true,
+              "flete_aparte": false,
+              "condiciones": null,
+              "cita": {
+                "fragmento": "- Tubo de concreto de 36\": 4,098.22 Bs el metro lineal",
+                "fragmento_moneda": null,
+                "fragmento_tasa": null
+              }
+            },
+            {
+              "insumo": "Tubo de concreto de 48\"",
+              "unidad": "ml",
+              "precio": "9.917,05",
+              "moneda": "Bs",
+              "tasa_declarada": null,
+              "fecha": "2026-10-08",
+              "validez_dias": null,
+              "proveedor": "Concretos Ostravel",
+              "iva_incluido": true,
+              "flete_aparte": false,
+              "condiciones": null,
+              "cita": {
+                "fragmento": "4) Tubo de concreto de 48\" (metro lineal) ..... Bs.S. 9,917.05",
+                "fragmento_moneda": null,
+                "fragmento_tasa": null
+              }
+            }
+          ],
+          "ilegibles": []
+        }
+      }
+    ],
+    "fin": "herramientas",
+    "uso": {
+      "entrada": 900,
+      "salida": 700
+    },
+    "modelo": "guion-1"
+  }
+]
