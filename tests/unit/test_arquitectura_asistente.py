@@ -63,7 +63,10 @@ def test_de_aplicacion_asistente_solo_importa_la_hoja_los_errores_y_las_cifras(a
 @pytest.mark.parametrize("archivo", ASISTENTE, ids=ruta)
 def test_asistente_solo_importa_seguridad_secretos_de_seguridad(archivo):
     de_seguridad = {n for n in importaciones(archivo) if _raiz(n) == "seguridad"}
-    assert de_seguridad <= {"seguridad", "seguridad.secretos"}, (ruta(archivo), de_seguridad)
+    # `formatos_de_clave` es la tabla unica de formatos de clave (lote 16, A2): una hoja pura,
+    # sin estado ni E/S, que comparten el asistente y el registro de operacion.
+    permitidos = {"seguridad", "seguridad.secretos", "seguridad.formatos_de_clave"}
+    assert de_seguridad <= permitidos, (ruta(archivo), de_seguridad)
 
 
 @pytest.mark.parametrize("archivo", ASISTENTE, ids=ruta)

@@ -24,7 +24,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from aplicacion.errores_del_nucleo import CatalogoIncompleto
-from operacion.base_datos import BaseNoAdoptable, RespaldoFallido
+from operacion.base_datos import BaseMasNueva, BaseNoAdoptable, RespaldoFallido
 from seguridad.cuentas import BaseOcupada
 
 LOG = logging.getLogger("silice.api")
@@ -61,6 +61,11 @@ def rechazo(
 #: interpola nada de la excepcion, que mezcla rutas del equipo y texto de SQLite (revision del
 #: lote 16). Cualquier otro `ErrorDeBase` responde `MENSAJE_BASE`.
 MENSAJES_DE_LA_BASE: tuple[tuple[type[Exception], str], ...] = (
+    (
+        BaseMasNueva,
+        "Esta base es de una versión más nueva de Sílice. Instale esa versión o restaure el "
+        "respaldo previo; no se modificó.",
+    ),
     (
         RespaldoFallido,
         "No se pudo crear el respaldo. Revise el espacio libre y los permisos de la carpeta de "
