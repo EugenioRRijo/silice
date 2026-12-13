@@ -54,7 +54,7 @@ from asistente.proveedores.base import (
     Tarifa,
     Uso,
 )
-from asistente.registro import RegistroIA
+from asistente.registro import CapacidadIA, RegistroIA
 from asistente.validacion import Contexto, Rechazo, validar_llamada
 from core.verification.informe import InformeAuditoria
 
@@ -471,6 +471,7 @@ def ejecutar(
     registro = servicios.registro
     numero = (
         registro.iniciar(
+            capacidad=CapacidadIA.ARMAR,
             proyecto=servicios.proyecto,
             version_partida=servicios.version_partida,
             proveedor=proveedor.nombre,

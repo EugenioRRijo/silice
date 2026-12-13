@@ -13,6 +13,7 @@ import json
 from collections.abc import Callable, Mapping
 from datetime import datetime
 from decimal import Decimal
+from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import (
@@ -34,6 +35,18 @@ from core import reloj
 
 METADATA_IA = MetaData()
 
+
+class CapacidadIA(StrEnum):
+    """Que capacidad de IA corrio la sesion (RF-231): una sola enumeracion, comun a A y a B.
+
+    Las sesiones anteriores a la columna (`caso_0030_ia_capacidad`) son todas de «armar con IA»,
+    por eso `armar` es el valor por omision de la base."""
+
+    ARMAR = "armar"
+    COTIZACIONES = "cotizaciones"
+    SENTIDO = "sentido"
+
+
 ia_sesiones = Table(
     "ia_sesiones",
     METADATA_IA,
@@ -48,6 +61,8 @@ ia_sesiones = Table(
     Column("inicio", DateTime, nullable=False),
     Column("fin", DateTime),
     Column("motivo_fin", String(40)),
+    # Al final, donde la deja `caso_0030_ia_capacidad` en una base migrada (RF-231).
+    Column("capacidad", String(20), nullable=False, server_default=CapacidadIA.ARMAR.value),
 )
 ia_turnos = Table(
     "ia_turnos",
@@ -135,6 +150,7 @@ class RegistroIA:
     def iniciar(
         self,
         *,
+        capacidad: CapacidadIA,
         proyecto: str,
         version_partida: str,
         proveedor: str,
@@ -144,6 +160,7 @@ class RegistroIA:
     ) -> int:
         resultado = self._con.execute(
             insert(ia_sesiones).values(
+                capacidad=CapacidadIA(capacidad).value,
                 proyecto=proyecto,
                 version_partida=version_partida,
                 proveedor=proveedor,

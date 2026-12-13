@@ -33,6 +33,7 @@ class TipoPropuesta(StrEnum):
     RECORRIDO = "recorrido"
     PARTIDA = "partida"
     SIN_PARTIDA = "sin_partida"
+    OBSERVACION_PRECIO = "observacion_precio"
 
 
 class EstadoPropuesta(StrEnum):
