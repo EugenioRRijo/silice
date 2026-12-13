@@ -331,6 +331,21 @@ Por eso la guarda de «pendiente» y los estados finales viven en `decidir_con_c
 - El modo local está en pausa (RS-8, `docs/ERS.md:1440`): si D2 es «no», Eugenio tiene que levantar esa pausa para A.
 - La calidad que se informa es la del modelo local (protocolo §3.6).
 
+*Nota del 2026-12-13 (T6): D2 está decidida.* Eugenio la decidió el 2026-12-12: **«No, hasta tener facturación»**. El proyecto de Google solo tiene la capa gratuita, y en ella Google puede usar lo que recibe. Por eso, por omisión, ninguna cotización de la empresa sale a un proveedor que envía fuera del equipo, y Gemini se usa solo con casos construidos, para la medición (fila «No» de la tabla).
+- **Dónde vive.** En una sola constante: `D2_VIGENTE`, en `asistente/cotizaciones/envio.py`, con la enumeración `D2` (`SI`, `SOLO_TEXTO` y `NO`) y el valor de fábrica `D2.NO`. `preparar_envio` la toma como valor por omisión. Las pruebas pasan los otros dos valores de forma explícita.
+- **Cómo se cambia.** Cuando haya proyecto con facturación y la empresa lo autorice, se cambia esa línea a `D2.SOLO_TEXTO`, en un commit con su acta en esta sección.
+- **Por qué no va en `ia_config.json`.** Es una decisión de privacidad con acta, no un ajuste de la pantalla de Administración. Así su historia queda en el repositorio.
+- **La lista blanca** (`privacidad.py`) dice ahora: «solo la cotización del proveedor, solo si D2 lo permite, sin secretos y con los nombres conocidos reemplazados». El punto 4 de arriba decía «con D2 = sí», pero según la tabla el texto sale también con «solo texto».
+- **Los nombres conocidos** se reemplazan por `<empresa>`, `<obra>` y `<usuario>`:
+  - sin distinguir mayúsculas ni tildes;
+  - con cualquier blanco entre sus palabras;
+  - solo como palabra entera;
+  - el más largo primero.
+- **Se sanea antes de buscar.** El texto pierde antes los caracteres invisibles, con `saneado`, la misma función del validador de T5. Así un U+200B no esconde un nombre ni un `sk-ant-`.
+- **El texto que se valida es el enviado.** El texto del `Mensaje` es el que recibe el modelo. T7 tiene que pasar **ese** texto a `validar_lectura`, no el original.
+- **El modo local queda como único destino.** Con D2 = «No», la lectura con IA solo puede ir al modelo local, que sigue en pausa (RS-8). Mientras Eugenio no levante la pausa, A funciona tecleando (RNF-31).
+- **`admite_adjuntos`.** Los adaptadores de hoy, Claude y Ollama, declaran `False`, porque no envían adjuntos. El guionado lo recibe al construirse, y por omisión es `False`.
+
 ### 3.11 Los topes de costo y de tiempo
 
 Todos los valores son **propuestas** que fija Eugenio con D3.

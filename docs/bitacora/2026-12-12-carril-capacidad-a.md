@@ -120,6 +120,90 @@ Las reglas nuevas están en la nota del 2026-12-13 de la §3.6:
 - los guiones y signos menos de Unicode se escriben «-», y una cita no empieza entre el signo y su cifra
   (rojo `44087ecc`, verde `f1e68a87`; tampoco toca el congelado).
 
+## T6 (RNF-33): los adjuntos en el puerto y la preparación del envío, con D2
+
+**D2, decidida por Eugenio el 2026-12-12: «No, hasta tener facturación».** El proyecto de Google solo tiene capa
+gratuita, y en ella Google puede usar lo que recibe. Por omisión, ninguna cotización de la empresa sale a un proveedor
+que envía fuera del equipo, y Gemini se usa solo con casos construidos (la medición).
+- **Dónde vive.** En una sola constante: `D2_VIGENTE: Final[D2] = D2.NO`, en `asistente/cotizaciones/envio.py`.
+  `preparar_envio` la toma como valor por omisión de `d2`.
+- **Cómo se cambia.** Se cambia esa línea a `D2.SOLO_TEXTO`, con su acta en la §3.10, cuando haya proyecto con
+  facturación y la empresa lo autorice.
+- **Por qué no va en `ia_config.json`.** Es una decisión de privacidad con acta, no un ajuste de Administración.
+- La nota del 2026-12-13 de la §3.10 de la especificación lo anota.
+
+| Tarea | Commit | Archivo congelado | Por qué | Diff mínimo |
+|---|---|---|---|---|
+| T6 (RNF-33) | `44140fcd` | `asistente/proveedores/base.py` | El puerto lleva adjuntos (§3.10) | +6 líneas: `Adjunto`; +1 línea: `Mensaje.adjuntos = ()`, **al final**, para que las llamadas posicionales de hoy (`orquestador.py`, `explicar_riesgo.py`) no cambien; +1 línea: `admite_adjuntos: bool` en `ProveedorIA` |
+| T6 (RNF-33) | `44140fcd` | `asistente/proveedores/claude.py` | Cambia el puerto: cada adaptador declara `admite_adjuntos` | +1 línea: `admite_adjuntos = False` (el adaptador de hoy no envía adjuntos) |
+| T6 (RNF-33) | `44140fcd` | `asistente/proveedores/ollama_local.py` | Lo mismo | +1 línea: `admite_adjuntos = False` |
+| T6 (RNF-33) | `44140fcd` | `asistente/privacidad.py` | La lista blanca nombra la excepción de las cotizaciones (§3.10, punto 4) | Solo el docstring (líneas 3-8). El código no cambia: `contiene_secreto` se usa tal cual |
+
+Diff literal de T6 en los congelados:
+
+```diff
+--- a/asistente/privacidad.py
++++ b/asistente/privacidad.py
+@@ -1,8 +1,11 @@
+ * Lista blanca: ids, geometria, codigos, descripciones, unidades y cantidades. Nunca precios,
+-  montos, totales, APU, curva, punto de equilibrio, cotizaciones, nombres de proyecto, de empresa,
+-  de usuarios ni archivos; el campo `impacto` de un hallazgo tampoco.
++  montos, totales, APU, curva, punto de equilibrio, nombres de proyecto, de empresa, de usuarios
++  ni archivos; el campo `impacto` de un hallazgo tampoco.
++* Cotizaciones (capacidad A, §3.10, RNF-33): solo la cotizacion del proveedor, solo si D2 lo
++  permite (`D2_VIGENTE`, en `asistente/cotizaciones/envio.py`; hoy «No»: no sale del equipo), sin
++  secretos y con los nombres conocidos reemplazados (`preparar_envio`).
+--- a/asistente/proveedores/base.py
++++ b/asistente/proveedores/base.py
+@@ -63,6 +63,12 @@ class ResultadoHerramienta:
++@dataclass(frozen=True, slots=True)
++class Adjunto:
++    tipo: Literal["application/pdf", "image/png", "image/jpeg"]
++    datos: bytes
++
++
+ @dataclass(frozen=True, slots=True)
+ class Mensaje:
+@@ -70,6 +76,7 @@ class Mensaje:
+     crudo: object | None = None
++    adjuntos: tuple[Adjunto, ...] = ()
+@@ -112,6 +119,7 @@ class ProveedorIA(Protocol):
+     envia_fuera_del_equipo: bool
++    admite_adjuntos: bool
+--- a/asistente/proveedores/claude.py
++++ b/asistente/proveedores/claude.py
+@@ -139,6 +139,7 @@ class ProveedorClaude:
+     envia_fuera_del_equipo = True
++    admite_adjuntos = False
+--- a/asistente/proveedores/ollama_local.py
++++ b/asistente/proveedores/ollama_local.py
+@@ -86,6 +86,7 @@ class ProveedorOllama:
+     nombre = "ollama"
++    admite_adjuntos = False
+```
+
+**Lo que el árbitro tiene que comprobar en T6:**
+- Ningún camino de «armar con IA» ni del auditor construye un `Mensaje` con adjuntos, ni lee `admite_adjuntos`. Lo usa
+  solo `asistente/cotizaciones/envio.py`.
+- `Mensaje` sigue igual para las llamadas posicionales, porque el campo nuevo va al final y su valor por omisión es `()`.
+- `claude.py` y `ollama_local.py` no cambian su conversación con el modelo: solo declaran `False`.
+
+**Fuera de los congelados, en T6:**
+- `asistente/cotizaciones/envio.py`, con `D2`, `D2_VIGENTE`, `NombresConocidos`, `EnvioNegado`,
+  `MotivoDeNoEnvio` y `preparar_envio`. Es pura, y sus pasos son:
+  1. sanea el texto;
+  2. un secreto lo niega (`SECRETO`, 422 en T9);
+  3. reemplaza los nombres conocidos por `<empresa>`, `<obra>` y `<usuario>`;
+  4. aplica la tabla de D2 (`DESTINO_NO_AUTORIZADO`);
+  5. un adjunto solo va a un proveedor que los admite (`PROVEEDOR_SIN_ADJUNTOS`).
+- `asistente/proveedores/guionado.py`: recibe `admite_adjuntos` al construirse, y por omisión es `False`.
+- `asistente/cotizaciones/validacion.py`: `_saneado` pasa a ser pública, como `saneado`. Así el envío y el validador
+  sanean igual, y un U+200B o un guion de Unicode no esconden un nombre ni un `sk-ant-`.
+- Las pruebas:
+  - `tests/unit/test_asistente_cotizaciones_envio.py` (rojo `a9bedfcb`). El ERS la llamaba
+    `test_cotizaciones_envio.py`; se siguió el nombre de T4 y T5;
+  - `test_cada_proveedor_declara_si_admite_adjuntos`, en `tests/unit/test_asistente_proveedores.py`.
+
 ## Rojo esperado en la suite del carril
 
 | Tras | Prueba en rojo | Mensaje | Se arregla con |
