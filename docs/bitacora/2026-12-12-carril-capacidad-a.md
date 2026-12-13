@@ -209,8 +209,12 @@ Diff literal de T6 en los congelados:
 | Tras | Prueba en rojo | Mensaje | Se arregla con |
 |---|---|---|---|
 | T3 | `tests/unit/test_experimento_congelado_vigente.py::test_los_archivos_del_auditor_siguen_como_se_congelaron` | `assert ['auditor cambio desde el congelado'] == []` | El re-congelado con acta al final del carril |
+| T6 | La misma, y ninguna otra | El mismo | El mismo |
 
 Suite completa tras T3 (`uv run pytest -W error -n auto --dist loadfile`, 2026-12-12): `2 failed, 16393 passed in
 1655.50s`. La segunda falla, `tests/integration/test_arranque_real.py::test_arranca_en_el_bucle_local_y_se_detiene`
 («Uvicorn no respondió en 150 s»), fue de carga en paralelo: sola pasa (`1 passed in 31.99s`) y `import api.main`
 funciona. No es del carril.
+
+Suite completa tras T6 (`uv run pytest -W error -q -n auto --dist loadfile`, 2026-12-13, en `ad8aaa9b`): 16.685 pruebas, **1 en rojo** (la del congelado) y 16.684 en verde, sin omitidas. Con `-q` en `addopts` y `-q` en la
+orden, pytest no imprime la línea del total: los números salen de contar los caracteres de progreso. `test_arranque_real` pasó esta vez.
