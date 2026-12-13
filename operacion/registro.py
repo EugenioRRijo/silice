@@ -18,12 +18,13 @@ import traceback
 from collections.abc import Iterable
 from pathlib import Path
 
+from seguridad import formatos_de_clave
+from seguridad.formatos_de_clave import FIN_PEM, INICIO_PEM
+
 NOMBRE_LOGGER = "silice"
 MARCA = "[omitido]"
 
 _PATRONES: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"-----BEGIN [A-Z0-9 ]+-----.*?(?:-----END [A-Z0-9 ]+-----|\Z)", re.DOTALL), MARCA),
-    (re.compile(r"sk-ant-[A-Za-z0-9_\-]+"), MARCA),
     (re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=\-]+"), "Bearer " + MARCA),
     (re.compile(r"(?i)(x-silice-clave\s*[:=]\s*)\S+"), r"\1" + MARCA),
     # La clave admite su comilla de cierre antes de `:` o `=` (JSON y repr de un dict); un valor
@@ -58,6 +59,7 @@ def _perfil() -> str:
 def limpiar(texto: str, perfil: str | None = None) -> str:
     for valor in _SECRETOS_CONOCIDOS:
         texto = texto.replace(valor, MARCA)
+    texto = formatos_de_clave.tapar(texto, lambda _formato, _valor: MARCA)
     for patron, sustituto in _PATRONES:
         texto = patron.sub(sustituto, texto)
     base = _perfil() if perfil is None else perfil
@@ -118,11 +120,11 @@ def copiar_salida(
         leidas += 1
         texto = linea.rstrip("\r\n")
         if dentro_de_pem:
-            dentro_de_pem = "-----END" not in texto
+            dentro_de_pem = FIN_PEM not in texto
             continue
-        if "-----BEGIN" in texto and "-----END" not in texto:
+        if INICIO_PEM in texto and FIN_PEM not in texto:
             dentro_de_pem = True
-            texto = texto[: texto.index("-----BEGIN")] + "-----BEGIN " + MARCA
+            texto = texto[: texto.index(INICIO_PEM)] + INICIO_PEM + " " + MARCA
         if texto.strip():
             logger.log(nivel, "%s %s", origen, texto)
     return leidas
