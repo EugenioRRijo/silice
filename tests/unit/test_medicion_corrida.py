@@ -130,6 +130,17 @@ def test_preparar_solo_cuenta_lo_que_falta_por_enviar(tmp_path: Path):
     assert (lote.peticiones, lote.por_enviar, lote.cota) == (10, 6, Decimal("0.14616"))
 
 
+def test_preparar_no_cuenta_dos_veces_lo_que_ya_viaja_en_un_trabajo_vivo(tmp_path: Path):
+    # 5 peticiones de cota 0,02436; 3 viajan en un trabajo vivo: faltan 2 → 0,04872 más la cota viva
+    # (0,07308) en lo gastado.
+    peticiones = _peticiones(5, fichas=12_000, tope=4_096)
+    cliente = ClienteDeLotesDeMentira(estado_al_crear=EstadoDeTrabajo.EN_CURSO)
+    with _corrida(tmp_path, cliente) as corrida:
+        corrida.enviar(peticiones[:3])
+        lote = corrida.preparar(peticiones)
+    assert (lote.por_enviar, lote.cota, lote.gastado) == (2, Decimal("0.04872"), Decimal("0.07308"))
+
+
 def test_el_resumen_del_ensayo_imprime_conteos_huella_y_cota_nunca_el_contenido(tmp_path: Path):
     secreto = "COTIZACION-RESERVADA-DEL-BANCO-SELLADO"
     peticiones = [
