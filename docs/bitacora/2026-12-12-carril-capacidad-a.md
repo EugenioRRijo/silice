@@ -613,7 +613,7 @@ Qué se corrigió:
 | Tarea | Commit | Archivo congelado | Por qué | Diff mínimo |
 |---|---|---|---|---|
 | T7, revisión (H2) | `7f062945` | `asistente/proveedores/base.py` | La cota cobra la entrada a lo más caro entre la entrada y la escritura de caché | El docstring de `Tarifa.cota` (3 líneas) y 2 líneas de su cuerpo |
-| T7, revisión (menor) | `7f062945` y el commit de esta fila | `asistente/tarifas.py` | Sin «modelos», `TarifaInvalida` | +3 líneas en `cargar_precios` |
+| T7, revisión (menor) | `7f062945` y `7c454777` | `asistente/tarifas.py` | Sin «modelos», `TarifaInvalida` | +3 líneas en `cargar_precios` |
 
 Diff literal:
 
