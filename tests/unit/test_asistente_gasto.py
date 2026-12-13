@@ -157,12 +157,13 @@ def test_la_instalacion_en_wal_se_lee_sin_escribirla(tmp_path: Path):
     assert respaldo.huella(ruta) == huella
 
 
-def test_un_costo_que_no_es_cifra_no_se_cuenta_como_cero(tmp_path: Path):
-    """Un costo ilegible no rebaja el gasto en silencio: es un error, no un cero."""
+@pytest.mark.parametrize("costo", ["mucho", "NaN", "Infinity", "-1"])
+def test_un_costo_que_no_es_cifra_no_se_cuenta_como_cero(tmp_path: Path, costo: str):
+    """Un costo ilegible o negativo no rebaja el gasto en silencio: es un error, no un cero."""
     ruta = tmp_path / "a.db"
     _sembrar(ruta, [(datetime(2026, 12, 1), "0.5")])
     with closing(sqlite3.connect(ruta)) as conexion:
-        conexion.execute("UPDATE ia_turnos SET costo = 'mucho'")
+        conexion.execute("UPDATE ia_turnos SET costo = ?", (costo,))
         conexion.commit()
     with pytest.raises(ValueError, match="a.db"):
         gasto_de_la_base(ruta, DICIEMBRE)
