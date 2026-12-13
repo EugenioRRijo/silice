@@ -116,7 +116,9 @@ Las reglas nuevas están en la nota del 2026-12-13 de la §3.6:
 - el apóstrofo es separador de miles;
 - el texto propio tiene un tope de 20.000 caracteres;
 - se revisan como mucho 16 apariciones de cada cita;
-- el motivo tiene un tope de 200 caracteres.
+- el motivo tiene un tope de 200 caracteres;
+- los guiones y signos menos de Unicode se escriben «-», y una cita no empieza entre el signo y su cifra
+  (rojo `44087ecc`, verde `f1e68a87`; tampoco toca el congelado).
 
 ## Rojo esperado en la suite del carril
 
