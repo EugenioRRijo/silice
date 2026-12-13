@@ -639,10 +639,15 @@ def test_un_defecto_del_programa_no_se_disfraza_de_error_de_entrada(
         mc.main(argv)
 
 
-def test_solo_hay_extractor_por_reglas_y_ninguno_llama_a_una_ia() -> None:
-    assert set(mc.EXTRACTORES) == {"reglas"}
+def test_ningun_extractor_llama_a_una_ia_y_la_ia_pide_el_adaptador_de_t12() -> None:
+    # T11 registra «ia» (reproduce las grabaciones de la corrida; se mide con `ejecutar_ia`). Sin
+    # el adaptador real de T12 no se puede crear con `EXTRACTORES`, y `main` lo dice y sale con 2.
+    assert set(mc.EXTRACTORES) == {"reglas", "ia"}
+    with pytest.raises(mc.AdaptadorDeIANoDisponible):
+        mc.EXTRACTORES["ia"]()
+    assert mc.main(["--banco", "x", "--salida", "y", "--extractor", "ia"]) == 2
     with pytest.raises(SystemExit):
-        mc.main(["--banco", "x", "--salida", "y", "--extractor", "ia"])
+        mc.main(["--banco", "x", "--salida", "y", "--extractor", "otro"])
 
 
 def test_main_devuelve_0_e_imprime_el_resumen(
