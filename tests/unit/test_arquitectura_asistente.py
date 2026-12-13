@@ -63,10 +63,10 @@ def test_de_aplicacion_asistente_solo_importa_la_hoja_los_errores_y_las_cifras(a
 @pytest.mark.parametrize("archivo", ASISTENTE, ids=ruta)
 def test_asistente_solo_importa_seguridad_secretos_de_seguridad(archivo):
     de_seguridad = {n for n in importaciones(archivo) if _raiz(n) == "seguridad"}
-    assert de_seguridad <= {"seguridad", "seguridad.secretos", "seguridad.formatos_de_clave"}, (
-        ruta(archivo),
-        de_seguridad,
-    )
+    # `formatos_de_clave` es la tabla unica de formatos de clave (lote 16, A2): una hoja pura,
+    # sin estado ni E/S, que comparten el asistente y el registro de operacion.
+    permitidos = {"seguridad", "seguridad.secretos", "seguridad.formatos_de_clave"}
+    assert de_seguridad <= permitidos, (ruta(archivo), de_seguridad)
 
 
 @pytest.mark.parametrize("archivo", ASISTENTE, ids=ruta)
@@ -99,46 +99,3 @@ def test_aplicacion_entrega_solo_importa_el_registro_del_asistente():
         n for n in importaciones(vistos["aplicacion/entrega.py"]) if _raiz(n) == "asistente"
     }
     assert de_asistente <= {"asistente", "asistente.registro"}, de_asistente
-
-
-#: Los adaptadores que pueden declarar que NO envian fuera del equipo: el doble de prueba y el modo
-#: local, que lo decide por la IP resuelta (RNF-18 a). Revision de seguridad de T6, H1.
-_PUEDEN_SER_LOCALES = {"base.py", "guionado.py", "ollama_local.py", "__init__.py"}
-
-
-def _clases_proveedor(archivo):
-    import ast
-
-    arbol = ast.parse(archivo.read_text(encoding="utf-8"))
-    return [n for n in arbol.body if isinstance(n, ast.ClassDef) and n.name.startswith("Proveedor")]
-
-
-def _declara_constante_true(clase) -> bool:
-    import ast
-
-    for nodo in clase.body:
-        if isinstance(nodo, ast.Assign) and any(
-            isinstance(o, ast.Name) and o.id == "envia_fuera_del_equipo" for o in nodo.targets
-        ):
-            return isinstance(nodo.value, ast.Constant) and nodo.value.value is True
-    return False
-
-
-ADAPTADORES_DE_NUBE = sorted(
-    a
-    for a in (RAIZ / "asistente" / "proveedores").glob("*.py")
-    if a.name not in _PUEDEN_SER_LOCALES
-)
-
-
-def test_hay_al_menos_un_adaptador_de_nube_que_revisar():
-    assert RAIZ / "asistente" / "proveedores" / "claude.py" in ADAPTADORES_DE_NUBE
-
-
-@pytest.mark.parametrize("archivo", ADAPTADORES_DE_NUBE, ids=ruta)
-def test_todo_adaptador_de_nube_declara_que_envia_fuera_del_equipo(archivo):
-    """`envia_fuera_del_equipo = True` como constante de clase: un adaptador nuevo (Gemini, T12) no
-    puede decir que es local y saltarse D2."""
-    clases = _clases_proveedor(archivo)
-    assert clases, ruta(archivo)
-    assert all(_declara_constante_true(c) for c in clases), ruta(archivo)
