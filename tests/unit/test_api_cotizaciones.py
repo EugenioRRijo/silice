@@ -26,6 +26,8 @@ from __future__ import annotations
 
 import io
 import json
+import threading
+import time
 from collections.abc import Iterator
 from datetime import date, datetime
 from decimal import Decimal
@@ -806,6 +808,51 @@ def test_rechazar_marca_rechazada_y_dos_veces_es_409(ana) -> None:
     assert _estados(ana, sesion_id)["P1"] == "rechazada"
     assert _rechazar(ana, sesion_id, "P1").status_code == 409
     assert _aceptar(ana, sesion_id, "P1").status_code == 409
+
+
+def test_dos_aceptaciones_a_la_vez_dan_201_y_409_y_una_sola_observacion(
+    ana, caso: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """H2 de la revisión de T8 (§3.8): aceptar usa la sesión de escritura (`BEGIN IMMEDIATE`)
+    sobre el archivo del caso. La primera aceptación toma el bloqueo antes de leer la propuesta y
+    lo suelta al confirmar (aquí, medio segundo después de anotar la observación); la segunda
+    espera, lee la propuesta ya aceptada y responde 409. Con la sesión diferida, la segunda leería
+    una foto vieja («pendiente») y SQLite rechazaría su escritura (`SQLITE_BUSY_SNAPSHOT`): un
+    503 y no el 409."""
+    from aplicacion import cotizaciones as logica
+
+    sesion_id = _leida(ana)
+    original = logica.registrar_observacion
+    anotada = threading.Event()
+
+    def lenta(*args: Any, **kwargs: Any) -> int:
+        ident = original(*args, **kwargs)
+        if not anotada.is_set():
+            anotada.set()
+            time.sleep(0.5)
+        return ident
+
+    monkeypatch.setattr(logica, "registrar_observacion", lenta)
+    codigos: list[int] = []
+
+    def aceptar() -> None:
+        codigos.append(_aceptar(ana, sesion_id, "P5").status_code)
+
+    primera = threading.Thread(target=aceptar)
+    primera.start()
+    assert anotada.wait(10)
+    segunda = threading.Thread(target=aceptar)
+    segunda.start()
+    primera.join(20)
+    segunda.join(20)
+    assert codigos == [201, 409]
+    motor = crear_motor(f"sqlite:///{caso.as_posix()}")
+    try:
+        with motor.connect() as conexion:
+            cuantas = conexion.exec_driver_sql("SELECT count(*) FROM mp_observacion").scalar()
+    finally:
+        motor.dispose()
+    assert cuantas == 1
 
 
 # --- acceso -------------------------------------------------------------------------------------
