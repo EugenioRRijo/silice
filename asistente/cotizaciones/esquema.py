@@ -37,6 +37,7 @@ __all__ = [
     "LecturaDeCotizacion",
     "LineaDeCotizacion",
     "cifra_positiva",
+    "esquema_de_la_herramienta",
     "fecha_iso",
 ]
 
@@ -117,3 +118,19 @@ class LecturaDeCotizacion(_Estricto):
     transcripcion: Annotated[str, StringConstraints(max_length=CARACTERES_DEL_DOCUMENTO)] | None
     lineas: Annotated[list[dict[str, object]], Field(max_length=60)]
     ilegibles: Annotated[list[Ilegible], Field(max_length=60)]
+
+
+def esquema_de_la_herramienta() -> dict[str, object]:
+    """El esquema JSON de `leer_cotizacion` que recibe el modelo (T7).
+
+    La envoltura valida `lineas` como objetos sin tipar, para que una línea mala no tumbe a las
+    demás; pero el modelo tiene que ver los campos de cada línea. Aquí cada elemento de `lineas`
+    apunta a `LineaDeCotizacion`. Cada llamada arma una copia nueva.
+    """
+    envoltura = LecturaDeCotizacion.model_json_schema()
+    linea = LineaDeCotizacion.model_json_schema()
+    definiciones = {**envoltura.get("$defs", {}), **linea.pop("$defs", {})}
+    definiciones["LineaDeCotizacion"] = linea
+    envoltura["$defs"] = definiciones
+    envoltura["properties"]["lineas"]["items"] = {"$ref": "#/$defs/LineaDeCotizacion"}
+    return envoltura

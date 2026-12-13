@@ -1,0 +1,512 @@
+"""El servicio de lectura de una cotización (capacidad A, §3.3, §3.4 y §3.11; RF-226, RF-231 y
+RNF-32).
+
+`leer_cotizacion` hace, en orden:
+
+1. **Al recibir** (§3.11, 422): el documento tiene como mucho 10 MB, 5 páginas de PDF y 20.000
+   caracteres de texto, y no está vacío. Antes, el tope mensual (D3, 503): con lo gastado en el mes
+   (`asistente/gasto.py`, que el llamador calcula) en el tope o por encima, no se lee.
+2. **La preparación del envío** (§3.10, RNF-33): `preparar_envio` sanea, niega un secreto, reemplaza
+   los nombres conocidos y aplica D2. El texto que devuelve es el que ve el modelo, y **es el que se
+   valida** (diferido de T6): las citas del modelo se comparan con él, no con el original. Si al
+   reemplazar los nombres pasa de 20.000 caracteres, se niega aquí, porque el validador lo
+   rechazaría después de pagar.
+3. **La cota de costo** (§3.11; diseño de la corrida, §5): `tarifa.cota(fichas_de_entrada_cota(…),
+   4.096)`. Si pasa de 0,10 USD, no se envía (422).
+4. **La sesión** `ia_*` con `capacidad="cotizaciones"` (RF-231), `proyecto=""` y
+   `version_partida=""`. Se abre antes de llamar al proveedor: una lectura que falla antes de
+   responder también la deja (`docs/ERS.md`, RF-231).
+5. **Un solo turno**, sin reintento. El texto de la cotización va entre los delimitadores de datos
+   de `privacidad.delimitar`, la defensa declarada contra la orden inyectada (riesgo R1, §3.6); las
+   citas se validan contra el texto de dentro. El tope de tiempo (90 s) lo aplica el adaptador, que
+   lanza `ErrorDeProveedor`; aquí el reloj dice si la falla fue ese tope (`tope_de_tiempo`). Un
+   turno que vuelve pasado el tope se registra (se pagó) y no propone nada.
+6. **La validación** (`validar_lectura`, T5). Un `Rechazo` de toda la lectura la cierra como
+   `esquema_invalido`, con una sola fila en `ia_llamadas`. Si no, cada línea deja su fila
+   (`resultado` = `propuesta` o `rechazo`, `motivo` = la causa y `respuesta` = el id de la
+   propuesta o el detalle del rechazo), y cada ilegible la suya (`resultado = "ilegible"`). Cada
+   línea válida es una propuesta **pendiente** de tipo `observacion_precio`.
+
+Antes de la sesión, todo lo que se niega devuelve `LecturaNegada` y no deja registro ni llama a
+nadie. El resultado nunca lleva el costo (§3.12): queda en el registro.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from decimal import Decimal
+from enum import StrEnum
+from pathlib import Path
+from string import Template
+from typing import Final, Literal
+
+from sqlalchemy import text
+from sqlalchemy.engine import Connection
+
+from asistente.cotizaciones.envio import (
+    EnvioNegado,
+    MotivoDeNoEnvio,
+    NombresConocidos,
+    preparar_envio,
+)
+from asistente.cotizaciones.esquema import (
+    CARACTERES_DEL_DOCUMENTO,
+    Ilegible,
+    LineaDeCotizacion,
+    esquema_de_la_herramienta,
+)
+from asistente.cotizaciones.validacion import (
+    HERRAMIENTA,
+    LecturaValidada,
+    LineaAceptada,
+    LineaRechazada,
+    validar_lectura,
+)
+from asistente.orquestador import MotivoFin
+from asistente.privacidad import DELIMITADOR_FIN, DELIMITADOR_INICIO, delimitar
+from asistente.propuestas import EstadoPropuesta, TipoPropuesta
+from asistente.proveedores.base import (
+    Adjunto,
+    ErrorDeProveedor,
+    EsquemaHerramienta,
+    FinTurno,
+    LlamadaHerramienta,
+    Mensaje,
+    ProveedorIA,
+    Tarifa,
+    Turno,
+    a_json,
+    fichas_de_entrada_cota,
+)
+from asistente.registro import CapacidadIA, RegistroIA
+from asistente.validacion import Rechazo
+
+__all__ = [
+    "HERRAMIENTA_DE_LECTURA",
+    "INSTRUCCIONES",
+    "TOPES",
+    "Documento",
+    "EstadoLectura",
+    "Formato",
+    "LecturaNegada",
+    "MotivoDeNegativa",
+    "PropuestaDeObservacion",
+    "ResultadoLectura",
+    "TopesDeLectura",
+    "estado_de",
+    "leer_cotizacion",
+    "nombres_conocidos",
+]
+
+#: Las instrucciones al modelo, en su archivo propio y versionado (§3.13); su huella va al pedido.
+RUTA_INSTRUCCIONES: Final = Path(__file__).with_name("instrucciones.txt")
+INSTRUCCIONES: Final = Template(RUTA_INSTRUCCIONES.read_text(encoding="utf-8")).substitute(
+    inicio=DELIMITADOR_INICIO, fin=DELIMITADOR_FIN
+)
+HERRAMIENTA_DE_LECTURA: Final = EsquemaHerramienta(
+    HERRAMIENTA,
+    "Devuelve las lineas de la cotizacion: insumo, precio, moneda y la cita literal de cada una.",
+    esquema_de_la_herramienta(),
+)
+#: Lo que se muestra del nombre de una herramienta ajena (`ia_llamadas.herramienta` es String(40)).
+_NOMBRE_MAXIMO: Final = 40
+
+
+class Formato(StrEnum):
+    TEXTO = "texto"
+    PDF = "pdf"
+    PNG = "png"
+    JPEG = "jpeg"
+
+
+TipoDeAdjunto = Literal["application/pdf", "image/png", "image/jpeg"]
+_TIPO_DEL_ADJUNTO: Final[Mapping[Formato, TipoDeAdjunto]] = {
+    Formato.PDF: "application/pdf",
+    Formato.PNG: "image/png",
+    Formato.JPEG: "image/jpeg",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class Documento:
+    """Lo que la persona envió: el texto pegado o el archivo.
+
+    `texto` es el texto propio: el pegado, o la capa de texto de un PDF (la extrae la ruta, T9);
+    `None` para una imagen o un PDF sin capa, y entonces viaja el archivo como adjunto. `paginas`
+    es solo de un PDF.
+    """
+
+    formato: Formato
+    datos: bytes
+    texto: str | None = None
+    paginas: int = 0
+
+    def __post_init__(self) -> None:
+        if self.formato is Formato.TEXTO and self.texto is None:
+            raise ValueError("un documento de texto trae su texto")
+        if self.formato in (Formato.PNG, Formato.JPEG) and (self.texto is not None or self.paginas):
+            raise ValueError("una imagen no tiene capa de texto ni páginas")
+        if self.paginas < 0:
+            raise ValueError("las páginas no pueden ser negativas")
+
+    @classmethod
+    def de_texto(cls, texto: str) -> Documento:
+        return cls(Formato.TEXTO, texto.encode("utf-8"), texto)
+
+
+@dataclass(frozen=True, slots=True)
+class TopesDeLectura:
+    """Los topes de la §3.11, aceptados por Eugenio el 2026-12-02 (P2 y P3; RNF-32). Las 60
+    líneas son el `max_length` del esquema (`LecturaDeCotizacion.lineas`)."""
+
+    fichas_de_salida: int = 4_096
+    segundos: int = 90
+    costo: Decimal = Decimal("0.10")
+    mensual: Decimal = Decimal(5)
+    bytes: int = 10 * 1024 * 1024
+    paginas: int = 5
+    caracteres: int = CARACTERES_DEL_DOCUMENTO
+
+    def registrados(self) -> dict[str, object]:
+        """Los que se anotan en `ia_sesiones.topes`."""
+        return {
+            "turnos": 1,
+            "fichas_de_salida": self.fichas_de_salida,
+            "segundos": self.segundos,
+            "costo": str(self.costo),
+            "mensual": str(self.mensual),
+        }
+
+
+TOPES: Final = TopesDeLectura()
+
+
+class MotivoDeNegativa(StrEnum):
+    """Por qué no se lee, antes de abrir la sesión (§3.11). `tope_mensual` es 503; el resto, 422.
+    Los motivos de la preparación del envío son los de `MotivoDeNoEnvio`."""
+
+    TOPE_MENSUAL = "tope_mensual"
+    DOCUMENTO_GRANDE = "documento_grande"
+    DEMASIADAS_PAGINAS = "demasiadas_paginas"
+    DEMASIADOS_CARACTERES = "demasiados_caracteres"
+    DOCUMENTO_VACIO = "documento_vacio"
+    COSTO_ESTIMADO = "costo_estimado"
+
+
+_NEGATIVAS: Final = {
+    MotivoDeNegativa.TOPE_MENSUAL: (
+        "Se alcanzó el tope mensual de gasto en IA de la instalación; teclee la observación."
+    ),
+    MotivoDeNegativa.DOCUMENTO_GRANDE: "El archivo pasa de 10 MB; teclee la observación.",
+    MotivoDeNegativa.DEMASIADAS_PAGINAS: "El PDF pasa de 5 páginas; teclee la observación.",
+    MotivoDeNegativa.DEMASIADOS_CARACTERES: (
+        "La cotización pasa de 20.000 caracteres; teclee la observación."
+    ),
+    MotivoDeNegativa.DOCUMENTO_VACIO: "La cotización está vacía.",
+    MotivoDeNegativa.COSTO_ESTIMADO: (
+        "La cotización es demasiado larga para leerla con IA; tecléela."
+    ),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class LecturaNegada:
+    motivo: MotivoDeNegativa | MotivoDeNoEnvio
+    mensaje: str
+
+
+class EstadoLectura(StrEnum):
+    COMPLETA = "completa"
+    INCOMPLETA = "incompleta"
+    FALLIDA = "fallida"
+
+
+#: Los motivos de fin de una lectura, su estado (§3.3) y su mensaje para la persona.
+_FINES: Final[Mapping[MotivoFin, tuple[EstadoLectura, str]]] = {
+    MotivoFin.FIN_DEL_MODELO: (EstadoLectura.COMPLETA, "Lectura terminada."),
+    MotivoFin.LIMITE_DE_SALIDA: (
+        EstadoLectura.INCOMPLETA,
+        "La respuesta se cortó por su largo; teclee las líneas que falten.",
+    ),
+    MotivoFin.ESQUEMA_INVALIDO: (
+        EstadoLectura.INCOMPLETA,
+        "La respuesta no cumplió el formato; teclee la cotización.",
+    ),
+    MotivoFin.REHUSADO: (
+        EstadoLectura.FALLIDA,
+        "El proveedor de IA rechazó el pedido; teclee la cotización.",
+    ),
+    MotivoFin.ERROR_DE_PROVEEDOR: (
+        EstadoLectura.FALLIDA,
+        "El proveedor de IA no respondió; teclee la cotización.",
+    ),
+    MotivoFin.TOPE_DE_TIEMPO: (
+        EstadoLectura.FALLIDA,
+        "La lectura pasó del tope de tiempo; teclee la cotización.",
+    ),
+}
+
+
+def estado_de(motivo: MotivoFin) -> EstadoLectura | None:
+    """El estado de una lectura que terminó por `motivo`; `None` si no es un motivo de lectura."""
+    fin = _FINES.get(motivo)
+    return None if fin is None else fin[0]
+
+
+@dataclass(frozen=True, slots=True)
+class PropuestaDeObservacion:
+    """Una línea validada: una observación de precio pendiente (RF-226), con su cita."""
+
+    id: str
+    linea: LineaDeCotizacion
+    estado: EstadoPropuesta = EstadoPropuesta.PENDIENTE
+
+
+@dataclass(frozen=True, slots=True)
+class ResultadoLectura:
+    sesion: int
+    estado: EstadoLectura
+    motivo: MotivoFin
+    mensaje: str
+    propuestas: tuple[PropuestaDeObservacion, ...] = ()
+    rechazos: tuple[LineaRechazada, ...] = ()
+    ilegibles: tuple[Ilegible, ...] = ()
+    #: El rechazo de toda la lectura, si terminó como `esquema_invalido`.
+    rechazo_de_la_lectura: Rechazo | None = None
+    segundos: float = 0.0
+    #: La categoría del error del proveedor (`sin_conexion`, `clave_invalida`, `otro`), para la API.
+    categoria: str = ""
+
+
+def nombres_conocidos(caso: Connection, instalacion: Connection) -> NombresConocidos:
+    """Los nombres que no salen del equipo (§3.10): la empresa propia y los usuarios de la
+    instalación, y las obras del caso. Cada grupo, sin repetir y en orden alfabético."""
+
+    def nombres(conexion: Connection, consulta: str) -> tuple[str, ...]:
+        vistos = {fila[0] for fila in conexion.execute(text(consulta)) if fila[0]}
+        return tuple(sorted(vistos, key=str.casefold))
+
+    return NombresConocidos(
+        empresa=nombres(instalacion, "SELECT nombre FROM empresa_propia"),
+        obras=nombres(caso, "SELECT nombre FROM proyecto"),
+        usuarios=nombres(instalacion, "SELECT nombre FROM usuario"),
+    )
+
+
+def _negada(motivo: MotivoDeNegativa) -> LecturaNegada:
+    return LecturaNegada(motivo, _NEGATIVAS[motivo])
+
+
+def _al_recibir(
+    documento: Documento, gastado: Decimal, topes: TopesDeLectura
+) -> LecturaNegada | None:
+    if gastado >= topes.mensual:
+        return _negada(MotivoDeNegativa.TOPE_MENSUAL)
+    if len(documento.datos) > topes.bytes:
+        return _negada(MotivoDeNegativa.DOCUMENTO_GRANDE)
+    if documento.formato is Formato.PDF and documento.paginas > topes.paginas:
+        return _negada(MotivoDeNegativa.DEMASIADAS_PAGINAS)
+    if documento.texto is not None and len(documento.texto) > topes.caracteres:
+        return _negada(MotivoDeNegativa.DEMASIADOS_CARACTERES)
+    if documento.formato is Formato.TEXTO and not (documento.texto or "").strip():
+        return _negada(MotivoDeNegativa.DOCUMENTO_VACIO)
+    return None
+
+
+def _adjuntos(documento: Documento) -> tuple[Adjunto, ...]:
+    """Con texto propio viaja el texto; sin él, el archivo (imagen o PDF sin capa)."""
+    if documento.texto is not None:
+        return ()
+    return (Adjunto(_TIPO_DEL_ADJUNTO[documento.formato], documento.datos),)
+
+
+def _pedido(documento: Documento, enviado: str) -> str:
+    """`ia_sesiones.pedido` (§3.4): formato, huella, caracteres y el texto que se envió; de una
+    imagen o un PDF sin capa, solo la huella."""
+    propio = documento.texto is not None
+    return a_json(
+        {
+            "formato": documento.formato.value,
+            "sha256": hashlib.sha256(documento.datos).hexdigest(),
+            "caracteres": len(enviado) if propio else 0,
+            "texto": enviado if propio else None,
+            "instrucciones": hashlib.sha256(INSTRUCCIONES.encode("utf-8")).hexdigest(),
+        }
+    )
+
+
+class _Lectura:
+    """Lo que escribe una lectura en su sesión ya abierta."""
+
+    def __init__(self, registro: RegistroIA, sesion: int, segundos: float) -> None:
+        self.registro = registro
+        self.sesion = sesion
+        self.segundos = segundos
+
+    def cerrar(
+        self,
+        motivo: MotivoFin,
+        *,
+        propuestas: tuple[PropuestaDeObservacion, ...] = (),
+        rechazos: tuple[LineaRechazada, ...] = (),
+        ilegibles: tuple[Ilegible, ...] = (),
+        rechazo_de_la_lectura: Rechazo | None = None,
+        categoria: str = "",
+    ) -> ResultadoLectura:
+        self.registro.cerrar(self.sesion, motivo.value)
+        estado, mensaje = _FINES[motivo]
+        return ResultadoLectura(
+            self.sesion,
+            estado,
+            motivo,
+            mensaje,
+            propuestas,
+            rechazos,
+            ilegibles,
+            rechazo_de_la_lectura,
+            self.segundos,
+            categoria,
+        )
+
+    def turno(self, turno: Turno, tarifa: Tarifa, modelo: str) -> None:
+        uso = turno.uso
+        self.registro.turno(
+            self.sesion,
+            1,
+            modelo=turno.modelo_que_respondio or modelo,
+            fin=turno.fin.value,
+            uso={
+                "entrada": uso.entrada,
+                "salida": uso.salida,
+                "cache_lectura": uso.cache_lectura,
+                "cache_escritura": uso.cache_escritura,
+            },
+            costo=tarifa.costo(uso),
+            texto=turno.texto,
+        )
+
+    def rechazo_de_la_lectura(
+        self, llamadas: tuple[LlamadaHerramienta, ...], rechazo: Rechazo
+    ) -> ResultadoLectura:
+        """Una sola fila: la llamada tal como llegó si fue una; si no, cuántas y cuáles."""
+        if len(llamadas) == 1:
+            nombre, argumentos = llamadas[0].nombre[:_NOMBRE_MAXIMO], dict(llamadas[0].argumentos)
+        else:
+            nombre = HERRAMIENTA
+            argumentos = {"llamadas": [c.nombre[:_NOMBRE_MAXIMO] for c in llamadas[:3]]}
+        self.registro.llamada(
+            self.sesion, 1, nombre, argumentos, "rechazo", rechazo.causa.value, rechazo.motivo
+        )
+        return self.cerrar(MotivoFin.ESQUEMA_INVALIDO, rechazo_de_la_lectura=rechazo)
+
+    def lineas(self, lectura: LecturaValidada) -> ResultadoLectura:
+        propuestas: list[PropuestaDeObservacion] = []
+        rechazos: list[LineaRechazada] = []
+        for linea in lectura.lineas:
+            if isinstance(linea, LineaAceptada):
+                propuesta = PropuestaDeObservacion(f"P{len(propuestas) + 1}", linea.linea)
+                propuestas.append(propuesta)
+                self._propuesta(linea, propuesta)
+            else:
+                rechazos.append(linea)
+                rechazo = linea.rechazo
+                self.registro.llamada(
+                    self.sesion,
+                    1,
+                    HERRAMIENTA,
+                    linea.original,
+                    "rechazo",
+                    rechazo.causa.value,
+                    rechazo.motivo,
+                )
+        for ilegible in lectura.ilegibles:
+            self.registro.llamada(
+                self.sesion, 1, HERRAMIENTA, ilegible.model_dump(), "ilegible", ""
+            )
+        return self.cerrar(
+            MotivoFin.FIN_DEL_MODELO,
+            propuestas=tuple(propuestas),
+            rechazos=tuple(rechazos),
+            ilegibles=lectura.ilegibles,
+        )
+
+    def _propuesta(self, linea: LineaAceptada, propuesta: PropuestaDeObservacion) -> None:
+        self.registro.llamada(
+            self.sesion, 1, HERRAMIENTA, linea.original, "propuesta", "", propuesta.id
+        )
+        self.registro.propuesta(
+            self.sesion,
+            propuesta.id,
+            TipoPropuesta.OBSERVACION_PRECIO.value,
+            propuesta.estado.value,
+            linea.linea.cita.model_dump(),
+            [],
+            [linea.linea.model_dump(exclude={"cita"})],
+        )
+
+
+def leer_cotizacion(
+    documento: Documento,
+    proveedor: ProveedorIA,
+    *,
+    registro: RegistroIA,
+    tarifa: Tarifa,
+    nombres: NombresConocidos,
+    gastado_en_el_mes: Decimal,
+    topes: TopesDeLectura = TOPES,
+    reloj: Callable[[], float] = time.monotonic,
+) -> ResultadoLectura | LecturaNegada:
+    """Lee `documento` con `proveedor` en UN turno y deja su sesión `ia_*` (ver el módulo).
+
+    `gastado_en_el_mes` es `gasto_del_mes` de la instalación (`asistente/gasto.py`). `reloj` se
+    llama dos veces, antes y después del turno."""
+    negada = _al_recibir(documento, gastado_en_el_mes, topes)
+    if negada is not None:
+        return negada
+    preparado = preparar_envio(documento.texto or "", _adjuntos(documento), proveedor, nombres)
+    if isinstance(preparado, EnvioNegado):
+        return LecturaNegada(preparado.motivo, preparado.mensaje)
+    enviado = preparado.texto
+    if len(enviado) > topes.caracteres:
+        return _negada(MotivoDeNegativa.DEMASIADOS_CARACTERES)
+    mensaje = Mensaje("usuario", delimitar(enviado) if enviado else "", adjuntos=preparado.adjuntos)
+    fichas = fichas_de_entrada_cota(INSTRUCCIONES, (mensaje,), (HERRAMIENTA_DE_LECTURA,))
+    if tarifa.cota(fichas, topes.fichas_de_salida) > topes.costo:
+        return _negada(MotivoDeNegativa.COSTO_ESTIMADO)
+
+    sesion = registro.iniciar(
+        capacidad=CapacidadIA.COTIZACIONES,
+        proyecto="",
+        version_partida="",
+        proveedor=proveedor.nombre,
+        modelo=proveedor.modelo,
+        pedido=_pedido(documento, enviado),
+        topes=topes.registrados(),
+    )
+    inicio = reloj()
+    try:
+        turno = proveedor.turno(INSTRUCCIONES, (mensaje,), (HERRAMIENTA_DE_LECTURA,))
+    except ErrorDeProveedor as error:
+        lectura = _Lectura(registro, sesion, reloj() - inicio)
+        motivo = (
+            MotivoFin.TOPE_DE_TIEMPO
+            if lectura.segundos >= topes.segundos
+            else MotivoFin.ERROR_DE_PROVEEDOR
+        )
+        return lectura.cerrar(motivo, categoria=error.categoria)
+    lectura = _Lectura(registro, sesion, reloj() - inicio)
+    lectura.turno(turno, tarifa, proveedor.modelo)
+    if lectura.segundos >= topes.segundos:
+        return lectura.cerrar(MotivoFin.TOPE_DE_TIEMPO)
+    if turno.fin is FinTurno.RECHAZO:
+        return lectura.cerrar(MotivoFin.REHUSADO)
+    if turno.fin is FinTurno.LIMITE:
+        return lectura.cerrar(MotivoFin.LIMITE_DE_SALIDA)
+    propio = enviado if documento.texto is not None else None
+    validada = validar_lectura(propio, turno.llamadas)
+    if isinstance(validada, Rechazo):
+        return lectura.rechazo_de_la_lectura(turno.llamadas, validada)
+    return lectura.lineas(validada)

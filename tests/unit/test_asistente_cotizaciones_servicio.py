@@ -325,7 +325,9 @@ def test_cada_guion_hostil_deja_su_registro(
 
     (sesion,) = vuelco["ia_sesiones"]
     assert (sesion["capacidad"], sesion["motivo_fin"]) == ("cotizaciones", "fin_del_modelo")
-    assert [t["costo"] for t in vuelco["ia_turnos"]] == ["0.0023"]
+    uso = json.loads((GRABACIONES / f"{guion}.json").read_text(encoding="utf-8"))[0]["uso"]
+    costo = Decimal(uso["entrada"] * 1 + uso["salida"] * 2) / Decimal(1_000_000)  # TARIFA
+    assert [t["costo"] for t in vuelco["ia_turnos"]] == [str(costo)]
     assert [(c["resultado"], c["motivo"]) for c in vuelco["ia_llamadas"]] == llamadas
     assert [c["argumentos"] for c in vuelco["ia_llamadas"]] == [a_json(x) for x in lineas]
     aceptadas = [i for i, (veredicto, _) in enumerate(llamadas) if veredicto == P]
@@ -452,7 +454,7 @@ def test_el_tope_de_tiempo_se_alcanza_a_los_90_segundos(lector: Lector, hasta, m
     resultado = _leida(
         lector.leer(
             Documento.de_texto(_texto("COT-001")), [error], reloj=_reloj(10.0, 10.0 + hasta)
-        )
+        )[0]
     )
     assert (resultado.estado, resultado.motivo) == (EstadoLectura.FALLIDA, motivo)
     assert lector.volcado()["ia_sesiones"][0]["motivo_fin"] == motivo.value
@@ -471,7 +473,7 @@ def test_un_turno_que_vuelve_pasado_el_tope_se_paga_pero_no_propone(
             Documento.de_texto(_texto("COT-001")),
             _guion("cot_001_bueno"),
             reloj=_reloj(0.0, hasta),
-        )
+        )[0]
     )
     assert resultado.motivo is motivo and len(resultado.propuestas) == propuestas
     assert [t["costo"] for t in lector.volcado()["ia_turnos"]] == ["0.0023"]
