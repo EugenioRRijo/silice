@@ -16,7 +16,14 @@ RAIZ = Path(__file__).resolve().parents[2]
 #: Lo que ya está bajo mypy estricto. Se añade aquí al incorporar un módulo; nunca se quita. Una
 #: entrada cuenta como vigilada si `files` la nombra o nombra la carpeta que la contiene
 #: (`api/errores.py` quedó dentro de `api` en el lote 12 de validación).
-MYPY_ESTRICTO_MINIMO = {"aplicacion/cifras.py", "aplicacion", "api/errores.py", "api", "seguridad"}
+MYPY_ESTRICTO_MINIMO = {
+    "aplicacion/cifras.py",
+    "aplicacion",
+    "api/errores.py",
+    "api",
+    "seguridad",
+    "asistente/cotizaciones",  # capacidad A, T4 (2026-12-12): el resto de asistente/, después
+}
 
 #: Los pares (módulo, clave) de los `[[tool.mypy.overrides]]`, cada uno con su porqué y su fin en
 #: `pyproject.toml`. Se quitan de aquí al retirarlos; nunca se añade uno sin decisión anotada.
