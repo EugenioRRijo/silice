@@ -98,6 +98,26 @@ Diff literal de T5 en el congelado:
   siguió el nombre que eligió T4, `test_asistente_cotizaciones_esquema.py`.
 - Las notas fechadas de la §3.6: la defensa de «miles con espacio», la línea recortada y la firma.
 
+### T5, correcciones de seguridad (2026-12-13)
+
+La revisión de seguridad de T5 aprobó con cinco observaciones, H1 a H5. Las cinco se corrigieron con TDD en el
+módulo nuevo:
+- rojo: `bc4a4e42`;
+- verde: `bf4927d2`.
+
+| Tarea | Commit | Archivo congelado | Por qué | Diff mínimo |
+|---|---|---|---|---|
+| T5, correcciones de seguridad | `bf4927d2` | ninguno | Las correcciones viven en `asistente/cotizaciones/` (`validacion.py`, `monedas.py` y `esquema.py`, que no son del congelado) | `asistente/validacion.py` no cambia después de `3f05ad06` |
+
+Las reglas nuevas están en la nota del 2026-12-13 de la §3.6:
+- la cita es un renglón;
+- la cita del precio y la de la tasa traen una palabra de contexto;
+- se quitan los caracteres `Cf`;
+- el apóstrofo es separador de miles;
+- el texto propio tiene un tope de 20.000 caracteres;
+- se revisan como mucho 16 apariciones de cada cita;
+- el motivo tiene un tope de 200 caracteres.
+
 ## Rojo esperado en la suite del carril
 
 | Tras | Prueba en rojo | Mensaje | Se arregla con |
