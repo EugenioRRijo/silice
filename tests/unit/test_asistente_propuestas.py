@@ -190,3 +190,14 @@ def test_una_sin_partida_no_cambia_el_borrador_y_un_id_nuevo_sigue_la_cuenta():
     vacio = Borrador(fecha=FECHA)
     assert aplicar(vacio, pendientes.propuestas, ORIGEN, catalogo()) == vacio
     assert not isinstance(r, Rechazo)
+
+
+def test_la_observacion_de_precio_es_un_tipo_que_no_entra_a_la_hoja():
+    """T3 de la capacidad A (§3.4): cabe en `ia_propuestas.tipo` y no tiene tabla del editor."""
+    from asistente.propuestas import TABLA_DE
+    from asistente.registro import ia_propuestas
+
+    tipo = TipoPropuesta.OBSERVACION_PRECIO
+    assert tipo == "observacion_precio"
+    assert len(tipo) <= ia_propuestas.c.tipo.type.length
+    assert tipo not in TABLA_DE

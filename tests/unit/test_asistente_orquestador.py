@@ -248,6 +248,7 @@ def test_el_mismo_guion_dos_veces_deja_el_mismo_registro_en_el_mismo_orden():
         ("P1", "pendiente")
     ]
     assert primero["ia_sesiones"][0]["motivo_fin"] == "terminar"
+    assert primero["ia_sesiones"][0]["capacidad"] == "armar"  # RF-231: el orquestador es «armar»
 
 
 def test_el_anexo_ia_no_lleva_uso_ni_costo():

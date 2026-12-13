@@ -16,6 +16,7 @@ from sqlalchemy import create_engine, inspect, select
 from asistente.registro import (
     METADATA_IA,
     TABLAS,
+    CapacidadIA,
     RegistroIA,
     anexo_ia,
     crear_esquema_ia,
@@ -41,6 +42,7 @@ def conexion():
 def sesion_completa(con, *, proyecto="OF", aceptar=True, guardar_en="002") -> int:
     registro = RegistroIA(con, ahora=lambda: AHORA)
     sesion = registro.iniciar(
+        capacidad=CapacidadIA.ARMAR,
         proyecto=proyecto,
         version_partida="001",
         proveedor="claude",
@@ -152,6 +154,7 @@ def test_sin_reloj_inyectado_la_sesion_lleva_la_hora_de_caracas_del_reloj_unico(
     Las 02:00 UTC del 7 son las 22:00 del 6 en Caracas (UTC−4), la hora que se guarda sin zona."""
     monkeypatch.setattr(reloj, "ahora", lambda: datetime(2026, 12, 7, 2, 0, tzinfo=UTC))
     sesion = RegistroIA(conexion).iniciar(
+        capacidad=CapacidadIA.ARMAR,
         proyecto="OF",
         version_partida="001",
         proveedor="claude",
@@ -163,3 +166,60 @@ def test_sin_reloj_inyectado_la_sesion_lleva_la_hora_de_caracas_del_reloj_unico(
         select(ia_sesiones.c.inicio).where(ia_sesiones.c.id == sesion)
     ).scalar_one()
     assert inicio == datetime(2026, 12, 6, 22, 0)
+
+
+# --- RF-231: la capacidad de cada sesión (T3 de la capacidad A) --------------------------------
+
+DATOS_DE_SESION = {
+    "proyecto": "",
+    "version_partida": "",
+    "proveedor": "claude",
+    "modelo": "claude-opus-5-5",
+    "pedido": "{}",
+    "topes": {"turnos": 1},
+}
+
+
+def _capacidad_guardada(conexion, sesion: int) -> str:
+    return conexion.execute(
+        select(ia_sesiones.c.capacidad).where(ia_sesiones.c.id == sesion)
+    ).scalar_one()
+
+
+def test_la_capacidad_es_una_enumeracion_cerrada_de_tres_valores():
+    assert [c.value for c in CapacidadIA] == ["armar", "cotizaciones", "sentido"]
+
+
+def test_la_columna_capacidad_es_texto_obligatorio_con_armar_por_omision():
+    columna = ia_sesiones.c.capacidad
+    assert columna.type.length == 20
+    assert columna.nullable is False
+    assert columna.server_default.arg == "armar"
+
+
+def test_iniciar_sin_capacidad_falla(conexion):
+    with pytest.raises(TypeError, match="capacidad"):
+        RegistroIA(conexion).iniciar(**DATOS_DE_SESION)  # type: ignore[call-arg]
+    assert conexion.execute(select(ia_sesiones)).all() == []
+
+
+def test_una_capacidad_fuera_de_la_enumeracion_falla(conexion):
+    with pytest.raises(ValueError, match="cobranza"):
+        RegistroIA(conexion).iniciar(capacidad="cobranza", **DATOS_DE_SESION)  # type: ignore[arg-type]
+    assert conexion.execute(select(ia_sesiones)).all() == []
+
+
+@pytest.mark.parametrize("capacidad", list(CapacidadIA))
+def test_la_sesion_guarda_la_capacidad_con_la_que_se_inicio(conexion, capacidad):
+    sesion = RegistroIA(conexion).iniciar(capacidad=capacidad, **DATOS_DE_SESION)
+    assert _capacidad_guardada(conexion, sesion) == capacidad.value
+
+
+def test_una_fila_escrita_sin_capacidad_lee_armar(conexion):
+    """Las sesiones de antes de la columna eran de «armar con IA»: la base pone `armar`."""
+    conexion.exec_driver_sql(
+        "INSERT INTO ia_sesiones (proyecto, version_partida, proveedor, modelo_pedido, pedido, "
+        "topes, inicio) VALUES ('OF', '001', 'claude', 'claude-opus-5-5', 'x', '{}', "
+        "'2026-10-11 09:00:00')"
+    )
+    assert conexion.execute(select(ia_sesiones.c.capacidad)).scalars().all() == ["armar"]
