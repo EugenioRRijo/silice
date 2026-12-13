@@ -17,7 +17,6 @@
 
 from __future__ import annotations
 
-import json
 import unicodedata
 from collections.abc import Iterable, Mapping
 from decimal import Decimal
@@ -25,6 +24,7 @@ from decimal import Decimal
 from adapters.espacio import Espacio
 from aplicacion.hoja import Borrador
 from asistente.catalogo import PartidaVista
+from asistente.proveedores.base import a_json
 from core.verification.informe import InformeAuditoria
 from seguridad import formatos_de_clave
 
@@ -64,10 +64,6 @@ def delimitar(contenido: str) -> str:
     """El resultado de una herramienta entre las marcas fijas; las del contenido se escapan."""
     escapado = contenido.replace("<<<", "< < <").replace(">>>", "> > >")
     return f"{DELIMITADOR_INICIO}\n{escapado}\n{DELIMITADOR_FIN}"
-
-
-def a_json(datos: object) -> str:
-    return json.dumps(datos, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
 def resultado_para_el_modelo(datos: object) -> str:

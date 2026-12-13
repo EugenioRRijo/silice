@@ -102,6 +102,7 @@ def test_cuenta_los_mensajes_las_herramientas_y_el_esquema_de_salida():
 
 def test_un_adjunto_suma_sus_bytes_en_base64():
     datos = b"\x89PNG" + b"x" * 296  # 300 bytes: 400 en base64
-    con = fichas_de_entrada_cota("s", (Mensaje("usuario", adjuntos=(Adjunto("image/png", datos)),),), ())
+    adjunto = Adjunto("image/png", datos)
+    con = fichas_de_entrada_cota("s", (Mensaje("usuario", adjuntos=(adjunto,)),), ())
     sin = fichas_de_entrada_cota("s", (Mensaje("usuario"),), ())
     assert con - sin == len(base64.b64encode(datos)) == 400

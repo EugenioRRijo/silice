@@ -71,6 +71,9 @@ class MotivoFin(StrEnum):
     CANCELADO = "cancelado"
     ERROR_DE_PROVEEDOR = "error_de_proveedor"
     ESPERANDO_RESPUESTA = "esperando_respuesta"
+    #: De la lectura de cotizaciones (capacidad A, §3.3); «armar» no los produce.
+    TOPE_DE_TIEMPO = "tope_de_tiempo"
+    ESQUEMA_INVALIDO = "esquema_invalido"
 
 
 MENSAJES: dict[MotivoFin, str] = {
@@ -85,6 +88,8 @@ MENSAJES: dict[MotivoFin, str] = {
     MotivoFin.CANCELADO: "Sesion cancelada.",
     MotivoFin.ERROR_DE_PROVEEDOR: "El proveedor no respondio.",
     MotivoFin.ESPERANDO_RESPUESTA: "El asistente espera su respuesta.",
+    MotivoFin.TOPE_DE_TIEMPO: "La lectura paso del tope de tiempo; teclee la cotizacion.",
+    MotivoFin.ESQUEMA_INVALIDO: "La respuesta no cumplio el esquema; teclee la cotizacion.",
 }
 
 

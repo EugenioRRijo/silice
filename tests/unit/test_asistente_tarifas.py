@@ -1,9 +1,10 @@
 """La forma de `asistente/precios_ia.json` (diseño de la corrida, §2 y §9; capacidad A, T7).
 
-Cada modelo trae su fecha de verificación y su fuente. Cada modelo de nube trae los cuatro campos
-(`entrada`, `salida`, `cache_lectura` y `cache_escritura`), sin valor por omisión: una tarifa de nube
-sin `cache_lectura` no se carga, porque la caché quedaría gratis sin aviso. Solo `local` puede ir en
-cero. «Armar con IA» sigue cargando sus tarifas igual que antes del cambio de forma.
+Cada modelo trae su fecha de verificación y su fuente. Cada modelo de nube trae los cuatro
+campos (`entrada`, `salida`, `cache_lectura` y `cache_escritura`), sin valor por omisión: una
+tarifa de nube sin `cache_lectura` no se carga, porque la caché quedaría gratis sin aviso. Solo
+`local` puede ir en cero. «Armar con IA» sigue cargando sus tarifas igual que antes del cambio
+de forma.
 """
 
 from __future__ import annotations

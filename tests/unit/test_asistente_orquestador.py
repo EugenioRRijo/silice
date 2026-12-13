@@ -21,7 +21,6 @@ from asistente.orquestador import (
     ejecutar,
     herramientas_visibles,
 )
-from asistente.registro import ia_sesiones
 from asistente.propuestas import EstadoPropuesta, TipoPropuesta
 from asistente.proveedores.base import (
     ErrorDeProveedor,
@@ -32,7 +31,7 @@ from asistente.proveedores.base import (
     Uso,
 )
 from asistente.proveedores.guionado import ProveedorGuionado
-from asistente.registro import RegistroIA, anexo_ia, crear_esquema_ia, volcado
+from asistente.registro import RegistroIA, anexo_ia, crear_esquema_ia, ia_sesiones, volcado
 from tests.fixtures.asistente_pedidos import AMBIENTE, FECHA, PEDIDO, catalogo
 
 #: 1 USD por ficha de entrada y 2 USD por ficha de salida: el costo de un turno es un entero.

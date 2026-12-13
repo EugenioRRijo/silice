@@ -31,6 +31,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.engine import Connection, Engine
 
+from asistente.proveedores.base import a_json
 from core import reloj
 
 METADATA_IA = MetaData()
@@ -118,10 +119,6 @@ def crear_esquema_ia(motor: Engine) -> None:
     METADATA_IA.create_all(motor)
 
 
-def _json(datos: object) -> str:
-    return json.dumps(datos, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-
-
 class RegistroIA:
     """Escribe el registro de UNA conexion; el llamador confirma la transaccion.
 
@@ -166,7 +163,7 @@ class RegistroIA:
                 proveedor=proveedor,
                 modelo_pedido=modelo,
                 pedido=pedido,
-                topes=_json(topes),
+                topes=a_json(topes),
                 inicio=self._ahora(),
             )
         )
@@ -216,7 +213,7 @@ class RegistroIA:
                 sesion_id=sesion,
                 turno=turno,
                 herramienta=herramienta,
-                argumentos=_json(argumentos),
+                argumentos=a_json(argumentos),
                 resultado=resultado,
                 motivo=motivo,
                 respuesta=respuesta,
@@ -239,9 +236,9 @@ class RegistroIA:
                 propuesta=id_,
                 tipo=tipo,
                 estado=estado,
-                citas=_json(citas),
-                supuestos=_json(supuestos),
-                filas=_json(filas),
+                citas=a_json(citas),
+                supuestos=a_json(supuestos),
+                filas=a_json(filas),
             )
         )
 
@@ -382,4 +379,4 @@ def anexo_ia(conexion: Connection, proyecto: str, hasta_codigo: str) -> bytes | 
         )
     if not documento:
         return None
-    return _json({"formato": "silice-ia", "version_formato": 1, "sesiones": documento}).encode()
+    return a_json({"formato": "silice-ia", "version_formato": 1, "sesiones": documento}).encode()
