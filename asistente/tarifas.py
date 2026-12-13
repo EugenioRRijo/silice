@@ -74,7 +74,10 @@ def _precio(modelo: str, datos: dict[str, object]) -> PrecioDeModelo:
 
 def cargar_precios(ruta: Path = RUTA_PRECIOS) -> dict[str, PrecioDeModelo]:
     """Cada modelo con su tarifa, su fecha y su fuente; `TarifaInvalida` si alguno no se carga."""
-    modelos = json.loads(ruta.read_text(encoding="utf-8"))["modelos"]
+    datos = json.loads(ruta.read_text(encoding="utf-8"))
+    modelos = datos.get("modelos") if isinstance(datos, dict) else None
+    if not isinstance(modelos, dict):
+        raise TarifaInvalida(f"{ruta.name}: falta «modelos» con la tarifa de cada modelo")
     return {modelo: _precio(modelo, datos) for modelo, datos in modelos.items()}
 
 

@@ -51,11 +51,13 @@ class Tarifa:
         return total / Decimal(1_000_000)
 
     def cota(self, fichas_entrada: int, tope_salida: int) -> Decimal:
-        """El costo maximo de una peticion, ANTES de enviarla (diseno de la corrida, §5): toda la
-        entrada a precio de entrada (sin cache, lo mas caro) y la salida hasta su tope."""
+        """El costo maximo de una peticion, ANTES de enviarla (diseno de la corrida, §5): cada
+        ficha de entrada a lo mas caro entre la entrada y la escritura de cache (un bloque con
+        `cache_control` se cobra como escritura), y la salida hasta su tope."""
         if fichas_entrada < 0 or tope_salida < 0:
             raise ValueError("la cota no admite fichas negativas")
-        return (fichas_entrada * self.entrada + tope_salida * self.salida) / Decimal(1_000_000)
+        por_entrada = max(self.entrada, self.cache_escritura)
+        return (fichas_entrada * por_entrada + tope_salida * self.salida) / Decimal(1_000_000)
 
 
 def a_json(datos: object) -> str:
