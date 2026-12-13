@@ -4,9 +4,11 @@
 cotización, el proveedor elegido y los nombres que la instalación conoce, y devuelve el `Mensaje`
 que se puede enviar o un `EnvioNegado` con su motivo. En orden:
 
-1. El texto pierde los caracteres invisibles con `saneado`, la misma función del validador. Si trae
-   un secreto (`contiene_secreto`, `asistente/privacidad.py`), no se envía (la ruta responde 422).
-   Se busca después de sanear, así que un U+200B o un guion de Unicode no lo esconden.
+1. El texto pierde los caracteres invisibles con `saneado`, la misma función del validador, y se
+   pasa a NFC (una tilde descompuesta, «e» + U+0301, es la misma letra que «é»). Si trae un secreto
+   (`contiene_secreto`, que usa la tabla de `seguridad/formatos_de_clave.py`), no se envía (la ruta
+   responde 422). Se busca después de sanear, así que un U+200B o un guion de Unicode no lo
+   esconden.
 2. Los nombres conocidos de empresa, obras y usuarios se reemplazan por `<empresa>`, `<obra>` y
    `<usuario>`: sin distinguir mayúsculas ni tildes, con cualquier blanco entre sus palabras, solo
    como palabra entera («Ana» no toca «Banana») y el más largo primero.
@@ -15,7 +17,10 @@ que se puede enviar o un `EnvioNegado` con su motivo. En orden:
    un adjunto no se puede limpiar de nombres.
 4. Un adjunto va solo a un proveedor que los admite (`admite_adjuntos`).
 
-**D2 vive en un solo lugar: `D2_VIGENTE`.** Eugenio decidió el 2026-12-12 «No, hasta tener
+**D2 vive en un solo lugar: `D2_VIGENTE`**, y nadie la elige al llamar: `preparar_envio` la lee
+cada vez que se llama, y la fábrica (`asistente/fabrica.py`) no ofrece para «cotizaciones» un
+proveedor que D2 no autoriza (`puede_leer_cotizaciones`). Las pruebas usan `_preparar_envio`, que
+la recibe. Eugenio decidió el 2026-12-12 «No, hasta tener
 facturación»: el proyecto de Google solo tiene la capa gratuita, en la que Google puede usar lo que
 recibe. Con «No», nada de la empresa sale a un proveedor que envía fuera del equipo, y Gemini se usa
 solo con casos construidos (la medición, ADR 15). Cuando haya proyecto con facturación y la empresa
@@ -47,6 +52,7 @@ __all__ = [
     "MotivoDeNoEnvio",
     "NombresConocidos",
     "preparar_envio",
+    "puede_leer_cotizaciones",
 ]
 
 
@@ -102,6 +108,11 @@ def _negado(motivo: MotivoDeNoEnvio) -> EnvioNegado:
     return EnvioNegado(motivo, _MENSAJES[motivo])
 
 
+def _normalizado(texto: str) -> str:
+    """Sin invisibles y en NFC: lo que se compara y lo que se envía (H2 de la revisión de T6)."""
+    return unicodedata.normalize("NFC", saneado(texto))
+
+
 def _plegada(caracter: str) -> str:
     """Un carácter sin tilde y en minúscula, y siempre UN carácter: las posiciones se conservan."""
     base = unicodedata.normalize("NFD", caracter)[0]
@@ -121,7 +132,7 @@ def _con_reemplazos(nombres: NombresConocidos) -> Iterable[tuple[str, str]]:
         ("<usuario>", nombres.usuarios),
     ):
         for nombre in grupo:
-            palabras = _plegado(saneado(nombre)).split()
+            palabras = _plegado(_normalizado(nombre)).split()
             if palabras:
                 yield " ".join(palabras), reemplazo
 
@@ -156,16 +167,36 @@ def _destino_autorizado(d2: D2, *, fuera_del_equipo: bool, con_adjuntos: bool) -
     return d2 in (D2.SI, D2.SOLO_TEXTO)
 
 
+def puede_leer_cotizaciones(proveedor: ProveedorIA) -> bool:
+    """Si D2, la vigente, deja que `proveedor` lea el texto de una cotización (para la fábrica)."""
+    return _destino_autorizado(
+        D2_VIGENTE, fuera_del_equipo=proveedor.envia_fuera_del_equipo, con_adjuntos=False
+    )
+
+
 def preparar_envio(
     texto: str,
     adjuntos: tuple[Adjunto, ...],
     proveedor: ProveedorIA,
     nombres: NombresConocidos,
-    *,
-    d2: D2 = D2_VIGENTE,
 ) -> Mensaje | EnvioNegado:
-    """El mensaje que puede recibir `proveedor`, o por qué no se envía nada."""
-    limpio = saneado(texto)
+    """El mensaje que puede recibir `proveedor`, o por qué no se envía nada, con la D2 vigente.
+
+    `D2_VIGENTE` se lee al llamar, no al definir la función: nadie la elige desde fuera.
+    """
+    return _preparar_envio(texto, adjuntos, proveedor, nombres, d2=D2_VIGENTE)
+
+
+def _preparar_envio(
+    texto: str,
+    adjuntos: tuple[Adjunto, ...],
+    proveedor: ProveedorIA,
+    nombres: NombresConocidos,
+    *,
+    d2: D2,
+) -> Mensaje | EnvioNegado:
+    """`preparar_envio` con D2 explícita: solo para las pruebas de la tabla de la §3.10."""
+    limpio = _normalizado(texto)
     if contiene_secreto(limpio):
         return _negado(MotivoDeNoEnvio.SECRETO)
     if not _destino_autorizado(

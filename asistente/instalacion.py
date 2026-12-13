@@ -24,6 +24,7 @@ from asistente.configuracion import NOMBRE_DEL_ARCHIVO, PROVEEDORES, leer
 from asistente.fabrica import Oferta, proveedores
 from asistente.proveedores.base import FALTA_EL_COMPONENTE
 from asistente.proveedores.ollama_local import version_a_tupla
+from asistente.registro import CapacidadIA
 
 if TYPE_CHECKING:
     from asistente.orquestador import Topes
@@ -107,10 +108,12 @@ def proveedores_de_la_instalacion() -> dict[str, Oferta]:
     """
     configuracion = leer(ruta_de_configuracion())
     if not configuracion.activo:
-        return proveedores(configuracion, None, (0,))
+        return proveedores(configuracion, None, (0,), capacidad=CapacidadIA.ARMAR)
     try:
         clave = clave_de_la_instalacion()
         cargar_clave_guardada(clave)
-        return proveedores(configuracion, clave, version_minima_ollama())
+        return proveedores(
+            configuracion, clave, version_minima_ollama(), capacidad=CapacidadIA.ARMAR
+        )
     except ImportError:
         return {n: (None, FALTA_EL_COMPONENTE) for n in PROVEEDORES}

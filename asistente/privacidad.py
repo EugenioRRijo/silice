@@ -10,7 +10,8 @@
   2026-10-11).
 * Todo texto que una herramienta devuelve es dato NO confiable: se limpia (categorias Unicode `Cc`
   y `Cf`, salvo el espacio), se corta a 80 caracteres y va dentro de un delimitador fijo.
-* Una respuesta del usuario con `sk-ant-` o `-----BEGIN` no se envia ni se registra.
+* Una respuesta del usuario con un secreto de `seguridad/formatos_de_clave.py` no se envia ni se
+  registra.
 * Tope de ~50 partidas distintas por sesion entre `buscar_partidas` y `consultar_partida`.
 """
 
@@ -74,7 +75,7 @@ def resultado_para_el_modelo(datos: object) -> str:
 
 
 def contiene_secreto(texto: str) -> bool:
-    """Un secreto de la tabla unica (`seguridad/formatos_de_clave.py`), tambien partido por blancos."""
+    """Un secreto de la tabla de `seguridad/formatos_de_clave.py`, tambien partido por blancos."""
     return formatos_de_clave.contiene(texto) or formatos_de_clave.contiene("".join(texto.split()))
 
 
