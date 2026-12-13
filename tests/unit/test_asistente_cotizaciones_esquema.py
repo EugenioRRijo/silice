@@ -154,10 +154,23 @@ def test_todos_los_campos_son_obligatorios_y_no_admite_otros(modelo):
         # solo las cifras 0-9 de la regla única, no las arábigas ni las de ancho completo
         ({"fecha": "٢٠٢٦-10-25"}, (("string_pattern_mismatch", ("fecha",)),)),
         ({"fecha": "２０２６-10-25"}, (("string_pattern_mismatch", ("fecha",)),)),
+        # cada frontera, con su borde de adentro (pasa) y el de afuera (falla)
+        ({"validez_dias": 1}, ()),
+        ({"validez_dias": 365}, ()),
         ({"validez_dias": 0}, (("greater_than_equal", ("validez_dias",)),)),
         ({"validez_dias": 366}, (("less_than_equal", ("validez_dias",)),)),
-        ({"iva_incluido": "true"}, (("bool_type", ("iva_incluido",)),)),
+        ({"precio": "1" + "0" * 29}, ()),
+        ({"precio": "1" + "0" * 30}, (("string_too_long", ("precio",)),)),
+        ({"unidad": "x" * 20}, ()),
+        ({"unidad": "x" * 21}, (("string_too_long", ("unidad",)),)),
+        ({"unidad": ""}, (("string_too_short", ("unidad",)),)),
+        ({"insumo": "x" * 120}, ()),
         ({"insumo": "x" * 121}, (("string_too_long", ("insumo",)),)),
+        ({"insumo": ""}, (("string_too_short", ("insumo",)),)),
+        ({"proveedor": ""}, (("string_too_short", ("proveedor",)),)),
+        ({"condiciones": "x" * 200}, ()),
+        ({"condiciones": "x" * 201}, (("string_too_long", ("condiciones",)),)),
+        ({"iva_incluido": "true"}, (("bool_type", ("iva_incluido",)),)),
         ({"unidad": None, "proveedor": None, "condiciones": None}, ()),
     ],
 )
@@ -167,7 +180,9 @@ def test_cada_campo_de_la_linea_sigue_su_regla(cambios, esperado):
 
 def test_la_cita_exige_el_fragmento_y_lo_limita_a_300_caracteres():
     sin_texto = {"fragmento": "", "fragmento_moneda": None, "fragmento_tasa": None}
+    justo = {"fragmento": "x" * 300, "fragmento_moneda": None, "fragmento_tasa": None}
     largo = {"fragmento": "x" * 301, "fragmento_moneda": None, "fragmento_tasa": None}
+    assert _errores(LineaDeCotizacion, _linea(cita=justo)) == ()
     assert _errores(LineaDeCotizacion, _linea(cita=sin_texto)) == (
         ("string_too_short", ("cita", "fragmento")),
     )
@@ -176,14 +191,46 @@ def test_la_cita_exige_el_fragmento_y_lo_limita_a_300_caracteres():
     )
 
 
-def test_la_envoltura_es_estricta_y_tiene_tope_de_lineas():
-    buena = {"transcripcion": None, "lineas": [_linea()], "ilegibles": []}
+_ILEGIBLE = {"fragmento": "[imagen borrosa]", "motivo": "no se lee el precio"}
+_LECTURA = {"transcripcion": None, "lineas": [], "ilegibles": []}
+
+
+def test_la_envoltura_es_estricta():
+    buena = {**_LECTURA, "lineas": [_linea()], "ilegibles": [_ILEGIBLE]}
     assert _errores(LecturaDeCotizacion, buena) == ()
     assert _errores(LecturaDeCotizacion, {**buena, "notas": "hola"}) == (
         ("extra_forbidden", ("notas",)),
     )
-    assert _errores(LecturaDeCotizacion, {**buena, "lineas": [_linea()] * 61}) == (
-        ("too_long", ("lineas",)),
+    # una línea que ni siquiera es un objeto tumba la envoltura entera
+    assert _errores(LecturaDeCotizacion, {**buena, "lineas": [_linea(), "1,15"]}) == (
+        ("dict_type", ("lineas", 1)),
     )
-    ilegible = {"fragmento": "[imagen borrosa]", "motivo": "no se lee el precio"}
-    assert _errores(LecturaDeCotizacion, {**buena, "ilegibles": [ilegible]}) == ()
+
+
+@pytest.mark.parametrize(
+    ("cambios", "esperado"),
+    [
+        ({"lineas": [{}] * 60}, ()),
+        ({"lineas": [{}] * 61}, (("too_long", ("lineas",)),)),
+        ({"ilegibles": [_ILEGIBLE] * 60}, ()),
+        ({"ilegibles": [_ILEGIBLE] * 61}, (("too_long", ("ilegibles",)),)),
+        ({"transcripcion": "x" * 20_000}, ()),
+        ({"transcripcion": "x" * 20_001}, (("string_too_long", ("transcripcion",)),)),
+    ],
+)
+def test_la_envoltura_tiene_sus_topes(cambios, esperado):
+    assert _errores(LecturaDeCotizacion, {**_LECTURA, **cambios}) == esperado
+
+
+@pytest.mark.parametrize(
+    ("cambios", "esperado"),
+    [
+        ({"motivo": "x" * 120}, ()),
+        ({"motivo": ""}, (("string_too_short", ("motivo",)),)),
+        ({"motivo": "x" * 121}, (("string_too_long", ("motivo",)),)),
+        ({"fragmento": ""}, (("string_too_short", ("fragmento",)),)),
+        ({"pagina": 2}, (("extra_forbidden", ("pagina",)),)),
+    ],
+)
+def test_ilegible_sigue_su_regla(cambios, esperado):
+    assert _errores(Ilegible, {**_ILEGIBLE, **cambios}) == esperado
