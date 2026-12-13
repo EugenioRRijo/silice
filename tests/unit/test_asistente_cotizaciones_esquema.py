@@ -21,6 +21,7 @@ from asistente.cotizaciones.esquema import (
     Ilegible,
     LecturaDeCotizacion,
     LineaDeCotizacion,
+    esquema_de_la_herramienta,
 )
 from asistente.proveedores.guionado import guion_desde_archivo
 from scripts.medicion_ia.banco_cotizaciones import CAMPOS_VERDAD
@@ -234,3 +235,37 @@ def test_la_envoltura_tiene_sus_topes(cambios, esperado):
 )
 def test_ilegible_sigue_su_regla(cambios, esperado):
     assert _errores(Ilegible, {**_ILEGIBLE, **cambios}) == esperado
+
+
+# --- el esquema que recibe el modelo (T7) ----------------------------------------------------
+
+
+def _referencias(nodo: object) -> set[str]:
+    if isinstance(nodo, dict):
+        propias = {nodo["$ref"]} if "$ref" in nodo else set()
+        return propias.union(*(_referencias(v) for v in nodo.values()))
+    if isinstance(nodo, list):
+        return set().union(*(_referencias(v) for v in nodo))
+    return set()
+
+
+def test_el_esquema_de_la_herramienta_describe_cada_linea():
+    """La envoltura valida `lineas` como objetos sin tipar (una línea mala no tumba a las demás),
+    pero el modelo tiene que ver los campos de la línea: el esquema que viaja los trae."""
+    esquema = esquema_de_la_herramienta()
+    lineas = esquema["properties"]["lineas"]
+    assert lineas["items"] == {"$ref": "#/$defs/LineaDeCotizacion"}
+    assert lineas["maxItems"] == 60
+    linea = esquema["$defs"]["LineaDeCotizacion"]
+    assert linea["required"] == list(LineaDeCotizacion.model_fields)
+    assert linea["additionalProperties"] is False
+    assert _referencias(esquema) == {
+        f"#/$defs/{nombre}" for nombre in ("LineaDeCotizacion", "CitaDeLinea", "Ilegible")
+    }
+    assert set(esquema["$defs"]) == {"LineaDeCotizacion", "CitaDeLinea", "Ilegible"}
+
+
+def test_el_esquema_de_la_herramienta_es_el_mismo_cada_vez():
+    assert esquema_de_la_herramienta() == esquema_de_la_herramienta()
+    esquema_de_la_herramienta()["properties"]["lineas"]["items"] = {}  # una copia, no el original
+    assert esquema_de_la_herramienta()["properties"]["lineas"]["items"] != {}
