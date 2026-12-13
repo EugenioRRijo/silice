@@ -74,3 +74,22 @@ def test_una_grabacion_json_se_convierte_en_turnos(tmp_path):
         primero.fin is FinTurno.HERRAMIENTAS and primero.modelo_que_respondio == "claude-opus-5-5"
     )
     assert segundo == turno_de_json({"fin": "fin"}) and segundo.uso == Uso()
+
+
+def test_cada_proveedor_declara_si_admite_adjuntos():
+    """El puerto lleva adjuntos (capacidad A, §3.10): cada proveedor dice si los lee.
+
+    Los adaptadores de Claude y de Ollama de hoy no los envían, así que declaran que no.
+    """
+    from asistente.proveedores.base import Adjunto, Mensaje
+    from asistente.proveedores.claude import ProveedorClaude
+    from asistente.proveedores.ollama_local import ProveedorOllama
+
+    assert ProveedorClaude("clave-de-prueba").admite_adjuntos is False
+    local = ProveedorOllama("m", version_minima=(0, 35, 0), resolver=lambda *_: [])
+    assert local.admite_adjuntos is False
+    assert ProveedorGuionado([]).admite_adjuntos is False
+    assert ProveedorGuionado([], admite_adjuntos=True).admite_adjuntos is True
+    assert Mensaje("usuario", "texto").adjuntos == ()
+    pdf = Adjunto("application/pdf", b"%PDF-1.7")
+    assert Mensaje("usuario", "texto", adjuntos=(pdf,)).adjuntos == (pdf,)
