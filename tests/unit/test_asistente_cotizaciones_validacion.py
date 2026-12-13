@@ -243,6 +243,13 @@ def test_una_linea_que_acaba_en_cifra_no_se_pega_a_la_fecha_de_la_siguiente():
     assert isinstance(_una(_texto("COT-005"), linea), LineaAceptada)
 
 
+def test_un_salto_de_linea_no_une_grupos_de_cifras_como_unos_miles():
+    # «90» al final de una línea y «120» al empezar la siguiente no son «90 120»
+    texto = "Arena lavada Bs 90 el m3\nPiedra picada Bs 90\n120 sacos de cemento a Bs 370,00 c/u\n"
+    linea = _linea("Piedra picada Bs 90", "90", moneda="Bs")
+    assert isinstance(_una(texto, linea), LineaAceptada)
+
+
 @pytest.mark.parametrize(
     ("fuente", "fragmento", "precio"),
     [
