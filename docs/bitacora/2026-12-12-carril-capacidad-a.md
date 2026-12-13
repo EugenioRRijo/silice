@@ -647,6 +647,63 @@ Diff literal:
 **Lo que el árbitro tiene que comprobar:** ningún camino de «armar» llama a `Tarifa.cota`. «Armar» cuida su gasto con
 `Tarifa.costo` y con el tope de 2 USD por sesión, y `estimar_costo` no usa la cota.
 
+## T8 (RF-228, RF-229): aceptar, editar y rechazar, y el aviso de la tasa
+
+**Unión previa (2026-12-13).** T8 registra la observación con `registrar_observacion(..., moneda=...)`, que trae T2.
+`origin/feature/capacidad-a-t2` (PR #235) se unió al carril con `git merge --no-ff`, sin conflictos, en `cb9b1bdc`.
+Las pruebas de mercado siguieron en verde (`test_mercado.py` y `test_api_mercado.py`). Al fusionar el carril, el PR
+#235 queda contenido en él.
+
+Rojo y verde:
+- rojo: `0befaa0c`. Los dos módulos de prueba no cargaban (`ImportError`: no existían `aplicacion.cotizaciones` ni
+  `registro.ESTADOS_FINALES`), y la guardia ampliada fallaba porque `aplicacion/cotizaciones.py` no existía;
+- verde: `374c13c3`.
+
+| Tarea | Commit | Archivo congelado | Por qué | Diff mínimo |
+|---|---|---|---|---|
+| T8 | `374c13c3` | ninguno | T8 vive en `aplicacion/cotizaciones.py`, `asistente/registro.py` y `aplicacion/mercado.py`, que no son del congelado | — |
+
+**Qué hace:**
+- **`asistente/registro.py`.** `RegistroIA.decidir_con_conteo(sesion, id_, estado, quien) -> int` hace
+  `UPDATE … WHERE estado = 'pendiente'` y devuelve cuántas filas cambió. Solo admite un estado de `ESTADOS_FINALES`
+  (`aceptada`, `editada`, `rechazada`); otro da `ValueError`. Junto a ella están `PENDIENTE` y `ESTADOS_FINALES`, con
+  una prueba que los compara con `EstadoPropuesta`. `decidir` no cambia («armar» la sigue usando).
+- **`aplicacion/cotizaciones.py`.** `aceptar_propuesta(sesion, *, sesion_ia, propuesta, decidido: LoDecidido,
+  responsable, ahora) -> Aceptada(observacion_id, estado, aviso_de_tasa)` hace, en una transacción que confirma ella:
+  1. lee la propuesta: de una sesión `cotizaciones`, de tipo `observacion_precio` y pendiente. Si no existe,
+     `NoExiste` (404, la de `mercado.py`); si está decidida, `YaDecidida` (409);
+  2. llama a `registrar_observacion` (compra, `fuente_tipo="cotizacion"`);
+  3. marca la propuesta con `decidir_con_conteo`; si no cambió exactamente una fila, `YaDecidida`;
+  4. confirma. Ante cualquier error, `rollback` y la propuesta sigue pendiente.
+
+  `rechazar_propuesta` usa la misma guarda y no escribe en `mp_observacion`. `aviso_de_tasa(sesion, tasa_declarada,
+  fecha)` es pública, porque T9 la usa también al mostrar la lectura.
+- **`aplicacion/mercado.py`.** `sin_tasa_del(fecha)` es el texto «sin tasa del BCV del dd/mm/aaaa» en un solo sitio.
+  Lo usan `convertir_o_sin_tasa` y el aviso.
+
+**Decisiones de T8, con su porqué:**
+1. **La función de `aplicacion/` confirma**, contra la costumbre de `mercado.py` («ninguna función confirma»). La
+   §3.8 pide «confirma una vez», y así la ruta de T9 no puede olvidar deshacer la observación cuando
+   `decidir_con_conteo` da 0.
+2. **Fecha vacía.** Si la cotización no traía fecha, ponerla no es editar: la IA no se equivocó, faltaba el dato, como
+   al elegir el insumo. La nota tampoco cuenta: solo precio, moneda y fecha (§3.3).
+3. **La fecha del aviso** es la de la cotización; si no trae, la de la observación (§3.7). Con tasa declarada y sin
+   tasa del BCV de ese día, el aviso dice «sin tasa del BCV del dd/mm/aaaa para comparar».
+4. **La tolerancia es estricta:** avisa solo si |declarada − BCV| / BCV > 0,01. Con 1 % exacto no avisa («pasa la
+   tolerancia»).
+5. **La nota de la cotización** lleva solo lo que la cotización trae, en el orden de la §3.4. La persona puede
+   escribir la suya (`LoDecidido.nota`): `None` es la de la cotización.
+6. **La fuente:** «Cotización de {proveedor} (ia:{sesión}:{propuesta})», con `PREFIJO_ORIGEN_IA`; sin proveedor,
+   «Cotización (ia:…)».
+7. **`decidir_con_conteo` no lanza** con 0 filas: devuelve el número, como pide la §3.8, y quien llama decide.
+8. **La carrera** se prueba sin hilos: una decisión ajena entra entre leer y marcar, y la aceptación se deshace
+   entera (`test_si_otra_decision_gana_entre_leer_y_marcar_se_deshace_la_observacion`).
+9. **La prueba de la única puerta (ADR 13)** se escribió después del verde, como guardia: no tuvo rojo propio.
+
+**Diferido a T9:** las rutas `/v1/cotizaciones/…/aceptar` y `…/rechazar`, con la traducción de `YaDecidida` a 409 y de
+`NoExiste` a 404, y el aviso al mostrar la lectura. **Al cierre del carril:** en el ERS, RF-228 y RF-229 dicen
+«`tests/unit/test_aplicacion_cotizaciones.py` (por crear en T8 de A)»; el archivo ya existe.
+
 ## Rojo esperado en la suite del carril
 
 | Tras | Prueba en rojo | Mensaje | Se arregla con |
