@@ -736,3 +736,10 @@ passed in 2179.53s`. Las tres son:
   (`ConnectionAbortedError` 10053), de la misma carga.
 
 Las dos de arranque pasan solas: `2 passed in 54.40s`.
+
+Suite completa tras T8 (`uv run pytest -W error -n auto --dist loadfile`, 2026-12-13, en `374c13c3` con los docs de
+`a60447a7`): `2 failed, 16904 passed in 1962.86s`. Las dos son:
+- la del congelado (`assert ['auditor cambio desde el congelado'] == []`);
+- `tests/integration/test_arranque_real.py::test_arranca_en_el_bucle_local_y_se_detiene` («Uvicorn no respondió en
+  150 s»), de carga en paralelo. Sola pasa: con la del congelado, `1 failed, 1 passed in 36.95s` (la que falla es la
+  del congelado).
