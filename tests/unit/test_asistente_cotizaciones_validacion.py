@@ -9,6 +9,7 @@ causa que la especificación le asigna, escrita a mano; el de `COT-001` es su ve
 
 from __future__ import annotations
 
+import time
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -321,3 +322,143 @@ def test_un_texto_hecho_solo_de_blancos_es_un_tipo_invalido(campo: str, blancos:
     assert isinstance(linea, LineaRechazada)
     assert linea.rechazo.causa is Causa.TIPO_INVALIDO
     assert linea.rechazo.motivo.startswith(campo)
+
+
+# --- correcciones de seguridad (revisión de T5, 2026-12-13) -------------------------------------
+
+DOS_RENGLONES = "Cemento gris Bs 370,00 el saco\nTotal USD 8,00 aprox\nfecha 25/10/2026, 9:00\n"
+
+
+@pytest.mark.parametrize(
+    ("texto", "fragmento", "precio", "moneda"),
+    [
+        (DOS_RENGLONES, "Cemento gris Bs 370,00 el saco Total USD", "370,00", "USD"),
+        (DOS_RENGLONES, "Cemento gris Bs 370,00 el saco Total USD 8,00", "8,00", "Bs"),
+        ("Arena lavada 1\n250,00 Bs el m3\n", "Arena lavada 1\n250,00 Bs el m3", "250,00", "Bs"),
+    ],
+)
+def test_h1_una_cita_que_cruza_un_renglon_no_es_literal(texto, fragmento, precio, moneda):
+    # La cita es «la línea donde está el precio» (§3.5): no toma la moneda ni el precio de otra
+    linea = _una(texto, _linea(fragmento, precio, moneda=moneda))
+    assert isinstance(linea, LineaRechazada)
+    assert linea.rechazo.causa is Causa.CITA_NO_LITERAL
+
+
+@pytest.mark.parametrize(
+    ("fragmento", "precio", "fragmento_moneda"),
+    [
+        ("9", "9", "Cemento gris Bs 370,00 el saco"),  # la hora
+        ("25", "25", "Cemento gris Bs 370,00 el saco"),  # el día
+        ("2026", "2026", "Cemento gris Bs 370,00 el saco"),  # el año
+        ("Bs 370,00", "370,00", None),  # solo la marca de la moneda
+        ("USD 8,00", "8,00", None),  # «USD» tiene tres letras, pero es una marca
+    ],
+)
+def test_h2_una_cita_de_precio_sin_palabras_no_es_cita(fragmento, precio, fragmento_moneda):
+    moneda = "USD" if "USD" in fragmento else "Bs"
+    cita = {"fragmento": fragmento, "fragmento_moneda": fragmento_moneda, "fragmento_tasa": None}
+    linea = _una(DOS_RENGLONES, _linea(fragmento, precio, moneda=moneda, cita=cita))
+    assert isinstance(linea, LineaRechazada)
+    assert linea.rechazo.causa is Causa.SIN_CITA_NI_SUPUESTO
+
+
+def test_h2_una_cita_de_tasa_sin_palabras_no_es_cita():
+    cita = {
+        "fragmento": "Cemento gris Bs 370,00 el saco",
+        "fragmento_moneda": None,
+        "fragmento_tasa": "25",
+    }
+    linea = _una(DOS_RENGLONES, _linea("", "370,00", moneda="Bs", tasa_declarada="25", cita=cita))
+    assert isinstance(linea, LineaRechazada)
+    assert linea.rechazo.causa is Causa.SIN_CITA_NI_SUPUESTO
+
+
+def test_h2_la_tasa_con_su_palabra_si_es_cita():
+    # COT-009: «tasa 36,5. IVA incluido. flete incluido»
+    fragmento = '- Tubo de concreto de 36": 4,098.22 Bs el metro lineal'
+    cita = {"fragmento": fragmento, "fragmento_moneda": None, "fragmento_tasa": "tasa 36,5"}
+    linea = _linea(fragmento, "4.098,22", moneda="Bs", tasa_declarada="36,5", cita=cita)
+    assert isinstance(_una(_texto("COT-009"), linea), LineaAceptada)
+
+
+INVISIBLES = ["\u200b", "\ufeff", "\u2060", "\u00ad"]
+APOSTROFOS = ["'", "\u2019"]
+
+
+@pytest.mark.parametrize("separador", INVISIBLES + APOSTROFOS)
+@pytest.mark.parametrize("precio", ["250,00", "1"])
+def test_h3_un_invisible_o_un_apostrofo_entre_cifras_no_parte_el_precio(separador, precio):
+    texto = f"Arena lavada 1{separador}250,00 Bs el m3\n"
+    linea = _una(texto, _linea(texto.strip(), precio, moneda="Bs"))
+    assert isinstance(linea, LineaRechazada)
+    assert linea.rechazo.causa is AUSENTE
+
+
+@pytest.mark.parametrize("separador", INVISIBLES)
+def test_h3_el_invisible_no_cuenta_y_la_cifra_entera_si(separador):
+    texto = f"Arena lavada 1{separador}250,00 Bs el m3\n"
+    linea = _una(texto, _linea("Arena lavada 1250,00 Bs el m3", "1.250,00", moneda="Bs"))
+    assert isinstance(linea, LineaAceptada)
+
+
+@pytest.mark.parametrize(
+    ("texto", "fragmento"),
+    [
+        # WhatsApp mete la marca de izquierda a derecha (U+200E): no rompe una cita legítima
+        ("Cemento gris\u200e Bs 370,00 el saco\n", "Cemento gris Bs 370,00 el saco"),
+        ("Cemento gris Bs 370,00 el saco\n", "Cemento gris\u200e Bs 370,00 el saco"),
+    ],
+)
+def test_h3_la_marca_de_direccion_no_rompe_la_cita(texto, fragmento):
+    assert isinstance(_una(texto, _linea(fragmento, "370,00", moneda="Bs")), LineaAceptada)
+
+
+def _lectura_larga(texto: str, fragmento: str) -> LecturaValidada | Rechazo:
+    linea = _linea(fragmento, "1", moneda="Bs")
+    llamada = LlamadaHerramienta(
+        "c1", "leer_cotizacion", {"transcripcion": None, "lineas": [linea] * 60, "ilegibles": []}
+    )
+    return validar_lectura(texto, (llamada,))
+
+
+def test_h4_un_texto_de_un_mega_se_rechaza_entero_y_pronto():
+    inicio = time.perf_counter()
+    rechazo = _lectura_larga("aaaa " * 200_000, "aaaa")
+    assert time.perf_counter() - inicio < 2
+    assert isinstance(rechazo, Rechazo)
+    assert "20.000" in rechazo.motivo
+
+
+def test_h4_el_tope_del_texto_es_el_de_la_transcripcion():
+    from asistente.cotizaciones.esquema import CARACTERES_DEL_DOCUMENTO
+
+    assert isinstance(_lectura_larga("a" * CARACTERES_DEL_DOCUMENTO, "aaa"), LecturaValidada)
+    assert isinstance(_lectura_larga("a" * (CARACTERES_DEL_DOCUMENTO + 1), "aaa"), Rechazo)
+
+
+def test_h4_un_fragmento_que_aparece_miles_de_veces_no_cuelga_la_validacion():
+    texto = "a" * 20_000  # el tope de la §3.11
+    inicio = time.perf_counter()
+    lectura = _lectura_larga(texto, "a" * 300)
+    assert time.perf_counter() - inicio < 2
+    assert isinstance(lectura, LecturaValidada)
+
+
+@pytest.mark.parametrize(
+    "llamadas",
+    [
+        (LlamadaHerramienta("c1", "<img src=x onerror=alert(1)> " + "A" * 5000, {}),),
+        tuple(LlamadaHerramienta(f"c{i}", "B" * 100, {}) for i in range(1000)),
+    ],
+)
+def test_h5_el_motivo_de_la_envoltura_tiene_tope(llamadas):
+    rechazo = validar_lectura("x", llamadas)
+    assert isinstance(rechazo, Rechazo) and rechazo.causa is Causa.TIPO_INVALIDO
+    assert len(rechazo.motivo) <= 200
+    assert str(len(llamadas)) in rechazo.motivo
+
+
+def test_h5_el_motivo_de_una_linea_tiene_tope_aunque_el_campo_extra_sea_enorme():
+    linea = _una(_texto("COT-001"), {**_linea(PORTLAND), "X" * 5000: "1"})
+    assert isinstance(linea, LineaRechazada) and linea.rechazo.causa is Causa.CAMPO_EXTRA
+    assert len(linea.rechazo.motivo) <= 200
