@@ -14,12 +14,15 @@ import pytest
 from sqlalchemy import create_engine, inspect, select
 
 from asistente.registro import (
+    ESTADOS_FINALES,
     METADATA_IA,
+    PENDIENTE,
     TABLAS,
     CapacidadIA,
     RegistroIA,
     anexo_ia,
     crear_esquema_ia,
+    ia_propuestas,
     ia_sesiones,
     volcado,
 )
@@ -223,3 +226,65 @@ def test_una_fila_escrita_sin_capacidad_lee_armar(conexion):
         "'2026-10-11 09:00:00')"
     )
     assert conexion.execute(select(ia_sesiones.c.capacidad)).scalars().all() == ["armar"]
+
+
+# --- decidir una sola vez (capacidad A, §3.8; RF-229 y RF-239; tarea T8) -----------------------
+
+
+def _pendiente(conexion) -> int:
+    registro = RegistroIA(conexion, ahora=lambda: AHORA)
+    sesion = registro.iniciar(capacidad=CapacidadIA.COTIZACIONES, **DATOS_DE_SESION)
+    registro.propuesta(sesion, "P1", "observacion_precio", "pendiente", {}, [], [{}])
+    registro.propuesta(sesion, "P2", "observacion_precio", "pendiente", {}, [], [{}])
+    return sesion
+
+
+def _estados(conexion) -> list[tuple[str, str, str | None]]:
+    filas = conexion.execute(
+        select(
+            ia_propuestas.c.propuesta, ia_propuestas.c.estado, ia_propuestas.c.decidida_por
+        ).order_by(ia_propuestas.c.id)
+    ).all()
+    return [tuple(f) for f in filas]
+
+
+@pytest.mark.parametrize("estado", ["aceptada", "editada", "rechazada"])
+def test_decidir_con_conteo_cambia_una_pendiente_y_lo_dice(conexion, estado):
+    sesion = _pendiente(conexion)
+    assert (
+        RegistroIA(conexion, ahora=lambda: AHORA).decidir_con_conteo(sesion, "P1", estado, "ana")
+        == 1
+    )
+    assert _estados(conexion) == [("P1", estado, "ana"), ("P2", "pendiente", None)]
+
+
+def test_decidir_con_conteo_por_segunda_vez_no_cambia_nada_y_da_cero(conexion):
+    sesion = _pendiente(conexion)
+    registro = RegistroIA(conexion, ahora=lambda: AHORA)
+    assert registro.decidir_con_conteo(sesion, "P1", "aceptada", "ana") == 1
+    assert registro.decidir_con_conteo(sesion, "P1", "rechazada", "luis") == 0
+    assert _estados(conexion)[0] == ("P1", "aceptada", "ana")
+
+
+def test_decidir_con_conteo_de_una_propuesta_que_no_existe_da_cero(conexion):
+    sesion = _pendiente(conexion)
+    registro = RegistroIA(conexion)
+    assert registro.decidir_con_conteo(sesion, "P9", "aceptada", "ana") == 0
+    assert registro.decidir_con_conteo(sesion + 1, "P1", "aceptada", "ana") == 0
+
+
+@pytest.mark.parametrize("estado", ["pendiente", "aplicada", ""])
+def test_decidir_con_conteo_solo_admite_un_estado_final(conexion, estado):
+    sesion = _pendiente(conexion)
+    with pytest.raises(ValueError, match="estado final"):
+        RegistroIA(conexion).decidir_con_conteo(sesion, "P1", estado, "ana")
+    assert _estados(conexion)[0] == ("P1", "pendiente", None)
+
+
+def test_los_estados_de_la_guarda_son_los_de_la_propuesta():
+    """La guarda vive en `registro.py` para que `aplicacion/` la use sin importar `propuestas.py`
+    (que importa la Hoja); tiene que nombrar los mismos estados que `EstadoPropuesta` (RF-92)."""
+    from asistente.propuestas import EstadoPropuesta
+
+    assert PENDIENTE == EstadoPropuesta.PENDIENTE.value
+    assert {PENDIENTE, *ESTADOS_FINALES} == {e.value for e in EstadoPropuesta}

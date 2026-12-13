@@ -10,6 +10,8 @@ auditor paso de `ui.hoja` a `aplicacion.hoja`).
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from tests.fixtures.arquitectura import RAIZ, archivos, importaciones, ruta
@@ -29,9 +31,13 @@ DE_APLICACION_PERMITIDO = {
     "aplicacion.errores",
     "aplicacion.cifras",
 }
-#: En `aplicacion/` solo `entrega` (lo movio de `ui/entrega.py` la ola 4 de la sesion 2b), y solo
-#: `asistente.registro`, para el anexo `ia.json`: ruling RP9-6 del plan 0.9.0.
-IMPORTAN_ASISTENTE_APLICACION = {"aplicacion/entrega.py"}
+#: En `aplicacion/` solo `entrega` (lo movio de `ui/entrega.py` la ola 4 de la sesion 2b), para
+#: el anexo `ia.json` (ruling RP9-6 del plan 0.9.0, RP9-3), y `cotizaciones`, para decidir una
+#: propuesta de la lectura de cotizaciones con `decidir_con_conteo` (capacidad A, §3.8 y T8;
+#: ruling junto a RP9-3 en `docs/arquitectura.md`). Los dos, solo `asistente.registro`.
+IMPORTAN_ASISTENTE_APLICACION = {"aplicacion/entrega.py", "aplicacion/cotizaciones.py"}
+#: Lo unico de `asistente` que pueden importar esos archivos.
+DE_ASISTENTE_PERMITIDO_EN_APLICACION = {"asistente", "asistente.registro"}
 
 
 def _raiz(nombre: str) -> str:
@@ -84,18 +90,53 @@ def test_la_hoja_y_los_adaptadores_no_importan_asistente():
         assert "asistente" not in {_raiz(n) for n in importaciones(archivo)}, ruta(archivo)
 
 
-def test_aplicacion_entrega_solo_importa_el_registro_del_asistente():
-    """La guardia ve el archivo (no recorre una lista vacia) y nadie mas de `aplicacion/` importa
-    `asistente` (F5: se retiro el puente `ui/entrega.py`)."""
+def _de_asistente_fuera_del_registro(archivo: Path) -> set[str]:
+    """Lo que `archivo` importa de `asistente` fuera de `asistente.registro` (y sus nombres)."""
+    return {
+        n
+        for n in importaciones(archivo)
+        if _raiz(n) == "asistente"
+        and n not in DE_ASISTENTE_PERMITIDO_EN_APLICACION
+        and not n.startswith("asistente.registro.")
+    }
+
+
+def test_aplicacion_solo_importa_el_registro_del_asistente_desde_entrega_y_cotizaciones():
+    """La guardia ve los archivos (no recorre una lista vacia), nadie mas de `aplicacion/` importa
+    `asistente` (F5: se retiro el puente `ui/entrega.py`) y los dos solo importan el registro."""
     vistos = {ruta(a): a for a in archivos("aplicacion")}
-    assert "aplicacion/entrega.py" in vistos
+    assert IMPORTAN_ASISTENTE_APLICACION <= vistos.keys()
     importadores = {
         nombre
         for nombre, archivo in vistos.items()
         if "asistente" in {_raiz(n) for n in importaciones(archivo)}
     }
     assert importadores == IMPORTAN_ASISTENTE_APLICACION, importadores
-    de_asistente = {
-        n for n in importaciones(vistos["aplicacion/entrega.py"]) if _raiz(n) == "asistente"
-    }
-    assert de_asistente <= {"asistente", "asistente.registro"}, de_asistente
+    for nombre in sorted(IMPORTAN_ASISTENTE_APLICACION):
+        assert _de_asistente_fuera_del_registro(vistos[nombre]) == set(), nombre
+
+
+@pytest.mark.parametrize(
+    ("importacion", "prohibido"),
+    [
+        ("from asistente.propuestas import EstadoPropuesta", "asistente.propuestas"),
+        ("from asistente import propuestas", "asistente.propuestas"),
+        ("import asistente.orquestador", "asistente.orquestador"),
+    ],
+)
+def test_la_guardia_rechaza_que_aplicacion_importe_otra_cosa_del_asistente(
+    tmp_path, importacion, prohibido
+):
+    """La prueba en rojo de T8 (§3.8): `aplicacion/cotizaciones.py` importando
+    `asistente.propuestas` (que importa la Hoja) tiene que fallar; el registro pasa."""
+    archivo = tmp_path / "cotizaciones.py"
+    archivo.write_text(
+        f"from asistente import registro as registro_ia\n{importacion}\n", encoding="utf-8"
+    )
+    assert prohibido in _de_asistente_fuera_del_registro(archivo)
+    archivo.write_text(
+        "from asistente import registro as registro_ia\n"
+        "from asistente.registro import RegistroIA\n",
+        encoding="utf-8",
+    )
+    assert _de_asistente_fuera_del_registro(archivo) == set()
