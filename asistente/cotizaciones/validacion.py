@@ -28,8 +28,9 @@ no se pega a la fecha con que empieza la siguiente.
 La del precio y la de la tasa traen una palabra de tres letras o más que no sea una marca de moneda
 (H2): «25» sola se encuentra en cualquier fecha. Los caracteres de formato invisibles (categoría
 Unicode `Cf`, como U+200B o el U+200E que mete WhatsApp) se quitan de la fuente y de la cita antes
-de compararlas (H3). El texto propio tiene el tope de la transcripción, `CARACTERES_DEL_DOCUMENTO`,
-y cada cita se busca como mucho `APARICIONES_REVISADAS` veces (H4). Cada motivo tiene tope (H5).
+de compararlas (H3), y cada guion o signo menos de Unicode se escribe «-». El texto propio tiene
+el tope de la transcripción, `CARACTERES_DEL_DOCUMENTO`, y cada cita se busca como mucho
+`APARICIONES_REVISADAS` veces (H4). Cada motivo tiene tope (H5).
 """
 
 from __future__ import annotations
@@ -85,8 +86,14 @@ APARICIONES_REVISADAS: Final = 16
 _MOTIVO_MAXIMO: Final = 200
 #: Lo que se muestra del nombre de una herramienta en un motivo.
 _NOMBRE_MAXIMO: Final = 40
-#: Una cifra con sus puntos y comas internos: lo que una cita no puede cortar.
-_CIFRA: Final = re.compile(r"[0-9]+(?:[.,][0-9]+)*")
+#: Una cifra con su signo menos y sus puntos y comas internos: lo que una cita no puede cortar
+#: («5 Bs», cortado de «Descuento -5 Bs», no cita un 5).
+_CIFRA: Final = re.compile(r"-?[0-9]+(?:[.,][0-9]+)*")
+#: Los guiones y signos menos de Unicode, que el rastreo de `cifras_en` no ve: se escriben «-», así
+#: «Descuento ‐5 Bs» da -5 y no 5 (revisión de T5, 2026-12-13).
+_GUIONES: Final = str.maketrans(
+    dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe63\uff0d", "-")
+)
 #: Miles separados por un blanco (ya juntado en uno) o por un apóstrofo: «1 250,00», «1'250,00»,
 #: «12 345 678». No empieza tras una cifra, una coma o un punto pegado a una cifra (sí tras el de
 #: «Bs.»).
@@ -121,9 +128,10 @@ class LecturaValidada:
     ilegibles: tuple[Ilegible, ...]
 
 
-def _sin_invisibles(texto: str) -> str:
-    """Sin los caracteres de formato (categoría `Cf`): U+200B, U+FEFF, U+00AD, U+200E… (H3)."""
-    return "".join(c for c in texto if unicodedata.category(c) != "Cf")
+def _saneado(texto: str) -> str:
+    """Sin los caracteres de formato (categoría `Cf`: U+200B, U+FEFF, U+00AD, U+200E…; H3) y con
+    cada guion o signo menos de Unicode escrito «-»."""
+    return "".join(c for c in texto if unicodedata.category(c) != "Cf").translate(_GUIONES)
 
 
 def _juntado(texto: str) -> str:
@@ -134,13 +142,13 @@ def _juntado(texto: str) -> str:
     """
     return _TIRADA_DE_BLANCOS.sub(
         lambda tirada: "\n" if _SALTOS.intersection(tirada[0]) else " ",
-        _sin_invisibles(texto).strip(),
+        _saneado(texto).strip(),
     )
 
 
 def _plano(texto: str) -> str:
     """Sin invisibles y con todos los blancos juntados en un espacio: lo que compara la cita."""
-    return " ".join(_sin_invisibles(texto).split())
+    return " ".join(_saneado(texto).split())
 
 
 class _Fuente:
