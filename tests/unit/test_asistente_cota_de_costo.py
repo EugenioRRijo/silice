@@ -45,11 +45,19 @@ def test_a_json_ordena_las_claves_sin_espacios_y_sin_escapar_las_tildes():
 # --- Tarifa.cota -----------------------------------------------------------------------------
 
 
-def test_la_cota_es_la_entrada_y_el_tope_de_salida_a_su_tarifa_sin_cache():
-    # 10 000·4/10⁶ + 4 096·20/10⁶ = 0,04 + 0,08192 = 0,12192 USD; la caché no entra: la cota
-    # supone que nada se lee de caché, que es lo más caro.
-    assert OPUS.cota(10_000, 4_096) == Decimal("0.12192")
+def test_la_cota_cobra_la_entrada_a_lo_mas_caro_entre_entrada_y_escritura_de_cache():
+    """H2 de la revisión de T7: `claude.py` marca bloques con `cache_control`, y escribir en la
+    caché (5 USD por millón en Opus) cuesta más que la entrada (4). La cota cobra cada ficha de
+    entrada a lo más caro de los dos: 10 000·5/10⁶ + 4 096·20/10⁶ = 0,05 + 0,08192 = 0,13192 USD."""
+    assert OPUS.cota(10_000, 4_096) == Decimal("0.13192")
     assert OPUS.cota(0, 0) == 0
+
+
+def test_sin_escritura_de_cache_mas_cara_la_entrada_va_a_su_tarifa():
+    # 10 000·4/10⁶ + 4 096·20/10⁶ = 0,04 + 0,08192 = 0,12192 USD; la lectura de caché (0,2) es
+    # más barata que la entrada y no cuenta.
+    sin_escritura = Tarifa(Decimal(4), Decimal(20), Decimal("0.2"), Decimal(0))
+    assert sin_escritura.cota(10_000, 4_096) == Decimal("0.12192")
 
 
 def test_la_cota_del_modelo_local_es_cero():

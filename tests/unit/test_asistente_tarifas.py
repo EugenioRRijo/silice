@@ -131,3 +131,10 @@ def test_un_modelo_sin_fecha_o_sin_fuente_no_se_carga(tmp_path: Path, cambio, di
 def test_una_tarifa_mal_escrita_no_se_carga(tmp_path: Path, tarifa: dict[str, str]):
     with pytest.raises(TarifaInvalida):
         cargar_tarifas(_precios(tmp_path, {"gemini-prueba": _con_tarifa(**tarifa)}))
+
+
+def test_un_archivo_sin_modelos_no_se_carga(tmp_path: Path):
+    ruta = tmp_path / "precios_ia.json"
+    ruta.write_text(json.dumps({"usd_por_millon_de_fichas": {}}), encoding="utf-8")
+    with pytest.raises(TarifaInvalida, match="modelos"):
+        cargar_tarifas(ruta)

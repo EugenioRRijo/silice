@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 from collections.abc import Callable, Iterator, Sequence
 from datetime import datetime
 from decimal import Decimal
@@ -54,7 +55,8 @@ from asistente.proveedores.base import (
     fichas_de_entrada_cota,
 )
 from asistente.proveedores.guionado import ElementoDeGuion, ProveedorGuionado, guion_desde_archivo
-from asistente.registro import RegistroIA, crear_esquema_ia, volcado
+from asistente.registro import RegistroIA, volcado
+from operacion.base_datos import Destino, aplicar_revisiones
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 GRABACIONES = FIXTURES / "asistente" / "grabaciones" / "cotizaciones"
@@ -94,7 +96,7 @@ def _reloj(*marcas: float) -> Callable[[], float]:
 
 
 class Lector:
-    """Una base en memoria con el esquema `ia_*` y un registro con la hora fija."""
+    """Un caso migrado con un registro con la hora fija."""
 
     def __init__(self, conexion: Connection) -> None:
         self.conexion = conexion
@@ -132,10 +134,20 @@ class Lector:
         return volcado(self.conexion)
 
 
+@pytest.fixture(scope="module")
+def caso_migrado(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Un caso migrado UNA vez con Alembic hasta `head` (H6 de la revisión de T7): el registro se
+    escribe en el esquema `ia_*` real, el de la migración, y no en el de `create_all`."""
+    ruta = tmp_path_factory.mktemp("plantilla") / "caso.db"
+    aplicar_revisiones(ruta, Destino.CASO)
+    return ruta
+
+
 @pytest.fixture
-def lector() -> Iterator[Lector]:
-    motor = create_engine("sqlite://")
-    crear_esquema_ia(motor)
+def lector(caso_migrado: Path, tmp_path: Path) -> Iterator[Lector]:
+    ruta = tmp_path / "caso.db"
+    shutil.copyfile(caso_migrado, ruta)
+    motor = create_engine(f"sqlite:///{ruta.as_posix()}")
     try:
         with motor.begin() as conexion:
             yield Lector(conexion)
@@ -593,10 +605,62 @@ def test_el_tope_de_60_lineas_cierra_la_lectura_como_esquema_invalido(lector: Le
     assert resultado.motivo is MotivoFin.ESQUEMA_INVALIDO and resultado.propuestas == ()
 
 
-def test_un_texto_vacio_no_se_envia(lector: Lector):
-    resultado, proveedor = lector.leer(Documento.de_texto(" \n\t "), [_turno(VACIA)])
+@pytest.mark.parametrize(
+    "documento",
+    [
+        Documento.de_texto(" \n\t "),
+        Documento.de_texto("\u200b\u200b\u200b"),  # H1: se sanea a nada
+        Documento.de_texto("\u200b \ufeff\u00ad"),
+        Documento(Formato.PDF, b"%PDF-1.7 construido", texto="  ", paginas=1),  # H1
+        Documento(Formato.PDF, b"%PDF-1.7 construido", texto="", paginas=1),  # H1
+    ],
+    ids=["blancos", "espacios_de_ancho_cero", "invisibles_y_blancos", "pdf_en_blanco", "pdf_vacio"],
+)
+def test_un_texto_que_queda_vacio_no_se_envia_ni_se_paga(lector: Lector, documento: Documento):
+    """H1 de la revisión de T7: lo que se mira es el texto que se ENVIARÍA, ya saneado."""
+    resultado, proveedor = lector.leer(documento, [_turno(VACIA)])
     assert _negada(resultado).motivo is MotivoDeNegativa.DOCUMENTO_VACIO
-    assert proveedor.recibidos == []
+    assert proveedor.recibidos == [] and lector.volcado()["ia_sesiones"] == []
+
+
+# --- una excepción que no es del proveedor (H5 de la revisión de T7) -----------------------------
+
+
+def test_una_excepcion_cualquiera_en_el_turno_cierra_la_sesion_y_sube(lector: Lector):
+    with pytest.raises(RuntimeError, match="adaptador roto"):
+        lector.leer(Documento.de_texto(_texto("COT-001")), [RuntimeError("adaptador roto")])
+    vuelco = lector.volcado()
+    (sesion,) = vuelco["ia_sesiones"]
+    assert (sesion["capacidad"], sesion["motivo_fin"]) == ("cotizaciones", "error_de_proveedor")
+    assert vuelco["ia_turnos"] == []
+
+
+def test_una_excepcion_al_validar_deja_el_costo_y_cierra_la_sesion(
+    lector: Lector, monkeypatch: pytest.MonkeyPatch
+):
+    def roto(*_argumentos: object) -> None:
+        raise ValueError("validador roto")
+
+    monkeypatch.setattr("asistente.cotizaciones.servicio.validar_lectura", roto)
+    with pytest.raises(ValueError, match="validador roto"):
+        lector.leer(Documento.de_texto(_texto("COT-001")), _guion("cot_001_bueno"))
+    vuelco = lector.volcado()
+    assert vuelco["ia_sesiones"][0]["motivo_fin"] == "error_de_proveedor"
+    assert [t["costo"] for t in vuelco["ia_turnos"]] == ["0.0023"]
+    assert vuelco["ia_propuestas"] == []
+
+
+def test_una_excepcion_al_registrar_una_llamada_deja_el_costo_y_cierra_la_sesion(lector: Lector):
+    class RegistroQueFalla(RegistroIA):
+        def llamada(self, *_argumentos: object, **_nombrados: object) -> None:
+            raise OSError("disco lleno")
+
+    lector.registro = RegistroQueFalla(lector.conexion, ahora=lambda: AHORA)
+    with pytest.raises(OSError, match="disco lleno"):
+        lector.leer(Documento.de_texto(_texto("COT-001")), _guion("cot_001_bueno"))
+    vuelco = lector.volcado()
+    assert vuelco["ia_sesiones"][0]["motivo_fin"] == "error_de_proveedor"
+    assert [t["costo"] for t in vuelco["ia_turnos"]] == ["0.0023"]
 
 
 # --- lo que se envía y contra qué se valida (diferidos de T5 y T6) -------------------------------
