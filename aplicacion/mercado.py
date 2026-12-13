@@ -418,6 +418,12 @@ class ObservacionLeida:
         return self.fila.precio if self.equivalencia is None else self.equivalencia.convertido
 
 
+def sin_tasa_del(fecha: date) -> str:
+    """«sin tasa del BCV del dd/mm/aaaa»: lo que ve la persona cuando falta la tasa de ese día (al
+    convertir una observación y en el aviso de la tasa declarada de una cotización, RF-228)."""
+    return f"sin tasa del BCV del {fecha:%d/%m/%Y}"
+
+
 def convertir_o_sin_tasa(
     sesion: Session, precio: Decimal, de: str, a: str, fecha: date
 ) -> tuple[Equivalencia | None, str | None]:
@@ -430,7 +436,7 @@ def convertir_o_sin_tasa(
     try:
         return equivalencia_del_dia(sesion, precio, de, a, fecha), None
     except SinTasaDelDia:
-        return None, f"sin tasa del BCV del {fecha:%d/%m/%Y}"
+        return None, sin_tasa_del(fecha)
 
 
 def _leer(sesion: Session, fila: ObservacionDeMercado, moneda: str) -> ObservacionLeida:

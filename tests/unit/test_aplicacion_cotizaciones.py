@@ -43,6 +43,7 @@ from asistente.propuestas import TipoPropuesta
 from asistente.proveedores.base import FinTurno, LlamadaHerramienta, Tarifa, Turno, Uso
 from asistente.proveedores.guionado import ProveedorGuionado
 from asistente.registro import CapacidadIA, RegistroIA, crear_esquema_ia, ia_propuestas
+from tests.fixtures.arquitectura import archivos, llamadas, ruta
 from tests.fixtures.hoja_versiones_api import registrar_tasa_en
 from tests.fixtures.mercado_ficticio import AHORA, HOY, RESPONSABLE, nueva_sesion
 
@@ -98,6 +99,7 @@ LINEA_DE_LA_ARENA: dict[str, Any] = {
 @pytest.fixture
 def s() -> Iterator[Session]:
     for sesion in nueva_sesion():
+        sesion.commit()  # la base en memoria es una sola conexión: sin transacción abierta
         crear_esquema_ia(sesion.get_bind())
         yield sesion
 
@@ -185,12 +187,12 @@ def test_aceptar_tal_cual_registra_la_observacion_de_la_cotizacion_y_queda_acept
 
 
 def test_aceptar_confirma_la_observacion_y_el_estado_juntos(s):
-    """«Confirma una vez» (§3.8, paso 4): otra sesión de la misma base ve las dos cosas."""
+    """«Confirma una vez» (§3.8, paso 4): deshacer después no borra ninguna de las dos cosas."""
     sesion_ia = _leer(s)
     _aceptar(s, sesion_ia, _como_propuesta())
-    with Session(s.get_bind()) as otra:
-        assert len(list(otra.scalars(select(ObservacionDeMercado)))) == 1
-        assert _estado(otra, sesion_ia, "P1") == ("aceptada", RESPONSABLE)
+    s.rollback()
+    assert len(_observaciones(s)) == 1
+    assert _estado(s, sesion_ia, "P1") == ("aceptada", RESPONSABLE)
 
 
 def test_sin_proveedor_ni_condiciones_la_fuente_y_la_nota_dicen_solo_lo_que_hay(s):
@@ -230,7 +232,7 @@ def test_la_nota_que_escribe_la_persona_reemplaza_la_de_la_cotizacion(s):
     ],
 )
 def test_aceptada_si_precio_moneda_y_fecha_son_los_propuestos_y_si_no_editada(s, cambios, estado):
-    registrar_tasa_en(s, date(2026, 10, 21), "36,60")
+    registrar_tasa_en(s, date(2026, 10, 21), "36.60")
     sesion_ia = _leer(s)
     aceptada = _aceptar(s, sesion_ia, _como_propuesta(**cambios))
     assert aceptada.estado == estado
@@ -398,8 +400,8 @@ def test_rechazar_marca_rechazada_y_no_escribe_en_mp_observacion(s):
     assert _estado(s, sesion_ia, "P2") == ("rechazada", RESPONSABLE)
     assert _estado(s, sesion_ia, "P1") == ("pendiente", None)
     assert _observaciones(s) == []
-    with Session(s.get_bind()) as otra:
-        assert _estado(otra, sesion_ia, "P2") == ("rechazada", RESPONSABLE)
+    s.rollback()  # ya estaba confirmada
+    assert _estado(s, sesion_ia, "P2") == ("rechazada", RESPONSABLE)
     with pytest.raises(YaDecidida, match="ya está rechazada"):
         rechazar_propuesta(
             s, sesion_ia=sesion_ia, propuesta="P2", responsable=RESPONSABLE, ahora=AHORA
@@ -413,7 +415,7 @@ def test_rechazar_marca_rechazada_y_no_escribe_en_mp_observacion(s):
 def test_la_tasa_declarada_no_cambia_estadisticas(s, tasa):
     """3,00 USD del 20/10 entran con la tasa del BCV de ese día: 3 × 36,50 = 109,50 Bs, declare la
     cotización la tasa que declare (o ninguna)."""
-    registrar_tasa_en(s, DIA_DE_LA_TASA, "36,50")
+    registrar_tasa_en(s, DIA_DE_LA_TASA, "36.50")
     sesion_ia = _leer(s, tasa=tasa)
     _aceptar(s, sesion_ia, _como_propuesta())
     cifras = estadisticas(s, lado="compra", codigo="MAT-001", hoy=HOY)
@@ -440,19 +442,19 @@ def test_la_tasa_declarada_no_cambia_estadisticas(s, tasa):
     ],
 )
 def test_el_aviso_de_la_tasa_sale_por_encima_de_la_tolerancia(s, declarada, aviso):
-    registrar_tasa_en(s, DIA_DE_LA_TASA, "36,50")
+    registrar_tasa_en(s, DIA_DE_LA_TASA, "36.50")
     assert aviso_de_tasa(s, declarada, DIA_DE_LA_TASA) == aviso
 
 
 def test_sin_tasa_del_bcv_de_ese_dia_el_aviso_lo_dice(s):
-    registrar_tasa_en(s, date(2026, 10, 19), "36,40")
+    registrar_tasa_en(s, date(2026, 10, 19), "36.40")
     assert aviso_de_tasa(s, "36,50", DIA_DE_LA_TASA) == (
         "sin tasa del BCV del 20/10/2026 para comparar"
     )
 
 
 def test_al_aceptar_el_aviso_usa_la_fecha_de_la_cotizacion_y_no_bloquea(s):
-    registrar_tasa_en(s, DIA_DE_LA_TASA, "36,50")
+    registrar_tasa_en(s, DIA_DE_LA_TASA, "36.50")
     sesion_ia = _leer(s, tasa="40,00")
     aceptada = _aceptar(s, sesion_ia, _como_propuesta(fecha=HOY))
     assert aceptada.aviso_de_tasa == (
@@ -470,3 +472,24 @@ def test_al_aceptar_sin_fecha_en_la_cotizacion_el_aviso_usa_la_de_la_observacion
     )
     assert aceptada.aviso_de_tasa is None  # P2 no declara tasa
     assert aviso_de_tasa(s, "36,50", HOY) == "sin tasa del BCV del 25/10/2026 para comparar"
+
+
+# --- la única puerta (ADR 13) -------------------------------------------------------------------
+
+
+def test_solo_la_aceptacion_lleva_una_propuesta_a_mp_observacion():
+    """Ningún otro camino de `api/` ni de `aplicacion/` registra una observación a partir de una
+    propuesta: `registrar_observacion` la llaman teclear (la ruta), la compra recibida y la
+    aceptación, y solo la aceptación lee `ia_propuestas`. Un precio leído por la IA entra al
+    cálculo solo con la decisión de una persona."""
+    produccion = [*archivos("api"), *archivos("aplicacion")]
+    llaman = {ruta(a) for a in produccion if llamadas(a, "registrar_observacion")}
+    assert llaman == {
+        "api/rutas/mercado.py",
+        "aplicacion/procura.py",
+        "aplicacion/cotizaciones.py",
+    }
+    leen_propuestas = {
+        ruta(a) for a in produccion if "ia_propuestas" in a.read_text(encoding="utf-8")
+    }
+    assert leen_propuestas == {"aplicacion/cotizaciones.py"}

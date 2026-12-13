@@ -14,7 +14,7 @@ from collections.abc import Callable, Mapping
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Any
+from typing import Any, Final
 
 from sqlalchemy import (
     Column,
@@ -106,6 +106,13 @@ ia_propuestas = Table(
     Column("decidida_por", String(80)),
     Column("decidida_en", DateTime),
 )
+
+#: Los estados de una propuesta (RF-92, `EstadoPropuesta` de `propuestas.py`): `pendiente` y los
+#: tres finales, que no tienen salida. La guarda de `decidir_con_conteo` vive aqui y no en
+#: `propuestas.py` (que importa la Hoja) para que A y B la usen desde `aplicacion/`, que de
+#: `asistente` solo puede importar este modulo (capacidad A, §3.8; ruling junto a RP9-3).
+PENDIENTE: Final = "pendiente"
+ESTADOS_FINALES: Final = frozenset({"aceptada", "editada", "rechazada"})
 
 TABLAS = ("ia_sesiones", "ia_turnos", "ia_llamadas", "ia_propuestas")
 #: Claves que el anexo del paquete nunca lleva (uso de fichas, costo, topes): RV-19.
@@ -248,6 +255,26 @@ class RegistroIA:
             .where(ia_propuestas.c.sesion_id == sesion, ia_propuestas.c.propuesta == id_)
             .values(estado=estado, decidida_por=quien, decidida_en=self._ahora())
         )
+
+    def decidir_con_conteo(self, sesion: int, id_: str, estado: str, quien: str) -> int:
+        """Pasa la propuesta de `pendiente` a `estado` (uno de `ESTADOS_FINALES`) y devuelve
+        cuantas filas cambio: 1 si estaba pendiente, 0 si no existe o ya estaba decidida.
+
+        `UPDATE ... WHERE estado = 'pendiente'`: entre dos decisiones de la misma propuesta solo
+        una cambia la fila. El llamador deshace todo si no cambio exactamente una (capacidad A,
+        §3.8; RF-229 y RF-239: el mismo para A y para B)."""
+        if estado not in ESTADOS_FINALES:
+            raise ValueError(f"{estado!r} no es un estado final de una propuesta")
+        resultado = self._escribir(
+            update(ia_propuestas)
+            .where(
+                ia_propuestas.c.sesion_id == sesion,
+                ia_propuestas.c.propuesta == id_,
+                ia_propuestas.c.estado == PENDIENTE,
+            )
+            .values(estado=estado, decidida_por=quien, decidida_en=self._ahora())
+        )
+        return int(resultado.rowcount)
 
     def cerrar(self, sesion: int, motivo: str) -> None:
         self._escribir(
