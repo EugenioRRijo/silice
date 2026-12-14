@@ -816,6 +816,42 @@ pantalla ofrece «Teclear la observación» (RNF-31).
 - **Al cierre del carril:** el ERS (RNF-31 y RNF-32) dice `tests/unit/test_api_cotizaciones.py` «(por crear en T9 de
   A)»: ya existe.
 
+## Correcciones de las revisiones de T9 y T11
+
+Rama `feature/capacidad-a-correcciones-t9-t11`, sobre la punta del carril (`30284e97`), 2026-12-13. Cada corrección
+con prueba en rojo primero y su escenario del revisor. Ninguna toca `core/`, `frontend-desktop/` ni un archivo de
+`archivos_del_auditor` (se comprobó contra `asistente/experimento/protocolo.json`: ni `pdf.py`, ni `arquitectura.py`,
+ni los archivos de la medición están entre los 72).
+
+**T11 (rechazada; el punto a bloqueaba)**
+
+| | Escenario del revisor | Antes | Después |
+|---|---|---|---|
+| a | El manifiesto huella el banco con `huella_lf` (CRLF a LF) y `CasoConstruido.cargar` con los bytes tal cual | Todo PNG (su firma lleva `0D 0A`) y todo `.txt` con CRLF daba «tiene otra huella que la del manifiesto» | Una sola regla, `asistente/cotizaciones/huella.py::huella_de_caso(datos, sufijo)`: bytes tal cual para PDF, PNG y JPEG y LF solo para `.txt`. La usan el manifiesto y `CasoConstruido`; `asistente/` no importa de `scripts/`. Prueba de integración con un PNG real, un PDF con relleno `\r\n` y un `.txt` con CRLF: `manifiesto_de_a(banco)["casos"]` carga los tres |
+| b | Una línea cortada al final del diario o de las grabaciones | `DiarioInvalido` / `GrabacionInvalida` en cada lectura: la corrida no podía reanudarse | `scripts/medicion_ia/jsonl.py`: solo la última línea, si no termina en `\n` y no es JSON, se ignora al leer y se recorta antes de anotar; una completa sin salto se conserva y se separa; una mala en medio, o la última con salto, sigue siendo un error. Al anotar, `flush` y `fsync` |
+| c | `recoger` y `correr` sin cerrojo | Con el cerrojo de otro conductor, `recoger` consultaba a Google y grababa | `correr` y `recoger` toman el cerrojo al entrar (`CorridaEnCurso` si es de otro), antes de leer el diario o consultar |
+| d | `importaciones()` solo veía `level == 0` | `from .casos_construidos import X` pasaba la guardia | Las relativas se resuelven con el paquete del archivo (o el `paquete=` dado). Guardia AST nueva: ningún archivo de `api/`, `aplicacion/` o `asistente/` (salvo `cotizaciones/servicio.py`) llama `leer_cotizacion` o `armar_pedido` con `preparar=` ni con `**kwargs` (un `**` puede llevarlo sin nombrarlo). Mordidas comprobadas con archivos temporales y con dos mutaciones |
+
+**T9 (aprobada con observaciones)**
+
+| | Hallazgo | Corrección |
+|---|---|---|
+| e (H1) | Bomba de descompresión: un PDF de 51 KiB se inflaba a 50 MiB (2,0 s, 131 MiB de pico) y a más sin tope | `adapters/hoja_empresa/pdf_flujos.py::vigilar_flujos`, llamada desde `_abrir` antes de entregar el documento: decodifica con tope, filtro por filtro, los flujos de contenido de cada página, los formularios que invocan y los `ToUnicode`, contra UN presupuesto de 32 MiB por documento (`MAX_BYTES_INFLADOS`; `zlib.decompressobj().decompress(…, max_length=…)`; LZW y RunLength acotados). Si se pasa, `ArchivoRechazado`. La bomba del revisor de 50 MiB: rechazada en 0,66 s y 38 MiB de pico; de 1000 MiB, 0,66 s y 41 MiB. `capa_de_texto`, `leer_pdf_simple` y `leer_totales_impresos` comparten `_abrir`: una sola defensa |
+| f (H3) | El 404 repetía el `propuesta_id` de la URL | `No hay esa propuesta en la lectura de cotización n.º N.` Prueba con un id hostil en aceptar y en rechazar |
+| g (H2) | La lectura no decía quién la pidió | `leer_cotizacion(…, pedida_por=…)` anota el usuario en el `pedido` JSON de `ia_sesiones` (`responsable_de(activa)`, `Nombre <login>` o el de la clave de API); sin migración. Sin usuario (la medición) el pedido no cambia. El GET no se filtra por usuario |
+
+**Lo que la defensa de e no cubre** (residuos, a la vista del próximo revisor): el flujo de referencias cruzadas y los
+flujos de objetos (`/ObjStm`) que pdfminer decodifica al abrir el documento, antes de `vigilar_flujos`; los archivos
+de fuente incrustados; y el tiempo de interpretar muchas veces un mismo formulario. Las imágenes no cuentan a propósito
+(ni pdfminer ni pdfplumber las decodifican al leer el texto, y una de 4000 x 3000 píxeles pesa 36 MiB inflada).
+El presupuesto de 32 MiB es un SUPUESTO_DECLARADO (el contenido de texto de una página pesa decenas de KiB).
+
+**Requisitos de T12** (escritos en la fila T12 de la §6 del diseño, no implementados): `ClienteUnoPorUno` persiste cada
+respuesta al recibirla y vuelve con menos líneas en el límite diario (un 429 de `crear` deja la corrida `EN_PAUSA`);
+`CasoConstruido` compara el SHA del manifiesto con el sellado de fuera del banco, exige la `semilla` o la marca del banco
+de Nicolaz y da una llave a `MensajeDeCaso`; `peticion_gemini` fija el tipo de la temperatura e incluye `maxOutputTokens`
+en la clave.
+
 ## Rojo esperado en la suite del carril
 
 | Tras | Prueba en rojo | Mensaje | Se arregla con |
