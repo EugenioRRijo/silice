@@ -1,0 +1,99 @@
+// Lo puro de «Revisión de sentido» (capacidad B, T8; ficha: docs/planes/2026-12-14-ficha-revisar-sentido.md): qué se le dice a
+// la persona cuando no hay revisión o cuando terminó antes de tiempo, y a qué celda lleva un aviso. Sin red ni pantalla.
+import { describe, expect, test } from "vitest";
+import type { AvisoDeSentido } from "../api/sentido";
+import { celdaDelAviso, deAvisos, finDeLaRevision, MOTIVO_FIJO, motivoParaLaPersona } from "./logicaSentido";
+
+const aviso = (celdas: { ref: string; contenido: string }[]): AvisoDeSentido => ({
+  id: "A1",
+  codigo: "S2",
+  tipo: "rendimiento_fuera_de_rango",
+  tipo_texto: "Rendimiento fuera de rango",
+  fila: 12,
+  evidencia: "x",
+  celdas,
+  estado: "pendiente",
+});
+
+describe("motivoParaLaPersona", () => {
+  test("un motivo llano del servidor se dice tal cual", () => {
+    const motivo = "Ya se gastó este mes lo previsto para las revisiones automáticas; vuelva el mes que viene.";
+    expect(motivoParaLaPersona(motivo)).toBe(motivo);
+  });
+
+  test("un motivo con «IA», «modelo» o «D2» se cambia por la frase fija, sin esas palabras", () => {
+    for (const motivo of [
+      "No hay un modelo local configurado.",
+      "El asistente de IA está apagado.",
+      "Nada de la empresa sale del equipo (D2 = «No»): solo corre en este equipo.",
+      "Falta el MODELO.",
+    ]) {
+      expect(motivoParaLaPersona(motivo), motivo).toBe(MOTIVO_FIJO);
+    }
+    expect(MOTIVO_FIJO).not.toMatch(/\bIA\b|modelo|\bD2\b/i);
+  });
+
+  test("«todavía» y «Sílice» no son «IA»: las palabras se miden enteras", () => {
+    const motivo = "La revisión todavía no está conectada; Sílice sigue con la auditoría por reglas.";
+    expect(motivoParaLaPersona(motivo)).toBe(motivo);
+  });
+
+  test("un motivo vacío o de puros espacios también da la frase fija", () => {
+    expect(motivoParaLaPersona("")).toBe(MOTIVO_FIJO);
+    expect(motivoParaLaPersona("   ")).toBe(MOTIVO_FIJO);
+  });
+});
+
+describe("finDeLaRevision", () => {
+  test("terminar y fin_del_modelo son el fin normal: no se dice nada", () => {
+    expect(finDeLaRevision("terminar")).toBeNull();
+    expect(finDeLaRevision("fin_del_modelo")).toBeNull();
+  });
+
+  test("cada fin anticipado se dice en palabras de la persona, sin «IA» ni «modelo»", () => {
+    for (const fin of [
+      "tope_de_turnos",
+      "tope_de_llamadas",
+      "tope_de_costo",
+      "rechazos_seguidos",
+      "rehusado",
+      "limite_de_salida",
+      "cancelado",
+      "error_de_proveedor",
+      "tope_de_tiempo",
+      "esperando_respuesta",
+    ]) {
+      const texto = finDeLaRevision(fin);
+      expect(texto, fin).not.toBeNull();
+      expect(texto, fin).not.toMatch(/\bIA\b|modelo/i);
+    }
+    expect(finDeLaRevision("tope_de_costo")).toContain("costo");
+    expect(finDeLaRevision("tope_de_tiempo")).toContain("tiempo");
+  });
+
+  test("un fin que la pantalla no conoce no se oculta: sale la frase general", () => {
+    const texto = finDeLaRevision("fin_nuevo_de_la_api");
+    expect(texto).toContain("antes de tiempo");
+    expect(texto).not.toContain("fin_nuevo_de_la_api");
+  });
+});
+
+describe("deAvisos", () => {
+  test("singular y plural", () => {
+    expect(deAvisos(0)).toBe("0 avisos");
+    expect(deAvisos(1)).toBe("1 aviso");
+    expect(deAvisos(2)).toBe("2 avisos");
+  });
+});
+
+describe("celdaDelAviso", () => {
+  test("lleva a la primera celda citada que es una celda de la hoja", () => {
+    const destino = celdaDelAviso(aviso([{ ref: "APU-01!Rendimiento", contenido: "a" }, { ref: "APU-01!F12", contenido: "b" }]));
+    expect(destino).toEqual({ hoja: "APU-01", fila0: 11, columna0: 5 });
+  });
+
+  test("sin celdas citadas, o con referencias que no son celdas, no hay a dónde ir", () => {
+    expect(celdaDelAviso(aviso([]))).toBeNull();
+    expect(celdaDelAviso(aviso([{ ref: "APU-01!Rendimiento", contenido: "a" }]))).toBeNull();
+  });
+});

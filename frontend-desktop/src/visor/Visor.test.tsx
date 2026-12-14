@@ -567,4 +567,139 @@ describe("Visor", () => {
       expect(await screen.findByText("No se pudo guardar en el historial.")).toBeInTheDocument();
     });
   });
+
+  // Capacidad B, T8 (ficha: docs/planes/2026-12-14-ficha-revisar-sentido.md): «Revisión de sentido» vive en el panel lateral,
+  // debajo de «Hallazgos», y sus avisos «S» no tocan nada de la auditoría.
+  describe("revisión de sentido en el panel lateral", () => {
+    const REVISION = {
+      sesion: 7,
+      revisor: "guionado",
+      motivo_fin: "terminar",
+      avisos: [
+        {
+          id: "A1",
+          codigo: "S2",
+          tipo: "rendimiento_fuera_de_rango",
+          tipo_texto: "Rendimiento fuera de rango",
+          fila: 12,
+          evidencia: "El monto de la fila 12 parece desproporcionado.",
+          celdas: [{ ref: "PLAN DE PAGOS!F12", contenido: "1738,407" }],
+          estado: "pendiente",
+        },
+        {
+          id: "A2",
+          codigo: "S4",
+          tipo: "partida_duplicada",
+          tipo_texto: "Partida duplicada",
+          fila: 14,
+          evidencia: "Dos partidas describen lo mismo.",
+          celdas: [{ ref: "PLAN DE PAGOS!B14", contenido: "Friso liso" }],
+          estado: "pendiente",
+        },
+      ],
+      rechazados: 0,
+      repetidos: 0,
+      descartados: 0,
+    };
+
+    beforeEach(() => {
+      const base = fetchFalso.getMockImplementation();
+      fetchFalso.mockImplementation(async (entrada, init) => {
+        const ruta = String(entrada);
+        if (ruta.endsWith("/v1/libros/sentido/disponible")) {
+          return json({ disponible: true, motivo: "", envia_fuera_del_equipo: false, permiso_empresa: false });
+        }
+        if (ruta.endsWith("/v1/libros/sentido") && init?.method === "POST") return json(REVISION, 201);
+        return base ? base(entrada, init) : json({ detalle: "ruta inesperada" }, 404);
+      });
+    });
+
+    async function abrirLibro() {
+      const usuario = userEvent.setup();
+      render(<Visor crearHoja={crearHoja} />);
+      await soltar(usuario);
+      await screen.findByRole("heading", { name: /^Hallazgos \(/ });
+      return usuario;
+    }
+
+    const hallazgos = () => screen.getByRole("region", { name: "Hallazgos de la auditoría" });
+    const pestanas = () => screen.getAllByRole("tab").map((t) => t.textContent);
+
+    test("va debajo de «Hallazgos», en el mismo panel lateral, como un apartado aparte con su título", async () => {
+      await abrirLibro();
+      const sentido = await screen.findByRole("region", { name: "Revisión de sentido (IA, informativa)" });
+      expect(sentido.parentElement).toBe(hallazgos().parentElement);
+      expect(sentido.parentElement).toHaveClass("visor__lista");
+      expect(hallazgos().compareDocumentPosition(sentido) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(hallazgos()).not.toContainElement(sentido);
+    });
+
+    test("el conteo «Hallazgos (n)», sus filtros, «Por causa raíz» y el resumen de las pestañas no cambian con avisos «S»", async () => {
+      const usuario = await abrirLibro();
+      const conteo = screen.getByRole("heading", { name: /^Hallazgos \(/ }).textContent;
+      const antes = { lista: hallazgos().textContent, pestanas: pestanas(), filtros: screen.getByRole("group", { name: "Filtrar por severidad" }).textContent };
+      expect(conteo).toBe("Hallazgos (2)");
+
+      await usuario.click(await screen.findByRole("button", { name: "Revisar el sentido" }));
+      await screen.findByRole("group", { name: "Resultado de la revisión" });
+      expect(screen.getAllByRole("button", { name: "Es un error" })).toHaveLength(2);
+
+      expect(screen.getByRole("heading", { name: /^Hallazgos \(/ }).textContent).toBe("Hallazgos (2)");
+      expect(hallazgos().textContent).toBe(antes.lista);
+      expect(pestanas()).toEqual(antes.pestanas);
+      expect(screen.getByRole("group", { name: "Filtrar por severidad" }).textContent).toBe(antes.filtros);
+      // Los avisos «S» no entran en la lista de hallazgos ni se pintan en la hoja.
+      expect(within(hallazgos()).queryByText(/Rendimiento fuera de rango/)).toBeNull();
+      expect(document.querySelector(".capa-halos")?.children).toHaveLength(0);
+    });
+
+    test("revisar no vuelve a auditar ni a pedir la réplica del libro", async () => {
+      const usuario = await abrirLibro();
+      await usuario.click(await screen.findByRole("button", { name: "Revisar el sentido" }));
+      await screen.findByRole("group", { name: "Resultado de la revisión" });
+      const rutas = fetchFalso.mock.calls.map((c) => String(c[0]));
+      expect(rutas.filter((r) => r.endsWith("/v1/libros/auditoria"))).toHaveLength(1);
+      expect(rutas.filter((r) => r.endsWith("/v1/libros/replica"))).toHaveLength(1);
+      const revision = fetchFalso.mock.calls.find((c) => String(c[0]).endsWith("/v1/libros/sentido") && c[1]?.method === "POST");
+      expect(((revision?.[1]?.body as FormData).get("libro") as File).name).toBe("libro_minimo.xlsx");
+    });
+
+    test("elegir un aviso lleva la hoja a su celda con el mismo irA que usa la lista de hallazgos", async () => {
+      const usuario = await abrirLibro();
+      await usuario.click(await screen.findByRole("button", { name: "Revisar el sentido" }));
+      await screen.findByRole("group", { name: "Resultado de la revisión" });
+      hoja.irA.mockClear();
+      await usuario.click(screen.getByRole("button", { name: "S2, Rendimiento fuera de rango" }));
+      expect(hoja.irA).toHaveBeenCalledExactlyOnceWith({ hoja: "PLAN DE PAGOS", fila0: 11, columna0: 5 });
+    });
+
+    test("sin disponibilidad, el apartado dice solo el motivo y la auditoría queda como estaba", async () => {
+      const motivo = "La revisión de sentido todavía no está conectada en esta instalación.";
+      const base = fetchFalso.getMockImplementation();
+      fetchFalso.mockImplementation(async (entrada, init) =>
+        String(entrada).endsWith("/v1/libros/sentido/disponible")
+          ? json({ disponible: false, motivo, envia_fuera_del_equipo: null, permiso_empresa: false })
+          : (base?.(entrada, init) ?? json({ detalle: "ruta inesperada" }, 404)),
+      );
+      await abrirLibro();
+      expect(await screen.findByText(motivo)).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Revisar el sentido" })).toBeNull();
+      expect(screen.getByRole("heading", { name: "Hallazgos (2)" })).toBeVisible();
+    });
+
+    test("al abrir otro libro el apartado vuelve a empezar: no arrastra los avisos del anterior", async () => {
+      const usuario = await abrirLibro();
+      await usuario.click(await screen.findByRole("button", { name: "Revisar el sentido" }));
+      await screen.findByRole("group", { name: "Resultado de la revisión" });
+      const otraAuditoria = { ...auditoria, libro: { nombre: "otro.xlsx", sha256: "b".repeat(64) } };
+      const base = fetchFalso.getMockImplementation();
+      fetchFalso.mockImplementation(async (entrada, init) =>
+        String(entrada).endsWith("/v1/libros/auditoria") ? json(otraAuditoria) : (base?.(entrada, init) ?? json({}, 404)),
+      );
+      const entrada = document.querySelector('input[type="file"]') as HTMLInputElement;
+      await usuario.upload(entrada, new File([new Uint8Array([80, 75, 3, 4])], "otro.xlsx"));
+      await screen.findByRole("button", { name: "Revisar el sentido" });
+      expect(screen.queryByRole("group", { name: "Resultado de la revisión" })).toBeNull();
+    });
+  });
 });
