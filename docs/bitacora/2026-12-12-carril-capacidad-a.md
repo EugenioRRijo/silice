@@ -1512,3 +1512,50 @@ queda, o fijarlo en su construcción.
 - `ataque_b_vista.py` sigue mostrando la fuga porque usa `vista_de_libro`, la traducción cruda que usa el banco de
   desarrollo (cambiarla movería las vistas del banco y la carga de T0). El camino del producto es `vista_saneada`. Por
   ese camino, la variante da `LibroConSecreto` con las claves y no deja salir el cliente, el contratista ni «14,49».
+
+### Segunda pasada de seguridad: H11 a H14 (2026-12-14)
+
+Rama `feature/capacidad-b-t7-t9`, que sale del carril en `a57e5893`. Rojo `b4e8b298` (12 en rojo), verde `f66191f2`.
+**Ningún archivo congelado cambia.**
+
+| H | Corrección | Prueba |
+|---|---|---|
+| H11 | `vista_saneada` normaliza primero cada texto: quita `Cc` y `Cf` y lo pasa a NFKC (`_normal`). Solo después busca la clave, en el texto crudo y en el normalizado; reemplaza los nombres, también normalizados; y tapa los precios | `test_h11_*` (cliente partido por U+200B, contratista en NFD, clave partida) |
+| H12 | `_precios` suma lo guardado en cada partida del PRESUPUESTO (también las sin APU) y el redondeo HALF_UP a dos decimales de cada monto. Se tapa la cifra junto a una marca de moneda (`es_marca` de A, también pegada: «Bs.30», «USD10», «15USD», «$ 30»). NFKC antes de tapar | `test_h11_y_h12_*` (8 casos) y `test_h12_los_precios_de_una_partida_sin_apu_no_salen` |
+| H13 | **Decisión del orquestador, 2026-12-14.** Se tapan solo las cifras que son precio del libro y llevan decimales o van junto a una moneda. Un entero suelto sin moneda («bloque de 15 cm», «tubo de 4 pulgadas») y una cifra pegada a una letra que no es moneda («m3») quedan. La medición del `RevisorIA` (T9) pasa por la misma `vista_saneada` que el producto. `vista_de_libro` sigue cruda para la carga de T0 y la línea base de reglas | `test_h13_un_entero_suelto_sin_moneda_no_se_tapa_aunque_sea_un_precio` |
+| H14 | Antes del turno 2, su cota: `_cota(mensajes, minimo)` con el historial agregado. Como mínimo de fichas de entrada toma las de entrada y salida del turno 1, porque el turno 2 las lleva todas. El caso de 990.000 y 16.384 fichas corta en el tope | `test_h14_el_turno_2_se_acota_con_su_historial_y_corta_en_el_tope` |
+
+`tapar_cifras` (`aplicacion/cifras.py`) recibe ahora la regla (`debe_tapar`) con el texto de antes y el de después de
+cada cifra. La regla de B vive en `asistente/sentido/vista.py` (`_tapa_de_precio`), porque `aplicacion` no puede
+importar las marcas de moneda de `asistente`. Los guiones `ataque_ronda2.py` y `ataque_ronda2b.py` quedan cerrados.
+
+## Capacidad B, T7: las rutas `/v1/libros/sentido` (2026-12-14)
+
+Rojo `3b3a96ca` (`ImportError` del módulo de rutas; la tabla de acceso en rojo), verde `33bf0168`. **Ningún archivo
+congelado ni sellado cambia.** `api/rutas/libros.py` está sellado: el módulo nuevo solo importa de él `ACCESO_LIBROS`,
+`ERRORES_DEL_USUARIO` y los ayudantes de la entrada (`_nombre`, `_exigir_extension`, `_leer`).
+
+- **Rutas** (`api/rutas/libros_sentido.py`, con la puerta `ACCESO_LIBROS` desde `api/main.py`):
+  - `GET disponible`;
+  - `POST vista-previa`;
+  - `POST` (la revisión);
+  - `POST {sesion}/avisos/{aviso}/decision`.
+
+  Solo traducen HTTP: la lógica está en `asistente/sentido/servicio.py` (`Revisora`, `disponibilidad` con el tope
+  mensual de A, `vista_previa`, `revisar_libro` y `decidir_aviso`).
+- **`revisora_de_la_instalacion`** devuelve «no conectada» (`NO_CONECTADA`, sin «IA» ni «modelo») hasta T10, que la une
+  a la fábrica.
+- **Códigos de respuesta:**
+  - 409: sin disponibilidad. `revisar_libro` aplica D2 y el permiso.
+  - 422: el tope de partidas, una clave en el libro o la cota de costo. Para la cota se traduce el `ResultadoRevision`
+    con `sesion=None` y `tope_de_costo`.
+  - 503: `tope_mensual`.
+  - La decisión usa `decidir_con_conteo` de A: 409 la segunda vez, 404 si no existe, 422 con `editada`.
+- **El registro** va por `conexion_de_instalacion_api` (nueva en `api/dependencias.py`), una conexión propia a
+  `instalacion.db` que confirma cada escritura.
+- **Para T8 (H9):** cada aviso trae `celdas: [{ref, contenido}]`, con el texto de la celda que vio el modelo
+  (`textos_citados`, en `validacion.py`), junto a la `evidencia`, que es texto de la IA.
+- **La prueba del dictamen:** la respuesta de `POST /v1/libros/auditoria` es la misma antes y después de una revisión.
+- **`docs/api.json` regenerado.** Los modelos llevan nombres propios (`VistaPreviaDeSentido`, `AvisoDeSentido`…)
+  para no chocar con otros del mismo nombre.
+- **`SIN_PERMISO_D2`** ya no dice «modelo».
