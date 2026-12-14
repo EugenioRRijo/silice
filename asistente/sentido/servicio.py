@@ -21,6 +21,10 @@ Para las rutas (T7, §3.8): `Revisora` es quién revisa en la instalación (la d
 `vista_previa` arma exactamente lo que se enviaría, con su cota, sin llamar a nadie; y
 `decidir_aviso` pasa un aviso de `pendiente` a `aceptada` o `rechazada` una sola vez, con el
 `decidir_con_conteo` de A.
+
+`costo_por_libro` es el informe de costo por libro (RF-242, §3.10): lee el registro `ia_*` y suma,
+por libro, los turnos de sus revisiones. `preparar_vista` (los pasos 2 y 3) lo usa también la
+medición con casos construidos (T9), que salta solo la disponibilidad, como A salta solo D2.
 """
 
 from __future__ import annotations
@@ -34,28 +38,21 @@ from enum import StrEnum
 from typing import Final, Literal
 
 from sqlalchemy import select
-from sqlalchemy.engine import Connection
+from sqlalchemy.engine import Connection, Row
 
 from adapters.hoja_empresa.lector import leer_libro
 from asistente.configuracion import ConfiguracionIA
 from asistente.cotizaciones.envio import NombresConocidos
 from asistente.cotizaciones.servicio import tope_mensual_alcanzado
-from asistente.proveedores.base import (
-    Disponibilidad,
-    Mensaje,
-    ProveedorIA,
-    Tarifa,
-    fichas_de_entrada_cota,
-)
-from asistente.registro import CapacidadIA, RegistroIA, ia_propuestas, ia_sesiones
+from asistente.proveedores.base import Disponibilidad, Mensaje, ProveedorIA, Tarifa
+from asistente.registro import CapacidadIA, RegistroIA, ia_propuestas, ia_sesiones, ia_turnos
 from asistente.sentido.contrato import PartidaVista
 from asistente.sentido.disponibilidad import disponibilidad_de_sentido
 from asistente.sentido.revisor import (
-    HERRAMIENTAS,
-    INSTRUCCIONES,
     ResultadoRevision,
     RevisorIA,
     TopesDeRevision,
+    fichas_de_entrada,
     mensaje_de_la_vista,
 )
 from asistente.sentido.vista import LibroConSecreto, vista_saneada
@@ -65,12 +62,15 @@ __all__ = [
     "TOPE_MENSUAL",
     "AvisoInexistente",
     "AvisoYaDecidido",
+    "CostoDelLibro",
     "MotivoDeNegativa",
     "RevisionNegada",
     "Revisora",
     "VistaPrevia",
+    "costo_por_libro",
     "decidir_aviso",
     "disponibilidad",
+    "preparar_vista",
     "proyecto_del_libro",
     "revisar_libro",
     "vista_previa",
@@ -153,6 +153,14 @@ def _preparar(
     propia = disponibilidad_de_sentido(configuracion, proveedor)
     if not propia.disponible:
         return RevisionNegada(MotivoDeNegativa.NO_DISPONIBLE, propia.motivo)
+    return preparar_vista(datos, nombre, topes, nombres)
+
+
+def preparar_vista(
+    datos: bytes, nombre: str, topes: TopesDeRevision, nombres: NombresConocidos
+) -> tuple[PartidaVista, ...] | RevisionNegada:
+    """Los pasos 2 y 3 del módulo: la lectura (con el tope de partidas) y la vista saneada, la que
+    recibe el modelo. Sin la disponibilidad: quien llame decide si se puede enviar."""
     leido = leer_libro(datos, nombre)
     if len(leido.partidas) > topes.partidas:
         return RevisionNegada(
@@ -181,7 +189,7 @@ def vista_previa(
     if isinstance(vista, RevisionNegada):
         return vista
     texto = mensaje_de_la_vista(vista)
-    fichas = fichas_de_entrada_cota(INSTRUCCIONES, [Mensaje("usuario", texto=texto)], HERRAMIENTAS)
+    fichas = fichas_de_entrada([Mensaje("usuario", texto=texto)])
     return VistaPrevia(texto, len(vista), tarifa.cota(fichas, topes.salida))
 
 
@@ -242,3 +250,46 @@ def decidir_aviso(
     registro = RegistroIA(conexion, ahora, confirmar=True)
     if registro.decidir_con_conteo(sesion, aviso, estado, quien) != 1:
         raise AvisoYaDecidido(f"El aviso {aviso} ya estaba decidido.")
+
+
+# --- el informe de costo por libro (RF-242) ------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class CostoDelLibro:
+    """Lo que costaron las revisiones de sentido de un libro: cuántas, sus turnos, sus fichas y la
+    suma de `ia_turnos.costo` (USD, con la tarifa con que se registró cada turno)."""
+
+    revisiones: int
+    turnos: int
+    entrada: int
+    salida: int
+    costo: Decimal
+
+
+def costo_por_libro(conexion: Connection) -> dict[str, CostoDelLibro]:
+    """El informe de costo por libro (RF-242; §3.10; plan maestro §6, punto 5), de solo lectura:
+    las sesiones de sentido agrupadas por `proyecto` («libro:» y el principio del SHA-256 del
+    libro), con la suma de los turnos de esas sesiones. Las de otra capacidad no cuentan."""
+    revisiones = conexion.execute(
+        select(ia_sesiones.c.id, ia_sesiones.c.proyecto).where(
+            ia_sesiones.c.capacidad == CapacidadIA.SENTIDO.value
+        )
+    ).all()
+    turnos: dict[int, list[Row[tuple[int, int, int, str]]]] = {}
+    for turno in conexion.execute(
+        select(ia_turnos.c.sesion_id, ia_turnos.c.entrada, ia_turnos.c.salida, ia_turnos.c.costo)
+    ):
+        turnos.setdefault(turno.sesion_id, []).append(turno)
+    informe: dict[str, CostoDelLibro] = {}
+    for sesion, proyecto in revisiones:
+        propios = turnos.get(sesion, [])
+        antes = informe.get(proyecto, CostoDelLibro(0, 0, 0, 0, Decimal(0)))
+        informe[proyecto] = CostoDelLibro(
+            antes.revisiones + 1,
+            antes.turnos + len(propios),
+            antes.entrada + sum(t.entrada for t in propios),
+            antes.salida + sum(t.salida for t in propios),
+            antes.costo + sum((Decimal(t.costo) for t in propios), Decimal(0)),
+        )
+    return informe

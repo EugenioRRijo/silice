@@ -81,6 +81,7 @@ def test_el_costo_por_libro_suma_los_turnos_de_sus_revisiones_y_no_los_de_otro()
 
         costos = [Decimal(c) for c in conexion.execute(select(ia_turnos.c.costo)).scalars()]
         informe = costo_por_libro(conexion)
+    motor.dispose()
 
     assert costos == [Decimal("0.0054"), Decimal("0.004"), Decimal("0.004"), Decimal("0.004"), 1]
     assert informe == {
@@ -98,3 +99,4 @@ def test_sin_revisiones_el_informe_esta_vacio() -> None:
     crear_esquema_ia(motor)
     with motor.connect() as conexion:
         assert costo_por_libro(conexion) == {}
+    motor.dispose()

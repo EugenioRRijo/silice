@@ -76,6 +76,7 @@ __all__ = [
     "ResultadoRevision",
     "RevisorIA",
     "TopesDeRevision",
+    "fichas_de_entrada",
     "mensaje_de_la_vista",
 ]
 
@@ -172,6 +173,15 @@ class ResultadoRevision:
 def mensaje_de_la_vista(vista: Sequence[PartidaVista]) -> str:
     """El texto exacto que recibe el modelo (y que muestra la vista previa, RF-240)."""
     return f"Libro con {len(vista)} partidas.\n" + delimitar(a_json(vista_para_sentido(vista)))
+
+
+def fichas_de_entrada(mensajes: Sequence[Mensaje], anterior: Turno | None = None) -> int:
+    """La cota de las fichas de entrada de un turno de la revisión (H4 y H14; diseño de la corrida,
+    §5), una sola regla para el revisor y para la medición (T9): `fichas_de_entrada_cota` con las
+    instrucciones y las herramientas de B y, en el turno de corrección, al menos las fichas de
+    entrada y de salida del turno `anterior`, porque lo lleva todo."""
+    minimo = 0 if anterior is None else anterior.uso.entrada + anterior.uso.salida
+    return max(fichas_de_entrada_cota(INSTRUCCIONES, mensajes, HERRAMIENTAS), minimo)
 
 
 def _huella(texto: str) -> str:
@@ -340,12 +350,9 @@ class RevisorIA:
             turnos=turnos,
         )
 
-    def _cota(self, mensajes: Sequence[Mensaje], minimo: int = 0) -> Decimal:
-        """El costo máximo de un turno, antes de enviarlo (H4 y H14; diseño de la corrida, §5).
-        `minimo` es una cota inferior de sus fichas de entrada: el turno 2 lleva todo el turno 1,
-        así que tiene al menos las fichas de entrada y de salida del turno 1."""
-        fichas = max(fichas_de_entrada_cota(INSTRUCCIONES, mensajes, HERRAMIENTAS), minimo)
-        return self.tarifa.cota(fichas, self.topes.salida)
+    def _cota(self, mensajes: Sequence[Mensaje], anterior: Turno | None = None) -> Decimal:
+        """El costo máximo de un turno, antes de enviarlo (H4 y H14; diseño de la corrida, §5)."""
+        return self.tarifa.cota(fichas_de_entrada(mensajes, anterior), self.topes.salida)
 
     def _iniciar(self, texto: str) -> int | None:
         if self.registro is None:
@@ -406,8 +413,7 @@ class RevisorIA:
                 Mensaje("asistente", texto=turno.texto, llamadas=turno.llamadas, crudo=turno.crudo),
                 Mensaje("usuario", resultados=tuple(resultados)),
             ]
-            minimo = turno.uso.entrada + turno.uso.salida
-            if revision.costo + self._cota(mensajes, minimo) > self.topes.costo:
+            if revision.costo + self._cota(mensajes, turno) > self.topes.costo:
                 return MotivoFin.TOPE_DE_COSTO, orden
         return MotivoFin.TOPE_DE_TURNOS, self.topes.turnos  # pragma: no cover (turnos >= 1)
 

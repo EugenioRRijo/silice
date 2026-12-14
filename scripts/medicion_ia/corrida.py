@@ -6,7 +6,8 @@ red, con un cliente inyectado (`ClienteDeLotes`, y uno de mentira en las pruebas
 
 - `ProveedorGrabado` reproduce las respuestas ya grabadas, por clave y sin orden.
 - `Corrida` es el conductor; `enviar`, `recoger` y `correr` toman el cerrojo al entrar.
-  `preparar` es el ensayo en seco (cota y tope, sin red); `enviar` toma
+  `preparar` es el ensayo en seco (cota y tope, sin red), que cuenta también los turnos que todavía
+  no existen (`PorVenir`: los turnos 2 de B, §5); `enviar` toma
   el cerrojo, vuelve a comprobar el tope con él tomado, anota `por_crear`, crea el trabajo y anota
   `creado`; `recoger` guarda lo crudo antes de analizarlo y graba cada respuesta; `correr` es la
   reanudación: envía solo las claves sin respuesta y sin trabajo vivo.
@@ -73,6 +74,7 @@ __all__ = [
     "EstadoDeTrabajo",
     "LectorDeRespuesta",
     "LotePreparado",
+    "PorVenir",
     "ProveedorGrabado",
     "ResultadoDeCorrida",
     "ResultadoDeLinea",
@@ -230,6 +232,15 @@ def _usd(monto: Decimal) -> str:
 
 
 @dataclass(frozen=True, slots=True)
+class PorVenir:
+    """Un turno que todavía no existe y que la cota ya cuenta (§5): el turno 2 de B depende de la
+    respuesta del turno 1, así que no tiene cuerpo ni clave; solo su cota de fichas y su tope."""
+
+    fichas: int
+    tope_salida: int
+
+
+@dataclass(frozen=True, slots=True)
 class LotePreparado:
     """El ensayo en seco: lo que se enviaría, sin red. `resumen` no imprime contenido."""
 
@@ -241,10 +252,14 @@ class LotePreparado:
     huella: str
     #: Si la cota cuenta para el tope: la de la clave gratuita no se puede cobrar.
     cuenta_para_el_tope: bool
+    #: Los turnos que todavía no existen y ya están en la cota (los turnos 2 de B).
+    por_venir: int = 0
 
     def resumen(self) -> str:
+        venir = f" y {self.por_venir} turnos por venir" if self.por_venir else ""
         return (
-            f"{self.peticiones} peticiones, {self.por_enviar} por enviar; huella {self.huella}; "
+            f"{self.peticiones} peticiones, {self.por_enviar} por enviar{venir}; "
+            f"huella {self.huella}; "
             f"cota {_usd(self.cota)} USD; gastado {_usd(self.gastado)} USD; "
             f"tope {_usd(self.tope)} USD"
         )
@@ -333,12 +348,14 @@ class Corrida:
 
     # --- el ensayo en seco ---
 
-    def preparar(self, peticiones: Iterable[Peticion]) -> LotePreparado:
-        """`preparar_lote`: la cota de lo que falta por enviar, sin red; se niega si lo gastado más
-        la cota pasa el tope de la corrida."""
+    def preparar(
+        self, peticiones: Iterable[Peticion], *, por_venir: Sequence[PorVenir] = ()
+    ) -> LotePreparado:
+        """`preparar_lote`: la cota de lo que falta por enviar y de los turnos `por_venir`, sin red;
+        se niega si lo gastado más la cota pasa el tope de la corrida."""
         plan = _sin_repetir(peticiones)
         pendientes = self._pendientes({p.clave: p for p in plan})
-        cota = self._cota(pendientes)
+        cota = self._cota([*pendientes, *por_venir])
         gastado = self.gastado()
         self._comprobar_tope(gastado, cota)
         return LotePreparado(
@@ -349,6 +366,7 @@ class Corrida:
             self.tope,
             contenido_del_lote(p.clave for p in plan),
             self.clave_de_google == PAGADA,
+            len(por_venir),
         )
 
     # --- enviar ---
@@ -547,7 +565,7 @@ class Corrida:
                     "la corrida se detiene (revise la causa antes de reanudar)."
                 )
 
-    def _cota(self, peticiones: Iterable[Peticion]) -> Decimal:
+    def _cota(self, peticiones: Iterable[Peticion | PorVenir]) -> Decimal:
         """La suma de las cotas de las peticiones con la tarifa que declara el cliente (§5)."""
         tarifa = self.tarifas[self.cliente.tarifa]
         return sum((tarifa.cota(p.fichas, p.tope_salida) for p in peticiones), Decimal(0))
