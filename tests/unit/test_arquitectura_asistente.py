@@ -153,32 +153,68 @@ ADAPTADORES_DE_NUBE = [
     for a in archivos("asistente/proveedores")
     if a.name not in {"__init__.py", "base.py", "trabajos.py"} | PUEDEN_SER_LOCALES
 ]
+_ATRIBUTO = "envia_fuera_del_equipo"
+
+
+def _define_turno(clase: ast.ClassDef) -> bool:
+    return any(
+        isinstance(f, ast.FunctionDef | ast.AsyncFunctionDef) and f.name == "turno"
+        for f in clase.body
+    )
+
+
+def _nombre_de_base(base: ast.expr) -> str:
+    if isinstance(base, ast.Name):
+        return base.id
+    return base.attr if isinstance(base, ast.Attribute) else ""
 
 
 def _clases_con_turno(archivo: Path) -> list[ast.ClassDef]:
+    """Las clases que definen `turno` (tambien `async`) y las que lo heredan de una de ellas en
+    el mismo archivo (revision de seguridad de T12, H6)."""
     arbol = ast.parse(archivo.read_text(encoding="utf-8"))
-    return [
-        nodo
-        for nodo in ast.walk(arbol)
-        if isinstance(nodo, ast.ClassDef)
-        and any(isinstance(f, ast.FunctionDef) and f.name == "turno" for f in nodo.body)
-    ]
+    clases = [n for n in ast.walk(arbol) if isinstance(n, ast.ClassDef)]
+    con_turno = {c.name for c in clases if _define_turno(c)}
+    cambio = True
+    while cambio:
+        nuevas = {
+            c.name
+            for c in clases
+            if c.name not in con_turno and any(_nombre_de_base(b) in con_turno for b in c.bases)
+        }
+        con_turno |= nuevas
+        cambio = bool(nuevas)
+    return [c for c in clases if c.name in con_turno]
+
+
+def _objetivos(objetivo: ast.expr) -> list[ast.expr]:
+    if isinstance(objetivo, ast.Tuple | ast.List):
+        return [o for elemento in objetivo.elts for o in _objetivos(elemento)]
+    return [objetivo]
 
 
 def _se_declara_fuera_del_equipo(clase: ast.ClassDef) -> bool:
-    """`envia_fuera_del_equipo = True` (o anotada) en el cuerpo de la clase: una constante, no una
-    propiedad ni un argumento del constructor."""
+    """Cada declaracion de `envia_fuera_del_equipo` en el cuerpo de la clase es la constante
+    `True` (una propiedad, un metodo o una tupla no lo son), y la clase que define `turno` la
+    declara al menos una vez. Una subclase que no la declara hereda la de su base."""
+    declaraciones = 0
     for nodo in clase.body:
-        objetivo, valor = (
-            (nodo.targets[0], nodo.value)
-            if isinstance(nodo, ast.Assign) and len(nodo.targets) == 1
-            else (nodo.target, nodo.value)
-            if isinstance(nodo, ast.AnnAssign)
-            else (None, None)
-        )
-        if isinstance(objetivo, ast.Name) and objetivo.id == "envia_fuera_del_equipo":
-            return isinstance(valor, ast.Constant) and valor.value is True
-    return False
+        if isinstance(nodo, ast.FunctionDef | ast.AsyncFunctionDef) and nodo.name == _ATRIBUTO:
+            return False
+        if isinstance(nodo, ast.Assign):
+            pares = [(o, nodo.value) for t in nodo.targets for o in _objetivos(t)]
+            if any(isinstance(t, ast.Tuple | ast.List) for t in nodo.targets):
+                pares = [(o, None) for o, _ in pares]  # una tupla no es una constante
+        elif isinstance(nodo, ast.AnnAssign):
+            pares = [(nodo.target, nodo.value)]
+        else:
+            continue
+        for objetivo, valor in pares:
+            if isinstance(objetivo, ast.Name) and objetivo.id == _ATRIBUTO:
+                declaraciones += 1
+                if not (isinstance(valor, ast.Constant) and valor.value is True):
+                    return False
+    return declaraciones > 0 or not _define_turno(clase)
 
 
 def test_la_guardia_ve_los_adaptadores_de_nube():
@@ -195,31 +231,123 @@ def test_cada_adaptador_de_nube_declara_que_envia_fuera_del_equipo(archivo: Path
 
 
 @pytest.mark.parametrize(
-    "cuerpo",
+    "fuente",
     [
-        "    envia_fuera_del_equipo = False\n",
-        "    @property\n    def envia_fuera_del_equipo(self):\n        return True\n",
-        "    def __init__(self, nube):\n        self.envia_fuera_del_equipo = nube\n",
-        "    pass\n",
+        "class Otro:\n    envia_fuera_del_equipo = False\n    def turno(self, s, m, h): ...\n",
+        "class Otro:\n    @property\n    def envia_fuera_del_equipo(self):\n        return True\n"
+        "    def turno(self, s, m, h): ...\n",
+        "class Otro:\n    def __init__(self, nube):\n        self.envia_fuera_del_equipo = nube\n"
+        "    def turno(self, s, m, h): ...\n",
+        "class Otro:\n    def turno(self, s, m, h): ...\n",
+        # H6: una segunda declaracion que la contradice, una tupla, un `turno` asincrono y una
+        # subclase que hereda `turno` y se declara local
+        "class Otro:\n    envia_fuera_del_equipo = True\n    envia_fuera_del_equipo = False\n"
+        "    def turno(self, s, m, h): ...\n",
+        "class Otro:\n    envia_fuera_del_equipo, b = True, 1\n    def turno(self, s, m, h): ...\n",
+        "class Otro:\n    envia_fuera_del_equipo = False\n"
+        "    async def turno(self, s, m, h): ...\n",
+        "class Base:\n    envia_fuera_del_equipo = True\n    def turno(self, s, m, h): ...\n"
+        "class Otro(Base):\n    envia_fuera_del_equipo = False\n",
     ],
 )
-def test_la_guardia_muerde_un_adaptador_de_nube_que_se_dice_local(tmp_path: Path, cuerpo: str):
+def test_la_guardia_muerde_un_adaptador_de_nube_que_se_dice_local(tmp_path: Path, fuente: str):
     archivo = tmp_path / "otro.py"
-    archivo.write_text(
-        f"class Otro:\n{cuerpo}    def turno(self, sistema, mensajes, herramientas):\n"
-        "        return None\n",
-        encoding="utf-8",
-    )
-    (clase,) = _clases_con_turno(archivo)
-    assert not _se_declara_fuera_del_equipo(clase)
+    archivo.write_text(fuente, encoding="utf-8")
+    clases = _clases_con_turno(archivo)
+    assert clases and not all(_se_declara_fuera_del_equipo(c) for c in clases)
 
 
-def test_la_guardia_acepta_la_constante_anotada(tmp_path: Path):
+@pytest.mark.parametrize(
+    "fuente",
+    [
+        "class Otro:\n    envia_fuera_del_equipo: bool = True\n    def turno(self, s, m, h): ...\n",
+        "class Base:\n    envia_fuera_del_equipo = True\n    def turno(self, s, m, h): ...\n"
+        "class Otro(Base):\n    pass\n",
+    ],
+)
+def test_la_guardia_acepta_la_constante_anotada_y_la_heredada(tmp_path: Path, fuente: str):
     archivo = tmp_path / "otro.py"
-    archivo.write_text(
-        "class Otro:\n    envia_fuera_del_equipo: bool = True\n"
-        "    def turno(self, sistema, mensajes, herramientas):\n        return None\n",
-        encoding="utf-8",
+    archivo.write_text(fuente, encoding="utf-8")
+    clases = _clases_con_turno(archivo)
+    assert clases and all(_se_declara_fuera_del_equipo(c) for c in clases)
+
+
+def _clases_de_proveedores_con_turno() -> list[type]:
+    """En tiempo de ejecucion: las clases de `asistente.proveedores.*` con `turno`, salvo el doble
+    de prueba, el modo local y el `Protocol` de `base.py` (H6)."""
+    import importlib
+    import inspect
+    import pkgutil
+
+    import asistente.proveedores as paquete
+
+    clases = []
+    for info in pkgutil.iter_modules(paquete.__path__):
+        if info.name in {"base", "guionado", "ollama_local"}:
+            continue
+        modulo = importlib.import_module(f"{paquete.__name__}.{info.name}")
+        clases += [
+            c
+            for _, c in inspect.getmembers(modulo, inspect.isclass)
+            if c.__module__ == modulo.__name__ and callable(getattr(c, "turno", None))
+        ]
+    return clases
+
+
+def test_en_tiempo_de_ejecucion_cada_proveedor_de_nube_envia_fuera_del_equipo():
+    import inspect
+
+    clases = _clases_de_proveedores_con_turno()
+    assert {c.__name__ for c in clases} >= {"ProveedorClaude", "ProveedorGemini"}
+    for clase in clases:
+        assert inspect.getattr_static(clase, _ATRIBUTO, None) is True, clase.__qualname__
+
+
+# --- el producto no toma el transporte ni el cliente de la corrida (T12, H2) ----------------------
+
+_SOLO_MEDICION = frozenset({"TransporteHTTP", "ClienteUnoPorUno"})
+
+
+def _usa_lo_de_la_medicion(archivo: Path) -> set[str]:
+    """Los nombres de `_SOLO_MEDICION` que `archivo` importa o nombra (`gemini.TransporteHTTP`)."""
+    arbol = ast.parse(archivo.read_text(encoding="utf-8"))
+    vistos: set[str] = set()
+    for nodo in ast.walk(arbol):
+        if isinstance(nodo, ast.ImportFrom):
+            vistos |= {a.name for a in nodo.names} & _SOLO_MEDICION
+        elif isinstance(nodo, ast.Attribute) and nodo.attr in _SOLO_MEDICION:
+            vistos.add(nodo.attr)
+        elif isinstance(nodo, ast.Name) and nodo.id in _SOLO_MEDICION:
+            vistos.add(nodo.id)
+    return vistos
+
+
+def _producto() -> list[Path]:
+    servicios = [a for a in ASISTENTE if a.name.startswith("servicio")]
+    return [*archivos("api"), *archivos("aplicacion"), *servicios]
+
+
+def test_la_guardia_del_transporte_ve_la_api_la_aplicacion_y_los_servicios():
+    vistos = {ruta(a) for a in _producto()}
+    assert {"api/main.py", "aplicacion/cotizaciones.py", "asistente/cotizaciones/servicio.py"} <= (
+        vistos
     )
-    (clase,) = _clases_con_turno(archivo)
-    assert _se_declara_fuera_del_equipo(clase)
+
+
+@pytest.mark.parametrize("archivo", _producto(), ids=ruta)
+def test_el_producto_no_toma_el_transporte_ni_el_cliente_de_la_corrida(archivo: Path):
+    assert _usa_lo_de_la_medicion(archivo) == set(), ruta(archivo)
+
+
+@pytest.mark.parametrize(
+    "fuente",
+    [
+        "from asistente.proveedores.gemini import TransporteHTTP\n",
+        "from asistente.proveedores.gemini import ClienteUnoPorUno as C\n",
+        "from asistente.proveedores import gemini\nt = gemini.TransporteHTTP('x')\n",
+    ],
+)
+def test_la_guardia_del_transporte_muerde(tmp_path: Path, fuente: str):
+    archivo = tmp_path / "servicio_malo.py"
+    archivo.write_text(fuente, encoding="utf-8")
+    assert _usa_lo_de_la_medicion(archivo)

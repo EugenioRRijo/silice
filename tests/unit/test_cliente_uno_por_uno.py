@@ -15,6 +15,7 @@ Ninguna prueba abre la red: el transporte es falso y el reloj es de mentira (la 
 
 from __future__ import annotations
 
+import functools
 import io
 import json
 from collections.abc import Mapping
@@ -24,13 +25,24 @@ from typing import Any
 
 import pytest
 
+from asistente.cotizaciones.casos_construidos import (
+    CasoConstruido,
+    MensajeDeCaso,
+    PeticionDeCaso,
+    preparar_envio_de_caso,
+)
+from asistente.cotizaciones.envio import NombresConocidos
+from asistente.cotizaciones.servicio import HERRAMIENTA_DE_LECTURA, INSTRUCCIONES
 from asistente.proveedores.base import Tarifa, Uso
 from asistente.proveedores.gemini import (
     FICHAS_POR_MINUTO,
     LIMITE_DIARIO,
     PETICIONES_POR_MINUTO,
     ClienteUnoPorUno,
+    PeticionNoAutorizada,
+    ProveedorGemini,
     TransporteHTTP,
+    peticion_gemini,
 )
 from asistente.proveedores.trabajos import ErrorDeTransporte, EstadoDeTrabajo
 from scripts.medicion_ia.corrida import Corrida, CorridaDetenida, EstadoDeCorrida
@@ -40,6 +52,7 @@ NORMAL = "gemini-4-hydrogen"
 TARIFAS = {NORMAL: Tarifa(Decimal("1.5"), Decimal("7.5"), Decimal("0.075"))}
 CLAVE = "AIzaFICTICIA-de-prueba_0123456789abcdefghij"
 DIA = 24 * 60 * 60.0
+BANCO = Path(__file__).resolve().parents[1] / "fixtures" / "cotizaciones"
 
 
 class Reloj:
@@ -78,7 +91,7 @@ def _respuesta(cuerpo: Mapping[str, Any]) -> dict[str, Any]:
     return {
         "candidates": [
             {
-                "content": {"parts": [{"text": json.dumps({"eco": cuerpo["caso"]})}]},
+                "content": {"parts": [{"text": json.dumps({"eco": _caso(cuerpo)})}]},
                 "finishReason": "STOP",
             }
         ],
@@ -91,10 +104,37 @@ def _respuesta(cuerpo: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _peticiones(n: int, *, fichas: int = 1000) -> list[Peticion]:
+@functools.cache
+def _mensajes() -> tuple[MensajeDeCaso, ...]:
+    """Un mensaje de caso construido por cotización de texto del banco de desarrollo (36)."""
+    mensajes = []
+    for archivo in sorted(BANCO.glob("COT-*.txt")):
+        caso = CasoConstruido.cargar(archivo)
+        mensaje = preparar_envio_de_caso(caso, ProveedorGemini(None), NombresConocidos())
+        assert isinstance(mensaje, MensajeDeCaso)
+        mensajes.append(mensaje)
+    assert len({m.texto for m in mensajes}) == len(mensajes)
+    return tuple(mensajes)
+
+
+def _caso(cuerpo: Mapping[str, Any]) -> int:
+    """Qué cotización lleva un cuerpo de `generateContent`: la posición de su texto."""
+    texto = cuerpo["contents"][0]["parts"][-1]["text"]
+    return [m.texto for m in _mensajes()].index(texto)
+
+
+def _peticiones(n: int, *, fichas: int = 1000) -> list[PeticionDeCaso]:
+    """Las peticiones que arma la medición: de casos construidos, con el cuerpo de
+    `peticion_gemini` (las instrucciones y la herramienta de la lectura)."""
     return [
-        Peticion.de({"modelo": NORMAL, "cuerpo": {"caso": i}}, 1, fichas=fichas, tope_salida=4096)
-        for i in range(n)
+        PeticionDeCaso.de(
+            peticion_gemini(INSTRUCCIONES, (mensaje,), (HERRAMIENTA_DE_LECTURA,)),
+            1,
+            mensajes=(mensaje,),
+            fichas=fichas,
+            tope_salida=4096,
+        )
+        for mensaje in _mensajes()[:n]
     ]
 
 
@@ -258,13 +298,92 @@ def test_un_corte_a_mitad_se_reanuda_sin_reenviar_lo_ya_contestado(tmp_path: Pat
         resultado = corrida.correr(peticiones)
 
     assert resultado.estado is EstadoDeCorrida.COMPLETA
-    enviados = [cuerpo["caso"] for _, cuerpo in transporte.llamadas]
+    enviados = [_caso(cuerpo) for _, cuerpo in transporte.llamadas]
     # Las dos primeras quedaron en el archivo y no se reenvían; la del corte y la última, sí.
-    assert sorted(enviados) == sorted(
-        [*(p.cuerpo["cuerpo"]["caso"] for p in peticiones), enviados[2]]
-    )  # type: ignore[index]
+    assert sorted(enviados) == sorted([*range(4), enviados[2]])
     assert len(transporte.llamadas) == 5
     assert len({g.clave for g in _grabadas(tmp_path)}) == 4
+
+
+# --- H5: la petición en vuelo queda anotada y cuenta para el límite -------------------------------
+
+
+def test_h5_una_peticion_cortada_en_vuelo_cuenta_para_el_limite_y_se_avisa(tmp_path: Path):
+    reloj = Reloj()
+    transporte = Transporte(reloj, {3: Apagon()})
+    avisos: list[str] = []
+    peticiones = _peticiones(5)
+    with pytest.raises(Apagon):
+        _cliente(tmp_path, transporte, reloj).crear("lote", peticiones)
+
+    cliente = _cliente(tmp_path, transporte, reloj, avisar=avisos.append)
+    nombre = cliente.crear("lote", peticiones)
+
+    # Google recibió seis (la del corte, dos veces) y el cliente cuenta las seis.
+    assert len(transporte.llamadas) == 6
+    assert cliente.enviadas_en_24_horas() == 6
+    cortada = sorted(peticiones, key=lambda p: p.clave)  # el orden no importa al cliente
+    assert len(avisos) == 1 and any(p.clave[:12] in avisos[0] for p in cortada)
+    lineas = cliente.resultados(nombre).splitlines()
+    assert len(lineas) == 5
+
+
+def test_h5_las_enviadas_en_vuelo_cuentan_para_el_limite_diario(tmp_path: Path):
+    reloj = Reloj()
+    transporte = Transporte(reloj, {20: Apagon()})
+    with pytest.raises(Apagon):
+        _cliente(tmp_path, transporte, reloj).crear("lote", _peticiones(20))
+    nombre = _cliente(tmp_path, transporte, reloj).crear("lote", _peticiones(20))
+    assert len(transporte.llamadas) == 20  # la cortada ya contó: el día está lleno
+    assert len(_cliente(tmp_path, transporte, reloj).resultados(nombre).splitlines()) == 19
+
+
+# --- H2: con D2 = «No», solo peticiones de casos construidos ------------------------------------
+
+
+def test_h2_con_d2_no_una_peticion_que_no_es_de_un_caso_construido_no_sale(tmp_path: Path):
+    reloj = Reloj()
+    transporte = Transporte(reloj)
+    ajena = Peticion.de(
+        {"modelo": NORMAL, "cuerpo": {"contents": [{"parts": [{"text": "real"}]}]}},
+        1,
+        fichas=10,
+        tope_salida=4096,
+    )
+    with pytest.raises(PeticionNoAutorizada):
+        _cliente(tmp_path, transporte, reloj).crear("lote", [*_peticiones(1), ajena])
+    assert transporte.llamadas == []
+    assert not (tmp_path / "corrida" / "uno_por_uno.jsonl").exists()
+
+
+def test_h2_un_cuerpo_que_no_es_el_de_sus_mensajes_no_sale(tmp_path: Path):
+    reloj = Reloj()
+    transporte = Transporte(reloj)
+    (legitima,) = _peticiones(1)
+    cuerpo = json.loads(json.dumps(legitima.cuerpo))
+    cuerpo["cuerpo"]["systemInstruction"] = {"parts": [{"text": "El libro real de la empresa"}]}
+    cambiada = PeticionDeCaso.de(cuerpo, 1, mensajes=legitima.mensajes, fichas=10, tope_salida=4096)
+    with pytest.raises(PeticionNoAutorizada):
+        _cliente(tmp_path, transporte, reloj).crear("lote", [cambiada])
+    assert transporte.llamadas == []
+
+
+def test_h2_cuando_d2_cambie_el_cliente_envia_cualquier_peticion(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from asistente.cotizaciones import envio
+
+    monkeypatch.setattr(envio, "D2_VIGENTE", envio.D2.SOLO_TEXTO)
+    reloj = Reloj()
+    enviados: list[Mapping[str, Any]] = []
+
+    def transporte(modelo: str, cuerpo: Mapping[str, Any]) -> Mapping[str, Any]:
+        enviados.append(cuerpo)
+        return {"candidates": []}
+
+    ajena = Peticion.de({"modelo": NORMAL, "cuerpo": {"x": 1}}, 1, fichas=10, tope_salida=4096)
+    _cliente(tmp_path, transporte, reloj).crear("lote", [ajena])
+    assert enviados == [{"x": 1}]
 
 
 def test_un_trabajo_que_no_existe_es_un_error_que_detiene(tmp_path: Path):

@@ -185,11 +185,6 @@ def test_el_estado_de_fabrica(entorno) -> None:
         "proveedores": [
             {"valor": "claude", "etiqueta": "Claude (en la nube, con la clave de la empresa)"},
             {"valor": "ollama", "etiqueta": "Ollama (local, en este equipo)"},
-            {
-                "valor": "gemini",
-                "etiqueta": "Gemini (en la nube de Google; con D2 = «No», solo para la "
-                "medición de la tesis)",
-            },
         ],
         "modelo_claude": "claude-opus-5-5",
         "modelo_local": "",
@@ -279,6 +274,27 @@ def test_un_proveedor_que_no_esta_en_la_lista_se_rechaza_sin_repetirlo(entorno) 
     assert respuesta.status_code == 400
     assert respuesta.json() == {"detalle": "Elija un proveedor de la lista."}
     assert not ruta_de_configuracion().exists()
+
+
+def test_h7_con_d2_no_gemini_no_se_guarda(entorno) -> None:
+    """Revisión de seguridad de T12, H7 (decisión del orquestador): mientras D2 sea «No»,
+    Administración no ofrece ni guarda «gemini»: Gemini solo sirve a la medición."""
+    navegador, cab = _admin()
+    respuesta = navegador.post(
+        f"{BASE}/configuracion", json={**CONFIGURACION, "proveedor": "gemini"}, headers=cab
+    )
+    assert respuesta.status_code == 400
+    assert respuesta.json() == {"detalle": "Elija un proveedor de la lista."}
+    assert not ruta_de_configuracion().exists()
+
+
+def test_h7_cuando_d2_cambie_gemini_se_ofrece(entorno, monkeypatch) -> None:
+    from asistente.cotizaciones import envio
+
+    monkeypatch.setattr(envio, "D2_VIGENTE", envio.D2.SOLO_TEXTO)
+    navegador, _ = _admin()
+    valores = [p["valor"] for p in navegador.get(BASE).json()["proveedores"]]
+    assert valores == ["claude", "ollama", "gemini"]
 
 
 def test_un_cuerpo_invalido_de_configuracion_no_se_repite(entorno) -> None:

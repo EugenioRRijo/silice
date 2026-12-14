@@ -16,6 +16,7 @@ candidatos + razonamiento.
 
 from __future__ import annotations
 
+import http.client
 import io
 import json
 import urllib.error
@@ -407,9 +408,122 @@ def test_cuando_d2_cambie_un_mensaje_sin_marca_si_sale(monkeypatch: pytest.Monke
     assert len(transporte.llamadas) == 1
 
 
-def test_gemini_es_un_proveedor_que_el_administrador_puede_elegir():
-    from asistente.administracion import ETIQUETAS_DE_PROVEEDOR
-    from asistente.configuracion import PROVEEDORES, ConfiguracionIA
+def test_h7_gemini_es_un_proveedor_conocido_pero_con_d2_no_no_se_ofrece(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Decisión del orquestador (revisión de seguridad de T12, H7): mientras D2 sea «No»,
+    Administración no ofrece ni guarda «gemini»."""
+    from asistente.administracion import ETIQUETAS_DE_PROVEEDOR, proveedores_que_se_ofrecen
+    from asistente.configuracion import PROVEEDORES
+    from asistente.cotizaciones import envio
 
     assert "gemini" in PROVEEDORES and "gemini" in ETIQUETAS_DE_PROVEEDOR
-    assert ConfiguracionIA(proveedor="gemini").proveedor == "gemini"
+    assert proveedores_que_se_ofrecen() == ("claude", "ollama")
+    monkeypatch.setattr(envio, "D2_VIGENTE", D2.SOLO_TEXTO)
+    assert proveedores_que_se_ofrecen() == ("claude", "ollama", "gemini")
+
+
+# --- revisión de seguridad de T12 ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "mala", [CLAVE + "\n", CLAVE + "\r\n", " " + CLAVE + "\nX-Otra: 1", "corta", "", CLAVE + " "]
+)
+def test_h1_una_clave_mal_formada_no_se_acepta_y_el_error_no_la_repite(mala: str):
+    import traceback
+
+    with pytest.raises(ValueError, match="clave de Gemini") as error:
+        TransporteHTTP(mala)
+    texto = "".join(traceback.format_exception(error.value))
+    assert CLAVE not in str(error.value) and CLAVE not in texto
+
+
+def test_h1_una_clave_con_el_formato_nuevo_de_google_se_acepta():
+    TransporteHTTP("AQ." + "A" * 40)
+
+
+@pytest.mark.parametrize(
+    "falla",
+    [
+        ValueError(f"Invalid header value {CLAVE!r}"),
+        http.client.IncompleteRead(b'{"a":'),
+        http.client.RemoteDisconnected(f"cerrada {CLAVE}"),
+    ],
+)
+def test_h1_un_error_de_http_client_es_de_transporte_y_sin_la_clave(falla: Exception):
+    import traceback
+
+    with pytest.raises(ErrorDeTransporte) as error:
+        TransporteHTTP(CLAVE, abrir=_Abrir(falla))("m", {})
+    texto = "".join(traceback.format_exception(error.value))
+    assert CLAVE not in texto
+    assert error.value.__context__ is None
+
+
+def test_h3_con_d2_no_un_mensaje_forjado_no_sale():
+    import dataclasses
+
+    from asistente.cotizaciones.casos_construidos import MensajeDeCaso
+
+    forjado = object.__new__(MensajeDeCaso)
+    for campo, valor in [("rol", "usuario"), ("texto", "Cotización real"), ("llamadas", ()),
+                         ("resultados", ()), ("crudo", None), ("adjuntos", ())]:  # fmt: skip
+        object.__setattr__(forjado, campo, valor)
+
+    @dataclasses.dataclass(frozen=True, slots=True)
+    class Falso(MensajeDeCaso):
+        def __post_init__(self) -> None:
+            pass
+
+    transporte = TransporteFalso(_completa(), _completa())
+    for mensaje in (forjado, Falso("usuario", "Otra cotización real")):
+        with pytest.raises(ErrorDeProveedor, match="casos construidos"):
+            ProveedorGemini(None, transporte=transporte).turno(
+                INSTRUCCIONES, (mensaje,), (HERRAMIENTA_DE_LECTURA,)
+            )
+    assert transporte.llamadas == []
+
+
+@pytest.mark.parametrize(
+    ("sistema", "herramientas"),
+    [
+        ("El libro real de la empresa", (HERRAMIENTA_DE_LECTURA,)),
+        (INSTRUCCIONES, (HERRAMIENTA,)),
+    ],
+)
+def test_h3_con_d2_no_solo_salen_las_instrucciones_y_la_herramienta_de_la_lectura(
+    sistema: str, herramientas: tuple[EsquemaHerramienta, ...]
+):
+    transporte = TransporteFalso(_completa())
+    with pytest.raises(ErrorDeProveedor, match="casos construidos"):
+        ProveedorGemini(None, transporte=transporte).turno(
+            sistema, (_mensaje_de_caso(),), herramientas
+        )
+    assert transporte.llamadas == []
+
+
+def test_h4_una_respuesta_de_mas_de_4_mib_no_se_lee_entera():
+    enorme = b'{"a": "' + b"x" * (4 * 1024 * 1024) + b'"}'
+    with pytest.raises(ErrorDeTransporte, match="MiB") as error:
+        TransporteHTTP(CLAVE, abrir=_Abrir(enorme))("m", {})
+    assert error.value.codigo == 502
+
+
+def test_h4_un_json_muy_anidado_es_un_error_de_transporte():
+    anidado = b"[" * 200_000 + b"]" * 200_000
+    with pytest.raises(ErrorDeTransporte, match="JSON"):
+        TransporteHTTP(CLAVE, abrir=_Abrir(anidado))("m", {})
+
+
+class _CuerpoSinTope(io.BytesIO):
+    def read(self, n: int | None = -1) -> bytes:  # type: ignore[override]
+        if n is None or n < 0:
+            raise AssertionError("leería el cuerpo del error sin tope")
+        return super().read(n)
+
+
+def test_h4_el_cuerpo_de_un_error_se_lee_con_tope():
+    cuerpo = _CuerpoSinTope(json.dumps({"error": {"status": "UNAVAILABLE"}}).encode())
+    error_http = urllib.error.HTTPError("https://x.invalido/", 503, "no", None, cuerpo)  # type: ignore[arg-type]
+    with pytest.raises(ErrorDeTransporte, match="UNAVAILABLE"):
+        TransporteHTTP(CLAVE, abrir=_Abrir(error_http))("m", {})

@@ -23,6 +23,9 @@ from asistente.cotizaciones.casos_construidos import (
     CasoConstruido,
     CasoInvalido,
     MensajeDeCaso,
+    PeticionDeCaso,
+    es_mensaje_de_caso,
+    es_peticion_de_caso,
     preparar_envio_de_caso,
 )
 from asistente.cotizaciones.envio import (
@@ -430,3 +433,81 @@ def test_con_la_preparacion_de_caso_el_proveedor_recibe_el_mensaje_marcado(tmp_p
     (_, (enviado,), _) = proveedor.recibidos[0]
     assert isinstance(enviado, MensajeDeCaso)
     assert "Cemento gris tipo I, saco: Bs 1.250,00" in enviado.texto
+
+
+# --- la marca no se forja (revisión de seguridad de T12, H3) y la petición sellada (H2) -----------
+
+
+def _legitimo(tmp_path: Path) -> MensajeDeCaso:
+    mensaje = preparar_envio_de_caso(
+        _caso_de_texto(tmp_path, "Cemento: Bs 10,00"), _gemini(), SIN_NOMBRES
+    )
+    assert isinstance(mensaje, MensajeDeCaso)
+    return mensaje
+
+
+def test_es_mensaje_de_caso_reconoce_solo_el_que_sale_de_preparar_envio_de_caso(tmp_path: Path):
+    from dataclasses import replace
+
+    legitimo = _legitimo(tmp_path)
+    assert es_mensaje_de_caso(legitimo)
+    # `dataclasses.replace` conserva la marca por diseño: el servicio delimita el texto con él.
+    assert es_mensaje_de_caso(replace(legitimo, texto="otro"))
+    assert not es_mensaje_de_caso(Mensaje("usuario", "Cotización de la empresa"))
+
+
+def test_un_mensaje_de_caso_forjado_con_object_new_no_tiene_la_marca():
+    forjado = object.__new__(MensajeDeCaso)
+    for campo, valor in [("rol", "usuario"), ("texto", "Cotización real"), ("llamadas", ()),
+                         ("resultados", ()), ("crudo", None), ("adjuntos", ())]:  # fmt: skip
+        object.__setattr__(forjado, campo, valor)
+    assert not es_mensaje_de_caso(forjado)
+    object.__setattr__(forjado, "_llave", object())
+    assert not es_mensaje_de_caso(forjado)
+
+
+def test_una_subclase_que_pisa_post_init_no_tiene_la_marca():
+    from dataclasses import dataclass
+
+    @dataclass(frozen=True, slots=True)
+    class Falso(MensajeDeCaso):
+        def __post_init__(self) -> None:
+            pass
+
+    assert not es_mensaje_de_caso(Falso("usuario", "Cotización real"))
+
+
+def test_un_mensaje_de_caso_no_se_serializa_con_pickle(tmp_path: Path):
+    import pickle
+
+    with pytest.raises(TypeError):
+        pickle.dumps(_legitimo(tmp_path))
+
+
+def test_una_peticion_de_caso_solo_lleva_mensajes_de_casos_construidos(tmp_path: Path):
+    legitimo = _legitimo(tmp_path)
+    peticion = PeticionDeCaso.de({"x": 1}, 1, mensajes=(legitimo,), fichas=10, tope_salida=4096)
+    assert es_peticion_de_caso(peticion)
+    assert peticion.mensajes == (legitimo,)
+    assert (peticion.r, peticion.fichas, peticion.tope_salida) == (1, 10, 4096)
+    # La clave es la de la corrida: SHA-256 del JSON canónico del cuerpo, «|» y la repetición.
+    assert peticion.clave == hashlib.sha256(b'{"x":1}|1').hexdigest()
+    with pytest.raises(TypeError):
+        PeticionDeCaso.de(
+            {"x": 1}, 1, mensajes=(Mensaje("usuario", "real"),), fichas=1, tope_salida=1
+        )
+    with pytest.raises(TypeError):
+        PeticionDeCaso.de({"x": 1}, 1, mensajes=(), fichas=1, tope_salida=1)
+
+
+def test_una_peticion_de_caso_no_se_construye_a_mano_ni_se_serializa(tmp_path: Path):
+    import pickle
+
+    with pytest.raises(TypeError):
+        PeticionDeCaso("c", 1, {}, 1, 1, ())  # type: ignore[call-arg]
+    forjada = object.__new__(PeticionDeCaso)
+    assert not es_peticion_de_caso(forjada)
+    legitimo = _legitimo(tmp_path)
+    peticion = PeticionDeCaso.de({"x": 1}, 1, mensajes=(legitimo,), fichas=1, tope_salida=1)
+    with pytest.raises(TypeError):
+        pickle.dumps(peticion)
