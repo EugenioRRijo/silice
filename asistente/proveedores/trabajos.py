@@ -9,13 +9,29 @@ exportando. Solo biblioteca estándar.
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 
-from asistente.proveedores.base import Uso
+from asistente.proveedores.base import Uso, a_json
 
-__all__ = ["ErrorDeTransporte", "EstadoDeTrabajo", "ResultadoDeLinea", "TrabajoListado"]
+__all__ = [
+    "ErrorDeTransporte",
+    "EstadoDeTrabajo",
+    "ResultadoDeLinea",
+    "TrabajoListado",
+    "clave_de_peticion",
+]
+
+
+def clave_de_peticion(cuerpo: Mapping[str, object], r: int) -> str:
+    """La clave de la petición con ese `cuerpo` en su repetición `r` (de 1 a k): el SHA-256 de
+    `a_json(cuerpo) + "|" + r` (diseño de la corrida, §4). Vive aquí desde la revisión de
+    seguridad de T12 (H2): la usan las grabaciones de `scripts/` y `PeticionDeCaso`."""
+    if isinstance(r, bool) or not isinstance(r, int) or r < 1:
+        raise ValueError(f"la repetición va de 1 a k, no {r!r}")
+    return hashlib.sha256(f"{a_json(cuerpo)}|{r}".encode()).hexdigest()
 
 
 class EstadoDeTrabajo(StrEnum):

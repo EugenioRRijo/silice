@@ -60,6 +60,23 @@ FORMATOS: tuple[FormatoDeClave, ...] = (
 )
 
 
+#: Los formatos de una clave de Google (el de siempre y el nuevo `AQ.`).
+_CLAVES_DE_GOOGLE = frozenset({"clave de Google", "clave de Google (AQ.)"})
+#: Ninguna clave de Google conocida se acerca a este largo: un valor mas largo no es una clave.
+_LARGO_MAXIMO_DE_CLAVE = 200
+
+
+def es_clave_de_google(valor: str) -> bool:
+    """Si `valor` entero es una clave de Google: ni un blanco, ni un salto de linea, ni nada antes o
+    despues (revision de seguridad de T12, H1: un `\\n` en la cabecera sacaba la clave en el error
+    de `http.client`)."""
+    return len(valor) <= _LARGO_MAXIMO_DE_CLAVE and any(
+        formato.patron.fullmatch(valor)
+        for formato in FORMATOS
+        if formato.nombre in _CLAVES_DE_GOOGLE
+    )
+
+
 def contiene(texto: str) -> bool:
     """Si `texto` lleva algun secreto con formato conocido."""
     return any(formato.patron.search(texto) for formato in FORMATOS)

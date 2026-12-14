@@ -34,7 +34,9 @@ gratuita): la API por lotes no está al alcance de la capa gratuita y el plan B 
 from __future__ import annotations
 
 import base64
+import http.client
 import json
+import logging
 import math
 import re
 import time
@@ -46,8 +48,8 @@ from typing import IO, Any, Final, Protocol
 from urllib.parse import quote
 
 from asistente.cotizaciones import envio
-from asistente.cotizaciones.casos_construidos import MensajeDeCaso
-from asistente.cotizaciones.servicio import TOPES
+from asistente.cotizaciones.casos_construidos import es_mensaje_de_caso, es_peticion_de_caso
+from asistente.cotizaciones.servicio import HERRAMIENTA_DE_LECTURA, INSTRUCCIONES, TOPES
 from asistente.jsonl import anexar_linea, lineas_del_archivo
 from asistente.proveedores.base import (
     Disponibilidad,
@@ -78,6 +80,7 @@ __all__ = [
     "SOLO_CASOS_CONSTRUIDOS",
     "TEMPERATURA",
     "ClienteUnoPorUno",
+    "PeticionNoAutorizada",
     "ProveedorGemini",
     "Transporte",
     "TransporteHTTP",
@@ -128,6 +131,12 @@ _RECHAZOS: Final = frozenset(
     }
 )
 _ESTADO_DE_ERROR: Final = re.compile(r"[A-Za-z_]{1,40}")
+#: Lo más que se lee de una respuesta (H4): una lectura de A con 4.096 fichas de salida cabe de
+#: sobra; una respuesta mayor es un error, no se carga entera en memoria.
+_MAXIMO_DE_RESPUESTA: Final = 4 * 1024 * 1024
+#: Lo más que se lee del cuerpo de un error: solo se busca su nombre (`status` o `code`).
+_MAXIMO_DE_ERROR: Final = 64 * 1024
+_REGISTRO: Final = logging.getLogger(__name__)
 _FALLA_MAXIMA: Final = 200
 
 #: Envía el cuerpo de `generateContent` al modelo y devuelve la respuesta JSON; si falla, lanza
@@ -320,7 +329,7 @@ def _mensaje_http(error: urllib.error.HTTPError) -> str:
     """«Gemini respondió 429 (quota_exceeded).»: el código y, si tiene forma de nombre, el del
     error que da Google. Nunca su mensaje, que podría repetir la petición o la clave."""
     try:
-        detalle = json.loads(error.read()).get("error", {})
+        detalle = json.loads(error.read(_MAXIMO_DE_ERROR)).get("error", {})
         estado = detalle.get("status") or detalle.get("code")
     except Exception:  # noqa: BLE001 (un cuerpo ilegible solo deja el mensaje sin el nombre)
         estado = None
@@ -339,8 +348,10 @@ class TransporteHTTP:
         segundos: float = TOPES.segundos,
         abrir: Callable[..., IO[bytes]] = _abrir_sin_redirecciones,
     ) -> None:
-        if not clave:
-            raise ValueError("falta la clave de Gemini")
+        if not formatos_de_clave.es_clave_de_google(clave):
+            # El mensaje nunca lleva el valor: un salto de línea en la cabecera lo sacaba entero
+            # en el error de `http.client` (revisión de seguridad de T12, H1).
+            raise ValueError("la clave de Gemini no tiene el formato de una clave de Google")
         self._clave = clave
         self._segundos = segundos
         self._abrir = abrir
@@ -362,16 +373,22 @@ class TransporteHTTP:
         crudo = b""
         try:
             with self._abrir(pedido, timeout=self._segundos) as respuesta:
-                crudo = respuesta.read()
+                crudo = respuesta.read(_MAXIMO_DE_RESPUESTA + 1)
         except urllib.error.HTTPError as error:
             falla = ErrorDeTransporte(error.code, _mensaje_http(error))
         except OSError:  # URLError, TimeoutError y los de la conexión
             falla = ErrorDeTransporte(None, "Sin conexión con Gemini (o no respondió a tiempo).")
+        except (ValueError, http.client.HTTPException):
+            # Una cabecera inválida o una respuesta cortada: sus mensajes pueden traer la clave
+            # (H1), así que no se copian.
+            falla = ErrorDeTransporte(None, "La conexión con Gemini falló a mitad de la petición.")
         if falla is not None:
             raise falla  # fuera del `except`: el error de urllib (con su URL) no queda encadenado
+        if len(crudo) > _MAXIMO_DE_RESPUESTA:
+            raise ErrorDeTransporte(502, "La respuesta de Gemini pasa de 4 MiB: no se lee.")
         try:
             datos = json.loads(crudo)
-        except ValueError:
+        except (ValueError, RecursionError):
             datos = None
         if not isinstance(datos, dict):
             raise ErrorDeTransporte(502, "La respuesta de Gemini no es un objeto JSON.")
@@ -418,9 +435,11 @@ class ProveedorGemini:
     ) -> Turno:
         """Un turno, sin reintento. Con D2 = «No» solo salen los mensajes de casos construidos.
 
-        `D2_VIGENTE` se lee al llamar (como `preparar_envio`): nadie la elige desde fuera."""
-        if envio.D2_VIGENTE is envio.D2.NO and not all(
-            isinstance(m, MensajeDeCaso) for m in mensajes
+        `D2_VIGENTE` se lee al llamar (como `preparar_envio`): nadie la elige desde fuera. Con
+        «No», además, solo salen las instrucciones y la herramienta de la lectura: un mensaje
+        marcado no lleva otro sistema (revisión de seguridad de T12, H3)."""
+        if envio.D2_VIGENTE is envio.D2.NO and not _es_la_lectura_de_un_caso(
+            sistema, mensajes, herramientas
         ):
             raise ErrorDeProveedor("otro", SOLO_CASOS_CONSTRUIDOS)
         if self._transporte is None:
@@ -431,6 +450,18 @@ class ProveedorGemini:
         except ErrorDeTransporte as error:
             raise _traducir(error) from None
         return turno_de_respuesta(respuesta, herramienta=herramientas[0].nombre)
+
+
+def _es_la_lectura_de_un_caso(
+    sistema: str, mensajes: Sequence[Mensaje], herramientas: Sequence[EsquemaHerramienta]
+) -> bool:
+    """La única petición que sale con D2 = «No»: la lectura de A sobre casos construidos."""
+    return (
+        bool(mensajes)
+        and all(es_mensaje_de_caso(m) for m in mensajes)
+        and sistema == INSTRUCCIONES
+        and tuple(herramientas) == (HERRAMIENTA_DE_LECTURA,)
+    )
 
 
 # --- el cliente de la corrida en la capa gratuita -------------------------------------------------
@@ -454,6 +485,28 @@ def _modelo_y_cuerpo(peticion: Mapping[str, object]) -> tuple[str, Mapping[str, 
     return modelo, cuerpo
 
 
+class PeticionNoAutorizada(ValueError):  # noqa: N818 (nombre de dominio)
+    """Con D2 = «No», una petición que no es la lectura de un caso construido no sale."""
+
+
+def _exigir_caso(peticion: object) -> None:
+    """Con D2 = «No» (H2): una `PeticionDeCaso` cuyo cuerpo es el que arma `peticion_gemini` con
+    sus mensajes, las instrucciones y la herramienta de la lectura. El cuerpo se rehace aquí: no
+    se confía en el que trae."""
+    if not es_peticion_de_caso(peticion):
+        raise PeticionNoAutorizada(
+            "Con D2 = «No», ClienteUnoPorUno solo envía peticiones de casos construidos."
+        )
+    mensajes = getattr(peticion, "mensajes", ())
+    cuerpo = getattr(peticion, "cuerpo", None)
+    if not _es_la_lectura_de_un_caso(INSTRUCCIONES, mensajes, (HERRAMIENTA_DE_LECTURA,)) or (
+        peticion_gemini(INSTRUCCIONES, mensajes, (HERRAMIENTA_DE_LECTURA,)) != cuerpo
+    ):
+        raise PeticionNoAutorizada(
+            "El cuerpo de la petición no es el de la lectura de sus casos construidos."
+        )
+
+
 def _con_miles(numero: int) -> str:
     return f"{numero:,}".replace(",", ".")
 
@@ -463,8 +516,12 @@ class ClienteUnoPorUno:
     gratuita. Cumple `ClienteDeLotes` (`scripts/medicion_ia/corrida.py`) con `uno_por_uno = True`.
 
     Su archivo (`archivo`, en la carpeta de la corrida; uno por clave de Google) solo crece, con
-    `asistente/jsonl.py`. Cada trabajo deja `trabajo` al empezar, una `respuesta` o una `falla` por
-    petición, al recibirla, y `fin` al terminar. Así:
+    `asistente/jsonl.py`. Cada trabajo deja `trabajo` al empezar; por petición, `enviando` ANTES de
+    llamar a Google y una `respuesta` o una `falla` al recibirla; y `fin` al terminar. Así:
+    - el ritmo y el límite diario cuentan los `enviando`: una petición cortada en vuelo (Google
+      pudo recibirla) cuenta, y al reanudar se avisa antes de reenviarla (H5);
+    - con D2 = «No», solo sale una `PeticionDeCaso` con el cuerpo de la lectura de sus mensajes
+      (`PeticionNoAutorizada` antes de enviar nada; H2);
     - `listar` da solo los trabajos con `fin`: uno cortado a mitad no aparece, el conductor lo
       vuelve a crear con el mismo nombre y `crear` sigue sin reenviar lo ya contestado;
     - en el límite diario, o con un 429, `crear` termina normalmente con menos líneas (ni lanza el
@@ -488,8 +545,10 @@ class ClienteUnoPorUno:
         fichas_por_minuto: int = FICHAS_POR_MINUTO,
         reloj: Callable[[], float] = time.time,
         esperar: Callable[[float], None] = time.sleep,
+        avisar: Callable[[str], None] = _REGISTRO.warning,
     ) -> None:
         self._transporte = transporte
+        self._avisar = avisar
         self._archivo = archivo
         self._limite_diario = limite_diario
         self._por_minuto = por_minuto
@@ -515,12 +574,17 @@ class ClienteUnoPorUno:
         anexar_linea(self._archivo, a_json({"evento": evento, **datos}))
 
     def _enviadas(self, desde: float) -> list[tuple[float, int]]:
-        """Las peticiones enviadas (con respuesta o con falla) después de `desde`, con su cota."""
+        """Las peticiones que salieron (`enviando`) después de `desde`, con su cota: también las
+        cortadas en vuelo, que Google pudo recibir."""
         return sorted(
             (float(e["enviada"]), int(e["fichas"]))
             for e in self._eventos()
-            if e["evento"] in ("respuesta", "falla") and float(e["enviada"]) > desde
+            if e["evento"] == "enviando" and float(e["enviada"]) > desde
         )
+
+    def enviadas_en_24_horas(self) -> int:
+        """Las peticiones que cuentan hoy para el límite diario."""
+        return len(self._enviadas(self._reloj() - _DIA))
 
     def _terminados(self) -> dict[str, str]:
         """`{nombre: display_name}` de los trabajos con `fin`."""
@@ -535,7 +599,7 @@ class ClienteUnoPorUno:
     # --- el ritmo y el límite ---
 
     def _cabe_hoy(self) -> bool:
-        return len(self._enviadas(self._reloj() - _DIA)) < self._limite_diario
+        return self.enviadas_en_24_horas() < self._limite_diario
 
     def _esperar_turno(self, fichas: int) -> None:
         """Espera hasta que en el último minuto quepan una petición más y sus fichas."""
@@ -557,17 +621,22 @@ class ClienteUnoPorUno:
                     f"una petición de {_con_miles(peticion.fichas)} fichas de cota pasa de las "
                     f"{_con_miles(self._fichas_por_minuto)} por minuto de la capa gratuita"
                 )
+            if envio.D2_VIGENTE is envio.D2.NO:
+                _exigir_caso(peticion)
         eventos = self._eventos()
         if not any(e["evento"] == "trabajo" and e["nombre"] == nombre for e in eventos):
             self._anotar("trabajo", display_name=display_name, nombre=nombre)
-        hechas = {
-            e["clave"]
-            for e in eventos
-            if e["evento"] in ("respuesta", "falla") and e["trabajo"] == nombre
-        }
+        del_trabajo = [e for e in eventos if e.get("trabajo") == nombre]
+        hechas = {e["clave"] for e in del_trabajo if e["evento"] in ("respuesta", "falla")}
+        en_vuelo = {e["clave"] for e in del_trabajo if e["evento"] == "enviando"} - hechas
         for peticion in peticiones:
             if peticion.clave in hechas:
                 continue
+            if peticion.clave in en_vuelo:
+                self._avisar(
+                    f"La petición {peticion.clave[:12]}… quedó en vuelo en un corte: Google pudo "
+                    "recibirla (ya cuenta para el límite) y se envía de nuevo."
+                )
             if not self._cabe_hoy():
                 break
             if not self._enviar(nombre, peticion):
@@ -581,6 +650,7 @@ class ClienteUnoPorUno:
         self._esperar_turno(peticion.fichas)
         enviada = self._reloj()
         base = {"trabajo": nombre, "clave": peticion.clave, "enviada": enviada}
+        self._anotar("enviando", **base, fichas=peticion.fichas)
         try:
             respuesta = self._transporte(modelo, cuerpo)
         except ErrorDeTransporte as error:

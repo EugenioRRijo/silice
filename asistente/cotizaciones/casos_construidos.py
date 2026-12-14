@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final
@@ -40,6 +40,7 @@ from asistente.cotizaciones.envio import D2, EnvioNegado, NombresConocidos, _pre
 from asistente.cotizaciones.huella import huella_de_caso, huella_de_texto, huella_del_manifiesto
 from asistente.cotizaciones.servicio import Documento, Formato
 from asistente.proveedores.base import Adjunto, Mensaje, ProveedorIA
+from asistente.proveedores.trabajos import clave_de_peticion
 
 __all__ = [
     "CARPETAS_DE_FIXTURES",
@@ -48,6 +49,9 @@ __all__ = [
     "CasoConstruido",
     "CasoInvalido",
     "MensajeDeCaso",
+    "PeticionDeCaso",
+    "es_mensaje_de_caso",
+    "es_peticion_de_caso",
     "preparar_envio_de_caso",
 ]
 
@@ -206,14 +210,95 @@ class CasoConstruido:
 class MensajeDeCaso(Mensaje):
     """Un `Mensaje` que salió de un caso construido: la marca que el adaptador de Gemini exige.
 
-    Solo `preparar_envio_de_caso` lo construye: sin la llave del módulo, `TypeError`. El servicio
-    lo delimita con `dataclasses.replace`, que copia la llave, y así la marca llega al proveedor."""
+    Solo `preparar_envio_de_caso` lo construye: sin la llave del módulo, `TypeError`. Quien la
+    exige pregunta con `es_mensaje_de_caso`, que tampoco acepta uno armado con `object.__new__`
+    ni una subclase (revisión de seguridad de T12, H3), y no se serializa con `pickle` (ni se
+    copia con `copy`): un mensaje marcado no sale de su proceso.
+
+    **`dataclasses.replace` conserva la marca, por diseño:** el servicio delimita el texto con él
+    (`armar_pedido`). Quien tiene un mensaje marcado puede cambiarle el texto; la barrera contra
+    eso es que el producto no importa este módulo (lo vigila
+    `tests/unit/test_arquitectura_casos_construidos.py`) y que, con D2 = «No», el adaptador de
+    Gemini solo envía las instrucciones y la herramienta de la lectura."""
 
     _llave: object = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if self._llave is not _LLAVE:
             raise TypeError("un MensajeDeCaso lo construye solo preparar_envio_de_caso")
+
+    def __reduce__(self) -> tuple[object, ...]:
+        raise TypeError("un MensajeDeCaso no se serializa ni se copia")
+
+
+def es_mensaje_de_caso(mensaje: object) -> bool:
+    """Si `mensaje` lo armó `preparar_envio_de_caso` (o `replace` de uno que sí): su tipo es
+    exactamente `MensajeDeCaso` y lleva la llave del módulo."""
+    return type(mensaje) is MensajeDeCaso and getattr(mensaje, "_llave", None) is _LLAVE
+
+
+class PeticionDeCaso:
+    """Una petición de la corrida armada con mensajes de casos construidos (revisión de seguridad
+    de T12, H2). Tiene lo que el conductor lee de una `Peticion` (`clave`, `r`, `cuerpo`,
+    `fichas` y `tope_salida`) más sus `mensajes`, para que `ClienteUnoPorUno` compruebe, con D2 =
+    «No», que el cuerpo es el que arma `peticion_gemini` con ellos. Se arma con `de`."""
+
+    __slots__ = ("_llave", "clave", "cuerpo", "fichas", "mensajes", "r", "tope_salida")
+
+    clave: str
+    r: int
+    cuerpo: Mapping[str, object]
+    fichas: int
+    tope_salida: int
+    mensajes: tuple[MensajeDeCaso, ...]
+
+    def __init__(  # noqa: PLR0913 (los campos de la petición)
+        self,
+        clave: str,
+        r: int,
+        cuerpo: Mapping[str, object],
+        fichas: int,
+        tope_salida: int,
+        mensajes: tuple[MensajeDeCaso, ...],
+        *,
+        _llave: object = None,
+    ) -> None:
+        if _llave is not _LLAVE:
+            raise TypeError("una PeticionDeCaso se arma con PeticionDeCaso.de(...)")
+        self._llave = _llave
+        self.clave = clave
+        self.r = r
+        self.cuerpo = cuerpo
+        self.fichas = fichas
+        self.tope_salida = tope_salida
+        self.mensajes = mensajes
+
+    @classmethod
+    def de(
+        cls,
+        cuerpo: Mapping[str, object],
+        r: int,
+        *,
+        mensajes: Sequence[Mensaje],
+        fichas: int,
+        tope_salida: int,
+    ) -> PeticionDeCaso:
+        """La petición de `cuerpo` en la repetición `r`; `TypeError` si algún mensaje no es de un
+        caso construido. El cuerpo no se comprueba aquí: lo rehace el cliente que envía."""
+        if not mensajes or not all(es_mensaje_de_caso(m) for m in mensajes):
+            raise TypeError("una PeticionDeCaso lleva solo mensajes de casos construidos")
+        marcados = tuple(m for m in mensajes if isinstance(m, MensajeDeCaso))
+        return cls(
+            clave_de_peticion(cuerpo, r), r, cuerpo, fichas, tope_salida, marcados, _llave=_LLAVE
+        )
+
+    def __reduce__(self) -> tuple[object, ...]:
+        raise TypeError("una PeticionDeCaso no se serializa ni se copia")
+
+
+def es_peticion_de_caso(peticion: object) -> bool:
+    """Si `peticion` la armó `PeticionDeCaso.de` (no `object.__new__` ni una subclase)."""
+    return type(peticion) is PeticionDeCaso and getattr(peticion, "_llave", None) is _LLAVE
 
 
 def preparar_envio_de_caso(

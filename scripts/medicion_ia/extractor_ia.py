@@ -44,6 +44,7 @@ from asistente.cotizaciones.casos_construidos import (
     BancoSellado,
     CasoConstruido,
     CasoInvalido,
+    PeticionDeCaso,
     preparar_envio_de_caso,
 )
 from asistente.cotizaciones.envio import NombresConocidos
@@ -63,7 +64,6 @@ from asistente.registro import RegistroIA, crear_esquema_ia, ia_turnos
 from scripts.medicion_ia import Extraccion, Formato
 from scripts.medicion_ia.banco_cotizaciones import CAMPOS_VERDAD
 from scripts.medicion_ia.corrida import ConstructorDePeticion, ProveedorGrabado
-from scripts.medicion_ia.grabaciones import Peticion
 
 __all__ = [
     "DetalleDeLectura",
@@ -275,7 +275,7 @@ class PeticionesDelBanco:
     """La entrada de `preparar_lote`: las peticiones, qué clave es de qué cotización y repetición,
     y las cotizaciones que el servicio negó antes de armar la petición (con su motivo)."""
 
-    peticiones: tuple[Peticion, ...]
+    peticiones: tuple[PeticionDeCaso, ...]
     clave_de: Mapping[tuple[str, int], str]
     negadas: tuple[tuple[str, str], ...]
 
@@ -299,7 +299,7 @@ def peticiones_del_banco(
     del servicio que prepara el envío y cuenta la cota de fichas; el cuerpo, del `constructor`
     (en T12, `peticion_gemini`)."""
     nombres = nombres or NombresConocidos()
-    peticiones: list[Peticion] = []
+    peticiones: list[PeticionDeCaso] = []
     clave_de: dict[tuple[str, int], str] = {}
     negadas: list[tuple[str, str]] = []
     for id_, ruta, formato in casos:
@@ -323,8 +323,14 @@ def peticiones_del_banco(
                 negadas.append((id_, pedido.mensaje))
                 break
             cuerpo = constructor(INSTRUCCIONES, (pedido.mensaje,), (HERRAMIENTA_DE_LECTURA,))
-            peticion = Peticion.de(
-                cuerpo, r, fichas=pedido.fichas, tope_salida=TOPES.fichas_de_salida
+            # Una petición sellada (H2): con D2 = «No», ClienteUnoPorUno rehace el cuerpo con
+            # estos mensajes y solo envía si es el mismo.
+            peticion = PeticionDeCaso.de(
+                cuerpo,
+                r,
+                mensajes=(pedido.mensaje,),
+                fichas=pedido.fichas,
+                tope_salida=TOPES.fichas_de_salida,
             )
             peticiones.append(peticion)
             clave_de[(id_, r)] = peticion.clave
