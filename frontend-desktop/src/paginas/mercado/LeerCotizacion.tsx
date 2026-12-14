@@ -6,6 +6,7 @@ import type { CotizacionDisponible, EntradaDeLectura, LecturaDeCotizacion } from
 import { AreaTexto } from "../../comun/AreaTexto";
 import { AvisoError } from "../../comun/AvisoError";
 import { BotonInactivo } from "../../comun/BotonInactivo";
+import { BotonOcupado } from "../../comun/BotonOcupado";
 import { FranjaDelPaso } from "../../comun/FranjaDelPaso";
 import { QueEsEsto } from "../../comun/QueEsEsto";
 import { SubidaArchivo } from "../../comun/SubidaArchivo";
@@ -34,7 +35,7 @@ const FALTA_LA_COTIZACION = "Pegue el texto de la cotización o suba un archivo.
 
 // «Leer cotización» (capacidad A, T10; ficha en docs/planes/2026-12-13-ficha-leer-cotizacion.md): pegar el texto o subir el
 // archivo de una cotización, ver lo que Sílice leyó línea por línea y decidir cada una. Con la decisión de la empresa de no
-// enviar cotizaciones fuera del equipo (D2 = «No»), hoy la lectura con IA no tiene quién la haga: la pantalla lo dice con
+// enviar cotizaciones fuera del equipo (D2 = «No»), hoy la lectura automática no tiene quién la haga: la pantalla lo dice con
 // su causa y manda a teclear, sin formularios que no sirvan. Una pestaña del estudio y no un diálogo: es una captura larga
 // (UX-23) y conserva la lectura al ir al estudio de un insumo y volver.
 export function LeerCotizacion({ alTeclear, alVerEstudio }: Props) {
@@ -73,16 +74,16 @@ export function LeerCotizacion({ alTeclear, alVerEstudio }: Props) {
             Sílice no anota nada sola: usted elige el insumo de su carpeta en cada línea y decide si la acepta, la edita o la rechaza.
           </p>
           <p>Lo que anota entra al estudio de mercado como una observación de tipo «Cotización», igual que si la tecleara.</p>
-          <p>Si la lectura con IA no está disponible, teclee la observación en «Lo que compramos».</p>
+          <p>Si Sílice no puede leer la cotización, teclee la observación en «Lo que compramos».</p>
         </QueEsEsto>
       </div>
       <div role="status" aria-live="polite" aria-atomic="true" aria-label="Avisos de la lectura" className="cds--visually-hidden">
         {aviso}
       </div>
-      {disponible.estado === "cargando" && <p className="cds--type-body-compact-01">Revisando si hay lectura con IA…</p>}
+      {disponible.estado === "cargando" && <p className="cds--type-body-compact-01">Revisando si Sílice puede leer cotizaciones…</p>}
       {disponible.estado === "error" && (
         <>
-          <AvisoError error={disponible.error} titulo="No se pudo saber si hay lectura con IA" />
+          <AvisoError error={disponible.error} titulo="No se pudo saber si Sílice puede leer cotizaciones" />
           <div className="silice-mercado__botones">
             <Button kind="primary" size="md" onClick={alTeclear}>
               Teclear la observación
@@ -100,13 +101,13 @@ export function LeerCotizacion({ alTeclear, alVerEstudio }: Props) {
   );
 }
 
-// Sin lectura con IA: dice por qué (según la categoría que informa la API) y deja teclear. «Leer la cotización» sigue a la vista,
+// Sin lectura automática: dice por qué (según la categoría que informa la API) y deja teclear. «Leer la cotización» sigue a la vista,
 // sin el atributo `disabled`, y al pulsarlo repite la causa: nadie se queda sin saber qué falta.
 function SinLectura({ categoria, alTeclear }: { categoria: CotizacionDisponible["categoria"]; alTeclear: () => void }) {
   const causa = textoSinLectura(categoria);
   return (
     <>
-      <InlineNotification kind="info" lowContrast hideCloseButton title="La lectura con IA no está disponible" subtitle={causa} />
+      <InlineNotification kind="info" lowContrast hideCloseButton title="La lectura automática no está disponible" subtitle={causa} />
       <div className="silice-mercado__botones">
         <Button kind="primary" size="md" onClick={alTeclear}>
           Teclear la observación
@@ -132,6 +133,7 @@ function Lectora({ datos, alTeclear, alVerEstudio, alAvisar }: PropsDeLectora) {
   const idTexto = `${id}-texto`;
   const idLineas = `${id}-lineas`;
   const idRechazadas = `${id}-rechazadas`;
+  const idEstado = `${id}-estado`;
   const buscar = useMemo(() => buscadorDeInsumos(), []);
   const conArchivo = extensionesDe(datos.formatos).length > 0;
   const [modo, setModo] = useState<"texto" | "archivo">("texto");
@@ -149,12 +151,13 @@ function Lectora({ datos, alTeclear, alVerEstudio, alAvisar }: PropsDeLectora) {
   const [decisiones, setDecisiones] = useState<Record<string, Decision>>({});
   const campoDeTexto = useRef<HTMLTextAreaElement>(null);
 
-  // Al llegar la lectura (o cambiar su estado) el foco va a lo primero que muestra; no al volver a pedirla tras un 409.
+  // Al llegar la lectura (o cambiar su estado) el foco va a lo primero que muestra: las líneas, las que no se pudieron usar o,
+  // si no hay ninguna (lectura fallida o vacía), el estado de la lectura, que siempre existe. No al volver a pedirla tras un 409.
   const claveDeFoco = lectura === null ? null : `${lectura.sesion_id}:${lectura.estado}`;
   useEffect(() => {
     if (claveDeFoco === null) return;
-    (document.getElementById(idLineas) ?? document.getElementById(idRechazadas))?.focus();
-  }, [claveDeFoco, idLineas, idRechazadas]);
+    (document.getElementById(idLineas) ?? document.getElementById(idRechazadas) ?? document.getElementById(idEstado))?.focus();
+  }, [claveDeFoco, idLineas, idRechazadas, idEstado]);
 
   useEffect(
     () => () => {
@@ -216,6 +219,7 @@ function Lectora({ datos, alTeclear, alVerEstudio, alAvisar }: PropsDeLectora) {
 
   async function consultar() {
     if (lectura === null) return;
+    setError(null);
     setLeyendo(true);
     try {
       mostrar(await lecturaDeCotizacion(lectura.sesion_id));
@@ -231,6 +235,7 @@ function Lectora({ datos, alTeclear, alVerEstudio, alAvisar }: PropsDeLectora) {
   function volver(conservar: boolean) {
     setLectura(null);
     setDecisiones({});
+    setError(null);
     guardarImagen(null);
     alAvisar("");
     if (!conservar) {
@@ -303,14 +308,14 @@ function Lectora({ datos, alTeclear, alVerEstudio, alAvisar }: PropsDeLectora) {
           )}
           <p className="cds--type-body-compact-01">{textoDeLaEntrada(datos)}</p>
           <div className="silice-mercado__botones">
-            <Button kind="primary" size="md" disabled={leyendo} onClick={() => void leer()}>
+            <BotonOcupado kind="primary" size="md" ocupado={leyendo} onClick={() => void leer()}>
               {leyendo ? "Leyendo…" : "Leer la cotización"}
-            </Button>
+            </BotonOcupado>
           </div>
         </div>
         {error !== null && categoria !== null && (
           <>
-            <InlineNotification kind="error" role="alert" lowContrast hideCloseButton title="No hay lectura con IA ahora" subtitle={textoSinLectura(categoria)} />
+            <InlineNotification kind="error" role="alert" lowContrast hideCloseButton title="La lectura automática no está disponible ahora" subtitle={textoSinLectura(categoria)} />
             <div className="silice-mercado__botones">
               <Button kind="secondary" size="md" onClick={alTeclear}>
                 Teclear la observación
@@ -329,15 +334,17 @@ function Lectora({ datos, alTeclear, alVerEstudio, alAvisar }: PropsDeLectora) {
 
   return (
     <>
-      <EstadoDeLaLectura lectura={lectura} />
+      <div id={idEstado} tabIndex={-1} role="group" aria-label="Estado de la lectura" className="silice-leer__estado">
+        <EstadoDeLaLectura lectura={lectura} />
+      </div>
       {lectura.rechazo_de_la_lectura !== null && (
         <p className="cds--type-body-compact-01">{lectura.rechazo_de_la_lectura.motivo}</p>
       )}
       <div className="silice-mercado__botones">
         {lectura.estado === "en_curso" && (
-          <Button kind="secondary" size="md" disabled={leyendo} onClick={() => void consultar()}>
+          <BotonOcupado kind="secondary" size="md" ocupado={leyendo} onClick={() => void consultar()}>
             Ver si ya terminó
-          </Button>
+          </BotonOcupado>
         )}
         {(lectura.estado === "incompleta" || lectura.estado === "fallida") && (
           <Button kind={lectura.estado === "fallida" ? "primary" : "secondary"} size="md" onClick={alTeclear}>
@@ -355,6 +362,7 @@ function Lectora({ datos, alTeclear, alVerEstudio, alAvisar }: PropsDeLectora) {
           </Button>
         )}
       </div>
+      <AvisoError error={error} titulo="No se pudo ver si la lectura terminó" />
       {lectura.propuestas.length > 0 || nTeclear > 0 ? (
         <div className={imagen === null ? "silice-leer__resultado-cuerpo" : "silice-leer__resultado-cuerpo silice-leer__resultado-cuerpo--con-imagen"}>
           {imagen !== null && (

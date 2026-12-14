@@ -6,6 +6,8 @@ import { ErrorDeApi } from "../../api/cliente";
 import { aceptarPropuesta, rechazarPropuesta } from "../../api/cotizaciones";
 import type { CuerpoDeAceptacion, EstadoDePropuesta, LecturaDeCotizacion, PropuestaLeida } from "../../api/cotizaciones";
 import { AvisoError } from "../../comun/AvisoError";
+import { BotonOcupado } from "../../comun/BotonOcupado";
+import { CampoTexto } from "../../comun/CampoTexto";
 import { InlineNotification } from "../../comun/carbonEs";
 import { fechaEsVe, formatoEsVe } from "../../indicadores/formatoEsVe";
 import { textoParaEscribir } from "../../indicadores/cifraEscrita";
@@ -14,7 +16,7 @@ import { CampoDeInsumoDeLaLinea, useInsumoDeLaLinea } from "./CampoDeInsumoDeLaL
 import type { BuscarInsumos } from "./CampoDeInsumoDeLaLinea";
 import { FormularioDeObservacion } from "./FormularioDeObservacion";
 import type { ValoresDeObservacion } from "./FormularioDeObservacion";
-import { hoyIso } from "./logica";
+import { describirError, hoyIso } from "./logica";
 import { explicacionDeUnidades, resaltarPrecio } from "./logicaCotizacion";
 
 // El insumo de la carpeta al que quedó anotada una línea: lo que hace falta para llevar a su estudio.
@@ -41,6 +43,8 @@ interface Props {
   // Vuelve a pedir la lectura a la API (para saber en qué quedó una línea tras un 409); `null` si no se pudo.
   alRecargar: () => Promise<LecturaDeCotizacion | null>;
 }
+
+const FALTA_LA_FECHA = "Escriba la fecha de la cotización.";
 
 const DIAS = (n: number) => (n === 1 ? "1 día" : `${formatoEsVe(String(n))} días`);
 
@@ -80,18 +84,29 @@ export function Cita({ fragmento, precio }: { fragmento: string; precio?: string
 
 // Una línea propuesta por la lectura: lo que dice la cotización, el insumo que la persona elige a mano y las tres salidas.
 // Aceptar anota el precio, la moneda y la fecha leídos; «Editar» abre el mismo formulario de teclear, ya lleno; rechazar no
-// anota nada. Cada línea se decide sola: no hay «Aceptar todas» (necesita su insumo).
+// anota nada. Cada línea se decide sola: no hay «Aceptar todas» (necesita su insumo). Nada entra a ciegas (revisión del
+// 2026-12-13): con otra unidad que la del insumo, «Aceptar» pide confirmar en la línea; sin fecha en la cotización, la fecha
+// se escribe (nunca se supone «hoy»). Mientras envía, los botones siguen a la vista con aria-disabled (no pierden el foco).
 export function LineaPropuesta({ n, propuesta, sesionId, buscar, decision, alDecidir, alVerEstudio, alRecargar }: Props) {
   const { alExpirar } = useAplicacion();
   const id = `leer-linea-${n}`;
   const idTitulo = useId();
   const idEdicion = `${id}-editar`;
   const campo = useInsumoDeLaLinea(`${id}-insumo`);
+  const idFecha = `${id}-fecha`;
+  const idUnidades = `${id}-unidades`;
   const [editando, setEditando] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  // La fecha que escribe la persona cuando la cotización no la trae. Empieza vacía: no hay valor por omisión.
+  const [fechaEscrita, setFechaEscrita] = useState("");
+  const [errorDeFecha, setErrorDeFecha] = useState<string | null>(null);
+  // El código del insumo al que se le pidió confirmar la unidad; la confirmación vale solo para ese insumo.
+  const [confirmaA, setConfirmaA] = useState<string | null>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
   const botonDelEstudio = useRef<HTMLButtonElement>(null);
+  const botonAceptar = useRef<HTMLButtonElement>(null);
+  const botonConfirmar = useRef<HTMLButtonElement>(null);
   const botonEditar = useRef<HTMLButtonElement>(null);
   const enfocarAlDecidir = useRef(false);
 
@@ -140,17 +155,39 @@ export function LineaPropuesta({ n, propuesta, sesionId, buscar, decision, alDec
     }
   }
 
-  async function aceptar() {
+  // Aceptar con lo leído. Antes de enviar pide, en este orden y con el foco en lo que falte: el insumo, la fecha (si la
+  // cotización no la trae) y la confirmación de la unidad (si el insumo se mide en otra). `confirmado` salta solo esta última.
+  async function aceptar(confirmado = false) {
     setError(null);
+    const insumo = campo.falta();
+    if (insumo === null) return;
+    const fecha = propuesta.fecha ?? fechaEscrita;
+    if (fecha.trim() === "") {
+      setErrorDeFecha(FALTA_LA_FECHA);
+      document.getElementById(idFecha)?.focus();
+      return;
+    }
+    if (unidades.advierte && !confirmado) {
+      setConfirmaA(insumo.codigo);
+      return;
+    }
     setEnviando(true);
     try {
-      await decidir({ precio: textoParaEscribir(propuesta.precio), moneda: propuesta.moneda, fecha: propuesta.fecha ?? hoyIso(), nota: null });
+      await decidir({ precio: textoParaEscribir(propuesta.precio), moneda: propuesta.moneda, fecha, nota: null });
     } catch (e) {
       if (e instanceof ErrorDeApi && e.estado === 401) alExpirar();
       setError(e);
+      // El botón de confirmar ya no está: el foco vuelve a «Aceptar» y el aviso de error lo anuncia.
+      setConfirmaA(null);
+      botonAceptar.current?.focus();
     } finally {
       setEnviando(false);
     }
+  }
+
+  function cancelarConfirmacion() {
+    setConfirmaA(null);
+    botonAceptar.current?.focus();
   }
 
   async function rechazar() {
@@ -182,6 +219,10 @@ export function LineaPropuesta({ n, propuesta, sesionId, buscar, decision, alDec
   }
 
   const unidades = explicacionDeUnidades(propuesta.unidad, campo.insumo);
+  const pideConfirmar = unidades.advierte && confirmaA !== null && confirmaA === campo.insumo?.codigo;
+  useEffect(() => {
+    if (pideConfirmar) botonConfirmar.current?.focus();
+  }, [pideConfirmar]);
 
   return (
     <li className="silice-leer__linea" aria-labelledby={idTitulo}>
@@ -190,9 +231,6 @@ export function LineaPropuesta({ n, propuesta, sesionId, buscar, decision, alDec
       </h4>
       <Datos p={propuesta} />
       <Cita fragmento={propuesta.cita.fragmento} precio={propuesta.precio} />
-      {propuesta.fecha === null && vista === undefined && (
-        <p className="cds--type-body-compact-01">La cotización no trae fecha: se anota con la de hoy.</p>
-      )}
       {propuesta.aviso_de_tasa !== null && vista === undefined && (
         <InlineNotification kind="warning" lowContrast hideCloseButton title="Tasa declarada" subtitle={propuesta.aviso_de_tasa} />
       )}
@@ -205,7 +243,8 @@ export function LineaPropuesta({ n, propuesta, sesionId, buscar, decision, alDec
             ayuda={`La cotización dice «${propuesta.insumo}». Escriba parte del nombre o el código y elíjalo de la lista.`}
             buscar={buscar}
           />
-          <p role="status" className="silice-leer__unidades cds--type-body-compact-01">
+          {/* Solo es región viva cuando advierte: el texto cambia al elegir el insumo y la advertencia debe oírse una vez. */}
+          <p id={idUnidades} role={unidades.advierte ? "status" : undefined} className="silice-leer__unidades cds--type-body-compact-01">
             {unidades.advierte && (
               <>
                 <WarningAltFilled size={16} aria-hidden="true" className="silice-leer__icono-aviso" /> <strong>Advertencia:</strong>{" "}
@@ -213,26 +252,73 @@ export function LineaPropuesta({ n, propuesta, sesionId, buscar, decision, alDec
             )}
             {unidades.texto}
           </p>
+          {propuesta.fecha === null && !editando && (
+            // Sin fecha en la cotización no se supone «hoy»: se escribe. Con «Editar» abierto la fecha vive en su formulario.
+            <CampoTexto
+              id={idFecha}
+              labelText="Fecha de la cotización (obligatoria)"
+              helperText="La cotización no trae fecha. Escriba el día en que la recibió; no puede ser posterior a hoy."
+              size="md"
+              type="date"
+              max={hoyIso()}
+              aria-required="true"
+              value={fechaEscrita}
+              invalid={errorDeFecha !== null}
+              invalidText={errorDeFecha ?? ""}
+              {...describirError(idFecha, errorDeFecha !== null)}
+              onChange={(e) => {
+                setFechaEscrita(e.target.value);
+                setErrorDeFecha(null);
+              }}
+            />
+          )}
           <div role="group" aria-label={`Decidir la línea ${n}`} className="silice-mercado__botones">
-            <Button kind="secondary" size="md" aria-label={`Aceptar la línea ${n}`} disabled={enviando} onClick={() => void aceptar()}>
+            <BotonOcupado
+              ref={botonAceptar}
+              kind="secondary"
+              size="md"
+              aria-label={`Aceptar la línea ${n}`}
+              ocupado={enviando}
+              onClick={() => void aceptar()}
+            >
               Aceptar
-            </Button>
-            <Button
+            </BotonOcupado>
+            <BotonOcupado
               ref={botonEditar}
               kind="ghost"
               size="md"
               aria-label={`Editar la línea ${n}`}
               aria-expanded={editando}
               aria-controls={editando ? idEdicion : undefined}
-              disabled={enviando}
-              onClick={() => setEditando((abierto) => !abierto)}
+              ocupado={enviando}
+              onClick={() => {
+                setConfirmaA(null);
+                setEditando((abierto) => !abierto);
+              }}
             >
               Editar
-            </Button>
-            <Button kind="ghost" size="md" aria-label={`Rechazar la línea ${n}`} disabled={enviando} onClick={() => void rechazar()}>
+            </BotonOcupado>
+            <BotonOcupado kind="ghost" size="md" aria-label={`Rechazar la línea ${n}`} ocupado={enviando} onClick={() => void rechazar()}>
               Rechazar
-            </Button>
+            </BotonOcupado>
           </div>
+          {pideConfirmar && (
+            <div role="group" aria-label={`Confirmar la línea ${n}`} className="silice-mercado__botones">
+              <BotonOcupado
+                ref={botonConfirmar}
+                kind="secondary"
+                size="md"
+                aria-describedby={idUnidades}
+                ocupado={enviando}
+                onClick={() => void aceptar(true)}
+              >
+                Entiendo que el precio entra sin convertir
+              </BotonOcupado>
+              <BotonOcupado kind="ghost" size="md" ocupado={enviando} onClick={cancelarConfirmacion}>
+                Cancelar
+              </BotonOcupado>
+            </div>
+          )}
           <p className="silice-leer__omision cds--type-label-01">
             Aceptar anota el precio, la moneda y la fecha tal como se leyeron; «Editar» deja cambiarlos.
           </p>
@@ -243,7 +329,7 @@ export function LineaPropuesta({ n, propuesta, sesionId, buscar, decision, alDec
                 lado="compra"
                 nombre={{ texto: `Editar la línea ${n}` }}
                 conFuente={false}
-                inicial={{ precio: textoParaEscribir(propuesta.precio), moneda: propuesta.moneda, fecha: propuesta.fecha ?? hoyIso() }}
+                inicial={{ precio: textoParaEscribir(propuesta.precio), moneda: propuesta.moneda, fecha: propuesta.fecha ?? fechaEscrita }}
                 textoDelBoton="Aceptar con estos cambios"
                 textoEnviando="Anotando…"
                 alEnviar={aceptarEditada}

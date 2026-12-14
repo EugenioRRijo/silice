@@ -1,28 +1,29 @@
 // Lógica pura de «Leer cotización» (capacidad A, T10; ficha en docs/planes/2026-12-13-ficha-leer-cotizacion.md). Sin React.
-// Los textos que la pantalla le dice a la persona (por qué no hay lectura con IA, qué unidad trae cada lado, a dónde va el
+// Los textos que la pantalla le dice a la persona (por qué no hay lectura automática, qué unidad trae cada lado, a dónde va el
 // documento) y el resaltado del precio dentro del fragmento citado. Ningún monto se calcula aquí: los precios llegan de la
 // API como texto con punto y el resaltado solo compara texto (nunca pasa por Number).
 import type { CategoriaSinLectura, CotizacionDisponible, FormatoLeido } from "../../api/cotizaciones";
+import { monedaDe } from "../../comun/monedas";
+import type { Moneda } from "../../comun/monedas";
 import { plano } from "../../comun/normalizar";
 import { unidadEscrita } from "../../comun/unidades";
 import { leerCifra } from "../../indicadores/cifraEscrita";
 import { DECIMAL, formatoEsVe } from "../../indicadores/formatoEsVe";
 
-// --- Por qué no hay lectura con IA ----------------------------------------------------------------------------------------
+// --- Por qué no hay lectura automática ---------------------------------------------------------------------------------------
 
-const TECLEAR = "Puede teclear la observación: el estudio de mercado funciona igual.";
+const TECLEAR = "Teclee la observación.";
 
-// Una causa por categoría de la API (`CategoriaSinLectura`), dicha en llano y sin jerga del proyecto, y siempre con la salida:
-// teclear. Con la decisión de la empresa de no enviar cotizaciones fuera del equipo y sin un modelo local, hoy sale
+// Una causa por categoría de la API (`CategoriaSinLectura`), dicha en llano, sin «IA», sin «modelo» y sin jerga del proyecto, y
+// siempre con la salida: teclear. Con la decisión de la empresa de no enviar cotizaciones fuera del equipo, hoy sale
 // «no_autorizado».
 const SIN_LECTURA: Record<CategoriaSinLectura, string> = {
-  apagado: "La lectura con IA está apagada en esta instalación; la enciende el administrador.",
-  no_autorizado:
-    "La empresa no autorizó que sus cotizaciones salgan de este equipo, y aquí no hay un modelo local que las lea.",
-  sin_conexion: "No hay conexión con el servicio de lectura.",
-  tope_mensual: "Se alcanzó el tope de gasto del mes para la lectura con IA.",
-  clave_invalida: "La clave del servicio de lectura no es válida; el administrador debe revisarla.",
-  otro: "La lectura con IA no está disponible por ahora.",
+  apagado: "La lectura de cotizaciones está apagada en esta instalación; la enciende el administrador.",
+  no_autorizado: "La empresa no autorizó enviar sus cotizaciones fuera de este equipo, y Sílice todavía no puede leerlas aquí.",
+  sin_conexion: "No hay conexión con el servicio que lee las cotizaciones.",
+  tope_mensual: "Se alcanzó el tope de gasto del mes para leer cotizaciones.",
+  clave_invalida: "La clave del servicio que lee las cotizaciones no es válida; el administrador debe revisarla.",
+  otro: "Sílice no puede leer cotizaciones por ahora.",
   tope_de_tiempo: "La lectura tardó más de lo permitido.",
 };
 
@@ -125,6 +126,20 @@ export function resaltarPrecio(fragmento: string, precio: string): Segmento[] {
   }
   agregar(fragmento.slice(desde), false);
   return segmentos;
+}
+
+// --- La moneda que dice el texto de una línea ----------------------------------------------------------------------------------
+
+const DICE_DOLARES = /\$|\busd\b|\bdolar(?:es)?\b/;
+const DICE_BOLIVARES = /\bbs\b|\bbolivar(?:es)?\b/;
+
+// La moneda que nombran los textos de una línea que Sílice no pudo usar (lo que escribió el precio y el fragmento citado), o
+// `undefined`: sin ninguna moneda dicha, o con las dos (no se adivina). Para que el formulario de teclear arranque en la moneda
+// de la cotización y no en una supuesta (supuesto S3, resuelto el 2026-12-13). Solo compara texto: no convierte nada.
+export function monedaLeida(...textos: (string | null)[]): Moneda | undefined {
+  const dicho = textos.map((t) => plano(t ?? "")).join(" ");
+  const monedas = [DICE_DOLARES.test(dicho) ? "USD" : null, DICE_BOLIVARES.test(dicho) ? "Bs" : null].filter((m) => m !== null);
+  return monedas.length === 1 ? monedaDe(monedas[0]) : undefined;
 }
 
 // --- Textos cortos -------------------------------------------------------------------------------------------------------

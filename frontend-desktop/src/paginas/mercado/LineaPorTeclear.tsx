@@ -8,6 +8,7 @@ import { FormularioDeObservacion } from "./FormularioDeObservacion";
 import type { ValoresDeObservacion } from "./FormularioDeObservacion";
 import { Cita } from "./LineaPropuesta";
 import type { InsumoAnotado } from "./LineaPropuesta";
+import { monedaLeida } from "./logicaCotizacion";
 
 interface Props {
   // «rechazada» (la rechazó el validador) o «ilegible» («precio a convenir»): ninguna es una propuesta, las dos se teclean.
@@ -25,7 +26,9 @@ interface Props {
 
 // Una línea que Sílice no pudo usar, con su motivo y su fragmento, y «Teclear esta línea»: abre el mismo formulario de «Anotar una
 // observación» (una sola puerta, §3.9) con lo leído ya escrito, y la anota por `/v1/mercado/observaciones`, como si se hubiera
-// tecleado desde el estudio. La moneda arranca en bolívares: estas líneas no traen moneda (supuesto S3 de la ficha).
+// tecleado desde el estudio. La moneda arranca en la que dicen el precio o el fragmento (si dicen una sola); si no, queda sin
+// elegir y es obligatoria: estas líneas no traen moneda y suponer bolívares anotaría «USD 12» como 12 Bs (supuesto S3, resuelto
+// el 2026-12-13).
 export function LineaPorTeclear({ clase, n, insumo, fragmento, motivo, precioEscrito, buscar, alVerEstudio, alAnotar }: Props) {
   const nombre = `Línea ${clase} ${n}`;
   const id = `leer-${clase}-${n}`;
@@ -86,7 +89,8 @@ export function LineaPorTeclear({ clase, n, insumo, fragmento, motivo, precioEsc
                 lado="compra"
                 nombre={{ texto: `Teclear la ${nombre.toLowerCase()}` }}
                 conFuente
-                inicial={{ tipo: "cotizacion", precio: precioInicial }}
+                inicial={{ tipo: "cotizacion", precio: precioInicial, moneda: monedaLeida(precioEscrito, fragmento) }}
+                monedaPorElegir
                 textoDelBoton="Anotar observación"
                 textoEnviando="Anotando…"
                 alEnviar={anotar}

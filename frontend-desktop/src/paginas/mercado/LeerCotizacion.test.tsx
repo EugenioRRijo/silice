@@ -153,6 +153,8 @@ function conUnidadKg() {
 }
 
 const PIDE_CONFIRMAR = "Entiendo que el precio entra sin convertir";
+// La fecha que se escribe en la línea cuando la cotización no la trae (la de «Editar» se llama «Fecha»).
+const FECHA_DE_LA_LINEA = /^Fecha de la cotización/;
 
 async function elegirInsumo(u: Usuario, n: number, busqueda: string, opcion: RegExp) {
   await u.type(screen.getByRole("combobox", { name: `Su insumo para la línea ${n}` }), busqueda);
@@ -406,10 +408,12 @@ describe("Leer cotización", () => {
       montar();
       await pegarYLeer(u);
       await screen.findByRole("heading", { level: 3, name: "Líneas leídas" });
-      expect(within(linea(1)).queryByRole("status")).toBeNull();
+      // (el buscador del insumo trae su propia región viva: se mira el párrafo de unidades, no toda la línea)
+      const antes = within(linea(1)).getByText(/Unidad de la cotización: saco/);
+      expect(antes.closest("p")).not.toHaveAttribute("role");
       await elegirInsumo(u, 1, "cemento", /Cemento gris ficticio/);
-      await within(linea(1)).findByText(/igual en la cotización y en su insumo/);
-      expect(within(linea(1)).queryByRole("status")).toBeNull();
+      const despues = await within(linea(1)).findByText(/igual en la cotización y en su insumo/);
+      expect(despues.closest("p")).not.toHaveAttribute("role");
     });
 
     test("con la misma unidad no hay advertencia", async () => {
@@ -527,7 +531,7 @@ describe("Leer cotización", () => {
         montar();
         await pegarYLeer(u);
         await screen.findByRole("heading", { level: 3, name: "Líneas leídas" });
-        const campo = within(linea(1)).getByLabelText("Fecha de la cotización");
+        const campo = within(linea(1)).getByLabelText(FECHA_DE_LA_LINEA);
         expect(campo).toHaveValue("");
         expect(campo).toHaveAttribute("aria-required", "true");
         expect(within(linea(1)).getByText(/La cotización no trae fecha/)).toBeInTheDocument();
@@ -541,7 +545,7 @@ describe("Leer cotización", () => {
         await screen.findByRole("heading", { level: 3, name: "Líneas leídas" });
         await elegirInsumo(u, 1, "cemento", /Cemento gris ficticio/);
         await u.click(within(linea(1)).getByRole("button", { name: /^Aceptar/ }));
-        const campo = within(linea(1)).getByLabelText("Fecha de la cotización");
+        const campo = within(linea(1)).getByLabelText(FECHA_DE_LA_LINEA);
         expect(within(linea(1)).getByText("Escriba la fecha de la cotización.")).toBeInTheDocument();
         expect(campo).toHaveFocus();
         expect(campo).toHaveAttribute("aria-invalid", "true");
@@ -554,7 +558,7 @@ describe("Leer cotización", () => {
         await pegarYLeer(u);
         await screen.findByRole("heading", { level: 3, name: "Líneas leídas" });
         await elegirInsumo(u, 1, "cemento", /Cemento gris ficticio/);
-        await u.type(within(linea(1)).getByLabelText("Fecha de la cotización"), "2026-12-09");
+        await u.type(within(linea(1)).getByLabelText(FECHA_DE_LA_LINEA), "2026-12-09");
         await u.click(within(linea(1)).getByRole("button", { name: /^Aceptar/ }));
         await within(linea(1)).findByText(/Observación n\.º 3 anotada/);
         expect((llamadas("POST", /P1\/aceptar$/)[0]!.cuerpo as { fecha: string }).fecha).toBe("2026-12-09");
@@ -571,7 +575,7 @@ describe("Leer cotización", () => {
         const fecha = within(linea(1)).getByLabelText("Fecha");
         expect(fecha).toHaveValue("");
         // La fecha vive en un solo campo a la vez: el de la línea se pliega mientras «Editar» está abierto.
-        expect(within(linea(1)).queryByLabelText("Fecha de la cotización")).toBeNull();
+        expect(within(linea(1)).queryByLabelText(FECHA_DE_LA_LINEA)).toBeNull();
         await u.click(within(linea(1)).getByRole("button", { name: "Aceptar con estos cambios" }));
         expect(await within(linea(1)).findByText("Escriba la fecha en que vio el precio.")).toBeInTheDocument();
         expect(fecha).toHaveFocus();

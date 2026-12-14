@@ -626,7 +626,7 @@ export const AYUDA_DE_PANTALLAS: Readonly<Record<string, AyudaDePantalla>> = {
     titulo: "Estudio de mercado",
     parrafos: [
       "Anote los precios que ve en el mercado y compárelos: «Lo que compramos» es para los insumos y «Lo que cobramos», para las partidas. Sílice propone un precio y usted decide si lo usa.",
-      "«Leer cotización» propone un precio por cada línea de una cotización que usted pega o sube: usted elige el insumo de cada línea y decide si la anota. Si no hay lectura con IA, la pantalla lo dice y deja teclear la observación.",
+      "«Leer cotización» propone un precio por cada línea de una cotización que usted pega o sube: usted elige el insumo de cada línea y decide si la anota. Si Sílice no puede leerla, la pantalla lo dice y deja teclear la observación.",
       "«Histórico de precios» muestra los cambios de precio registrados y «Cotizaciones de la obra», los precios de proveedor que valen solo para esta obra.",
     ],
     guia: "precios",

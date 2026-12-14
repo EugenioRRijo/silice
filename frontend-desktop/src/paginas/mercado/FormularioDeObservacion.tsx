@@ -12,6 +12,9 @@ import { useAplicacion } from "../../shell/contexto";
 import { useFormularioSucio } from "../../shell/sucio";
 import { FUENTES, describirError, fuenteInicial, hoyIso } from "./logica";
 
+const FALTA_LA_FECHA = "Escriba la fecha en que vio el precio.";
+const FALTA_LA_MONEDA = "Elija la moneda del precio.";
+
 // Lo que la persona escribe al anotar un precio visto en el mercado. El precio queda como lo escribió (lo interpreta el
 // servidor con `aplicacion/cifras.py`); antes se revisa con la misma regla para decir el error en el campo.
 export interface ValoresDeObservacion {
@@ -34,6 +37,9 @@ interface Props {
   // cotización y la pone el servidor.
   conFuente: boolean;
   inicial?: Partial<ValoresDeObservacion>;
+  // La moneda arranca sin elegir (y es obligatoria) cuando ni `inicial` ni la de la carpeta la traen: para una línea de una
+  // cotización que no dice en qué moneda está, donde suponer bolívares anotaría «USD 12» como 12 Bs (supuesto S3 de la ficha).
+  monedaPorElegir?: boolean;
   textoDelBoton: string;
   textoEnviando: string;
   // Entrega lo escrito y devuelve lo que se le dice a la persona al terminar, o `null` si quien llama ya lo dijo por su cuenta
@@ -49,7 +55,7 @@ interface Props {
 }
 
 // El formulario de «Anotar una observación» (RF-230): un precio visto en el mercado, en Bs o en USD. La moneda arranca en la de
-// la carpeta y se elige a la vista (dos opciones: botones de opción); en la otra, dice que entra convertida con la tasa del
+// la carpeta (o sin elegir, con `monedaPorElegir`) y se elige a la vista (dos opciones: botones de opción); en la otra, dice que entra convertida con la tasa del
 // BCV de su día (la cuenta la hace el servidor). Tras anotar, la moneda elegida se queda: la siguiente cotización suele venir en
 // la misma. Los demás errores de la API (fuente vacía, fecha futura, precio no positivo) se dicen con su mensaje tal cual.
 // Es UNA sola puerta de entrada (diseño de la capacidad A, §3.9): la usan «Anotar una observación» del estudio y, con lo leído
@@ -61,6 +67,7 @@ export function FormularioDeObservacion({
   moneda,
   conFuente,
   inicial,
+  monedaPorElegir = false,
   textoDelBoton,
   textoEnviando,
   alEnviar,
@@ -74,8 +81,12 @@ export function FormularioDeObservacion({
   const [fuente, setFuente] = useState(inicial?.fuente ?? "");
   const [fecha, setFecha] = useState(inicial?.fecha ?? hoyIso());
   const [precio, setPrecio] = useState(inicial?.precio ?? "");
-  const [monedaDelPrecio, setMonedaDelPrecio] = useState<Moneda>(() => inicial?.moneda ?? monedaDe(moneda) ?? MONEDAS[0]);
+  const [monedaDelPrecio, setMonedaDelPrecio] = useState<Moneda | null>(
+    () => inicial?.moneda ?? monedaDe(moneda) ?? (monedaPorElegir ? null : MONEDAS[0]),
+  );
   const [nota, setNota] = useState(inicial?.nota ?? "");
+  const [errorDeLaFecha, setErrorDeLaFecha] = useState<string | null>(null);
+  const [errorDeLaMoneda, setErrorDeLaMoneda] = useState<string | null>(null);
   const [errorDelPrecio, setErrorDelPrecio] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [hecho, setHecho] = useState<string | null>(null);
@@ -95,12 +106,19 @@ export function FormularioDeObservacion({
 
   async function anotar(evento: FormEvent) {
     evento.preventDefault();
+    // Mientras envía, el botón sigue a la vista con aria-disabled y no se vuelve a enviar.
+    if (enviando) return;
     setError(null);
     setHecho(null);
+    // Se dice todo lo que falta y el foco va al primer campo con error, en el orden en que se ven: fecha, moneda y precio.
     const lectura = leerCifra(precio);
-    if ("error" in lectura) {
-      setErrorDelPrecio(lectura.error);
-      document.getElementById(`${id}-precio`)?.focus();
+    const faltaLaFecha = fecha.trim() === "";
+    setErrorDeLaFecha(faltaLaFecha ? FALTA_LA_FECHA : null);
+    setErrorDeLaMoneda(monedaDelPrecio === null ? FALTA_LA_MONEDA : null);
+    setErrorDelPrecio("error" in lectura ? lectura.error : null);
+    if (faltaLaFecha || monedaDelPrecio === null || "error" in lectura) {
+      const primero = faltaLaFecha ? "fecha" : monedaDelPrecio === null ? `moneda-${MONEDAS[0]}` : "precio";
+      document.getElementById(`${id}-${primero}`)?.focus();
       return;
     }
     setEnviando(true);
@@ -154,20 +172,33 @@ export function FormularioDeObservacion({
           type="date"
           max={hoyIso()}
           value={fecha}
-          onChange={(e) => setFecha(e.target.value)}
+          invalid={errorDeLaFecha !== null}
+          invalidText={errorDeLaFecha ?? ""}
+          {...describirError(`${id}-fecha`, errorDeLaFecha !== null)}
+          onChange={(e) => {
+            setFecha(e.target.value);
+            setErrorDeLaFecha(null);
+          }}
         />
         <RadioButtonGroup
           name={`${id}-moneda`}
           legendText="Moneda del precio"
-          valueSelected={monedaDelPrecio}
+          valueSelected={monedaDelPrecio ?? ""}
+          invalid={errorDeLaMoneda !== null}
+          invalidText={errorDeLaMoneda ?? ""}
           helperText={
-            moneda === undefined
-              ? "Si no es la moneda de su carpeta, entra en las cifras convertido con la tasa del BCV del día de la observación."
-              : monedaDelPrecio === moneda
-                ? undefined
-                : `Entra en las cifras convertido a ${moneda} con la tasa del BCV del día de la observación.`
+            monedaDelPrecio === null
+              ? "No se sabe en qué moneda está el precio: elíjala."
+              : moneda === undefined
+                ? "Si no es la moneda de su carpeta, entra en las cifras convertido con la tasa del BCV del día de la observación."
+                : monedaDelPrecio === moneda
+                  ? undefined
+                  : `Entra en las cifras convertido a ${moneda} con la tasa del BCV del día de la observación.`
           }
-          onChange={(valor) => setMonedaDelPrecio((actual) => monedaDe(valor) ?? actual)}
+          onChange={(valor) => {
+            setMonedaDelPrecio((actual) => monedaDe(valor) ?? actual);
+            setErrorDeLaMoneda(null);
+          }}
         >
           {MONEDAS.map((m) => (
             <RadioButton key={m} id={`${id}-moneda-${m}`} labelText={rotuloDeMoneda(m)} value={m} />
@@ -175,7 +206,7 @@ export function FormularioDeObservacion({
         </RadioButtonGroup>
         <CampoTexto
           id={`${id}-precio`}
-          labelText={`Precio (${monedaDelPrecio})`}
+          labelText={monedaDelPrecio === null ? "Precio" : `Precio (${monedaDelPrecio})`}
           helperText={AYUDA_CIFRAS}
           size="md"
           inputMode="decimal"
@@ -199,7 +230,7 @@ export function FormularioDeObservacion({
           onChange={(e) => setNota(e.target.value)}
         />
         <div className="silice-mercado__ancho silice-mercado__botones">
-          <Button type="submit" kind="secondary" size="md" disabled={enviando}>
+          <Button type="submit" kind="secondary" size="md" aria-disabled={enviando ? "true" : undefined}>
             {enviando ? textoEnviando : textoDelBoton}
           </Button>
           {alCancelar && (
