@@ -4,6 +4,7 @@ import {
   explicacionDeUnidades,
   extensionesDe,
   formatosEscritos,
+  monedaLeida,
   resaltarPrecio,
   textoDeLaEntrada,
   textoSinLectura,
@@ -12,32 +13,67 @@ import {
 // «Leer cotización» (capacidad A, T10). Lógica pura, sin React. Oráculos escritos a mano; cotizaciones y proveedores
 // ficticios. Ningún monto se calcula: el resaltado compara texto, y el precio que se envía es el que dijo la API.
 
-describe("el texto de por qué no hay lectura con IA", () => {
+describe("el texto de por qué no hay lectura automática", () => {
   test("cada categoría dice su causa en llano y manda a teclear", () => {
     const esperado: [Parameters<typeof textoSinLectura>[0], RegExp][] = [
       ["apagado", /apagada.*administrador/],
-      ["no_autorizado", /no autorizó que sus cotizaciones salgan de este equipo/],
+      ["no_autorizado", /no autorizó enviar sus cotizaciones fuera de este equipo/],
       ["sin_conexion", /no hay conexión/i],
       ["tope_mensual", /tope de gasto del mes/],
       ["clave_invalida", /clave.*no es válida/],
       ["tope_de_tiempo", /tardó más de lo permitido/],
-      ["otro", /no está disponible/],
+      ["otro", /no puede leer cotizaciones/],
     ];
     for (const [categoria, patron] of esperado) {
       const texto = textoSinLectura(categoria);
       expect(texto, categoria ?? "").toMatch(patron);
-      expect(texto, categoria ?? "").toMatch(/teclear la observación/i);
+      expect(texto, categoria ?? "").toMatch(/teclee la observación/i);
     }
+  });
+
+  test("la causa de la empresa dice lo que pasa sin jerga (H5)", () => {
+    expect(textoSinLectura("no_autorizado")).toBe(
+      "La empresa no autorizó enviar sus cotizaciones fuera de este equipo, y Sílice todavía no puede leerlas aquí. Teclee la observación.",
+    );
   });
 
   test("sin categoría conocida da el texto general, nunca vacío", () => {
-    expect(textoSinLectura(null)).toMatch(/no está disponible/);
+    expect(textoSinLectura(null)).toMatch(/no puede leer cotizaciones/);
   });
 
-  test("no usa jerga del proyecto («D2», «proveedor») ni tutea", () => {
-    for (const c of ["apagado", "no_autorizado", "sin_conexion", "tope_mensual", "clave_invalida", "otro", "tope_de_tiempo"] as const) {
-      expect(textoSinLectura(c)).not.toMatch(/\bD2\b|\bproveedor\b|\btu\b|\bpuedes\b/i);
+  test("no usa jerga del proyecto («D2», «proveedor», «IA», «modelo») ni tutea", () => {
+    for (const c of ["apagado", "no_autorizado", "sin_conexion", "tope_mensual", "clave_invalida", "otro", "tope_de_tiempo", null] as const) {
+      expect(textoSinLectura(c)).not.toMatch(/\bD2\b|\bproveedor\b|\bIA\b|\bmodelo\b|\btu\b|\bpuedes\b/i);
     }
+  });
+});
+
+describe("la moneda que dice el texto de una línea rechazada (S3)", () => {
+  test("reconoce la sigla, el símbolo y el nombre de cada moneda", () => {
+    expect(monedaLeida("USD 12")).toBe("USD");
+    expect(monedaLeida("US$ 5,50")).toBe("USD");
+    expect(monedaLeida("$ 12,50")).toBe("USD");
+    expect(monedaLeida("12 dólares")).toBe("USD");
+    expect(monedaLeida("Bs. 1.200,00")).toBe("Bs");
+    expect(monedaLeida("Bs 12")).toBe("Bs");
+    expect(monedaLeida("1.200 bolívares")).toBe("Bs");
+  });
+
+  test("sin moneda dicha, o con las dos, no adivina", () => {
+    expect(monedaLeida("12,50")).toBeUndefined();
+    expect(monedaLeida(null, null)).toBeUndefined();
+    expect(monedaLeida("Bs 1.200 (USD 30)")).toBeUndefined();
+    expect(monedaLeida("12,50", "Mezcladora: precio a convenir")).toBeUndefined();
+  });
+
+  test("junta varios textos y vale si todos coinciden en una sola moneda", () => {
+    expect(monedaLeida("12,50", "Cabilla 1/2 a USD 12 c/u")).toBe("USD");
+    expect(monedaLeida("Bs 12", "Cabilla a Bs 12")).toBe("Bs");
+    expect(monedaLeida("USD 12", "Cabilla a Bs 400")).toBeUndefined();
+  });
+
+  test("no confunde una palabra que solo contiene las letras (\"absoluto\", \"ibs\")", () => {
+    expect(monedaLeida("precio absoluto 12")).toBeUndefined();
   });
 });
 

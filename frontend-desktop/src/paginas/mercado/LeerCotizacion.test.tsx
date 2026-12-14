@@ -11,7 +11,7 @@ import { hoyIso } from "./logica";
 
 // «Leer cotización» (capacidad A, T10; ficha: docs/planes/2026-12-13-ficha-leer-cotizacion.md). Las respuestas son las del
 // contrato de T9 (`api/rutas/cotizaciones.py`: precios como texto con punto), simuladas; proveedores, insumos y cifras
-// ficticios, con oráculos escritos a mano. Con D2 = «No» la lectura con IA no tiene proveedor: el camino real es teclear.
+// ficticios, con oráculos escritos a mano. Con D2 = «No» la lectura automática no tiene proveedor: el camino real es teclear.
 
 function json(cuerpo: unknown, estado = 200): Response {
   return new Response(JSON.stringify(cuerpo), { status: estado, headers: { "Content-Type": "application/json" } });
@@ -63,7 +63,8 @@ function propuesta(id: string, extra: Record<string, unknown> = {}) {
     id,
     estado: "pendiente",
     insumo: "Cemento gris 42,5 kg",
-    unidad: "kg",
+    // Por omisión coincide con la unidad del insumo CEM-GRIS («saco»); los casos de otra unidad usan `conUnidadKg()`.
+    unidad: "saco",
     precio: "1250.00",
     moneda: "Bs",
     tasa_declarada: null,
@@ -146,6 +147,13 @@ async function pegarYLeer(u: Usuario, texto = "Cemento gris 42,5 kg: Bs 1.250,00
 
 const linea = (n: number) => screen.getByRole("listitem", { name: new RegExp(`^Línea ${n}:`) });
 
+// La cotización dice «kg» y el insumo CEM-GRIS se mide en «saco»: las dos unidades se conocen y no coinciden.
+function conUnidadKg() {
+  responder("POST", /^\/v1\/cotizaciones\/lecturas$/, () => json(lectura({ propuestas: [propuesta("P1", { unidad: "kg" })] }), 201));
+}
+
+const PIDE_CONFIRMAR = "Entiendo que el precio entra sin convertir";
+
 async function elegirInsumo(u: Usuario, n: number, busqueda: string, opcion: RegExp) {
   await u.type(screen.getByRole("combobox", { name: `Su insumo para la línea ${n}` }), busqueda);
   await u.click(await screen.findByRole("option", { name: opcion }));
@@ -173,13 +181,15 @@ describe("Leer cotización", () => {
     vi.unstubAllGlobals();
   });
 
-  describe("sin lectura con IA (D2 = «No»): se explica y se puede teclear", () => {
+  describe("sin lectura automática (D2 = «No»): se explica y se puede teclear", () => {
     beforeEach(() => responder("GET", /^\/v1\/cotizaciones\/lectura\/disponible$/, () => json(SIN_IA)));
 
     test("el botón dice por qué no lee y «Teclear la observación» lleva a teclear", async () => {
       const u = userEvent.setup();
       const { alTeclear } = montar();
-      await screen.findByText(/La empresa no autorizó que sus cotizaciones salgan de este equipo/);
+      await screen.findByText(
+        "La empresa no autorizó enviar sus cotizaciones fuera de este equipo, y Sílice todavía no puede leerlas aquí. Teclee la observación.",
+      );
       const leer = screen.getByRole("button", { name: "Leer la cotización" });
       expect(leer).toHaveAttribute("aria-disabled", "true");
       await u.click(leer);
@@ -200,7 +210,7 @@ describe("Leer cotización", () => {
     test("la causa cambia según la categoría (asistente apagado)", async () => {
       responder("GET", /^\/v1\/cotizaciones\/lectura\/disponible$/, () => json({ ...SIN_IA, categoria: "apagado" }));
       montar();
-      expect(await screen.findByText(/La lectura con IA está apagada/)).toBeInTheDocument();
+      expect(await screen.findByText(/La lectura de cotizaciones está apagada/)).toBeInTheDocument();
     });
 
     test("solo hay un botón principal: «Teclear la observación»", async () => {
@@ -214,7 +224,7 @@ describe("Leer cotización", () => {
   test("mientras pregunta si hay lectura, lo dice sin pintar nada que falle", async () => {
     responder("GET", /^\/v1\/cotizaciones\/lectura\/disponible$/, () => new Promise<Response>(() => {}) as unknown as Response);
     montar();
-    expect(await screen.findByText("Revisando si hay lectura con IA…")).toBeInTheDocument();
+    expect(await screen.findByText("Revisando si Sílice puede leer cotizaciones…")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Texto de la cotización" })).toBeNull();
   });
 
@@ -376,6 +386,7 @@ describe("Leer cotización", () => {
 
   describe("la unidad del insumo junto a la de la propuesta", () => {
     test("antes de elegir dice la de la cotización; al elegir uno con otra unidad, avisa que entra sin convertir", async () => {
+      conUnidadKg();
       const u = userEvent.setup();
       montar();
       await pegarYLeer(u);
@@ -385,9 +396,20 @@ describe("Leer cotización", () => {
       const aviso = await within(linea(1)).findByText(
         "La cotización dice «kg» y su insumo se mide en «saco»: el precio entra sin convertir. Revise antes de aceptar.",
       );
-      // El color no va solo: el aviso tiene el ícono con su nombre y vive en una región que se anuncia.
+      // El color no va solo: el aviso tiene el ícono con su nombre y, como cambia al elegir, vive en una región que se anuncia.
       expect(aviso.closest("[role='status']")).not.toBeNull();
       expect(within(linea(1)).getByText("Advertencia:")).toBeInTheDocument();
+    });
+
+    test("sin advertencia el párrafo de unidades no es una región viva: nada se anuncia dos veces (H4)", async () => {
+      const u = userEvent.setup();
+      montar();
+      await pegarYLeer(u);
+      await screen.findByRole("heading", { level: 3, name: "Líneas leídas" });
+      expect(within(linea(1)).queryByRole("status")).toBeNull();
+      await elegirInsumo(u, 1, "cemento", /Cemento gris ficticio/);
+      await within(linea(1)).findByText(/igual en la cotización y en su insumo/);
+      expect(within(linea(1)).queryByRole("status")).toBeNull();
     });
 
     test("con la misma unidad no hay advertencia", async () => {
@@ -400,7 +422,9 @@ describe("Leer cotización", () => {
       expect(within(linea(2)).queryByText("Advertencia:")).toBeNull();
     });
 
-    test("la advertencia no bloquea: se acepta y la unidad se envía sin convertir (el precio es el leído)", async () => {
+    // H1 (a), supuesto S2 resuelto el 2026-12-13: con otra unidad, «Aceptar» no anota a ciegas; pide confirmar en la misma línea.
+    test("con otra unidad «Aceptar» no anota: pide confirmar en la línea, con el foco, y solo al confirmar envía el precio leído", async () => {
+      conUnidadKg();
       responder("POST", /\/aceptar$/, () => json({ observacion_id: 8, estado: "aceptada", aviso_de_tasa: null }, 201));
       const u = userEvent.setup();
       montar();
@@ -408,8 +432,58 @@ describe("Leer cotización", () => {
       await screen.findByRole("heading", { level: 3, name: "Líneas leídas" });
       await elegirInsumo(u, 1, "cemento", /Cemento gris ficticio/);
       await u.click(within(linea(1)).getByRole("button", { name: /^Aceptar/ }));
+      const confirmar = within(linea(1)).getByRole("button", { name: PIDE_CONFIRMAR });
+      expect(confirmar).toHaveFocus();
+      expect(confirmar).toHaveAccessibleDescription(/el precio entra sin convertir/);
+      expect(llamadas("POST", /aceptar$/)).toHaveLength(0);
+      await u.click(confirmar);
       await within(linea(1)).findByText(/Observación n\.º 8 anotada/);
+      expect(llamadas("POST", /aceptar$/)).toHaveLength(1);
       expect((llamadas("POST", /aceptar$/)[0]!.cuerpo as { precio: string }).precio).toBe("1.250,00");
+    });
+
+    test("cancelar la confirmación no envía nada y devuelve el foco a «Aceptar»", async () => {
+      conUnidadKg();
+      const u = userEvent.setup();
+      montar();
+      await pegarYLeer(u);
+      await screen.findByRole("heading", { level: 3, name: "Líneas leídas" });
+      await elegirInsumo(u, 1, "cemento", /Cemento gris ficticio/);
+      const aceptar = within(linea(1)).getByRole("button", { name: /^Aceptar/ });
+      await u.click(aceptar);
+      await u.click(within(linea(1)).getByRole("button", { name: "Cancelar" }));
+      expect(within(linea(1)).queryByRole("button", { name: PIDE_CONFIRMAR })).toBeNull();
+      expect(aceptar).toHaveFocus();
+      expect(llamadas("POST", /aceptar$/)).toHaveLength(0);
+    });
+
+    test("si se cambia el insumo, la confirmación se retira: lo confirmado era para el otro insumo", async () => {
+      const u = userEvent.setup();
+      montar();
+      await pegarYLeer(u);
+      await screen.findByRole("heading", { level: 3, name: "Líneas leídas" });
+      // La cotización dice «saco»; la arena se mide en «m³».
+      await elegirInsumo(u, 1, "arena", /Arena lavada ficticia/);
+      await u.click(within(linea(1)).getByRole("button", { name: /^Aceptar/ }));
+      within(linea(1)).getByRole("button", { name: PIDE_CONFIRMAR });
+      const campo = screen.getByRole("combobox", { name: "Su insumo para la línea 1" });
+      await u.clear(campo);
+      await u.type(campo, "cemento");
+      await u.click(await screen.findByRole("option", { name: /Cemento gris ficticio/ }));
+      expect(within(linea(1)).queryByRole("button", { name: PIDE_CONFIRMAR })).toBeNull();
+      expect(llamadas("POST", /aceptar$/)).toHaveLength(0);
+    });
+
+    test("con la misma unidad no pide confirmar: «Aceptar» anota de una vez", async () => {
+      responder("POST", /\/aceptar$/, () => json({ observacion_id: 10, estado: "aceptada", aviso_de_tasa: null }, 201));
+      const u = userEvent.setup();
+      montar();
+      await pegarYLeer(u);
+      await screen.findByRole("heading", { level: 3, name: "Líneas leídas" });
+      await elegirInsumo(u, 1, "cemento", /Cemento gris ficticio/);
+      await u.click(within(linea(1)).getByRole("button", { name: /^Aceptar/ }));
+      await within(linea(1)).findByText(/Observación n\.º 10 anotada/);
+      expect(within(linea(1)).queryByRole("button", { name: PIDE_CONFIRMAR })).toBeNull();
     });
   });
 
@@ -439,20 +513,74 @@ describe("Leer cotización", () => {
       expect(alVerEstudio).toHaveBeenCalledWith({ codigo: "CEM-GRIS", descripcion: "Cemento gris ficticio, saco de 42,5 kg" });
     });
 
-    test("sin fecha en la cotización, se anota con la de hoy y la línea lo dice", async () => {
-      responder("POST", /^\/v1\/cotizaciones\/lecturas$/, () =>
-        json(lectura({ propuestas: [propuesta("P1", { fecha: null })], rechazos: [], ilegibles: [] }), 201),
-      );
-      responder("POST", /P1\/aceptar$/, () => json({ observacion_id: 3, estado: "aceptada", aviso_de_tasa: null }, 201));
-      const u = userEvent.setup();
-      montar();
-      await pegarYLeer(u);
-      await screen.findByRole("heading", { level: 3, name: "Líneas leídas" });
-      expect(within(linea(1)).getByText("La cotización no trae fecha: se anota con la de hoy.")).toBeInTheDocument();
-      await elegirInsumo(u, 1, "cemento", /Cemento gris ficticio/);
-      await u.click(within(linea(1)).getByRole("button", { name: /^Aceptar/ }));
-      await within(linea(1)).findByText(/Observación n\.º 3 anotada/);
-      expect((llamadas("POST", /P1\/aceptar$/)[0]!.cuerpo as { fecha: string }).fecha).toBe(hoyIso());
+    // H1 (b), supuesto S1 resuelto el 2026-12-13: sin fecha en la cotización no se inventa «hoy»: la persona la escribe.
+    describe("sin fecha en la cotización", () => {
+      beforeEach(() => {
+        responder("POST", /^\/v1\/cotizaciones\/lecturas$/, () =>
+          json(lectura({ propuestas: [propuesta("P1", { fecha: null })], rechazos: [], ilegibles: [] }), 201),
+        );
+        responder("POST", /P1\/aceptar$/, () => json({ observacion_id: 3, estado: "aceptada", aviso_de_tasa: null }, 201));
+      });
+
+      test("el campo de fecha está abierto en la línea (fuera de «Editar»), vacío y no con la de hoy", async () => {
+        const u = userEvent.setup();
+        montar();
+        await pegarYLeer(u);
+        await screen.findByRole("heading", { level: 3, name: "Líneas leídas" });
+        const campo = within(linea(1)).getByLabelText("Fecha de la cotización");
+        expect(campo).toHaveValue("");
+        expect(campo).toHaveAttribute("aria-required", "true");
+        expect(within(linea(1)).getByText(/La cotización no trae fecha/)).toBeInTheDocument();
+        expect(within(linea(1)).queryByRole("button", { name: "Aceptar con estos cambios" })).toBeNull();
+      });
+
+      test("sin fecha no se acepta: dice qué falta, lleva el foco al campo y no envía", async () => {
+        const u = userEvent.setup();
+        montar();
+        await pegarYLeer(u);
+        await screen.findByRole("heading", { level: 3, name: "Líneas leídas" });
+        await elegirInsumo(u, 1, "cemento", /Cemento gris ficticio/);
+        await u.click(within(linea(1)).getByRole("button", { name: /^Aceptar/ }));
+        const campo = within(linea(1)).getByLabelText("Fecha de la cotización");
+        expect(within(linea(1)).getByText("Escriba la fecha de la cotización.")).toBeInTheDocument();
+        expect(campo).toHaveFocus();
+        expect(campo).toHaveAttribute("aria-invalid", "true");
+        expect(llamadas("POST", /aceptar$/)).toHaveLength(0);
+      });
+
+      test("con la fecha escrita se acepta con esa fecha, nunca con la de hoy", async () => {
+        const u = userEvent.setup();
+        montar();
+        await pegarYLeer(u);
+        await screen.findByRole("heading", { level: 3, name: "Líneas leídas" });
+        await elegirInsumo(u, 1, "cemento", /Cemento gris ficticio/);
+        await u.type(within(linea(1)).getByLabelText("Fecha de la cotización"), "2026-12-09");
+        await u.click(within(linea(1)).getByRole("button", { name: /^Aceptar/ }));
+        await within(linea(1)).findByText(/Observación n\.º 3 anotada/);
+        expect((llamadas("POST", /P1\/aceptar$/)[0]!.cuerpo as { fecha: string }).fecha).toBe("2026-12-09");
+        expect(hoyIso()).not.toBe("2026-12-09");
+      });
+
+      test("«Editar» abre el formulario con la fecha vacía (o la ya escrita) y tampoco acepta sin fecha", async () => {
+        const u = userEvent.setup();
+        montar();
+        await pegarYLeer(u);
+        await screen.findByRole("heading", { level: 3, name: "Líneas leídas" });
+        await elegirInsumo(u, 1, "cemento", /Cemento gris ficticio/);
+        await u.click(within(linea(1)).getByRole("button", { name: /^Editar/ }));
+        const fecha = within(linea(1)).getByLabelText("Fecha");
+        expect(fecha).toHaveValue("");
+        // La fecha vive en un solo campo a la vez: el de la línea se pliega mientras «Editar» está abierto.
+        expect(within(linea(1)).queryByLabelText("Fecha de la cotización")).toBeNull();
+        await u.click(within(linea(1)).getByRole("button", { name: "Aceptar con estos cambios" }));
+        expect(await within(linea(1)).findByText("Escriba la fecha en que vio el precio.")).toBeInTheDocument();
+        expect(fecha).toHaveFocus();
+        expect(llamadas("POST", /aceptar$/)).toHaveLength(0);
+        await u.type(fecha, "2026-12-08");
+        await u.click(within(linea(1)).getByRole("button", { name: "Aceptar con estos cambios" }));
+        await within(linea(1)).findByText(/Observación n\.º 3 anotada/);
+        expect((llamadas("POST", /P1\/aceptar$/)[0]!.cuerpo as { fecha: string }).fecha).toBe("2026-12-08");
+      });
     });
 
     test("editar abre el formulario de teclear ya lleno (precio con coma) y envía lo cambiado como editada", async () => {
@@ -592,8 +720,9 @@ describe("Leer cotización", () => {
       await screen.findByRole("heading", { level: 3, name: "Líneas leídas" });
       const fila = within(screen.getByRole("listitem", { name: "Línea rechazada 1" }));
       await u.click(fila.getByRole("button", { name: "Teclear esta línea (rechazada 1)" }));
-      expect(fila.getByRole("textbox", { name: "Precio (Bs)" })).toHaveValue("12,50");
+      expect(fila.getByRole("textbox", { name: "Precio" })).toHaveValue("12,50");
       expect(fila.getByRole("combobox", { name: "De dónde sale" })).toHaveValue("cotizacion");
+      await u.click(fila.getByRole("radio", { name: "Bolívares (Bs)" }));
       await u.type(fila.getByRole("textbox", { name: "Fuente" }), "Ferretería Demo, C.A.");
       await u.type(fila.getByRole("combobox", { name: "Su insumo para la línea rechazada 1" }), "arena");
       await u.click(await screen.findByRole("option", { name: /Arena lavada ficticia/ }));
@@ -620,8 +749,9 @@ describe("Leer cotización", () => {
       await screen.findByRole("heading", { level: 3, name: "Líneas leídas" });
       const fila = within(screen.getByRole("listitem", { name: "Línea ilegible 1" }));
       await u.click(fila.getByRole("button", { name: "Teclear esta línea (ilegible 1)" }));
-      expect(fila.getByRole("textbox", { name: "Precio (Bs)" })).toHaveValue("");
-      await u.type(fila.getByRole("textbox", { name: "Precio (Bs)" }), "5,00");
+      expect(fila.getByRole("textbox", { name: "Precio" })).toHaveValue("");
+      await u.type(fila.getByRole("textbox", { name: "Precio" }), "5,00");
+      await u.click(fila.getByRole("radio", { name: "Bolívares (Bs)" }));
       await u.click(fila.getByRole("button", { name: "Anotar observación" }));
       expect(await fila.findByText("Elija el insumo de su carpeta para esta línea.")).toBeInTheDocument();
       expect(llamadas("POST", /observaciones$/)).toHaveLength(0);
@@ -636,6 +766,7 @@ describe("Leer cotización", () => {
       await screen.findByRole("heading", { level: 3, name: "Líneas leídas" });
       const fila = within(screen.getByRole("listitem", { name: "Línea rechazada 1" }));
       await u.click(fila.getByRole("button", { name: "Teclear esta línea (rechazada 1)" }));
+      await u.click(fila.getByRole("radio", { name: "Bolívares (Bs)" }));
       await u.type(fila.getByRole("textbox", { name: "Fuente" }), "Ferretería Demo, C.A.");
       await u.type(fila.getByRole("combobox", { name: "Su insumo para la línea rechazada 1" }), "arena");
       await u.click(await screen.findByRole("option", { name: /Arena lavada ficticia/ }));
@@ -643,6 +774,73 @@ describe("Leer cotización", () => {
       expect(await fila.findByText("La fecha no puede ser posterior a hoy.")).toBeInTheDocument();
       expect(fila.getByRole("textbox", { name: "Fuente" })).toHaveValue("Ferretería Demo, C.A.");
       expect(fila.getByRole("textbox", { name: "Precio (Bs)" })).toHaveValue("12,50");
+    });
+
+    // H1 (c), supuesto S3 resuelto el 2026-12-13: la línea rechazada no trae moneda y no se supone bolívares.
+    test("la moneda arranca sin elegir y es obligatoria: sin ella no se anota, dice qué falta y lleva el foco", async () => {
+      const u = userEvent.setup();
+      montar();
+      await pegarYLeer(u);
+      await screen.findByRole("heading", { level: 3, name: "Líneas leídas" });
+      const fila = within(screen.getByRole("listitem", { name: "Línea rechazada 1" }));
+      await u.click(fila.getByRole("button", { name: "Teclear esta línea (rechazada 1)" }));
+      expect(fila.getByRole("radio", { name: "Bolívares (Bs)" })).not.toBeChecked();
+      expect(fila.getByRole("radio", { name: "Dólares (USD)" })).not.toBeChecked();
+      await u.type(fila.getByRole("combobox", { name: "Su insumo para la línea rechazada 1" }), "arena");
+      await u.click(await screen.findByRole("option", { name: /Arena lavada ficticia/ }));
+      await u.click(fila.getByRole("button", { name: "Anotar observación" }));
+      expect(await fila.findByText("Elija la moneda del precio.")).toBeInTheDocument();
+      expect(fila.getByRole("radio", { name: "Bolívares (Bs)" })).toHaveFocus();
+      expect(llamadas("POST", /observaciones$/)).toHaveLength(0);
+      // Lo escrito se queda.
+      expect(fila.getByRole("textbox", { name: "Precio" })).toHaveValue("12,50");
+    });
+
+    test("una línea rechazada con «USD 12» arranca en dólares y no se anota como bolívares", async () => {
+      responder("POST", /^\/v1\/cotizaciones\/lecturas$/, () =>
+        json(
+          lectura({
+            propuestas: [],
+            rechazos: [{ insumo: "Cabilla", precio: "USD 12", fragmento: "Cabilla 1/2 a USD 12 c/u", causa: "precio_no_literal", motivo: "El precio no aparece tal cual." }],
+            ilegibles: [],
+          }),
+          201,
+        ),
+      );
+      responder("POST", /^\/v1\/mercado\/observaciones$/, () => json({ id: 40 }, 201));
+      const u = userEvent.setup();
+      montar();
+      await pegarYLeer(u);
+      const fila = within(await screen.findByRole("listitem", { name: "Línea rechazada 1" }));
+      await u.click(fila.getByRole("button", { name: "Teclear esta línea (rechazada 1)" }));
+      expect(fila.getByRole("radio", { name: "Dólares (USD)" })).toBeChecked();
+      expect(fila.getByRole("radio", { name: "Bolívares (Bs)" })).not.toBeChecked();
+      await u.type(fila.getByRole("textbox", { name: "Precio (USD)" }), "12");
+      await u.type(fila.getByRole("combobox", { name: "Su insumo para la línea rechazada 1" }), "arena");
+      await u.click(await screen.findByRole("option", { name: /Arena lavada ficticia/ }));
+      await u.click(fila.getByRole("button", { name: "Anotar observación" }));
+      await fila.findByText(/Observación n\.º 40 anotada/);
+      expect(llamadas("POST", /observaciones$/)[0]!.cuerpo).toMatchObject({ precio: "12", moneda: "USD" });
+    });
+
+    test("si el fragmento nombra las dos monedas no se adivina: queda sin elegir", async () => {
+      responder("POST", /^\/v1\/cotizaciones\/lecturas$/, () =>
+        json(
+          lectura({
+            propuestas: [],
+            rechazos: [{ insumo: "Cabilla", precio: null, fragmento: "Cabilla 1/2: Bs 1.200 (USD 30)", causa: "precio_no_literal", motivo: "Dos precios." }],
+            ilegibles: [],
+          }),
+          201,
+        ),
+      );
+      const u = userEvent.setup();
+      montar();
+      await pegarYLeer(u);
+      const fila = within(await screen.findByRole("listitem", { name: "Línea rechazada 1" }));
+      await u.click(fila.getByRole("button", { name: "Teclear esta línea (rechazada 1)" }));
+      expect(fila.getByRole("radio", { name: "Bolívares (Bs)" })).not.toBeChecked();
+      expect(fila.getByRole("radio", { name: "Dólares (USD)" })).not.toBeChecked();
     });
   });
 
@@ -869,6 +1067,153 @@ describe("Leer cotización", () => {
       const { alExpirar } = montar();
       await pegarYLeer(u);
       await waitFor(() => expect(alExpirar).toHaveBeenCalled());
+    });
+  });
+
+  // Correcciones de diseño de T10 (revisión de 2026-12-13): H2, H3, H4 y H5. H1 vive junto a su tema (unidad, fecha y moneda).
+  describe("correcciones de diseño (2026-12-13)", () => {
+    const pendiente = () => {
+      const pedido: { soltar: (r: Response) => void } = { soltar: () => {} };
+      const respuesta = () => new Promise<Response>((r) => (pedido.soltar = r)) as unknown as Response;
+      return { pedido, respuesta };
+    };
+
+    test("H2: el error de «Ver si ya terminó» se ve también con la lectura en pantalla", async () => {
+      responder("POST", /^\/v1\/cotizaciones\/lecturas$/, () =>
+        json(lectura({ estado: "en_curso", motivo: null, mensaje: "La lectura todavía no terminó.", propuestas: [], rechazos: [], ilegibles: [] }), 201),
+      );
+      responder("GET", /^\/v1\/cotizaciones\/lecturas\/9$/, () => json({ detail: "No se pudo consultar la lectura." }, 500));
+      const u = userEvent.setup();
+      montar();
+      await pegarYLeer(u);
+      const ver = await screen.findByRole("button", { name: "Ver si ya terminó" });
+      await u.click(ver);
+      expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo consultar la lectura.");
+      // La lectura sigue a la vista y el foco no se pierde: el botón sigue ahí para volver a intentarlo.
+      expect(screen.getByText("La lectura todavía no terminó.")).toBeInTheDocument();
+      expect(ver).toHaveFocus();
+      expect(ver).not.toHaveAttribute("aria-disabled", "true");
+    });
+
+    test("H3: mientras lee, «Leer la cotización» usa aria-disabled, conserva el foco y no se envía dos veces", async () => {
+      const { pedido, respuesta } = pendiente();
+      responder("POST", /^\/v1\/cotizaciones\/lecturas$/, respuesta);
+      const u = userEvent.setup();
+      montar();
+      await pegarYLeer(u);
+      const boton = await screen.findByRole("button", { name: "Leyendo…" });
+      expect(boton).toHaveAttribute("aria-disabled", "true");
+      expect(boton).not.toBeDisabled();
+      expect(boton).toHaveFocus();
+      await u.click(boton);
+      expect(llamadas("POST", /lecturas$/)).toHaveLength(1);
+      pedido.soltar(json(lectura(), 201));
+      await screen.findByRole("heading", { level: 3, name: "Líneas leídas" });
+    });
+
+    test("H3: mientras envía una línea, Aceptar, Editar y Rechazar usan aria-disabled, ignoran el clic y no sueltan el foco; un error devuelve el aviso con el foco en «Aceptar»", async () => {
+      const { pedido, respuesta } = pendiente();
+      responder("POST", /P2\/aceptar$/, respuesta);
+      responder("POST", /P2\/rechazar$/, () => json({ estado: "rechazada" }));
+      const u = userEvent.setup();
+      montar();
+      await pegarYLeer(u);
+      await screen.findByRole("heading", { level: 3, name: "Líneas leídas" });
+      await elegirInsumo(u, 2, "arena", /Arena lavada ficticia/);
+      const fila = within(linea(2));
+      const aceptar = fila.getByRole("button", { name: "Aceptar la línea 2" });
+      const editar = fila.getByRole("button", { name: "Editar la línea 2" });
+      const rechazar = fila.getByRole("button", { name: "Rechazar la línea 2" });
+      await u.click(aceptar);
+      for (const b of [aceptar, editar, rechazar]) {
+        expect(b).toHaveAttribute("aria-disabled", "true");
+        expect(b).not.toBeDisabled();
+      }
+      expect(aceptar).toHaveFocus();
+      await u.click(aceptar);
+      await u.click(rechazar);
+      await u.click(editar);
+      expect(llamadas("POST", /P2\/aceptar$/)).toHaveLength(1);
+      expect(llamadas("POST", /P2\/rechazar$/)).toHaveLength(0);
+      expect(editar).toHaveAttribute("aria-expanded", "false");
+      pedido.soltar(json({ detail: "El servidor falló." }, 500));
+      expect(await fila.findByText("El servidor falló.")).toBeInTheDocument();
+      expect(aceptar).toHaveFocus();
+      expect(aceptar).not.toHaveAttribute("aria-disabled", "true");
+    });
+
+    test("H3: tras confirmar la unidad y fallar el envío, el foco vuelve a «Aceptar» (el botón de confirmar ya no está)", async () => {
+      conUnidadKg();
+      responder("POST", /P1\/aceptar$/, () => json({ detail: "El servidor falló." }, 500));
+      const u = userEvent.setup();
+      montar();
+      await pegarYLeer(u);
+      await screen.findByRole("heading", { level: 3, name: "Líneas leídas" });
+      await elegirInsumo(u, 1, "cemento", /Cemento gris ficticio/);
+      const aceptar = within(linea(1)).getByRole("button", { name: /^Aceptar/ });
+      await u.click(aceptar);
+      await u.click(within(linea(1)).getByRole("button", { name: PIDE_CONFIRMAR }));
+      expect(await within(linea(1)).findByText("El servidor falló.")).toBeInTheDocument();
+      expect(aceptar).toHaveFocus();
+    });
+
+    test("H3: el botón de enviar de «Editar» tampoco se deshabilita mientras anota", async () => {
+      const { pedido, respuesta } = pendiente();
+      responder("POST", /P1\/aceptar$/, respuesta);
+      const u = userEvent.setup();
+      montar();
+      await pegarYLeer(u);
+      await screen.findByRole("heading", { level: 3, name: "Líneas leídas" });
+      await elegirInsumo(u, 1, "cemento", /Cemento gris ficticio/);
+      await u.click(within(linea(1)).getByRole("button", { name: /^Editar/ }));
+      const enviar = within(linea(1)).getByRole("button", { name: "Aceptar con estos cambios" });
+      await u.click(enviar);
+      const anotando = await within(linea(1)).findByRole("button", { name: "Anotando…" });
+      expect(anotando).toHaveAttribute("aria-disabled", "true");
+      expect(anotando).not.toBeDisabled();
+      await u.click(anotando);
+      expect(llamadas("POST", /P1\/aceptar$/)).toHaveLength(1);
+      pedido.soltar(json({ observacion_id: 2, estado: "editada", aviso_de_tasa: null }, 201));
+      await within(linea(1)).findByText(/Observación n\.º 2 anotada/);
+    });
+
+    test("H4: una lectura fallida lleva el foco al estado de la lectura, que sí existe aunque no haya líneas", async () => {
+      responder("POST", /^\/v1\/cotizaciones\/lecturas$/, () =>
+        json(lectura({ estado: "fallida", motivo: "rehusado", mensaje: "No se pudo leer; teclee la cotización.", propuestas: [], rechazos: [], ilegibles: [] }), 201),
+      );
+      const u = userEvent.setup();
+      montar();
+      await pegarYLeer(u);
+      await screen.findByRole("alert");
+      const estado = screen.getByRole("group", { name: "Estado de la lectura" });
+      await waitFor(() => expect(estado).toHaveFocus());
+    });
+
+    test("H4: una lectura completa sin ninguna línea también deja el foco en el estado", async () => {
+      responder("POST", /^\/v1\/cotizaciones\/lecturas$/, () => json(lectura({ propuestas: [], rechazos: [], ilegibles: [] }), 201));
+      const u = userEvent.setup();
+      montar();
+      await pegarYLeer(u);
+      const estado = await screen.findByRole("group", { name: "Estado de la lectura" });
+      await waitFor(() => expect(estado).toHaveFocus());
+    });
+
+    test("H5: ninguna pantalla sin lectura habla de «IA» ni de «modelo»; cada una dice qué hacer", async () => {
+      for (const categoria of ["apagado", "no_autorizado", "sin_conexion", "tope_mensual", "clave_invalida", "otro", "tope_de_tiempo"]) {
+        responder("GET", /^\/v1\/cotizaciones\/lectura\/disponible$/, () => json({ ...SIN_IA, categoria }));
+        const { unmount } = render(
+          <ContextoAplicacion.Provider
+            value={{ sesion: SESION, proyecto: null, caso: { nombre: "clinica", ruta_relativa: "data/clinica.db" }, recargarProyectos: vi.fn(), alExpirar: vi.fn() }}
+          >
+            <LeerCotizacion alTeclear={vi.fn()} alVerEstudio={vi.fn()} />
+          </ContextoAplicacion.Provider>,
+        );
+        await screen.findByRole("button", { name: "Teclear la observación" });
+        const visible = document.body.textContent ?? "";
+        expect(visible, categoria).not.toMatch(/\bIA\b|modelo|proveedor/i);
+        expect(visible, categoria).toMatch(/Teclee la observación/);
+        unmount();
+      }
     });
   });
 });
