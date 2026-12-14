@@ -6,6 +6,8 @@
 * Cotizaciones (capacidad A, §3.10, RNF-33): solo la cotizacion del proveedor, solo si D2 lo
   permite (`D2_VIGENTE`, en `asistente/cotizaciones/envio.py`; hoy «No»: no sale del equipo), sin
   secretos y con los nombres conocidos reemplazados (`preparar_envio`).
+* Sentido de los APU (capacidad B, §3.5): `vista_para_sentido`, la lista ampliada con los insumos,
+  sus cantidades, el rendimiento y las celdas; las cifras con coma decimal y sin precios.
 * De las partidas de MaPreX, en modo nube solo el codigo y la unidad (P7, ratificada por Eugenio el
   2026-10-11).
 * Todo texto que una herramienta devuelve es dato NO confiable: se limpia (categorias Unicode `Cc`
@@ -22,9 +24,11 @@ from collections.abc import Iterable, Mapping
 from decimal import Decimal
 
 from adapters.espacio import Espacio
+from aplicacion.cifras import texto_de_cifra
 from aplicacion.hoja import Borrador
 from asistente.catalogo import PartidaVista
 from asistente.proveedores.base import a_json
+from asistente.sentido import contrato as sentido
 from core.verification.informe import InformeAuditoria
 from seguridad import formatos_de_clave
 
@@ -148,6 +152,33 @@ def resumen_del_borrador(borrador: Borrador) -> dict[str, object]:
             for i in borrador.items_base
         ],
     }
+
+
+def vista_para_sentido(vista: Iterable[sentido.PartidaVista]) -> dict[str, object]:
+    """Lo que ve el modelo de un libro para revisar el sentido (capacidad B, §3.5): cada texto con
+    `limpiar` y cada cifra con `texto_de_cifra`, no con `_n` (1,234 llegaria «1.234»)."""
+    partidas: list[dict[str, object]] = []
+    for p in vista:
+        datos: dict[str, object] = {
+            "fila": p.fila,
+            "descripcion": limpiar(p.descripcion),
+            "unidad": limpiar(p.unidad),
+            "celdas": {k: limpiar(v) for k, v in p.celdas.items()},
+        }
+        if p.rendimiento is not None:
+            datos["rendimiento"] = texto_de_cifra(p.rendimiento)
+            datos["componentes"] = [
+                {
+                    "codigo": limpiar(c.codigo),
+                    "descripcion": limpiar(c.descripcion),
+                    "unidad": limpiar(c.unidad),
+                    "cantidad": texto_de_cifra(c.cantidad),
+                    "celda": limpiar(c.celda),
+                }
+                for c in p.componentes
+            ]
+        partidas.append(datos)
+    return {"partidas": partidas}
 
 
 def describir_partida(partida: PartidaVista, *, nube: bool) -> dict[str, object]:

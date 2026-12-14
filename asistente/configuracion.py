@@ -27,8 +27,21 @@ class ConfiguracionIA:
     #: Prefijos de codigo de las partidas que vienen de MaPreX: en modo nube viajan SOLO con codigo
     #: y unidad (P7). Ninguna partida del catalogo actual lo es (`test_asistente_catalogo.py`).
     prefijos_de_maprex: tuple[str, ...] = ()
+    #: Permiso de la empresa para que la revision de sentido (capacidad B, §3.5) envie la lista
+    #: blanca ampliada a un proveedor que sale del equipo. Arranca apagado; encenderlo exige la
+    #: fecha y la referencia de la carta. Aun encendido, D2 (`asistente/cotizaciones/envio.py`)
+    #: tiene que dejar salir el texto: con D2 = «No», B no se ofrece en la nube.
+    sentido_en_la_nube: bool = False
+    sentido_permiso_fecha: str = ""
+    sentido_permiso_carta: str = ""
 
     def __post_init__(self) -> None:
+        if self.sentido_en_la_nube and not (
+            self.sentido_permiso_fecha.strip() and self.sentido_permiso_carta.strip()
+        ):
+            raise ValueError(
+                "el permiso de sentido en la nube exige la fecha y la referencia de la carta"
+            )
         if self.proveedor not in PROVEEDORES:
             raise ValueError(f"proveedor desconocido: {self.proveedor!r}")
         if self.tope_usd <= 0:
