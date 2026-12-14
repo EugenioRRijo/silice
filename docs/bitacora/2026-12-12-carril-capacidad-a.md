@@ -975,6 +975,142 @@ respuesta al recibirla y vuelve con menos líneas en el límite diario (un 429 d
 de Nicolaz y da una llave a `MensajeDeCaso`; `peticion_gemini` fija el tipo de la temperatura e incluye `maxOutputTokens`
 en la clave.
 
+## T12 (2026-12-14): el adaptador de Gemini, `ClienteUnoPorUno` y el banco sellado, sin gastar
+
+Rama `feature/capacidad-a-t12`, desde la punta del carril (`8e591051`). **Sin clave y sin ninguna llamada a la red:**
+toda la verificación es con respuestas SINTÉTICAS con la forma documentada y con un transporte falso. Rojo
+`b0499d5a`, verde `90bcb2c8` (y `bd17637a`, una línea larga de una prueba).
+
+**Lo verificado en la documentación oficial, el 2026-12-14** (con WebFetch; `ai.google.dev` redirige a
+`aistudio.google.com`):
+
+| URL | Lo que dice y se usó |
+|---|---|
+| <https://aistudio.google.com/docs/pricing> | Gemini 4 Hydrogen (`gemini-4-hydrogen`): capa gratuita «Free of charge» en entrada, salida y caché (Google puede usar lo que recibe); de pago Standard: entrada 1,50, salida (con el razonamiento) 7,50 y caché 0,075 USD por millón, «Implicit caching only». Lotes: 0,75, 3,75 y 0,0375. Es lo que dice el diseño de la corrida (§2), que lo traía de terceros: ahora está verificado |
+| <https://aistudio.google.com/api-reference/generate-content> | `POST /v1beta/models/{model}:generateContent`; `GenerationConfig.temperature` (0,0 a 2,0; «silently ignored on Gemini 3.6 Flash and newer»), `maxOutputTokens`, `thinkingConfig.thinkingLevel` (`MINIMAL`, `LOW`, `MEDIUM`, `HIGH`, `XHIGH`); `usageMetadata` con `promptTokenCount`, `cachedContentTokenCount`, `candidatesTokenCount`, `thoughtsTokenCount` y `totalTokenCount`; `promptFeedback.blockReason`; `modelVersion`, `responseId`; la lista completa de `FinishReason`; `Part.thought` |
+| <https://aistudio.google.com/docs/structured-output?generate-content=true> | El ejemplo REST de `gemini-4-hydrogen`: `POST …/models/gemini-4-hydrogen:generateContent`, cabeceras `x-goog-api-key` y `Content-Type: application/json`, y la salida estructurada en `generationConfig.responseFormat.text` con `mimeType: "APPLICATION_JSON"` y `schema` (los SDK la llaman `response_json_schema`) |
+| <https://aistudio.google.com/docs/api-key> | La clave va en la cabecera `x-goog-api-key`; nunca en el control de versiones |
+| <https://aistudio.google.com/docs/api-errors> | 400, 402, 403, 404; 429 `rate_limit_exceeded` (por minuto) y `quota_exceeded` («You have exceeded your daily quota»); 500; 503 `service_unavailable`; 504. El cuerpo de error es `{"error": {"code", "message"}}` |
+| <https://aistudio.google.com/docs/troubleshooting> | Reintentar solo lo pasajero (429, 408, 5xx), nunca 400, 402 o 403 |
+| <https://aistudio.google.com/docs/rate-limits> | RPM, TPM (fichas de **entrada**) y RPD; el día se reinicia a medianoche del Pacífico; los límites van **por proyecto**, no por clave. No publica los números de la capa gratuita de Hydrogen: los de esta tarea (5, 250.000 y 20) son los que ve Eugenio en AI Studio |
+| <https://aistudio.google.com/docs/models/gemini-4-hydrogen> | Entradas: texto, imagen, video, audio y documentos (PDF); salida 65.536 por omisión; razonamiento `low`, `medium`, `high`, `xhigh`; salida estructurada, llamadas a funciones y lotes, sí; no dice nada de la temperatura |
+| <https://aistudio.google.com/docs/whats-new-gemini-3.6?generate-content=true> | `temperature`, `top_p` y `top_k` están en desuso en los modelos nuevos: «The API ignores these parameters and returns an error in future model generations» |
+
+**Lo construido, por punto del encargo:**
+
+1. `asistente/proveedores/gemini.py` (solo biblioteca estándar, `urllib`):
+   - `peticion_gemini(sistema, mensajes, herramientas) -> {"modelo", "cuerpo"}`, pura: el cuerpo exacto de
+     `generateContent` (instrucciones, el turno de la persona con los adjuntos en `inlineData` y el texto,
+     `generationConfig` con `temperature` en `float`, `maxOutputTokens = TOPES.fichas_de_salida`, `thinkingLevel`
+     y `responseFormat`). El modelo viaja en el URL, pero va en la petición para que entre en la clave (§4).
+   - `turno_de_respuesta(respuesta, *, herramienta)`, pura: `STOP` con un objeto JSON es UNA llamada; `MAX_TOKENS`
+     es `LIMITE`; un bloqueo o un rechazo de Google (`SAFETY`, `PROHIBITED_CONTENT`…) es `RECHAZO` con su motivo; lo
+     demás, un turno sin llamadas, que el validador rechaza como `esquema_invalido`. El uso: entrada =
+     `promptTokenCount` − `cachedContentTokenCount`, caché aparte, salida = candidatos + razonamiento.
+   - `ProveedorGemini` (`envia_fuera_del_equipo = True` y `admite_adjuntos = True`, constantes de clase): su
+     `turno` nunca reintenta (un 503 se traduce a `ErrorDeProveedor("otro")` y la lectura termina `fallida`) y, con
+     `D2_VIGENTE` = «No» (leída al llamar), rechaza todo mensaje que no sea `MensajeDeCaso` **antes** de tocar el
+     transporte.
+   - `TransporteHTTP`: el único que conoce la clave. La pone en `x-goog-api-key`; el mensaje de error lleva solo el
+     código y, si tiene forma de nombre, el `status` o `code` de Google, nunca su `message`; el error se lanza fuera
+     del `except`, así no queda encadenado el de urllib (que lleva el URL); y **no sigue redirecciones** (urllib
+     copiaría la cabecera con la clave al nuevo anfitrión).
+2. `ClienteUnoPorUno` (en `gemini.py`), con los límites de la capa gratuita de Hydrogen (5 por minuto, 250.000
+   fichas de entrada por minuto y 20 por día) y la espera y el reloj inyectados. Su archivo local (uno por clave de
+   Google, en la carpeta de la corrida) solo crece, con `asistente/jsonl.py`: `trabajo`, una `respuesta` o `falla`
+   por petición **al recibirla**, y `fin`. `listar` y `resultados` leen de ese archivo. En el límite diario, o con
+   un 429, `crear` termina normalmente con menos líneas y la corrida queda `EN_PAUSA` (ni 429 lanzado ni falla
+   técnica); un 5xx o la falta de conexión es una falla técnica de esa petición, que vuelve en la ronda siguiente;
+   un 400, 401 o 403 se lanza y la corrida se detiene de una vez. Usa el conductor (`corrida.py`), el diario, las
+   grabaciones y `jsonl` tal como están: no hay un segundo conductor.
+3. **`ClienteDeLotesGemini` no se construye** (decisión del orquestador del 2026-12-14, por la capa gratuita): la API
+   por lotes no está al alcance de la capa gratuita y el plan B pagado no existe (Google no acepta la tarjeta de
+   Eugenio). Anotado en la fila T12 de la especificación. Por lo mismo, `precios_ia.json` no trae `:lotes`.
+4. **`CasoConstruido` endurecido** (requisito 2 de la revisión de T11): `BancoSellado.abrir(carpeta, manifiesto,
+   sello)` exige que el sello (de fuera del banco) sea el `sha256` del manifiesto **y** la huella de su contenido
+   (`huella_del_manifiesto`, la misma que usa `manifiesto_de_a`), que `indice.json` sea el del manifiesto
+   (`sha256_indice`) y que traiga una `semilla` entera o la marca del banco de evaluación (`"banco": "evaluacion"`).
+   `cargar(ruta, banco=BancoSellado)` reemplaza a `cargar(ruta, banco=Path, huellas=…)`: las huellas ya no se pasan
+   sueltas. `BancoSellado` y `MensajeDeCaso` piden la llave del módulo; `dataclasses.replace` (el servicio delimita
+   el texto con él) la conserva.
+5. `asistente/precios_ia.json`: `gemini-4-hydrogen` con 1,50, 7,50, 0,075 y escritura de caché 0 (solo caché
+   implícita), fecha 2026-12-14 y la URL de la página de precios. La capa gratuita no cobra y lo gastado no la suma
+   (§7); la tarifa sirve de referencia en el informe y para el día en que D2 cambie. Entrada en `fabrica.py`, en
+   `PROVEEDORES` y en las etiquetas de Administración.
+6. **HTTP sin SDK:** el proyecto no tiene cliente HTTP en las dependencias de ejecución (`httpx2` es de desarrollo) y
+   `urllib` basta para una petición POST con JSON. No hay dependencia nueva ni licencia que declarar, y
+   `PAQUETES_DE_TERCEROS` no cambia.
+
+**Decisiones propias, con su porqué:**
+- **La salida estructurada por `responseFormat.text`**, la forma REST que la página de salida estructurada da para
+  `gemini-4-hydrogen` (A §2.3: «el adaptador arma una `LlamadaHerramienta` desde la salida estructurada»). Como la
+  respuesta no trae el nombre de la herramienta, `turno_de_respuesta` lo recibe (`herramienta=`); para el
+  `ProveedorGrabado` se le pasa con `functools.partial(turno_de_respuesta, herramienta=HERRAMIENTA)`.
+- **`thinkingLevel = "LOW"`**, el valor del enum de la referencia (la especificación decía `low`).
+- **La temperatura queda en 1,0** (el valor por omisión de Gemini 3 en adelante), en `float`. La página de Gemini
+  3.6 dice que los modelos nuevos la ignoran y que una generación futura dará error: **el peldaño 1 confirma si
+  Hydrogen la acepta**; si no, se quita del cuerpo antes de congelar (cambia todas las claves, y por eso se decide
+  ahí).
+- **El esquema de la herramienta viaja tal cual** (con `$defs`, `$ref` y `anyOf`, como lo da Pydantic). La página
+  de salida estructurada no lista `$ref` ni `anyOf` entre lo admitido: **lo confirma el peldaño 1**; si Google lo
+  rechaza, hace falta una función que resuelva las referencias (cambia la clave).
+- **Mudanzas por la capa:** `asistente/` no puede importar `scripts/` (`test_arquitectura_asistente.py`), y el
+  cliente real vive en `asistente/proveedores/` (ADR 15). Como con `huella.py` en T11, lo compartido baja:
+  `scripts/medicion_ia/jsonl.py` pasa a `asistente/jsonl.py`, y `EstadoDeTrabajo`, `TrabajoListado`,
+  `ResultadoDeLinea` y `ErrorDeTransporte` pasan de `corrida.py` a `asistente/proveedores/trabajos.py`
+  (`corrida.py` los importa y los sigue exportando). `huella_lf` y el sello del manifiesto usan
+  `huella_de_texto` y `huella_del_manifiesto` de `huella.py`: una sola regla.
+- **El límite diario cuenta las últimas 24 horas**, no el día del Pacífico: nunca pasa del límite de Google, que
+  cabe en cualquier ventana de 24 horas, y no depende de la zona horaria del equipo. Cuenta también las peticiones
+  que fallaron (más prudente).
+- **Las fichas por minuto se cuentan con la cota** (`Peticion.fichas`, bytes UTF-8): nunca menos que las fichas
+  reales. Una petición con más de 250.000 de cota no se envía (`ValueError`); las de A rondan 12.000.
+- **Un 429 pausa sin distinguir** el de por minuto del de por día: con el ritmo propio no debería haber 429 por
+  minuto, y los dos se resuelven reanudando.
+- **`listar` da solo los trabajos con `fin`:** un corte a mitad de `crear` deja el trabajo sin `fin`; el conductor
+  no lo encuentra, lo vuelve a crear con el mismo `display_name`, y `crear` sigue sin reenviar lo ya contestado.
+- **La marca del banco de evaluación es `"banco": "evaluacion"`** en `indice.json`. Hay que avisarle a Nicolaz que la
+  ponga al armar su banco.
+- **Gemini en la fábrica nunca recibe la clave de la instalación** (es la de Claude: dársela a Google la
+  filtraría). Con D2 = «No» no se ofrece para ninguna capacidad («armar»: `SOLO_CASOS_CONSTRUIDOS`; «cotizaciones»:
+  `NO_AUTORIZADO`). Respuesta a la pregunta del diseño de la corrida (§7, «la T12 de A anota si hace falta una clave
+  por proveedor»): **sí hace falta**, el día que D2 cambie; hoy no.
+- **La guardia de `envia_fuera_del_equipo`** que la nota de T6 daba por hecha no existía: se agregó a
+  `tests/unit/test_arquitectura_asistente.py` (AST: todo adaptador con `turno` fuera de `guionado` y `ollama_local`
+  declara `envia_fuera_del_equipo = True` como constante de clase), con sus mordidas.
+- **mypy estricto** sobre los tres módulos nuevos (`pyproject.toml` y `tests/unit/test_mypy_estricto.py`).
+
+| Tarea | Commit | Archivo congelado | Por qué | Diff mínimo |
+|---|---|---|---|---|
+| T12 | `90bcb2c8` | `asistente/precios_ia.json` | La tarifa verificada de Gemini 4 Hydrogen | +10 líneas: el modelo `gemini-4-hydrogen` con su fecha, su fuente y sus cuatro campos. Los demás modelos no cambian |
+
+Ningún otro archivo de `archivos_del_auditor` cambia (comprobado contra `asistente/experimento/protocolo.json`:
+`base.py`, `claude.py`, `tarifas.py` y `privacidad.py` no se tocan), ni uno de `SELLOS`, ni `core/`.
+
+**Lo que no cubre (residuos, a la vista del revisor):**
+- `ClienteUnoPorUno` no comprueba la marca de caso construido: recibe cuerpos ya armados y confía en que vienen de
+  `peticiones_del_banco` (que solo carga `CasoConstruido`). Lo usa solo la medición (`scripts/`).
+- `fichas_de_entrada_cota` (`base.py`, congelado) no suma la cuenta fija por imagen o página de Google: el base64 del
+  adjunto ya es una cota más alta que sus fichas.
+- `peticion_gemini` arma solo el turno de la persona: el turno 2 de B lo arma su T10.
+- El análisis de una línea del archivo de resultados de un lote no se construye, porque no hay cliente de lotes.
+
+**Para el peldaño 1 (lo corre Eugenio con su clave, en el proyecto sin facturación):**
+- registrar la clave con el identificador `tesis-gemini-gratis` (almacén de claves, nunca en un archivo del repo) y
+  pasarla a `TransporteHTTP` desde un script local;
+- 2 o 3 casos del banco de desarrollo con `ClienteUnoPorUno` y la carpeta de la corrida fuera del repositorio;
+- confirmar: que Hydrogen acepta `temperature` (si no, quitarla), `thinkingLevel: "LOW"`, `responseFormat` con el
+  esquema de Pydantic (`$defs`, `anyOf`), que `maxOutputTokens` incluye el razonamiento, y los nombres de
+  `usageMetadata`;
+- copiar las respuestas grabadas a `tests/fixtures/medicion_ia/respuestas_gemini/` (con su `esperado`): las pruebas
+  de contrato las recorren todas;
+- afinar ahí, y solo ahí, las instrucciones; congelarlas con su huella en el manifiesto;
+- sellar el manifiesto del banco y guardar el sello fuera del banco (es el que recibe `BancoSellado.abrir`).
+
+**Verificación** (2026-12-14, en `90bcb2c8`):
+
+(La salida literal de la verificación se agrega al terminar la suite completa.)
+
 ## Rojo esperado en la suite del carril
 
 | Tras | Prueba en rojo | Mensaje | Se arregla con |
@@ -982,6 +1118,7 @@ en la clave.
 | T3 | `tests/unit/test_experimento_congelado_vigente.py::test_los_archivos_del_auditor_siguen_como_se_congelaron` | `assert ['auditor cambio desde el congelado'] == []` | El re-congelado con acta al final del carril |
 | T6 | La misma, y ninguna otra | El mismo | El mismo |
 | T7 | La del congelado, y ninguna otra de T7. Las tres del PR #232 ya no fallan: las arregló la unión de `ea93c105` (`62a780ae`) | El mismo | El re-congelado |
+| T12 | La del congelado, y ninguna otra: `asistente/precios_ia.json` está en `archivos_del_auditor` | El mismo | El re-congelado |
 | T6, seguridad (unión del PR #232) | `test_api_admin.py::test_respaldar_con_error_de_base_da_503_y_no_422`, `test_api_casos.py::test_un_caso_que_no_se_puede_preparar_da_503_y_no_queda_elegido`, `integration/test_api_preparar_base.py::test_una_base_mas_nueva_responde_503_y_no_se_toca` | `assert 'versión más nueva' in 'No se pudo leer o guardar en la carpeta de trabajo. Intente de nuevo.'` | El PR #232 (fallan también en su CI); no son de T6 |
 
 Suite completa tras T3 (`uv run pytest -W error -n auto --dist loadfile`, 2026-12-12): `2 failed, 16393 passed in
