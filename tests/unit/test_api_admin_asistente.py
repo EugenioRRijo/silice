@@ -187,9 +187,8 @@ def test_el_estado_de_fabrica(entorno) -> None:
             {"valor": "ollama", "etiqueta": "Ollama (local, en este equipo)"},
             {
                 "valor": "gemini",
-                "etiqueta": (
-                    "Gemini (en la nube de Google; con D2 = «No», solo para la medición de la tesis)"
-                ),
+                "etiqueta": "Gemini (en la nube de Google; con D2 = «No», solo para la "
+                "medición de la tesis)",
             },
         ],
         "modelo_claude": "claude-opus-5-5",
