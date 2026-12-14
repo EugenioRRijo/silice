@@ -127,13 +127,17 @@ def aplicar(
 ) -> Borrador:
     """El borrador con `propuestas` aplicadas, o `HojaInvalida` si la hoja no las construye.
 
-    No toca el `borrador` recibido (es inmutable). Las `SIN_PARTIDA` y `SENTIDO` no lo cambian.
+    No toca el `borrador` recibido (es inmutable). Las que no van a la hoja no lo cambian.
     """
     filas = filas_desde_espacio(borrador.espacio)
     propuestos: list[Recorrido] = []
     items = list(borrador.items_base)
     for propuesta in propuestas:
-        if propuesta.tipo in (TipoPropuesta.SIN_PARTIDA, TipoPropuesta.SENTIDO):
+        if propuesta.tipo in (
+            TipoPropuesta.SIN_PARTIDA,
+            TipoPropuesta.SENTIDO,
+            TipoPropuesta.OBSERVACION_PRECIO,
+        ):
             continue
         if propuesta.tipo is TipoPropuesta.PARTIDA:
             items.append(_item(propuesta, origen, catalogo))

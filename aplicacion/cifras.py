@@ -31,7 +31,8 @@ viven aquí, y ningún otro módulo de producción repite ninguna de las dos.
 
 Y una tercera, que se apoya en las dos: `cifra_citada`, la cifra dentro de un texto citado (una
 cotización, la respuesta de la IA), con sus oráculos en `tests/fixtures/cifras_citadas.json`.
-`cifras_en` rastrea las cifras de un texto libre y lee cada una con `cifra_citada`.
+`cifras_en` rastrea las cifras de un texto libre y lee cada una con `cifra_citada`;
+`cifras_ilegibles_en`, con el mismo rastreo, da lo que parece cifra y la regla no lee.
 """
 
 from __future__ import annotations
@@ -52,6 +53,7 @@ __all__ = [
     "cifra_citada",
     "cifra_escrita",
     "cifras_en",
+    "cifras_ilegibles_en",
     "decimal_de_maquina",
     "entero_con_miles",
     "leer_banda",
@@ -162,13 +164,37 @@ def cifras_en(texto: str, *, con_punto_decimal: bool) -> tuple[Decimal, ...]:
     acepta («1.2345» sin la vía del punto) no aporta número ni da error. Un candidato repetido sale
     tantas veces como aparece.
     """
-    halladas: list[Decimal] = []
-    for candidato in _CANDIDATO.findall(texto):
-        try:
-            halladas.append(cifra_citada(candidato, con_punto_decimal=con_punto_decimal))
-        except CifraInvalida:
-            continue
-    return tuple(halladas)
+    lecturas = (_lectura(c, con_punto_decimal) for c in _CANDIDATO.findall(texto))
+    return tuple(valor for valor in lecturas if valor is not None)
+
+
+def cifras_ilegibles_en(texto: str, *, con_punto_decimal: bool) -> tuple[str, ...]:
+    """Lo que en un texto libre parece cifra y `cifras_en` no lee, en el orden del texto.
+
+    Con el mismo rastreo que `cifras_en`: los candidatos que `cifra_citada` no acepta («1..5»,
+    «12,5,3», «25.000.5») y cada cifra decimal de Unicode (categoría Nd, `str.isdecimal`) que queda
+    fuera de los candidatos: las de ancho completo («１２»), las arábigo-índicas («١٢») y el «5» de
+    «,5» o de «.5», que el rastreo no toma. Los superíndices («m²») no son Nd y no cuentan. Quien
+    compara las cifras de un texto con otras (la capa 3 de la capacidad B) rechaza el texto si esto
+    no sale vacío: una cifra que no se puede leer tampoco se puede comprobar.
+    """
+    ilegibles: list[str] = []
+    desde = 0
+    for candidato in _CANDIDATO.finditer(texto):
+        ilegibles += [c for c in texto[desde : candidato.start()] if c.isdecimal()]
+        desde = candidato.end()
+        if _lectura(candidato.group(), con_punto_decimal) is None:
+            ilegibles.append(candidato.group())
+    ilegibles += [c for c in texto[desde:] if c.isdecimal()]
+    return tuple(ilegibles)
+
+
+def _lectura(candidato: str, con_punto_decimal: bool) -> Decimal | None:
+    """El candidato leído con `cifra_citada`, o `None` si la regla no lo acepta."""
+    try:
+        return cifra_citada(candidato, con_punto_decimal=con_punto_decimal)
+    except CifraInvalida:
+        return None
 
 
 def entero_con_miles(entero: int) -> str:

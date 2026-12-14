@@ -65,13 +65,14 @@ package = false
 # (la vigila tests/unit/test_mypy_estricto.py): cada módulo nuevo se añade a `files` en su propio PR.
 # `scripts/medicion_ia` se añade cuando el PR #164 (Etapa 0) esté en la rama. `api` entra entero
 # en el lote 12 de validación (2026-12-09; antes solo `api/errores.py`), con las excepciones de abajo.
-# `asistente/cotizaciones` (capacidad A) entra desde su primera tarea (T4, 2026-12-12); el resto de
+# `asistente/cotizaciones` (capacidad A) entra desde su primera tarea (T4, 2026-12-12), y
+# `asistente/sentido` (capacidad B), desde la revisión de su T3 (2026-12-14); el resto de
 # `asistente/` entra con las capacidades A y B (docs/ESTADO.md).
 [tool.mypy]
 python_version = "3.12"
 strict = true
 follow_imports = "silent"
-files = ["aplicacion", "api", "seguridad", "asistente/cotizaciones"]
+files = ["aplicacion", "api", "seguridad", "asistente/cotizaciones", "asistente/sentido"]
 
 # Excepciones de `api` (lote 12). Cada una dice por qué y hasta cuándo; la lista solo se achica
 # (tests/unit/test_mypy_estricto.py).

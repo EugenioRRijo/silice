@@ -23,6 +23,7 @@ MYPY_ESTRICTO_MINIMO = {
     "api",
     "seguridad",
     "asistente/cotizaciones",  # capacidad A, T4 (2026-12-12): el resto de asistente/, después
+    "asistente/sentido",  # capacidad B, revisión de T3 (2026-12-14)
 }
 
 #: Los pares (módulo, clave) de los `[[tool.mypy.overrides]]`, cada uno con su porqué y su fin en
