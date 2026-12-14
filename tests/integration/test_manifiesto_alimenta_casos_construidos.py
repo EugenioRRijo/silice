@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from asistente.cotizaciones.casos_construidos import CasoConstruido, CasoInvalido
+from asistente.cotizaciones.casos_construidos import BancoSellado, CasoConstruido, CasoInvalido
 from scripts.medicion_ia.manifiesto import manifiesto_de_a
 
 
@@ -73,12 +73,18 @@ def raiz(tmp_path: Path) -> Path:
     return carpeta
 
 
+def _sellado(banco: Path, manifiesto: dict[str, object]) -> BancoSellado:
+    """El banco abierto con el manifiesto de `manifiesto_de_a` y su propio `sha256` como sello:
+    la huella del manifiesto y la que comprueba `BancoSellado` son una sola regla."""
+    return BancoSellado.abrir(banco, manifiesto, str(manifiesto["sha256"]))
+
+
 @pytest.mark.parametrize("archivo", ["COT-1.png", "COT-2.pdf", "COT-3.txt"])
 def test_cada_caso_del_manifiesto_se_carga(banco: Path, raiz: Path, archivo: str):
     manifiesto = manifiesto_de_a(
         banco, None, modelo="m", razonamiento="low", temperatura=0, raiz=raiz
     )
-    caso = CasoConstruido.cargar(banco / archivo, banco=banco, huellas=manifiesto["casos"])
+    caso = CasoConstruido.cargar(banco / archivo, banco=_sellado(banco, manifiesto))
     assert caso.sha256 == manifiesto["casos"][archivo]
 
 
@@ -88,7 +94,7 @@ def test_un_png_se_sigue_rechazando_si_cambia_un_solo_byte(banco: Path, raiz: Pa
     )
     (banco / "COT-1.png").write_bytes(_png() + b"\x00")
     with pytest.raises(CasoInvalido, match="huella"):
-        CasoConstruido.cargar(banco / "COT-1.png", banco=banco, huellas=manifiesto["casos"])
+        CasoConstruido.cargar(banco / "COT-1.png", banco=_sellado(banco, manifiesto))
 
 
 def test_la_huella_es_la_de_los_bytes_salvo_en_el_txt_que_va_con_lf(banco: Path, raiz: Path):

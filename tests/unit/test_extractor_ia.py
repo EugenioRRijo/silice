@@ -55,6 +55,7 @@ from scripts.medir_cotizaciones import (
     ejecutar_ia,
     main,
 )
+from tests.fixtures.medicion_ia.bancos import sellado
 from tests.fixtures.medicion_ia.clientes import ClienteDeLotesDeMentira
 from tests.fixtures.medicion_ia.peticiones import (
     cuerpo_de_mentira,
@@ -352,7 +353,7 @@ def test_la_tasa_declarada_con_cifra_se_conserva_como_cifra(tmp_path: Path):
         admite_adjuntos=True,
     )
     extractor = ExtractorIA(
-        guion, tarifa=TARIFA, carpeta_de_trabajo=tmp_path / "reg", banco=banco, huellas=huellas
+        guion, tarifa=TARIFA, carpeta_de_trabajo=tmp_path / "reg", banco=sellado(banco, huellas)
     )
     (resultado,) = extractor.extraer(banco / "t.txt", Formato.TEXTO).lineas
     assert resultado["tasa_declarada"] == "36,5"
@@ -407,7 +408,7 @@ def test_un_texto_que_no_es_utf8_no_se_lee_y_no_llega_al_proveedor(tmp_path: Pat
     huellas = {"x.txt": hashlib.sha256(contenido).hexdigest()}
     proveedor = ProveedorGrabado({}, constructor=cuerpo_de_mentira, lector=lector_de_mentira, r=1)
     extractor = ExtractorIA(
-        proveedor, tarifa=TARIFA, carpeta_de_trabajo=tmp_path / "reg", banco=banco, huellas=huellas
+        proveedor, tarifa=TARIFA, carpeta_de_trabajo=tmp_path / "reg", banco=sellado(banco, huellas)
     )
     extraccion = extractor.extraer(banco / "x.txt", Formato.TEXTO)
     assert extraccion.leida is False and "UTF-8" in (extraccion.motivo or "")

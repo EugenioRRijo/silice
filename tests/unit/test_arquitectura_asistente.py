@@ -10,6 +10,7 @@ auditor paso de `ui.hoja` a `aplicacion.hoja`).
 
 from __future__ import annotations
 
+import ast
 from pathlib import Path
 
 import pytest
@@ -140,3 +141,85 @@ def test_la_guardia_rechaza_que_aplicacion_importe_otra_cosa_del_asistente(
         encoding="utf-8",
     )
     assert _de_asistente_fuera_del_registro(archivo) == set()
+
+
+# --- ningun adaptador de nube se declara local (T6, H1; capacidad A, T12) ------------------------
+
+#: Los unicos adaptadores que pueden no enviar fuera del equipo: el doble de prueba y el modo local,
+#: que lo decide por la IP resuelta del anfitrion (`ollama_local.py`, RS-8).
+PUEDEN_SER_LOCALES = {"guionado.py", "ollama_local.py"}
+ADAPTADORES_DE_NUBE = [
+    a
+    for a in archivos("asistente/proveedores")
+    if a.name not in {"__init__.py", "base.py", "trabajos.py"} | PUEDEN_SER_LOCALES
+]
+
+
+def _clases_con_turno(archivo: Path) -> list[ast.ClassDef]:
+    arbol = ast.parse(archivo.read_text(encoding="utf-8"))
+    return [
+        nodo
+        for nodo in ast.walk(arbol)
+        if isinstance(nodo, ast.ClassDef)
+        and any(isinstance(f, ast.FunctionDef) and f.name == "turno" for f in nodo.body)
+    ]
+
+
+def _se_declara_fuera_del_equipo(clase: ast.ClassDef) -> bool:
+    """`envia_fuera_del_equipo = True` (o anotada) en el cuerpo de la clase: una constante, no una
+    propiedad ni un argumento del constructor."""
+    for nodo in clase.body:
+        objetivo, valor = (
+            (nodo.targets[0], nodo.value)
+            if isinstance(nodo, ast.Assign) and len(nodo.targets) == 1
+            else (nodo.target, nodo.value)
+            if isinstance(nodo, ast.AnnAssign)
+            else (None, None)
+        )
+        if isinstance(objetivo, ast.Name) and objetivo.id == "envia_fuera_del_equipo":
+            return isinstance(valor, ast.Constant) and valor.value is True
+    return False
+
+
+def test_la_guardia_ve_los_adaptadores_de_nube():
+    nombres = {a.name for a in ADAPTADORES_DE_NUBE}
+    assert {"claude.py", "gemini.py"} <= nombres
+
+
+@pytest.mark.parametrize("archivo", ADAPTADORES_DE_NUBE, ids=ruta)
+def test_cada_adaptador_de_nube_declara_que_envia_fuera_del_equipo(archivo: Path):
+    clases = _clases_con_turno(archivo)
+    assert clases, f"{ruta(archivo)} no tiene un adaptador con `turno`"
+    for clase in clases:
+        assert _se_declara_fuera_del_equipo(clase), f"{ruta(archivo)}: {clase.name}"
+
+
+@pytest.mark.parametrize(
+    "cuerpo",
+    [
+        "    envia_fuera_del_equipo = False\n",
+        "    @property\n    def envia_fuera_del_equipo(self):\n        return True\n",
+        "    def __init__(self, nube):\n        self.envia_fuera_del_equipo = nube\n",
+        "    pass\n",
+    ],
+)
+def test_la_guardia_muerde_un_adaptador_de_nube_que_se_dice_local(tmp_path: Path, cuerpo: str):
+    archivo = tmp_path / "otro.py"
+    archivo.write_text(
+        f"class Otro:\n{cuerpo}    def turno(self, sistema, mensajes, herramientas):\n"
+        "        return None\n",
+        encoding="utf-8",
+    )
+    (clase,) = _clases_con_turno(archivo)
+    assert not _se_declara_fuera_del_equipo(clase)
+
+
+def test_la_guardia_acepta_la_constante_anotada(tmp_path: Path):
+    archivo = tmp_path / "otro.py"
+    archivo.write_text(
+        "class Otro:\n    envia_fuera_del_equipo: bool = True\n"
+        "    def turno(self, sistema, mensajes, herramientas):\n        return None\n",
+        encoding="utf-8",
+    )
+    (clase,) = _clases_con_turno(archivo)
+    assert _se_declara_fuera_del_equipo(clase)
