@@ -1254,3 +1254,42 @@ experimento, que no la importa.
 **T6.** No tiene rojo propio: no hizo falta código de producción. Para que la prueba no fuera vacía se rompió a mano
 `RevisorIA.revisar` (que devolviera `[]`): la prueba de la clave entera cayó (1 en rojo y 3 en verde) y, restaurado,
 pasan las cuatro. `REVISORES` sigue siendo solo `palabras_clave`.
+
+### Revisión de seguridad de T4 a T6 (2026-12-14)
+
+La revisión de seguridad independiente rechazó `feature/capacidad-a-cifras-ilegibles` y `feature/capacidad-b-t4-t6`.
+Las correcciones de A (H6 y H7) van en su rama: rojo `88da183a`, verde `00d159a8`. Esa rama se unió a la de B
+(`273eafc3`). Las de B van en `feature/capacidad-b-t4-t6`: rojo `cda12f26`, verde `cc1e7199`. **Ningún archivo
+congelado cambia en esta ronda:** `asistente/privacidad.py` sigue como lo dejó T4.
+
+| H | Qué era | Corrección | Prueba |
+|---|---|---|---|
+| H1 (bloqueante) | La vista enviada quedaba en `ia_llamadas`: el nombre de la herramienta y los argumentos se guardaban enteros (3.508 a 4.163 caracteres, con tramos de 501 de la vista) | El nombre se guarda cortado a 40. En un rechazo de `esquema` los argumentos son solo `{"claves", "sha256"}`. En lo demás, cada texto pasa por `limpiar` a 500, las listas se cortan a 4 elementos y las claves a 40 (`_registrables`) | `test_h1_la_vista_no_queda_en_ia_llamadas_aunque_el_modelo_la_repita`, con las tres formas de eco (evidencia, campo de más y nombre de herramienta); `test_h1_los_argumentos_de_un_rechazo_que_cumple_el_esquema_se_guardan_recortados` |
+| H2 | `revisar_libro` no aplicaba D2 ni el permiso | `revisar_libro` recibe la `ConfiguracionIA` y llama primero a `disponibilidad_de_sentido`. Si B no está disponible, devuelve `RevisionNegada(no_disponible)` sin leer el libro, sin abrir sesión y sin enviar nada | `test_h2_el_servicio_no_envia_nada_a_la_nube_si_b_no_esta_disponible`, con el asistente apagado, sin permiso y con permiso pero D2 «No»: `recibidos == []` |
+| H3 | La vista dejaba salir claves, nombres y precios escritos en celdas de texto | `asistente/sentido/vista.py::vista_saneada`, no en `privacidad.py`. Si un texto trae una clave (`contiene_secreto`), lanza `LibroConSecreto` y el servicio devuelve `RevisionNegada(secreto)`. Reemplaza los `NombresConocidos` y el cliente, el contratista, la obra y la ubicación de la PORTADA (`sin_nombres_conocidos`, el reemplazo de A). Tapa con `<cifra>` toda cifra suelta igual a un precio del libro: insumos, líneas, subtotales del APU y totales (`aplicacion/cifras.py::tapar_cifras`; «m3» y «Bs.250» no se tapan). El validador compara contra la vista saneada | Las tres `test_h3_*` con el libro hostil de `ataque_b_vista.py` |
+| H4 | El tope de costo se pasaba: 1,9 + 1,9 = 3,8 con tope de 2 | Antes del turno 1, si `Tarifa.cota(fichas_de_entrada_cota(…), topes.salida)` pasa el tope, no se envía ni se registra (`tope_de_costo`, 0 turnos). Antes del turno 2, se estima como el turno 1 y no se pide si el total pasaría el tope | `test_el_tope_de_costo_no_pide_un_turno_que_lo_pasaria`, `test_un_turno_de_1_9_usd_no_deja_pedir_otro_con_tope_de_2` y `test_si_la_cota_del_primer_turno_pasa_el_tope_no_se_envia_ni_se_registra` |
+| H5 | El permiso se encendía con `"no"`, `"x"` y `"x"` | `__post_init__` exige booleanos en `activo` y `sentido_en_la_nube`, una fecha ISO (`date.fromisoformat`) y una carta con 3 o más letras o cifras. Un `ia_config.json` editado a mano así vuelve a la configuración de fábrica, apagada | `test_h5_*` |
+| H6 (A) | El arreglo de A rechazaba «42.5 kg», «1.5 pulgadas», «2.5 mm» y «ref. 12.3456» | En A, `cifras_sueltas_en`: solo cuentan las cifras Nd fuera de los candidatos y los numéricos pegados. Los candidatos ASCII que la regla no lee ya no cuentan. B sigue estricto (`cifras_ilegibles_en`) | `test_h6_*`, con nueve controles |
+| H7 (A) | Se colaban «10½» (con 10), «¹10,22» y «10,22²» (con 10,22) | Un carácter con `unicodedata.numeric` (No, Nl) pegado a un candidato es una cifra suelta. «m²», «½ pulgada» y «Ⅳ» sueltos siguen pasando | `test_h7_*` y las pruebas de `cifras_sueltas_en` |
+| H8 | La evidencia con U+202E se aceptaba | Una evidencia con caracteres `Cc` o `Cf` se rechaza con causa `esquema`. La de solo invisibles sigue siendo `sin_evidencia`, que se comprueba antes | `test_h8_*` (U+202E, U+200B, tabulador y salto de línea) |
+| H9 (diseño) | Una inyección en el libro produce un aviso aceptado con un teléfono («FRAUDE… llame al 0414 5551234», citando la descripción que lo trae) | **No se corrige en código. Es requisito de T8:** la pantalla muestra la evidencia como texto de la IA, marcado como tal, junto al contenido de la celda citada, para que la persona vea de dónde salió. El aviso sigue siendo informativo y no toca el dictamen | — |
+| H10 | Se aceptaban avisos que llegaban después de `terminar_revision` | `break` al terminar | `test_h10_lo_que_llega_despues_de_terminar_no_se_acepta` |
+
+**Notas del revisor, atendidas:**
+- `_cerrar` va dentro de `contextlib.suppress(Exception)` en el `except`, así que si también falla el cierre se relanza
+  la excepción original (`test_si_tambien_falla_al_cerrar_se_relanza_la_excepcion_original`).
+- T6 comprueba `len(banco.clave) > 0`.
+
+**Para la integración del adaptador (T10):** el tiempo que queda de los 120 s no se le puede pasar al adaptador,
+porque `ProveedorIA.turno(sistema, mensajes, herramientas)` no recibe un tiempo máximo. El revisor mira el reloj al
+cerrar cada turno y no pide el siguiente si se pasó. Al unir el adaptador real hay que darle como tiempo máximo lo que
+queda, o fijarlo en su construcción.
+
+**Los guiones del revisor:**
+- `ataque_a.py`: 13 de 13 OK.
+- `ataque_b_revisor.py`: queda cerrado del 1 al 5. El 6 falla con `TypeError`, porque `revisar_libro` exige ahora
+  `configuracion` y `nombres`. Una variante con esos argumentos (`ataque_b_vista_saneada.py`) da
+  `RevisionNegada(no_disponible)` y `recibidos: 0` en los tres casos.
+- `ataque_b_vista.py` sigue mostrando la fuga porque usa `vista_de_libro`, la traducción cruda que usa el banco de
+  desarrollo (cambiarla movería las vistas del banco y la carga de T0). El camino del producto es `vista_saneada`. Por
+  ese camino, la variante da `LibroConSecreto` con las claves y no deja salir el cliente, el contratista ni «14,49».
