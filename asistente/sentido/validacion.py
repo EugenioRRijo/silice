@@ -62,6 +62,7 @@ __all__ = [
     "AvisarSentido",
     "Causa",
     "Rechazo",
+    "textos_citados",
     "validar_aviso",
 ]
 
@@ -141,6 +142,14 @@ def validar_aviso(
     if rechazo is not None:
         return rechazo
     return Aviso(datos.fila, tipo, datos.evidencia, tuple(datos.celdas))
+
+
+def textos_citados(aviso: Aviso, vista: Sequence[PartidaVista]) -> tuple[tuple[str, str], ...]:
+    """Cada celda de un aviso válido con el texto que vio el modelo (requisito H9 para la
+    pantalla: la evidencia de la IA junto al contenido de la celda citada)."""
+    partida = next(p for p in vista if p.fila == aviso.fila)
+    citables = _citables(partida, vista, aviso.tipo)
+    return tuple((celda, citables[celda]) for celda in aviso.celdas)
 
 
 def _eco(texto: str) -> str:

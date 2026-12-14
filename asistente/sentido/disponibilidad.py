@@ -25,8 +25,8 @@ SIN_PERMISO_DE_LA_EMPRESA: Final = (
     "el administrador anota la fecha y la referencia de su carta."
 )
 SIN_PERMISO_D2: Final = (
-    "Nada de la empresa sale del equipo (D2 = «No»): la revision de sentido solo se ofrece con "
-    "un modelo local."
+    "Nada de la empresa sale del equipo (D2 = «No»): la revision de sentido solo se ofrece "
+    "cuando corre en este equipo."
 )
 
 

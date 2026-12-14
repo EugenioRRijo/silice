@@ -58,6 +58,7 @@ from api.rutas import (
     libros,
     libros_informe,
     libros_que_hacer,
+    libros_sentido,
     listas,
     mercado,
     miembros,
@@ -163,6 +164,8 @@ app.include_router(libros.router, dependencies=[Depends(libros.ACCESO_LIBROS)])
 app.include_router(libros_informe.router, dependencies=[Depends(libros.ACCESO_LIBROS)])
 # B2: el «Qué hacer» de cada hallazgo y alerta (solo lectura; aparte de `libros.py`, sellado)
 app.include_router(libros_que_hacer.router, dependencies=[Depends(libros.ACCESO_LIBROS)])
+# capacidad B (T7): «Revisar el sentido» de un libro, la misma puerta (especificación §3.8)
+app.include_router(libros_sentido.router, dependencies=[Depends(libros.ACCESO_LIBROS)])
 # Migracion: el simulador de listas (no escribe en la base); clave o sesion con EDITAR_HOJA
 app.include_router(
     simulador.router, dependencies=[Depends(exigir_clave_o_sesion(Accion.EDITAR_HOJA))]

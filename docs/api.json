@@ -1792,6 +1792,204 @@
         }
       }
     },
+    "/v1/libros/sentido/disponible": {
+      "get": {
+        "tags": [
+          "libros"
+        ],
+        "summary": "Disponible",
+        "description": "Si se puede revisar el sentido; si no, por qué, en palabras de la persona.",
+        "operationId": "disponible_v1_libros_sentido_disponible_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentidoDisponible"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/libros/sentido/vista-previa": {
+      "post": {
+        "tags": [
+          "libros"
+        ],
+        "summary": "Previa",
+        "description": "Exactamente lo que se enviaría y su costo estimado; no envía nada.",
+        "operationId": "previa_v1_libros_sentido_vista_previa_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_previa_v1_libros_sentido_vista_previa_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VistaPreviaDeSentido"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Se alcanzó el tope mensual",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentidoNoDisponible"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/libros/sentido": {
+      "post": {
+        "tags": [
+          "libros"
+        ],
+        "summary": "Revisar",
+        "description": "Revisa el sentido del libro y deja cada aviso válido como propuesta pendiente.",
+        "operationId": "revisar_v1_libros_sentido_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_revisar_v1_libros_sentido_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionDeSentido"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Se alcanzó el tope mensual",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentidoNoDisponible"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/libros/sentido/{sesion}/avisos/{aviso}/decision": {
+      "post": {
+        "tags": [
+          "libros"
+        ],
+        "summary": "Decidir",
+        "description": "«Es un error» (`aceptada`) o «No lo es» (`rechazada`), una sola vez; queda quién y cuándo.",
+        "operationId": "decidir_v1_libros_sentido__sesion__avisos__aviso__decision_post",
+        "parameters": [
+          {
+            "name": "sesion",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Sesion"
+            }
+          },
+          {
+            "name": "aviso",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "title": "Aviso"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionDeSentido"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionDeSentidoRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El aviso no existe"
+          },
+          "409": {
+            "description": "Ya decidido"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/simulador": {
       "post": {
         "tags": [
@@ -15836,6 +16034,64 @@
         "title": "AvisoAtipicos",
         "description": "Un aviso de la busqueda, con el nivel de la pagina clasica (`info` o `success`)."
       },
+      "AvisoDeSentido": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "codigo": {
+            "type": "string",
+            "title": "Codigo",
+            "description": "S1 a S4"
+          },
+          "tipo": {
+            "type": "string",
+            "title": "Tipo"
+          },
+          "tipo_texto": {
+            "type": "string",
+            "title": "Tipo Texto"
+          },
+          "fila": {
+            "type": "integer",
+            "title": "Fila"
+          },
+          "evidencia": {
+            "type": "string",
+            "title": "Evidencia",
+            "description": "Texto de la IA, no del libro"
+          },
+          "celdas": {
+            "items": {
+              "$ref": "#/components/schemas/CeldaCitadaDeSentido"
+            },
+            "type": "array",
+            "title": "Celdas"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "pendiente",
+              "aceptada",
+              "rechazada"
+            ],
+            "title": "Estado"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "codigo",
+          "tipo",
+          "tipo_texto",
+          "fila",
+          "evidencia",
+          "celdas",
+          "estado"
+        ],
+        "title": "AvisoDeSentido"
+      },
       "AvisoFcas": {
         "properties": {
           "id": {
@@ -16864,6 +17120,21 @@
         ],
         "title": "Body_poner_perfil_de_libro_v1_admin_empresa_perfiles_libros_post"
       },
+      "Body_previa_v1_libros_sentido_vista_previa_post": {
+        "properties": {
+          "libro": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "Libro",
+            "description": "Libro de la empresa (.xlsx sin macros)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "libro"
+        ],
+        "title": "Body_previa_v1_libros_sentido_vista_previa_post"
+      },
       "Body_registrar_v1_admin_empresas_registradas_post": {
         "properties": {
           "archivo": {
@@ -17029,6 +17300,21 @@
           "pdf"
         ],
         "title": "Body_revisar_pdf_v1_libros_pdf_post"
+      },
+      "Body_revisar_v1_libros_sentido_post": {
+        "properties": {
+          "libro": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "Libro",
+            "description": "Libro de la empresa (.xlsx sin macros)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "libro"
+        ],
+        "title": "Body_revisar_v1_libros_sentido_post"
       },
       "Body_revocar_v1_admin_empresas_registradas__empresa_id__revocar_post": {
         "properties": {
@@ -18417,6 +18703,26 @@
           "causa"
         ],
         "title": "CausaSugeridaRespuesta"
+      },
+      "CeldaCitadaDeSentido": {
+        "properties": {
+          "ref": {
+            "type": "string",
+            "title": "Ref",
+            "description": "HOJA!REF"
+          },
+          "contenido": {
+            "type": "string",
+            "title": "Contenido",
+            "description": "El texto de la celda que vio el modelo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ref",
+          "contenido"
+        ],
+        "title": "CeldaCitadaDeSentido"
       },
       "CeldaVisualRespuesta": {
         "properties": {
@@ -20228,6 +20534,45 @@
           "titulo"
         ],
         "title": "CurvasRespuesta"
+      },
+      "DecisionDeSentido": {
+        "properties": {
+          "estado": {
+            "type": "string",
+            "enum": [
+              "aceptada",
+              "rechazada"
+            ],
+            "title": "Estado"
+          }
+        },
+        "type": "object",
+        "required": [
+          "estado"
+        ],
+        "title": "DecisionDeSentido"
+      },
+      "DecisionDeSentidoRespuesta": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "aceptada",
+              "rechazada"
+            ],
+            "title": "Estado"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "estado"
+        ],
+        "title": "DecisionDeSentidoRespuesta"
       },
       "DeclararLineaBase": {
         "properties": {
@@ -31712,6 +32057,52 @@
         ],
         "title": "RevaloracionRespuesta"
       },
+      "RevisionDeSentido": {
+        "properties": {
+          "sesion": {
+            "type": "integer",
+            "title": "Sesion"
+          },
+          "revisor": {
+            "type": "string",
+            "title": "Revisor"
+          },
+          "motivo_fin": {
+            "type": "string",
+            "title": "Motivo Fin"
+          },
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoDeSentido"
+            },
+            "type": "array",
+            "title": "Avisos"
+          },
+          "rechazados": {
+            "type": "integer",
+            "title": "Rechazados"
+          },
+          "repetidos": {
+            "type": "integer",
+            "title": "Repetidos"
+          },
+          "descartados": {
+            "type": "integer",
+            "title": "Descartados"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sesion",
+          "revisor",
+          "motivo_fin",
+          "avisos",
+          "rechazados",
+          "repetidos",
+          "descartados"
+        ],
+        "title": "RevisionDeSentido"
+      },
       "Rol": {
         "type": "string",
         "enum": [
@@ -31766,6 +32157,62 @@
           "motivo"
         ],
         "title": "SensibleEstado"
+      },
+      "SentidoDisponible": {
+        "properties": {
+          "disponible": {
+            "type": "boolean",
+            "title": "Disponible"
+          },
+          "motivo": {
+            "type": "string",
+            "title": "Motivo",
+            "description": "Lo que se le dice a la persona; vacío si está disponible"
+          },
+          "envia_fuera_del_equipo": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Envia Fuera Del Equipo"
+          },
+          "permiso_empresa": {
+            "type": "boolean",
+            "title": "Permiso Empresa",
+            "description": "Si la empresa dejó que la composición salga"
+          }
+        },
+        "type": "object",
+        "required": [
+          "disponible",
+          "motivo",
+          "envia_fuera_del_equipo",
+          "permiso_empresa"
+        ],
+        "title": "SentidoDisponible"
+      },
+      "SentidoNoDisponible": {
+        "properties": {
+          "detalle": {
+            "type": "string",
+            "title": "Detalle"
+          },
+          "categoria": {
+            "type": "string",
+            "const": "tope_mensual",
+            "title": "Categoria"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detalle",
+          "categoria"
+        ],
+        "title": "SentidoNoDisponible"
       },
       "SerieOrigen": {
         "properties": {
@@ -34297,6 +34744,37 @@
           "impuestos"
         ],
         "title": "VistaPresupuestoRespuesta"
+      },
+      "VistaPreviaDeSentido": {
+        "properties": {
+          "destino": {
+            "type": "string",
+            "title": "Destino",
+            "description": "«este equipo» o el servicio al que iría el texto"
+          },
+          "texto": {
+            "type": "string",
+            "title": "Texto",
+            "description": "Exactamente lo que se enviaría"
+          },
+          "partidas": {
+            "type": "integer",
+            "title": "Partidas"
+          },
+          "costo_estimado": {
+            "type": "string",
+            "title": "Costo Estimado",
+            "description": "La cota del costo del primer turno, decimal con punto"
+          }
+        },
+        "type": "object",
+        "required": [
+          "destino",
+          "texto",
+          "partidas",
+          "costo_estimado"
+        ],
+        "title": "VistaPreviaDeSentido"
       },
       "VistaPreviaRespuesta": {
         "properties": {

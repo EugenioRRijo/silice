@@ -225,6 +225,18 @@ def conexion_del_caso_api(request: Request) -> Iterator[Connection]:
         yield conexion
 
 
+def conexion_de_instalacion_api() -> Iterator[Connection]:
+    """Una conexión propia a `instalacion.db`, fuera de la sesión de la petición: la del registro de
+    la revisión de sentido de un libro (capacidad B, §3.4), que no tiene caso y confirma cada
+    escritura (`RegistroIA(confirmar=True)`), como `conexion_del_caso_api` en A."""
+    try:
+        motor = motor_de_instalacion()
+    except ErrorDeBase as error:
+        raise base_no_disponible(error, "conexion_de_instalacion_api") from error
+    with motor.connect() as conexion:
+        yield conexion
+
+
 #: Alias de tipo para inyectar la sesion en las rutas sin disparar B008 (ruff): un `Depends(...)`
 #: como valor por defecto es una llamada en la firma; dentro de `Annotated` no lo es.
 SesionDep = Annotated[Session, Depends(sesion_api)]
@@ -236,6 +248,9 @@ SesionDep = Annotated[Session, Depends(sesion_api)]
 SesionDeEscrituraDep = Annotated[Session, Depends(sesion_de_escritura_api, scope="function")]
 #: La conexión propia del caso (`conexion_del_caso_api`).
 ConexionDelCasoDep = Annotated[Connection, Depends(conexion_del_caso_api, scope="function")]
+ConexionDeInstalacionDep = Annotated[
+    Connection, Depends(conexion_de_instalacion_api, scope="function")
+]
 
 
 def _transaccion_de_instalacion(*, escritura: bool) -> Iterator[Session]:

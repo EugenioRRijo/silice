@@ -63,6 +63,7 @@ from asistente.sentido.validacion import (
     AvisarSentido,
     Causa,
     Rechazo,
+    textos_citados,
     validar_aviso,
 )
 
@@ -153,6 +154,8 @@ class AvisoRegistrado:
 
     id: str
     aviso: Aviso
+    #: Cada celda citada con el texto que vio el modelo (para mostrarlo junto a la evidencia).
+    citado: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -268,7 +271,7 @@ class _Revision:
             return ResultadoHerramienta(llamada.id, "descartado: se llego al tope de avisos")
         id_ = f"P{len(self.avisos) + 1}"
         self.claves.add((aviso.fila, aviso.tipo))
-        self.avisos.append(AvisoRegistrado(id_, aviso))
+        self.avisos.append(AvisoRegistrado(id_, aviso, textos_citados(aviso, self.vista)))
         if self.registro is not None and self.sesion is not None:
             self.registro.propuesta(
                 self.sesion,

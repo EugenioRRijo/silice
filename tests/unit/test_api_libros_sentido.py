@@ -262,7 +262,7 @@ def test_con_mas_partidas_que_el_tope_es_422_con_el_numero(http, libro) -> None:
     proveedor = _con([], topes=TopesDeRevision(partidas=2))
     r = _subir(http, RUTA, libro)
     assert r.status_code == 422, r.text
-    assert str(len(_vista(libro))) in r.json()["detail"]
+    assert str(len(_vista(libro))) in r.json()["detalle"]
     assert proveedor.recibidos == []
 
 
@@ -270,7 +270,7 @@ def test_si_la_cota_pasa_el_tope_es_422_y_no_se_envia(http, libro) -> None:
     proveedor = _con([], tarifa=Tarifa(Decimal(10_000), Decimal(10_000)))
     r = _subir(http, RUTA, libro)
     assert r.status_code == 422, r.text
-    assert "costo" in r.json()["detail"]
+    assert "costo" in r.json()["detalle"]
     assert proveedor.recibidos == []
 
 

@@ -17,9 +17,11 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
-from typing import Protocol, runtime_checkable
+from typing import Final, Protocol, runtime_checkable
 
 __all__ = [
+    "CODIGO_DE",
+    "TEXTO_DE",
     "TIPOS_SENTIDO",
     "Aviso",
     "Componente",
@@ -41,6 +43,16 @@ class TipoSentido(StrEnum):
 
 #: Los tipos en el orden del catálogo (el de los informes).
 TIPOS_SENTIDO = tuple(TipoSentido)
+#: El código que ve la persona (S1 a S4, especificación §1) y el nombre del tipo en palabras.
+CODIGO_DE: Final[Mapping[TipoSentido, str]] = {
+    tipo: f"S{numero}" for numero, tipo in enumerate(TIPOS_SENTIDO, start=1)
+}
+TEXTO_DE: Final[Mapping[TipoSentido, str]] = {
+    TipoSentido.COMPONENTE_FALTANTE: "Componente faltante",
+    TipoSentido.RENDIMIENTO_FUERA_DE_RANGO: "Rendimiento fuera de rango",
+    TipoSentido.UNIDAD_INCORRECTA: "Unidad incorrecta",
+    TipoSentido.PARTIDA_DUPLICADA: "Partida duplicada",
+}
 
 
 def tipo_sentido(valor: str) -> TipoSentido:
