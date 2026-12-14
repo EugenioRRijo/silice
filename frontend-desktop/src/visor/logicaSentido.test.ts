@@ -2,7 +2,7 @@
 // la persona cuando no hay revisión o cuando terminó antes de tiempo, y a qué celda lleva un aviso. Sin red ni pantalla.
 import { describe, expect, test } from "vitest";
 import type { AvisoDeSentido } from "../api/sentido";
-import { celdaDelAviso, deAvisos, finDeLaRevision, MOTIVO_FIJO, motivoParaLaPersona } from "./logicaSentido";
+import { celdaDelAviso, deAvisos, descartadosEnPalabras, finDeLaRevision, MOTIVO_FIJO, motivoParaLaPersona } from "./logicaSentido";
 
 const aviso = (celdas: { ref: string; contenido: string }[]): AvisoDeSentido => ({
   id: "A1",
@@ -83,6 +83,18 @@ describe("deAvisos", () => {
     expect(deAvisos(0)).toBe("0 avisos");
     expect(deAvisos(1)).toBe("1 aviso");
     expect(deAvisos(2)).toBe("2 avisos");
+  });
+});
+
+describe("descartadosEnPalabras", () => {
+  test("sin nada descartado no hay frase", () => {
+    expect(descartadosEnPalabras(0, 0, 0)).toBeNull();
+  });
+
+  test("dice cuántos no se muestran y por qué, con singular y plural", () => {
+    expect(descartadosEnPalabras(2, 1, 4)).toBe("No se muestran 7 avisos: 2 no pasaron la validación, 1 repetía otro y 4 pasaron el tope.");
+    expect(descartadosEnPalabras(1, 0, 0)).toBe("No se muestra 1 aviso: 1 no pasó la validación.");
+    expect(descartadosEnPalabras(0, 2, 1)).toBe("No se muestran 3 avisos: 2 repetían otro y 1 pasó el tope.");
   });
 });
 

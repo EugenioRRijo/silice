@@ -467,8 +467,10 @@ describe("Visor", () => {
   test("al montar toma el archivo que Inicio dejo pendiente y lo carga con la fecha del visor", async () => {
     fijarArchivoPendiente(libroXlsx(), "propio");
     render(<Visor crearHoja={crearHoja} />);
-    await waitFor(() => expect(fetchFalso).toHaveBeenCalledTimes(2));
-    const rutas = fetchFalso.mock.calls.map((c) => String(c[0])).sort();
+    // «Revisión de sentido» pregunta si hay revisora al abrirse el libro: aquí se cuentan solo las llamadas del libro.
+    const delLibro = () => fetchFalso.mock.calls.filter((c) => !String(c[0]).includes("/v1/libros/sentido"));
+    await waitFor(() => expect(delLibro()).toHaveLength(2));
+    const rutas = delLibro().map((c) => String(c[0])).sort();
     expect(rutas).toEqual(["/v1/libros/auditoria", "/v1/libros/replica"]);
     const auditar = fetchFalso.mock.calls.find((c) => String(c[0]).endsWith("auditoria"));
     expect(((auditar?.[1]?.body as FormData).get("libro") as File).name).toBe("libro_minimo.xlsx");
@@ -637,6 +639,8 @@ describe("Visor", () => {
     test("el conteo «Hallazgos (n)», sus filtros, «Por causa raíz» y el resumen de las pestañas no cambian con avisos «S»", async () => {
       const usuario = await abrirLibro();
       const conteo = screen.getByRole("heading", { name: /^Hallazgos \(/ }).textContent;
+      await waitFor(() => expect(document.querySelectorAll(".halo").length).toBeGreaterThan(0));
+      const halos = document.querySelectorAll(".halo").length;
       const antes = { lista: hallazgos().textContent, pestanas: pestanas(), filtros: screen.getByRole("group", { name: "Filtrar por severidad" }).textContent };
       expect(conteo).toBe("Hallazgos (2)");
 
@@ -650,7 +654,7 @@ describe("Visor", () => {
       expect(screen.getByRole("group", { name: "Filtrar por severidad" }).textContent).toBe(antes.filtros);
       // Los avisos «S» no entran en la lista de hallazgos ni se pintan en la hoja.
       expect(within(hallazgos()).queryByText(/Rendimiento fuera de rango/)).toBeNull();
-      expect(document.querySelector(".capa-halos")?.children).toHaveLength(0);
+      expect(document.querySelectorAll(".halo")).toHaveLength(halos);
     });
 
     test("revisar no vuelve a auditar ni a pedir la réplica del libro", async () => {

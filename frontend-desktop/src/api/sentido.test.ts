@@ -93,8 +93,7 @@ describe("las llamadas de la revisión de sentido", () => {
   test("una disponibilidad mal formada es respuesta_invalida y dice qué campo", async () => {
     responder({ ...DISPONIBLE, disponible: "si" });
     expect(causaDe(await rechazo(disponibilidadDeSentido()))).toContain("disponible");
-    const { motivo: _motivo, ...sinMotivo } = DISPONIBLE;
-    responder(sinMotivo);
+    responder(Object.fromEntries(Object.entries(DISPONIBLE).filter(([campo]) => campo !== "motivo")));
     const error = await rechazo(disponibilidadDeSentido());
     expect(error).toBeInstanceOf(ErrorDeApi);
     expect((error as ErrorDeApi).codigo).toBe("respuesta_invalida");
