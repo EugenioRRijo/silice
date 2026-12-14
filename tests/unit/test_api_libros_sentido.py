@@ -17,14 +17,15 @@ ninguna API. Los libros son los construidos de `tests/fixtures/libros_empresa.py
 
 from __future__ import annotations
 
-import shutil
+import asyncio
 from collections.abc import Iterator
+from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import insert, select
 
 from adapters.hoja_empresa.lector import leer_libro
 from api.main import app
@@ -52,11 +53,16 @@ from asistente.sentido.revisor import (
 )
 from asistente.sentido.servicio import NO_CONECTADA, Revisora
 from asistente.sentido.vista import vista_saneada
-from operacion import config
-from operacion.base_datos import Destino, preparar_base
 from operacion.instalacion import sesion_de_instalacion
+from seguridad.modelo import EmpresaPropia
 from tests.fixtures.claves_api import ANFITRION, CABECERA, IP_LOCAL, crear_clave_de_prueba
-from tests.fixtures.libros_empresa import Siembra, construir_libro
+from tests.fixtures.libros_empresa import APUS_LIMPIOS, Siembra, con, construir_libro
+from tests.fixtures.sesion_web import (
+    con_cuenta,
+    copiar_instalacion,
+    plantilla_con_cuentas,
+    protegida,
+)
 
 RUTA = "/v1/libros/sentido"
 TARIFA = Tarifa(Decimal(1), Decimal(5))
@@ -71,16 +77,13 @@ CON_PERMISO = ConfiguracionIA(
 
 @pytest.fixture(scope="module")
 def _plantilla(tmp_path_factory) -> Path:
-    plantilla = tmp_path_factory.mktemp("plantilla_sentido") / "instalacion.db"
-    preparar_base(plantilla, Destino.INSTALACION)
-    return plantilla
+    """`instalacion.db` con admin, ana (arma), rita (revisa) y tomas (arma)."""
+    return plantilla_con_cuentas(tmp_path_factory.mktemp("plantilla_sentido"))
 
 
 @pytest.fixture(autouse=True)
 def _instalacion(_plantilla: Path) -> Iterator[None]:
-    destino = config.ruta_instalacion()
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(_plantilla, destino)
+    copiar_instalacion(_plantilla)
     yield
     app.dependency_overrides.clear()
 
@@ -146,7 +149,7 @@ def _subir(http: TestClient, ruta: str, datos: bytes):
     return http.post(ruta, files={"libro": ("libro.xlsx", datos)})
 
 
-# --- disponible ---------------------------------------------------------------------------------
+# --- disponible ----------------------------------------------------------------------------------
 
 
 def test_sin_revisora_no_esta_disponible_y_lo_dice_en_lenguaje_llano(http) -> None:
@@ -188,7 +191,7 @@ def test_con_el_tope_mensual_alcanzado_no_esta_disponible(http, monkeypatch) -> 
     assert datos["disponible"] is False and datos["motivo"]
 
 
-# --- la vista previa ------------------------------------------------------------------------------
+# --- la vista previa -----------------------------------------------------------------------------
 
 
 def test_la_vista_previa_es_exactamente_lo_que_se_enviaria_y_no_envia_nada(http, libro) -> None:
@@ -212,7 +215,7 @@ def test_la_vista_previa_es_exactamente_lo_que_se_enviaria_y_no_envia_nada(http,
     assert proveedor.recibidos == []
 
 
-# --- la revisión ----------------------------------------------------------------------------------
+# --- la revisión ---------------------------------------------------------------------------------
 
 
 def test_una_revision_devuelve_sus_avisos_con_la_celda_citada_y_deja_la_marca(http, libro) -> None:
@@ -289,7 +292,7 @@ def test_lo_que_no_es_xlsx_es_415(http) -> None:
     assert r.status_code == 415, r.text
 
 
-# --- la decisión ----------------------------------------------------------------------------------
+# --- la decisión ---------------------------------------------------------------------------------
 
 
 def _revisado(http, libro) -> dict:
@@ -322,7 +325,7 @@ def test_editada_no_se_ofrece_y_un_aviso_que_no_existe_es_404(http, libro) -> No
     assert http.post(otra, json={"estado": "aceptada"}).status_code == 404
 
 
-# --- la revisión no toca el dictamen (RF-238) -----------------------------------------------------
+# --- la revisión no toca el dictamen (RF-238) ----------------------------------------------------
 
 
 def _auditoria(http: TestClient, datos: bytes) -> dict:
@@ -341,3 +344,91 @@ def test_la_auditoria_es_la_misma_antes_y_despues_de_revisar_el_sentido(http, li
     antes = _auditoria(http, libro)
     _revisado(http, libro)
     assert _auditoria(http, libro) == antes
+
+
+# --- tercera pasada de seguridad: H17, H18 y H19 -------------------------------------------------
+
+
+def test_h17_el_nombre_de_la_empresa_propia_no_sale_aunque_no_este_en_la_portada(http) -> None:
+    propia = "Inversiones Zafiro Fictizio"
+    with sesion_de_instalacion() as s:
+        s.execute(insert(EmpresaPropia).values(id=1, nombre=propia, rif="J-00000000-0",
+                                               actualizada=datetime(2026, 12, 14)))  # fmt: skip
+        s.commit()
+    datos = construir_libro(
+        (con(APUS_LIMPIOS[0], descripcion=f"Friso de {propia}"), *APUS_LIMPIOS[1:])
+    ).datos
+    _con([])
+    r = _subir(http, f"{RUTA}/vista-previa", datos)
+    assert r.status_code == 200, r.text
+    assert propia not in r.json()["texto"] and "Zafiro" not in r.json()["texto"]
+    assert "<empresa>" in r.json()["texto"]
+
+
+def test_h18_la_revision_corre_fuera_del_hilo_del_bucle(http, libro, monkeypatch) -> None:
+    en_el_bucle: list[bool] = []
+    original = rutas.revisar_libro
+
+    def espia(*args, **kwargs):
+        try:
+            asyncio.get_running_loop()
+            en_el_bucle.append(True)
+        except RuntimeError:
+            en_el_bucle.append(False)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(rutas, "revisar_libro", espia)
+    _con([_turno(TERMINAR)])
+    assert _subir(http, RUTA, libro).status_code == 201
+    assert en_el_bucle == [False]
+
+
+def test_h18_la_vista_previa_corre_fuera_del_hilo_del_bucle(http, libro, monkeypatch) -> None:
+    en_el_bucle: list[bool] = []
+    original = rutas.vista_previa
+
+    def espia(*args, **kwargs):
+        try:
+            asyncio.get_running_loop()
+            en_el_bucle.append(True)
+        except RuntimeError:
+            en_el_bucle.append(False)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(rutas, "vista_previa", espia)
+    _con([])
+    assert _subir(http, f"{RUTA}/vista-previa", libro).status_code == 200
+    assert en_el_bucle == [False]
+
+
+def _revisado_por(login: str, libro: bytes) -> tuple[int, str]:
+    navegador, ficha = con_cuenta(app, login)
+    _con([_turno(("avisar_sentido", _aviso_s1(libro)), TERMINAR)])
+    r = navegador.post(RUTA, files={"libro": ("libro.xlsx", libro)}, headers=protegida(ficha))
+    assert r.status_code == 201, r.text
+    return r.json()["sesion"], ficha
+
+
+def test_h19_la_sesion_anota_quien_pidio_la_revision(libro) -> None:
+    sesion, _ = _revisado_por("ana", libro)
+    with sesion_de_instalacion() as s:
+        pedido = s.execute(select(ia_sesiones.c.pedido).where(ia_sesiones.c.id == sesion)).one()
+    assert "pedida_por=" in pedido.pedido and "<ana>" in pedido.pedido
+
+
+def test_h19_decide_quien_pidio_o_quien_revisa_y_nadie_mas(http, libro) -> None:
+    """La clave de API (otro responsable y sin el rol que revisa) no ve el aviso de ana: 404."""
+    sesion, _ = _revisado_por("ana", libro)
+    ruta = f"{RUTA}/{sesion}/avisos/P1/decision"
+    assert http.post(ruta, json={"estado": "aceptada"}).status_code == 404
+    rita, ficha_rita = con_cuenta(app, "rita")
+    r = rita.post(ruta, json={"estado": "aceptada"}, headers=protegida(ficha_rita))
+    assert r.status_code == 200, r.text
+    otra, _ = _revisado_por("ana", libro)
+    ana, ficha_ana = con_cuenta(app, "ana")
+    r = ana.post(
+        f"{RUTA}/{otra}/avisos/P1/decision",
+        json={"estado": "rechazada"},
+        headers=protegida(ficha_ana),
+    )
+    assert r.status_code == 200, r.text
