@@ -12,11 +12,12 @@ una obra civil con sus insumos y su rendimiento. Cada libro trae los nueve ofici
 trampa de los falsos avisos de duplicada). El libro se lee con el ÚNICO lector
 (`adapters.hoja_empresa.lector.leer_libro`) y de lo leído sale la **vista** de cada partida: lo que
 C2 recibe (diseño §3, fila C2), es decir, la descripción, la unidad, el rendimiento y los insumos
-con su cantidad, **sin precios**, cada dato con su celda `HOJA!REF`.
+con su cantidad, **sin precios**, cada dato con su celda `HOJA!REF`. La traducción del libro a la
+vista es la del producto, `asistente.sentido.vista.vista_de_libro`.
 
 **La siembra** (semilla fija, `SEMILLA`), un error por partida, de los cuatro tipos de
-`TIPOS_SENTIDO` (en `scripts.medicion_ia`, donde viven también la vista, la clave, el aviso y el
-contrato `Revisor`):
+`TIPOS_SENTIDO` (del contrato de B, `asistente.sentido.contrato`, donde viven también la vista, el
+aviso y el contrato `Revisor`; la clave vive en `scripts.medicion_ia`):
 
 - `componente_faltante`: se quita el insumo obligatorio del oficio (el concreto sin cemento);
 - `rendimiento_fuera_de_rango`: el rendimiento se multiplica por 0,1, 0,2, 5 o 10;
@@ -59,9 +60,8 @@ if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
 from adapters.hoja_empresa.lector import leer_libro  # noqa: E402
-from adapters.hoja_empresa.modelo import LibroLeido, Rotulo  # noqa: E402
-from adapters.hoja_empresa.perfil import cargar_perfil  # noqa: E402
 from aplicacion.cifras import texto_de_cifra  # noqa: E402
+from asistente.sentido.vista import vista_de_libro  # noqa: E402
 from scripts.medicion_ia import (  # noqa: E402
     TIPOS_SENTIDO,
     BancoInvalido,
@@ -481,46 +481,11 @@ def _apu(numero: int, r: _Renglon) -> ApuSint:
     )
 
 
-def _vista(leido: LibroLeido) -> tuple[PartidaVista, ...]:
-    """La vista de cada partida, leída del libro con el único lector (sin precios)."""
-    perfil = cargar_perfil(leido.perfil)
-    hoja_p = perfil.hoja("PRESUPUESTO")
-    col = perfil.columnas_presupuesto
-    vista = []
-    for p in leido.partidas:
-        apu = leido.apu(p.hoja_apu) if p.hoja_apu else None
-        celdas = {
-            "descripcion": f"{hoja_p}!{col['descripcion']}{p.fila}",
-            "unidad": f"{hoja_p}!{col['unidad']}{p.fila}",
-        }
-        if apu is not None:
-            celdas["rendimiento"] = str(apu.rotulos[Rotulo.REND])
-        vista.append(
-            PartidaVista(
-                fila=p.fila,
-                descripcion=p.descripcion,
-                unidad=p.unidad,
-                hoja=None if apu is None else apu.hoja,
-                rendimiento=None if apu is None else apu.rendimiento,
-                componentes=()
-                if apu is None
-                else tuple(
-                    Componente(
-                        ln.codigo, ln.descripcion, ln.unidad, ln.cantidad, str(ln.celda_cantidad)
-                    )
-                    for ln in apu.lineas
-                ),
-                celdas=celdas,
-            )
-        )
-    return tuple(vista)
-
-
 def _libro(libro_id: str, renglones: list[_Renglon]) -> tuple[LibroSentido, list[ErrorSembrado]]:
     apus = tuple(_apu(n, r) for n, r in enumerate(renglones, start=1))
     siembra = Siembra(insumos=INSUMOS_BANCO, obra=f"Obra ficticia {libro_id} (banco de sentido)")
     construido = construir_libro(apus, siembra)
-    vista = _vista(leer_libro(construido.datos, f"{libro_id}.xlsx"))
+    vista = vista_de_libro(leer_libro(construido.datos, f"{libro_id}.xlsx"))
     fila = {
         id(r): construido.filas_partida[a.nombre_hoja] for r, a in zip(renglones, apus, strict=True)
     }
