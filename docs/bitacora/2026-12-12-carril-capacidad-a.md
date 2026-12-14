@@ -1014,3 +1014,51 @@ Suite completa tras T8 (`uv run pytest -W error -n auto --dist loadfile`, 2026-1
 - `tests/integration/test_arranque_real.py::test_arranca_en_el_bucle_local_y_se_detiene` («Uvicorn no respondió en
   150 s»), de carga en paralelo. Sola pasa: con la del congelado, `1 failed, 1 passed in 36.95s` (la que falla es la
   del congelado).
+
+## Capacidad B en el carril (2026-12-14)
+
+**Por qué B entra aquí.** La capacidad B («Revisar el sentido», [especificación de B](../especificaciones/2026-12-02-capacidad-b-design.md))
+toca archivos congelados: `asistente/propuestas.py` en su T1 y, más adelante, `asistente/privacidad.py` (T4). Eugenio
+decidió **un solo** re-congelado al final del carril, con acta y árbitro; B entra en ese mismo re-congelado y no abre
+otro. Sus tareas viven en la rama `feature/capacidad-b-base`, que sale de `feature/capacidad-a-carril` en `8e591051`.
+El rojo esperado es el mismo de A: solo
+`tests/unit/test_experimento_congelado_vigente.py::test_los_archivos_del_auditor_siguen_como_se_congelaron`.
+
+| Tarea | Commit | Archivo congelado | Por qué | Diff mínimo |
+|---|---|---|---|---|
+| T0 | `eee9efe0` | ninguno | El contrato pasa a `asistente/sentido/contrato.py` y la vista a `asistente/sentido/vista.py`; cambian `scripts/medicion_ia/__init__.py` y `scripts/medicion_ia/banco_sentido.py`, que no son del congelado | — |
+| T1 | `9c5a57f5` | `asistente/propuestas.py` | El tipo `SENTIDO`, su clave `S:<fila>:<tipo>` y que `aplicar` lo salte como a `SIN_PARTIDA` (§3.4) | +3 líneas y 2 cambiadas: `SENTIDO = "sentido"` (37); la rama de `clave` (81-82); la condición de `aplicar` (136) y una línea de su docstring (130) |
+
+Diff literal de T1 en el congelado:
+
+```diff
+--- a/asistente/propuestas.py
++++ b/asistente/propuestas.py
+@@ -34,6 +34,7 @@ class TipoPropuesta(StrEnum):
+     OBSERVACION_PRECIO = "observacion_precio"
++    SENTIDO = "sentido"
+@@ -77,6 +78,8 @@ class Propuesta:
+         if self.tipo is TipoPropuesta.PARTIDA:
+             return fila["codigo"]
++        if self.tipo is TipoPropuesta.SENTIDO:
++            return f"S:{fila['fila']}:{fila['tipo']}"
+         return fila.get("id") or fila.get("necesidad", "")
+@@ -124,13 +127,13 @@ def aplicar(
+-    No toca el `borrador` recibido (es inmutable). Las `SIN_PARTIDA` no cambian el borrador.
++    No toca el `borrador` recibido (es inmutable). Las `SIN_PARTIDA` y `SENTIDO` no lo cambian.
+@@
+-        if propuesta.tipo is TipoPropuesta.SIN_PARTIDA:
++        if propuesta.tipo in (TipoPropuesta.SIN_PARTIDA, TipoPropuesta.SENTIDO):
+```
+
+**Lo que el árbitro tiene que comprobar en T1:**
+- Ningún camino del auditor lee `TipoPropuesta.SENTIDO`; `asistente/experimento/ejecucion.py` solo lee los tipos del
+  banco, que no la usan.
+- Para los demás tipos, `clave` y `aplicar` hacen lo mismo que antes: lo prueban las ocho pruebas que ya había en
+  `tests/unit/test_asistente_propuestas.py`, que no cambiaron.
+
+**T0, la carga de la medición.** La carga JSON de `scripts/medir_sentido.py` sobre `tests/fixtures/sentido/` es idéntica
+antes y después del movimiento: SHA-256 `d3f494c7df831a267bcc03d1d16006a6e1d5584672e686b39a23c9c6b68c95bb` en las dos
+(la de antes se guardó en el directorio temporal, en `8e591051`, y se comparó con `cmp`). La carga lleva la huella de
+`scripts/medir_sentido.py` y de `scripts/medicion_ia/linea_base_sentido.py`, así que esos dos archivos no se tocaron:
+siguen importando de `scripts.medicion_ia`, que reexporta el contrato.
