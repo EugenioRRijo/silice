@@ -1109,7 +1109,26 @@ Ningún otro archivo de `archivos_del_auditor` cambia (comprobado contra `asiste
 
 **Verificación** (2026-12-14, en `90bcb2c8`):
 
-(La salida literal de la verificación se agrega al terminar la suite completa.)
+La primera suite completa (`uv run pytest -W error -q -n 3 --dist loadfile`, en `e3ef6ba4`) dio, además del
+congelado, dos rojos de T12, corregidos en `7d4d38f9`:
+- `tests/unit/test_formatos_de_clave.py::test_ningun_otro_modulo_de_produccion_compila_su_propio_formato_de_clave`
+  («formatos de clave fuera de seguridad/formatos_de_clave.py: ['asistente/proveedores/gemini.py']»): la cabecera
+  `x-goog-api-key` pasa a ser `CABECERA_DE_GOOGLE` en `seguridad/formatos_de_clave.py`, la tabla única, y la usan
+  el formato que la tapa y `TransporteHTTP`;
+- `tests/unit/test_config_ia.py::test_los_precios_traen_fecha_de_verificacion_por_modelo_y_el_documento_la_cita`
+  («assert '2026-12-14' in …»): la tarifa de Gemini se anota también en `docs/fuentes/asistente_verificacion.md`.
+
+La suite completa otra vez, en `7d4d38f9` (`uv run pytest -W error -q -n 3 --dist loadfile`; con `-q` doble pytest no
+imprime el total y los números salen de contar los caracteres de progreso: 17.941 `.` y 1 `F`, sin omitidas):
+
+```
+=========================== short test summary info ===========================
+FAILED tests/unit/test_experimento_congelado_vigente.py::test_los_archivos_del_auditor_siguen_como_se_congelaron
+```
+
+Es la del congelado, la única esperada. Además: `uv run ruff check .` → «All checks passed!»; `uv run mypy` →
+«Success: no issues found in 288 source files»; `uv run python scripts/meta_datos.py` → «RESULTADO: 4/4 metas OK».
+Ninguna prueba abrió la red: el transporte es falso en todas y el `abrir` de `TransporteHTTP`, de mentira.
 
 ## Rojo esperado en la suite del carril
 
