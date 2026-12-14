@@ -387,8 +387,12 @@ def test_una_falla_al_marcar_deshace_la_observacion(s, monkeypatch):
 @pytest.mark.parametrize(("sesion_extra", "propuesta"), [(0, "P9"), (1, "P1")])
 def test_una_propuesta_que_no_existe_es_no_existe(s, sesion_extra, propuesta):
     sesion_ia = _leer(s)
-    with pytest.raises(NoExiste, match=propuesta):
+    # H3 de la revisión de T9: el mensaje dice la lectura y no repite el id que llegó de fuera.
+    with pytest.raises(NoExiste) as error:
         _aceptar(s, sesion_ia + sesion_extra, _como_propuesta(), propuesta=propuesta)
+    assert str(error.value) == (
+        f"No hay esa propuesta en la lectura de cotización n.º {sesion_ia + sesion_extra}."
+    )
     with pytest.raises(NoExiste):
         rechazar_propuesta(
             s,
