@@ -883,6 +883,14 @@ subrayado, no solo con color; todo por teclado.
 **Pruebas:** `frontend-desktop/src/paginas/mercado/LeerCotizacion.test.tsx` (51), `logicaCotizacion.test.ts` (20),
 `Mercado.test.tsx` (2 nuevas y la de las pestañas) y `QuienRevisa.test.tsx` (la de quien arma, con la quinta pestaña).
 
+**Comprobación (2026-12-13, en `frontend-desktop`):** `npm run lint` (eslint y `tsc -b --noEmit`) sin hallazgos; `npx vitest run
+--maxWorkers=3`: 402 archivos y 6.271 pruebas en verde; `npm run build` terminó; `npm run duplicado`: 0,62 % (umbral 1 %) y
+ningún clon en `paginas/mercado`; `npm run muerto` sin hallazgos. No se tocó Python: solo las pruebas de documentos
+(`test_r4_especificaciones_normalizadas`, `test_documentos_historial_auditorias` y `test_icono_silice`) por las ediciones de
+docs, en verde. Una primera corrida completa, con el equipo cargado por los revisores, dio cuatro fallas de tiempo en
+`Cotizaciones`, `VistaGeneral`, `Autocompletado` y `Tablero` (sin relación con T10) y se quedó colgada; cada archivo pasa solo y la
+segunda corrida completa dio 0 fallas.
+
 **Para el cierre del carril:**
 - el texto de las causas por categoría vive en `logicaCotizacion.ts` (`textoSinLectura`): si D2 cambia y aparece `sin_clave`, hay
   que sumarla (hoy la API no la produce);
