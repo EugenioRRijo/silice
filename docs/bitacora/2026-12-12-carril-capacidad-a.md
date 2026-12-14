@@ -898,6 +898,39 @@ segunda corrida completa dio 0 fallas.
   junto a las líneas y sus fragmentos citados;
 - P11 sigue abierta: la unidad no se convierte.
 
+### T10, correcciones de diseño (2026-12-13)
+
+Rama `feature/capacidad-a-t10-diseno`, sobre la punta del carril (`fb36fc55`). Revisión de diseño de T10: los supuestos S1 a
+S3 de la ficha quedan **resueltos** por el orquestador (adoptó la recomendación del revisor: ninguno deja pasar un dato
+equivocado en silencio) y se corrigen H2 a H5. H6 (plegar las líneas ya decididas) y H7 quedan anotados para después. Solo
+`frontend-desktop/` y docs: ni Python, ni `core/`, ni archivos sellados o congelados. Rojo: `15272a4d` (32 pruebas en rojo y
+un módulo que no cargaba); verde y docs, en los commits que siguen.
+
+| | Hallazgo | Corrección | Prueba (`LeerCotizacion.test.tsx`) |
+|---|---|---|---|
+| H1 (a), S2 | Una línea con otra unidad («saco» frente a «kg») se aceptaba a ciegas | «Aceptar» pide en la misma línea «Entiendo que el precio entra sin convertir» (con «Cancelar»); el foco va al botón de confirmar, que se describe con el aviso de unidades; la confirmación vale solo para el insumo elegido y se retira si se cambia. «Editar» queda como la otra salida. Sin diálogo modal | «con otra unidad «Aceptar» no anota…», «cancelar la confirmación…», «si se cambia el insumo, la confirmación se retira…» |
+| H1 (b), S1 | Sin fecha en la cotización se anotaba con la de hoy en silencio | El campo «Fecha de la cotización (obligatoria)» está abierto en la línea, vacío, fuera de «Editar»; sin fecha no se acepta, el error lleva el foco al campo. En «Editar» la fecha arranca vacía (o la ya escrita) y `FormularioDeObservacion` exige fecha | «sin fecha en la cotización» (4 pruebas) |
+| H1 (c), S3 | Una línea rechazada con «USD 12» se anotaba como bolívares | `FormularioDeObservacion` recibe `monedaPorElegir`: la moneda arranca sin elegir y es obligatoria (error en el grupo y foco). `monedaLeida` (en `logicaCotizacion.ts`) toma «USD» o «Bs» del precio o del fragmento si dicen **una sola** moneda; con las dos, no adivina | «la moneda arranca sin elegir…», «…«USD 12» arranca en dólares…», «si el fragmento nombra las dos monedas…» y 4 de `logicaCotizacion.test.ts` |
+| H2 | El error de «Ver si ya terminó» solo se pintaba en la vista de entrada | `AvisoError` también en la vista con lectura; `consultar` limpia el error al reintentar y `volver` lo suelta | «H2: el error de «Ver si ya terminó»…» |
+| H3 | Los botones se deshabilitaban al enviar y soltaban el foco | Componente nuevo `comun/BotonOcupado.tsx` (`aria-disabled`, clic ignorado, `ref` al botón de Carbon): «Leer la cotización», «Ver si ya terminó», «Aceptar», «Editar», «Rechazar», «Entiendo…», «Cancelar» y, en el formulario, el botón de enviar. Tras un error el foco queda (o vuelve) en «Aceptar» y el aviso es `role="alert"` | «H3» (4 pruebas) y `BotonOcupado.test.tsx` (3) |
+| H4 | El párrafo de unidades era siempre `role="status"`; una lectura fallida o vacía dejaba el foco en un botón que ya no existe | `role="status"` solo cuando advierte; el estado de la lectura va en un grupo con nombre («Estado de la lectura», `tabIndex=-1`) que recibe el foco si no hay líneas ni rechazadas | «sin advertencia el párrafo…», «H4» (2) |
+| H5 | Jerga: «lectura con IA», «modelo local», «proveedor» | Textos en llano en `logicaCotizacion.ts`, `LeerCotizacion.tsx` y la ayuda de la pantalla (`textos.ts`): «La empresa no autorizó enviar sus cotizaciones fuera de este equipo, y Sílice todavía no puede leerlas aquí. Teclee la observación.», «lectura automática», «leer cotizaciones» | «H5» y 4 de `logicaCotizacion.test.ts` |
+
+**Cómo se resolvió lo que el diseño dejaba abierto:**
+- La confirmación de unidad es un segundo paso **en la misma línea** (no un modal, que la casa no usa para esto): el clic en
+  «Aceptar» no cuesta nada cuando la unidad coincide y cuesta uno cuando no.
+- La fecha vive en un solo campo a la vez: mientras «Editar» está abierto, el de la línea se pliega.
+- Los mensajes que vienen de la API (por ejemplo, «El proveedor de IA rechazó el pedido…» en una lectura fallida) se dicen tal
+  cual: reescribirlos es de `aplicacion/` y esta rama no toca Python. Queda anotado para el cierre del carril.
+- Las pruebas de rechazadas teclean ahora la moneda (el nombre del precio es «Precio» hasta elegirla) y la propuesta de
+  prueba arranca con la unidad del insumo (`saco`); los casos de otra unidad la piden con `conUnidadKg()`.
+
+**Comprobación (2026-12-13 a 14, en `frontend-desktop`, sobre `ef3f7dff`):** `npm run lint` (eslint y `tsc -b --noEmit`) sin
+hallazgos; `npx vitest run --maxWorkers=2`: 403 archivos y 6.297 pruebas en verde (T10 cerró con 402 y 6.271: suman
+`BotonOcupado.test.tsx` y las de las correcciones); `npm run build` terminó; `npm run duplicado`: 0,62 % (umbral 1 %);
+`npm run muerto` sin hallazgos. Solo `paginas/mercado`, `comun/ayuda` y `BotonOcupado`: 18 archivos, 281 pruebas. No se tocó
+Python y no se corrió pytest. La suite completa tardó 2.975 s con la suite del carril corriendo a la vez en otro árbol.
+
 ## Correcciones de las revisiones de T9 y T11
 
 Rama `feature/capacidad-a-correcciones-t9-t11`, sobre la punta del carril (`30284e97`), 2026-12-13. Cada corrección
