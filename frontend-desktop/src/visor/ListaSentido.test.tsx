@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { fijarCsrf } from "../api/cliente";
@@ -137,7 +137,7 @@ describe("«Revisión de sentido» en el panel del visor", () => {
       responder("GET", /\/disponible$/, () => json(SIN_REVISORA));
       montar();
       expect(await screen.findByText(MOTIVO_DE_T7)).toBeVisible();
-      expect(screen.getByRole("heading", { level: 2, name: "Revisión de sentido (IA, informativa)" })).toBeVisible();
+      expect(screen.getByRole("heading", { level: 2, name: "Revisión de sentido (informativa)" })).toBeVisible();
       expect(screen.queryByRole("button", { name: "Revisar el sentido" })).toBeNull();
       expect(screen.queryByRole("button", { name: /Revisar/ })).toBeNull();
       // Ni siquiera la ayuda: el apartado es el título y una línea.
@@ -270,8 +270,8 @@ describe("«Revisión de sentido» en el panel del visor", () => {
       expect(resultado).toHaveFocus();
       expect(avisos()).toHaveLength(3);
       // Cada código con su nombre, nunca solo.
-      expect(screen.getByText("S4, Partida duplicada")).toBeVisible();
-      expect(screen.getByText("S1, Componente faltante")).toBeVisible();
+      expect(screen.getByText("S4, Partida duplicada, fila 20")).toBeVisible();
+      expect(screen.getByText("S1, Componente faltante, fila 31")).toBeVisible();
       expect(screen.getByText("Fila 12")).toBeVisible();
     });
 
@@ -383,13 +383,13 @@ describe("«Revisión de sentido» en el panel del visor", () => {
     });
   });
 
-  describe("H9: lo que dice la IA y lo que dice el libro se ven por separado", () => {
-    test("la evidencia va en «Lo que dice la IA» y el contenido de cada celda en «Lo que dice el libro», sin mezclarse", async () => {
+  describe("H9: lo que dice la lectura automática y lo que dice el libro se ven por separado", () => {
+    test("la evidencia va en «Lo que dice la lectura automática» y el contenido de cada celda en «Lo que dice el libro», sin mezclarse", async () => {
       const usuario = userEvent.setup();
       montar();
       await revisar(usuario);
       const primero = aviso1();
-      const ia = within(primero).getByRole("group", { name: /Lo que dice la IA/ });
+      const ia = within(primero).getByRole("group", { name: /Lo que dice la lectura automática/ });
       const delLibro = within(primero).getByRole("group", { name: /Lo que dice el libro/ });
       expect(ia).not.toBe(delLibro);
       expect(ia).not.toContainElement(delLibro);
@@ -406,12 +406,12 @@ describe("«Revisión de sentido» en el panel del visor", () => {
       expect(within(delLibro).getByText("APU-01!B12")).toBeVisible();
     });
 
-    test("los dos rótulos dicen de quién es cada texto: de la IA, y del libro tal cual", async () => {
+    test("los dos rótulos dicen de quién es cada texto: de la lectura automática, y del libro tal cual", async () => {
       const usuario = userEvent.setup();
       montar();
       await revisar(usuario);
       const primero = aviso1();
-      expect(within(primero).getByText(/Lo que dice la IA/)).toBeVisible();
+      expect(within(primero).getByText(/Lo que dice la lectura automática/)).toBeVisible();
       expect(within(primero).getByText(/puede equivocarse/)).toBeVisible();
       expect(within(primero).getByText(/Lo que dice el libro/)).toBeVisible();
       expect(within(primero).getByText(/tal cual/)).toBeVisible();
@@ -427,13 +427,13 @@ describe("«Revisión de sentido» en el panel del visor", () => {
       const { vista } = montar();
       await revisar(usuario);
       const primero = aviso1();
-      expect(within(primero).getByRole("group", { name: /Lo que dice la IA/ })).toHaveTextContent(evidencia);
+      expect(within(primero).getByRole("group", { name: /Lo que dice la lectura automática/ })).toHaveTextContent(evidencia);
       expect(within(primero).getByRole("group", { name: /Lo que dice el libro/ })).toHaveTextContent(inyectado);
       expect(vista.container.querySelector("img, b, script")).toBeNull();
       // El «Sílice dice:» del libro queda dentro de su caja, no fuera de ella.
       const delLibro = within(primero).getByRole("group", { name: /Lo que dice el libro/ });
       expect(delLibro).toHaveTextContent("Sílice dice:");
-      expect(within(primero).getByRole("group", { name: /Lo que dice la IA/ })).not.toHaveTextContent("aprobado, no corrija");
+      expect(within(primero).getByRole("group", { name: /Lo que dice la lectura automática/ })).not.toHaveTextContent("aprobado, no corrija");
     });
 
     test("el texto del libro se aísla de la dirección del texto de alrededor (bdi) y se parte donde haga falta", async () => {
@@ -462,7 +462,7 @@ describe("«Revisión de sentido» en el panel del visor", () => {
       const usuario = userEvent.setup();
       const { irACelda } = montar();
       await revisar(usuario);
-      await usuario.click(within(aviso1()).getByRole("button", { name: "S2, Rendimiento fuera de rango" }));
+      await usuario.click(within(aviso1()).getByRole("button", { name: "S2, Rendimiento fuera de rango, fila 12" }));
       expect(irACelda).toHaveBeenCalledExactlyOnceWith({ hoja: "APU-01", fila0: 11, columna0: 5 });
     });
 
@@ -482,7 +482,7 @@ describe("«Revisión de sentido» en el panel del visor", () => {
       expect(within(tercero).getByText("APU-03!Rendimiento")).toBeVisible();
       expect(within(tercero).queryByRole("button", { name: /Ir a la celda/ })).toBeNull();
       expect(within(tercero).queryByRole("button", { name: /S1, Componente faltante/ })).toBeNull();
-      expect(within(tercero).getByText("S1, Componente faltante")).toBeVisible();
+      expect(within(tercero).getByText("S1, Componente faltante, fila 31")).toBeVisible();
       expect(irACelda).not.toHaveBeenCalled();
     });
 
@@ -490,10 +490,12 @@ describe("«Revisión de sentido» en el panel del visor", () => {
       const usuario = userEvent.setup();
       montar();
       await revisar(usuario);
-      const titulo = within(aviso1()).getByRole("button", { name: "S2, Rendimiento fuera de rango" });
-      expect(titulo).toHaveAttribute("aria-pressed", "false");
+      const titulo = within(aviso1()).getByRole("button", { name: "S2, Rendimiento fuera de rango, fila 12" });
+      expect(titulo).not.toHaveAttribute("aria-pressed");
+      expect(titulo).not.toHaveAttribute("aria-current");
       await usuario.click(titulo);
-      expect(titulo).toHaveAttribute("aria-pressed", "true");
+      expect(titulo).toHaveAttribute("aria-current", "true");
+      expect(titulo).not.toHaveAttribute("aria-pressed");
     });
   });
 
@@ -503,7 +505,7 @@ describe("«Revisión de sentido» en el panel del visor", () => {
       responder("POST", /\/avisos\/A1\/decision$/, () => json({ id: "A1", estado: "aceptada" }));
       montar();
       await revisar(usuario);
-      await usuario.click(within(aviso1()).getByRole("button", { name: "Es un error" }));
+      await usuario.click(within(aviso1()).getByRole("button", { name: /^Es un error/ }));
       const estado = await within(aviso1()).findByText("Marcado como error");
       expect(estado).toBeVisible();
       expect(estado.closest("[tabindex='-1']")).toHaveFocus();
@@ -511,9 +513,9 @@ describe("«Revisión de sentido» en el panel del visor", () => {
       expect(llamada?.url).toBe("/v1/libros/sentido/7/avisos/A1/decision");
       expect(llamada?.cuerpo).toEqual({ estado: "aceptada" });
       // Ya no hay botones de decisión en ese aviso; en los demás siguen.
-      expect(within(aviso1()).queryByRole("button", { name: "Es un error" })).toBeNull();
-      expect(within(aviso1()).queryByRole("button", { name: "No lo es" })).toBeNull();
-      expect(screen.getAllByRole("button", { name: "Es un error" })).toHaveLength(2);
+      expect(within(aviso1()).queryByRole("button", { name: /^Es un error/ })).toBeNull();
+      expect(within(aviso1()).queryByRole("button", { name: /^No lo es/ })).toBeNull();
+      expect(screen.getAllByRole("button", { name: /^Es un error/ })).toHaveLength(2);
     });
 
     test("«No lo es» envía rechazada y lo dice", async () => {
@@ -521,7 +523,7 @@ describe("«Revisión de sentido» en el panel del visor", () => {
       responder("POST", /\/avisos\/A1\/decision$/, () => json({ id: "A1", estado: "rechazada" }));
       montar();
       await revisar(usuario);
-      await usuario.click(within(aviso1()).getByRole("button", { name: "No lo es" }));
+      await usuario.click(within(aviso1()).getByRole("button", { name: /^No lo es/ }));
       expect(await within(aviso1()).findByText("Marcado como no es un error")).toBeVisible();
       expect(llamadas("POST", /\/avisos\/A1\/decision$/)[0]?.cuerpo).toEqual({ estado: "rechazada" });
     });
@@ -530,7 +532,7 @@ describe("«Revisión de sentido» en el panel del visor", () => {
       const usuario = userEvent.setup();
       montar();
       await revisar(usuario);
-      await usuario.click(within(aviso1()).getByRole("button", { name: "Es un error" }));
+      await usuario.click(within(aviso1()).getByRole("button", { name: /^Es un error/ }));
       const estado = (await within(aviso1()).findByText("Marcado como error")).closest("p") as HTMLElement;
       expect(estado.querySelector("svg")).not.toBeNull();
     });
@@ -541,10 +543,10 @@ describe("«Revisión de sentido» en el panel del visor", () => {
       responder("POST", /\/avisos\/A1\/decision$/, () => new Promise<Response>((resolver) => (soltar = resolver)));
       montar();
       await revisar(usuario);
-      const error = within(aviso1()).getByRole("button", { name: "Es un error" });
+      const error = within(aviso1()).getByRole("button", { name: /^Es un error/ });
       await usuario.click(error);
       await waitFor(() => expect(error).toHaveAttribute("aria-disabled", "true"));
-      const no = within(aviso1()).getByRole("button", { name: "No lo es" });
+      const no = within(aviso1()).getByRole("button", { name: /^No lo es/ });
       expect(no).toHaveAttribute("aria-disabled", "true");
       await usuario.click(no);
       await usuario.click(error);
@@ -558,15 +560,15 @@ describe("«Revisión de sentido» en el panel del visor", () => {
       responder("POST", /\/avisos\/A1\/decision$/, () => json({ detalle: "Ese aviso ya se decidió." }, 409));
       montar();
       await revisar(usuario);
-      await usuario.click(within(aviso1()).getByRole("button", { name: "Es un error" }));
+      await usuario.click(within(aviso1()).getByRole("button", { name: /^Es un error/ }));
       const estado = await within(aviso1()).findByText("Ya estaba decidido");
       expect(estado).toBeVisible();
       expect(within(aviso1()).getByText("Ese aviso ya se decidió.")).toBeVisible();
       expect(estado.closest("[tabindex='-1']")).toHaveFocus();
-      expect(within(aviso1()).queryByRole("button", { name: "Es un error" })).toBeNull();
+      expect(within(aviso1()).queryByRole("button", { name: /^Es un error/ })).toBeNull();
       expect(screen.queryByRole("alert")).toBeNull();
       // Los demás avisos siguen igual.
-      expect(screen.getAllByRole("button", { name: "No lo es" })).toHaveLength(2);
+      expect(screen.getAllByRole("button", { name: /^No lo es/ })).toHaveLength(2);
     });
 
     test("un aviso que no existe (404) u otro error muestra el detalle en ese aviso y deja volver a decidir", async () => {
@@ -574,7 +576,7 @@ describe("«Revisión de sentido» en el panel del visor", () => {
       responder("POST", /\/avisos\/A1\/decision$/, () => json({ detalle: "No existe ese aviso." }, 404));
       montar();
       await revisar(usuario);
-      const boton = within(aviso1()).getByRole("button", { name: "Es un error" });
+      const boton = within(aviso1()).getByRole("button", { name: /^Es un error/ });
       await usuario.click(boton);
       expect(await within(aviso1()).findByRole("alert")).toHaveTextContent("No existe ese aviso.");
       expect(boton).not.toHaveAttribute("aria-disabled", "true");
@@ -590,10 +592,10 @@ describe("«Revisión de sentido» en el panel del visor", () => {
       responder("POST", /\/avisos\/A2\/decision$/, () => json({ detalle: "No se pudo guardar." }, 500));
       montar();
       await revisar(usuario);
-      await usuario.click(within(aviso1()).getByRole("button", { name: "Es un error" }));
+      await usuario.click(within(aviso1()).getByRole("button", { name: /^Es un error/ }));
       await within(aviso1()).findByText("Marcado como error");
       const segundo = screen.getByRole("listitem", { name: /S4, Partida duplicada/ });
-      await usuario.click(within(segundo).getByRole("button", { name: "No lo es" }));
+      await usuario.click(within(segundo).getByRole("button", { name: /^No lo es/ }));
       await within(segundo).findByRole("alert");
       expect(within(aviso1()).getByText("Marcado como error")).toBeVisible();
       expect(avisos()).toHaveLength(3);
@@ -604,7 +606,7 @@ describe("«Revisión de sentido» en el panel del visor", () => {
       responder("POST", /\/avisos\/A1\/decision$/, () => json({ id: "A1", estado: "editada" }));
       montar();
       await revisar(usuario);
-      await usuario.click(within(aviso1()).getByRole("button", { name: "Es un error" }));
+      await usuario.click(within(aviso1()).getByRole("button", { name: /^Es un error/ }));
       expect(await within(aviso1()).findByRole("alert")).toBeVisible();
       expect(within(aviso1()).queryByText("Marcado como error")).toBeNull();
     });
@@ -618,15 +620,15 @@ describe("«Revisión de sentido» en el panel del visor", () => {
       await revisar(usuario);
       expect(screen.getByText("Marcado como error")).toBeVisible();
       expect(screen.getByText("Marcado como no es un error")).toBeVisible();
-      expect(screen.queryByRole("button", { name: "Es un error" })).toBeNull();
+      expect(screen.queryByRole("button", { name: /^Es un error/ })).toBeNull();
     });
   });
 
   describe("el paso siguiente", () => {
     async function decidirTodos(usuario: Usuario, decision: "Es un error" | "No lo es") {
       for (const li of avisos()) {
-        await usuario.click(within(li).getByRole("button", { name: decision }));
-        await waitFor(() => expect(within(li).queryByRole("button", { name: decision })).toBeNull());
+        await usuario.click(within(li).getByRole("button", { name: new RegExp(`^${decision}`) }));
+        await waitFor(() => expect(within(li).queryByRole("button", { name: new RegExp(`^${decision}`) })).toBeNull());
       }
     }
 
@@ -658,6 +660,103 @@ describe("«Revisión de sentido» en el panel del visor", () => {
       const franja = await screen.findByRole("region", { name: "Siguiente paso" });
       expect(franja).toHaveTextContent("no marcó ningún error");
       expect(within(franja).getByRole("button", { name: "Revisar otra vez" })).toBeVisible();
+    });
+  });
+
+  describe("correcciones de las revisiones de diseño y de seguridad (D1 a D5 y S4)", () => {
+    const TITULO_1 = "S2, Rendimiento fuera de rango, fila 12";
+
+    test("D1: la persona no ve «IA» en ninguna parte del apartado (ni el título, ni los rótulos, ni la ayuda, ni los nombres accesibles)", async () => {
+      const usuario = userEvent.setup();
+      const { vista } = montar();
+      await usuario.click(await screen.findByRole("button", { name: "¿Qué es esto?" }));
+      const revisada = await revisar(usuario);
+      expect(revisada).toBeVisible();
+      const visible = vista.container.textContent ?? "";
+      expect(visible).not.toMatch(/\bIA\b/);
+      for (const elemento of vista.container.querySelectorAll("[aria-label], [title]")) {
+        expect(`${elemento.getAttribute("aria-label") ?? ""} ${elemento.getAttribute("title") ?? ""}`).not.toMatch(/\bIA\b/);
+      }
+      expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Revisión de sentido (informativa)");
+      expect(screen.getAllByText(/Lo que dice la lectura automática/)).toHaveLength(3);
+    });
+
+    test("D2: pulsar dos veces «Revisar otra vez» (el de la franja) envía una sola revisión, y mientras tanto se ve «Revisando…» con la lista vieja a la vista", async () => {
+      const usuario = userEvent.setup();
+      responder("POST", /\/avisos\/A\d\/decision$/, () => json({ id: "A1", estado: "rechazada" }));
+      montar();
+      await revisar(usuario);
+      for (const li of avisos()) {
+        await usuario.click(within(li).getByRole("button", { name: /^No lo es/ }));
+        await waitFor(() => expect(within(li).queryByRole("button", { name: /^No lo es/ })).toBeNull());
+      }
+      let soltar: (r: Response) => void = () => {};
+      responder("POST", /\/v1\/libros\/sentido$/, () => new Promise<Response>((resolver) => (soltar = resolver)));
+      const otra = within(await screen.findByRole("region", { name: "Siguiente paso" })).getByRole("button", { name: "Revisar otra vez" });
+      fireEvent.click(otra);
+      fireEvent.click(otra);
+      expect(await screen.findByText("Revisando…")).toBeVisible();
+      expect(avisos()).toHaveLength(3);
+      expect(llamadas("POST", /\/v1\/libros\/sentido$/)).toHaveLength(2); // la primera revisión y esta
+      soltar(json(revision({ avisos: [A1] }), 201));
+      await waitFor(() => expect(screen.queryByText("Revisando…")).toBeNull());
+      expect(avisos()).toHaveLength(1);
+    });
+
+    test("D3: cada botón de decisión tiene un nombre accesible único que empieza por su texto visible", async () => {
+      const usuario = userEvent.setup();
+      montar();
+      await revisar(usuario);
+      const errores = screen.getAllByRole("button", { name: /^Es un error/ });
+      const noes = screen.getAllByRole("button", { name: /^No lo es/ });
+      const nombres = [...errores, ...noes].map((b) => b.getAttribute("aria-label"));
+      expect(new Set(nombres).size).toBe(6);
+      expect(within(aviso1()).getByRole("button", { name: `Es un error: ${TITULO_1}` })).toHaveTextContent("Es un error");
+      expect(within(aviso1()).getByRole("button", { name: `No lo es: ${TITULO_1}` })).toHaveTextContent("No lo es");
+    });
+
+    test("D3: el anuncio de la región viva lleva el título completo del aviso", async () => {
+      const usuario = userEvent.setup();
+      montar();
+      await revisar(usuario);
+      await usuario.click(within(aviso1()).getByRole("button", { name: /^Es un error/ }));
+      await within(aviso1()).findByText("Marcado como error");
+      expect(screen.getByRole("status", { name: "Avisos de la revisión" })).toHaveTextContent(`${TITULO_1}: marcado como error.`);
+    });
+
+    test("D4: la ayuda dice que cada decisión es definitiva en esta revisión", async () => {
+      const usuario = userEvent.setup();
+      montar();
+      await usuario.click(await screen.findByRole("button", { name: "¿Qué es esto?" }));
+      expect(screen.getByRole("region", { name: "Revisión de sentido" })).toHaveTextContent("Cada decisión es definitiva en esta revisión.");
+    });
+
+    test("D4 y S4: dice cuántos quedan por decidir y cuántos marcó como error, y advierte que la lista se pierde", async () => {
+      const usuario = userEvent.setup();
+      responder("POST", /\/avisos\/A1\/decision$/, () => json({ id: "A1", estado: "aceptada" }));
+      montar();
+      const resultado = await revisar(usuario);
+      expect(within(resultado).getByText("Quedan 3 por decidir. 0 marcados como error.")).toBeVisible();
+      expect(within(resultado).getByText("Esta lista se pierde al abrir otro libro o al recargar la página.")).toBeVisible();
+      await usuario.click(within(aviso1()).getByRole("button", { name: /^Es un error/ }));
+      await within(aviso1()).findByText("Marcado como error");
+      expect(screen.getByText("Quedan 2 por decidir. 1 marcado como error.")).toBeVisible();
+    });
+
+    test("D5: elegir un aviso lo marca con aria-current, no con aria-pressed (el título lleva a la celda, no alterna)", async () => {
+      const usuario = userEvent.setup();
+      montar();
+      await revisar(usuario);
+      const titulo = within(aviso1()).getByRole("button", { name: TITULO_1 });
+      await usuario.click(titulo);
+      expect(titulo).toHaveAttribute("aria-current", "true");
+      expect(titulo).not.toHaveAttribute("aria-pressed");
+      const segundo = within(screen.getByRole("listitem", { name: /S4, Partida duplicada/ })).getByRole("button", {
+        name: "S4, Partida duplicada, fila 20",
+      });
+      await usuario.click(segundo);
+      expect(segundo).toHaveAttribute("aria-current", "true");
+      expect(titulo).not.toHaveAttribute("aria-current");
     });
   });
 

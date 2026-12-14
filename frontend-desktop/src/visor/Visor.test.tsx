@@ -629,7 +629,7 @@ describe("Visor", () => {
 
     test("va debajo de «Hallazgos», en el mismo panel lateral, como un apartado aparte con su título", async () => {
       await abrirLibro();
-      const sentido = await screen.findByRole("region", { name: "Revisión de sentido (IA, informativa)" });
+      const sentido = await screen.findByRole("region", { name: "Revisión de sentido (informativa)" });
       expect(sentido.parentElement).toBe(hallazgos().parentElement);
       expect(sentido.parentElement).toHaveClass("visor__lista");
       expect(hallazgos().compareDocumentPosition(sentido) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -646,7 +646,7 @@ describe("Visor", () => {
 
       await usuario.click(await screen.findByRole("button", { name: "Revisar el sentido" }));
       await screen.findByRole("group", { name: "Resultado de la revisión" });
-      expect(screen.getAllByRole("button", { name: "Es un error" })).toHaveLength(2);
+      expect(screen.getAllByRole("button", { name: /^Es un error/ })).toHaveLength(2);
 
       expect(screen.getByRole("heading", { name: /^Hallazgos \(/ }).textContent).toBe("Hallazgos (2)");
       expect(hallazgos().textContent).toBe(antes.lista);
@@ -673,7 +673,7 @@ describe("Visor", () => {
       await usuario.click(await screen.findByRole("button", { name: "Revisar el sentido" }));
       await screen.findByRole("group", { name: "Resultado de la revisión" });
       hoja.irA.mockClear();
-      await usuario.click(screen.getByRole("button", { name: "S2, Rendimiento fuera de rango" }));
+      await usuario.click(screen.getByRole("button", { name: "S2, Rendimiento fuera de rango, fila 12" }));
       expect(hoja.irA).toHaveBeenCalledExactlyOnceWith({ hoja: "PLAN DE PAGOS", fila0: 11, columna0: 5 });
     });
 
