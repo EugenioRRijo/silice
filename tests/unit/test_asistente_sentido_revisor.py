@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import unicodedata
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -50,12 +51,13 @@ from asistente.sentido.revisor import (
     mensaje_de_la_vista,
 )
 from asistente.sentido.servicio import MotivoDeNegativa, RevisionNegada, revisar_libro
-from asistente.sentido.vista import vista_de_libro, vista_saneada
+from asistente.sentido.vista import LibroConSecreto, vista_de_libro, vista_saneada
 from tests.fixtures.asistente_sentido import LOSA, VACIADO, VISTA
 from tests.fixtures.libros_empresa import (
     APUS_LIMPIOS,
     INSUMOS,
     Insumo,
+    PartidaSinApu,
     Siembra,
     con,
     construir_libro,
@@ -632,3 +634,90 @@ def test_si_tambien_falla_al_cerrar_se_relanza_la_excepcion_original(conexion) -
     revisor = RevisorIA(proveedor, TARIFA, registro=_RegistroQueFallaAlCerrar(conexion))
     with pytest.raises(RuntimeError, match="defecto del adaptador"):
         revisor.revisar_con_detalle(VISTA)
+
+
+# --- segunda pasada de la revisión de seguridad (2026-12-14): H11 a H14 ---------------------------
+
+ZW = "\u200b"
+
+
+def _enviado(apus=APUS_LIMPIOS, siembra=None) -> str:
+    """El texto que recibiría el modelo de un libro construido, o «<LibroConSecreto>»."""
+    datos = construir_libro(apus, siembra or Siembra()).datos
+    try:
+        return mensaje_de_la_vista(vista_saneada(leer_libro(datos, "h.xlsx"), NombresConocidos()))
+    except LibroConSecreto:
+        return "<LibroConSecreto>"
+
+
+def _con_friso(descripcion: str) -> tuple:
+    return (con(APUS_LIMPIOS[0], descripcion=descripcion), *APUS_LIMPIOS[1:])
+
+
+def test_h11_un_nombre_partido_por_un_invisible_no_sale() -> None:
+    cliente = SIEMBRA.cliente[:5] + ZW + SIEMBRA.cliente[5:]
+    enviado = _enviado(_con_friso(f"Friso para {cliente}"))
+    assert SIEMBRA.cliente not in enviado and "<empresa>" in enviado
+
+
+def test_h11_un_nombre_en_nfd_no_sale() -> None:
+    contratista = unicodedata.normalize("NFD", SIEMBRA.contratista)
+    enviado = _enviado(_con_friso(f"Friso de {contratista}"))
+    assert SIEMBRA.contratista not in unicodedata.normalize("NFC", enviado)
+    assert "<empresa>" in enviado
+
+
+def test_h11_una_clave_partida_por_un_invisible_niega_el_libro() -> None:
+    clave = "sk-" + ZW + "ant-api03-" + "Q" * 30
+    insumos = tuple(
+        Insumo(i.codigo, clave, i.unidad, i.precio, i.fuente) if i.codigo == "MT-01" else i
+        for i in INSUMOS
+    )
+    assert _enviado(siembra=Siembra(insumos=insumos)) == "<LibroConSecreto>"
+
+
+@pytest.mark.parametrize(
+    ("descripcion", "no_sale"),
+    [
+        ("Friso a USD 1" + ZW + "0 el saco", "USD 10"),  # H11: 10 es el precio de MT-01
+        ("Friso Bs.30 el día", "Bs.30"),  # H12: pegada a la moneda (EQ-01 = 30)
+        ("Friso por USD10 el saco", "USD10"),
+        ("Friso por 15USD el día", "15USD"),  # MO-02 = 15
+        ("Friso por $ 30 el día", "$ 30"),
+        ("Friso por USD \uff11\uff10 el saco", "USD 10"),  # ancho completo
+        ("Friso a USD 14,49 el m2", "14,49"),  # el PU guardado es 14,486725
+        ("Friso a 13,17 sin utilidad", "13,17"),  # el SUB guardado es 13,16975
+    ],
+    ids=["invisible", "Bs.30", "USD10", "15USD", "dolar-30", "ancho-completo", "pu-redondeado",
+         "sub-redondeado"],
+)  # fmt: skip
+def test_h11_y_h12_un_precio_del_libro_no_sale_en_un_texto(descripcion, no_sale) -> None:
+    enviado = _enviado(_con_friso(descripcion))
+    assert no_sale not in enviado
+    assert "<cifra>" in enviado
+
+
+def test_h12_los_precios_de_una_partida_sin_apu_no_salen() -> None:
+    sin_apu = PartidaSinApu(4, "E.999.000.004", "Limpieza final a 777,25 el m2, monto 3.886,25",
+                            "m2", Decimal("5"), Decimal("777.25"))  # fmt: skip
+    enviado = _enviado(siembra=Siembra(partidas_sin_apu=(sin_apu,)))
+    assert "777,25" not in enviado and "3.886,25" not in enviado
+
+
+def test_h13_un_entero_suelto_sin_moneda_no_se_tapa_aunque_sea_un_precio() -> None:
+    """Decisión del orquestador (2026-12-14): 15 y 4 son precios del libro, pero «15 cm» y «4
+    pulgadas» son medidas y quedan; tampoco se tapa la unidad «m3»."""
+    enviado = _enviado(_con_friso("Pared de bloque de 15 cm con tubo de 4 pulgadas, en m3"))
+    assert "bloque de 15 cm con tubo de 4 pulgadas, en m3" in enviado
+
+
+def test_h14_el_turno_2_se_acota_con_su_historial_y_corta_en_el_tope(conexion) -> None:
+    """El turno 2 lleva todo el turno 1: su entrada es al menos la del 1 más su salida. Con
+    990.000 + 1.000 fichas a 1 USD por millón y 16.384 de salida a 5, la cota del turno 2 es
+    1,07292 USD; con 0,995 gastados pasa el tope de 2 y no se pide."""
+    hostil = _aviso(HOSTILES["fila_inexistente"])
+    t1 = _turno(hostil, uso=Uso(entrada=990_000, salida=1_000))
+    t2 = _turno(TERMINAR, uso=Uso(entrada=991_000, salida=16_384))
+    resultado, proveedor = _revisar(conexion, [t1, t2], TopesDeRevision(costo=Decimal(2)))
+    assert resultado.motivo_fin is MotivoFin.TOPE_DE_COSTO
+    assert len(proveedor.recibidos) == 1
