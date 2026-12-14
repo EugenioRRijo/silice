@@ -1130,6 +1130,69 @@ Es la del congelado, la única esperada. Además: `uv run ruff check .` → «Al
 «Success: no issues found in 288 source files»; `uv run python scripts/meta_datos.py` → «RESULTADO: 4/4 metas OK».
 Ninguna prueba abrió la red: el transporte es falso en todas y el `abrir` de `TransporteHTTP`, de mentira.
 
+### T12, correcciones de seguridad (2026-12-14)
+
+La revisión de seguridad independiente de T12 dio **APROBADA CON OBSERVACIONES**, con siete hallazgos. H1 y H2 iban
+antes del peldaño 1. Rojo `89e42987`, verde `814116b3`. Cada hallazgo, con el guion de ataque del revisor
+(`ataque_t12.py`, `ataque_t12_cliente.py`, `ataque_guardia.py` y `ataque_incompleta.py`, en el scratchpad de la
+sesión, fuera del repositorio), antes y después:
+
+| | Escenario del revisor | Antes | Después |
+|---|---|---|---|
+| H1 | Una clave con `\n` o `\r\n` en `TransporteHTTP` | `ValueError` de `http.client` sin controlar, con la clave entera en el mensaje y en la traza | `__init__` exige el formato entero de una clave de Google (`seguridad/formatos_de_clave.py::es_clave_de_google`, la tabla única; tope de 200 caracteres) y su `ValueError` no repite el valor. `__call__` convierte también `ValueError` y `http.client.HTTPException` en `ErrorDeTransporte`, lanzado fuera del `except` |
+| H2 | `ClienteUnoPorUno` enviaba cualquier `{"modelo", "cuerpo"}`: la barrera estaba solo en `ProveedorGemini.turno` y la corrida no pasa por ahí | Salía | `PeticionDeCaso` (en `casos_construidos.py`, con la llave) lleva los `MensajeDeCaso`; `peticiones_del_banco` la produce. Con D2 = «No», `crear` rehace `peticion_gemini(INSTRUCCIONES, mensajes, (HERRAMIENTA_DE_LECTURA,))` y solo envía si es el mismo cuerpo; si no, `PeticionNoAutorizada` antes de escribir o enviar nada. `clave_de_peticion` baja a `asistente/proveedores/trabajos.py` (la necesita `PeticionDeCaso`). Guardia nueva: `api/`, `aplicacion/` y `asistente/servicio*` no importan ni nombran `TransporteHTTP` ni `ClienteUnoPorUno` |
+| H3 | La marca se forjaba con `object.__new__`, `pickle`, una subclase que pisa `__post_init__` o un sistema arbitrario | Salía | `es_mensaje_de_caso(m)`: tipo exacto `MensajeDeCaso` y la llave del módulo. `__reduce__` lanza `TypeError` (tampoco se copia con `copy`). Con D2 = «No», el adaptador exige además `sistema == INSTRUCCIONES` y `herramientas == (HERRAMIENTA_DE_LECTURA,)`. **`dataclasses.replace` conserva la marca por diseño** (el servicio delimita el texto con él): anotado en el docstring de `MensajeDeCaso` |
+| H4 | `read()` sin tope; un JSON muy anidado daba `RecursionError` | Sin control | `read(4 MiB + 1)` y, si se pasa, `ErrorDeTransporte(502)`; `json.loads` captura `RecursionError`; el cuerpo de un error se lee con tope de 64 KiB |
+| H5 | Una petición en vuelo no quedaba anotada: con un corte se reenviaba y no contaba para el límite (Google recibió `[0, 1, 2, 2, 3, 4]` y el cliente contaba 5 de 6) | 5 de 6 | `enviando` se anota ANTES de llamar a Google, y el ritmo y el límite cuentan los `enviando`: 6 de 6. Al reanudar, una clave con `enviando` y sin respuesta se avisa (`avisar`, por omisión el registro) antes de reenviarla |
+| H6 | La guardia de `envia_fuera_del_equipo` no mordía «`= True`» seguido de «`= False`» ni una subclase que hereda `turno` y declara `False` | No mordía | Todas las declaraciones tienen que ser la constante `True`; una tupla o una propiedad no cuentan; entran `async def turno` y las clases que heredan `turno` en el mismo archivo. Prueba nueva en tiempo de ejecución sobre todas las clases de `asistente.proveedores.*` con `turno`, salvo `base`, `guionado` y `ollama_local` |
+| H7 | Decisión del orquestador: mientras D2 = «No», «gemini» no se ofrece ni se guarda en Administración | Se ofrecía | `asistente/administracion.py::proveedores_que_se_ofrecen()` (lee D2 al llamar); `api/rutas/admin_asistente.py` lo usa en `_estado` y en `configurar` (400 «Elija un proveedor de la lista.»). `test_el_estado_de_fabrica` vuelve a la lista de dos |
+
+**Salida de los guiones después de las correcciones** (`PYTHONIOENCODING=utf-8 PYTHONPATH=. uv run python <guion>`,
+desde el worktree `sf`):
+- `ataque_t12.py`: «a) object.__new__: bloqueado ErrorDeProveedor …». Después se corta en b) con `TypeError: un
+  MensajeDeCaso no se serializa ni se copia`, porque el guion llama a `pickle.dumps` fuera de su `try`, y eso es el
+  bloqueo. En una copia con cada intento dentro de su `try`, todo queda bloqueado:
+  - de a) a g): bloqueados (`ErrorDeProveedor` o `TypeError`);
+  - las tres claves con salto de línea: «ValueError al construir: la clave de Gemini no tiene el formato de una clave
+    de Google | ¿clave en str? False | ¿en traceback? False»;
+  - la redirección: «redir: Gemini respondió 307. … clave en tb: False», y «B recibio: []»;
+  - el JSON anidado: «anidada -> ErrorDeTransporte La respuesta de Gemini no es un objeto JSON.» (en la primera
+    corrida dio «Sin conexión…» una vez, con el equipo cargado por otra suite; las tres siguientes, el mensaje del
+    JSON; las dos son `ErrorDeTransporte` controlado).
+- `ataque_t12_cliente.py`: «PeticionNoAutorizada: Con D2 = «No», ClienteUnoPorUno solo envía peticiones de casos
+  construidos.» (sus peticiones no son de casos construidos). En una copia con D2 forzada a «Solo texto», para
+  medir H5: «Google recibió (corte en vuelo): [0, 1, 2, 2, 3, 4]» y «Enviadas que el cliente cuenta en 24 h: 6 de
+  6», con el aviso «La petición k2… quedó en vuelo en un corte…».
+- `ataque_guardia.py`: las cuatro variantes, «la prueba FALLA (muerde)».
+- `ataque_incompleta.py`: «controlado: La respuesta de Gemini no es un objeto JSON.»
+
+**Lo que queda, a la vista del próximo revisor:**
+- La llave vive en el módulo (`casos_construidos._LLAVE`): código del mismo proceso que la importe a propósito puede
+  forjar la marca. La barrera es contra el error y el descuido, no contra código hostil dentro del proceso.
+- `copy.copy` de un `MensajeDeCaso` ahora falla (por `__reduce__`): nada del producto ni de la medición lo copia.
+- El reloj hacia atrás (otro caso del guion del cliente) sigue dando una espera larga (3.660 s) y no se pasa del
+  ritmo. Se deja así.
+
+**Verificación** (2026-12-14, en `814116b3`):
+- las pruebas tocadas (`test_proveedor_gemini`, `test_cliente_uno_por_uno`, `test_asistente_cotizaciones_casos_construidos`,
+  `test_arquitectura_asistente`, `test_api_admin_asistente`, `test_extractor_ia`, `test_medicion_corrida`,
+  `test_medicion_grabaciones`, `test_formatos_de_clave`, `test_asistente_instalacion`,
+  `test_manifiesto_alimenta_casos_construidos` y `test_arquitectura_casos_construidos`) con `-W error -n 3 --dist
+  loadfile`: «exit=0»;
+- `uv run ruff check .` → «All checks passed!»; `uv run mypy` → «Success: no issues found in 288 source files»;
+  `uv run python scripts/meta_datos.py` → «RESULTADO: 4/4 metas OK»;
+- la suite completa (`uv run pytest -W error -q -n 3 --dist loadfile`): 18.238 en verde y 1 en rojo (contando los
+  caracteres de progreso), sin omitidas:
+
+```
+=========================== short test summary info ===========================
+FAILED tests/unit/test_experimento_congelado_vigente.py::test_los_archivos_del_auditor_siguen_como_se_congelaron
+```
+
+Es la del congelado, la única esperada. Ningún archivo nuevo de `archivos_del_auditor` cambió en estas correcciones
+(`precios_ia.json` no se tocó), ni uno de `SELLOS`, ni `core/`. Ninguna prueba ni ningún guion llamó a Google: los
+guiones usan servidores de `127.0.0.1` y transportes falsos.
+
 ## Rojo esperado en la suite del carril
 
 | Tras | Prueba en rojo | Mensaje | Se arregla con |
