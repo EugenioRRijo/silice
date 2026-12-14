@@ -4,13 +4,20 @@ Con D2 = «No» (`envio.D2_VIGENTE`), `preparar_envio` niega todo envío a un pr
 del equipo, también el de la medición con Gemini. La medición necesita una ruta propia que **solo**
 acepte casos construidos, los ficticios del banco:
 
-- `CasoConstruido` solo se construye con `cargar(ruta)`. El archivo tiene que estar en la carpeta
-  de las fixtures de la medición o en la carpeta del banco que fija la corrida; la del banco exige
-  además su SHA-256 del manifiesto sellado. Un archivo de otra carpeta, o con otra huella, no se
-  carga.
+- `CasoConstruido` solo se construye con `cargar(ruta)`. Sin banco, el archivo tiene que estar en
+  la carpeta de las fixtures de la medición. Con banco, tiene que estar en la carpeta del
+  `BancoSellado` que fija la corrida, con su SHA-256 en el manifiesto sellado. Un archivo de otra
+  carpeta, o con otra huella, no se carga.
+- `BancoSellado` (T12, requisito 2 de la revisión de T11) solo se abre con `abrir(carpeta,
+  manifiesto, sello)`. El sello viene de fuera del banco (lo da quien corre la medición, del acta
+  del sello): el `sha256` del manifiesto tiene que ser el sello y la huella de su contenido, así
+  quien cambie un caso y su huella dentro del banco no puede rehacerlo. El `indice.json` del banco
+  tiene que ser el del manifiesto y traer la `semilla` de un banco generado o la marca del banco de
+  evaluación (`"banco": "evaluacion"`, la que pone Nicolaz al armarlo).
 - `preparar_envio_de_caso` salta **solo** la tabla de D2. Sigue negando un secreto, sigue
   reemplazando los nombres conocidos y sigue exigiendo que el proveedor lea adjuntos. El mensaje que
-  devuelve es un `MensajeDeCaso`: lleva la marca de caso construido.
+  devuelve es un `MensajeDeCaso`: lleva la marca de caso construido, que solo pone este módulo (su
+  constructor pide la llave; `dataclasses.replace` la conserva).
 - El adaptador real de Gemini (T12) rechaza en `turno` todo mensaje sin esa marca mientras D2 sea
   «No». Así una cotización de la empresa no sale aunque alguien llame al adaptador directamente.
 
@@ -22,18 +29,22 @@ pueden: lo vigila `tests/unit/test_arquitectura_casos_construidos.py`. El servic
 
 from __future__ import annotations
 
+import json
+import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final
 
 from asistente.cotizaciones.envio import D2, EnvioNegado, NombresConocidos, _preparar_envio
-from asistente.cotizaciones.huella import huella_de_caso
+from asistente.cotizaciones.huella import huella_de_caso, huella_de_texto, huella_del_manifiesto
 from asistente.cotizaciones.servicio import Documento, Formato
 from asistente.proveedores.base import Adjunto, Mensaje, ProveedorIA
 
 __all__ = [
     "CARPETAS_DE_FIXTURES",
+    "MARCA_DE_EVALUACION",
+    "BancoSellado",
     "CasoConstruido",
     "CasoInvalido",
     "MensajeDeCaso",
@@ -48,6 +59,9 @@ CARPETAS_DE_FIXTURES: Final = (
     _RAIZ / "tests" / "fixtures" / "cotizaciones",
 )
 _LLAVE: Final = object()
+#: La marca del `indice.json` del banco de evaluación, que Nicolaz arma a mano (sin semilla).
+MARCA_DE_EVALUACION: Final = "evaluacion"
+_SHA256: Final = re.compile(r"[0-9a-f]{64}")
 _ADJUNTOS: Final = {
     ".pdf": (Formato.PDF, "application/pdf"),
     ".png": (Formato.PNG, "image/png"),
@@ -68,6 +82,68 @@ def _dentro_de(archivo: Path, carpeta: Path) -> str | None:
         return None
 
 
+class BancoSellado:
+    """La carpeta de un banco de casos construidos, abierta con su manifiesto sellado."""
+
+    __slots__ = ("carpeta", "huellas")
+
+    carpeta: Path
+    huellas: Mapping[str, str]
+
+    def __init__(self, carpeta: Path, huellas: Mapping[str, str], *, _llave: object = None) -> None:
+        if _llave is not _LLAVE:
+            raise TypeError(
+                "un BancoSellado se abre con BancoSellado.abrir(carpeta, manifiesto, sello)"
+            )
+        self.carpeta = carpeta
+        self.huellas = huellas
+
+    @classmethod
+    def abrir(cls, carpeta: Path, manifiesto: Mapping[str, object], sello: str) -> BancoSellado:
+        """El banco de `carpeta` con las huellas de `manifiesto`, o `CasoInvalido`.
+
+        `sello` viene de fuera del banco: tiene que ser el `sha256` del manifiesto y la huella de
+        su contenido. El `indice.json` tiene que ser el del manifiesto y traer la semilla de un
+        banco generado o la marca del banco de evaluación."""
+        if not isinstance(sello, str) or not _SHA256.fullmatch(sello):
+            raise CasoInvalido("el sello del manifiesto no es un SHA-256 en minúsculas")
+        contenido = {k: v for k, v in manifiesto.items() if k != "sha256"}
+        if manifiesto.get("sha256") != sello or huella_del_manifiesto(contenido) != sello:
+            raise CasoInvalido("el manifiesto no es el sellado")
+        raiz = Path(carpeta).resolve()
+        indice = raiz / "indice.json"
+        if not indice.is_file():
+            raise CasoInvalido(f"el banco «{raiz.name}» no tiene índice (indice.json)")
+        crudo = indice.read_bytes()
+        if huella_de_texto(crudo) != manifiesto.get("sha256_indice"):
+            raise CasoInvalido("el índice del banco no es el del manifiesto sellado")
+        _exigir_origen(crudo)
+        huellas = manifiesto.get("casos")
+        if not isinstance(huellas, Mapping) or not all(
+            isinstance(r, str) and isinstance(h, str) for r, h in huellas.items()
+        ):
+            raise CasoInvalido("el manifiesto no trae las huellas de sus casos")
+        return cls(raiz, dict(huellas), _llave=_LLAVE)
+
+
+def _exigir_origen(indice: bytes) -> None:
+    """El índice dice de dónde salió el banco: la `semilla` entera de un banco generado o la marca
+    del banco de evaluación."""
+    try:
+        datos = json.loads(indice.decode("utf-8"))
+    except ValueError:
+        raise CasoInvalido("el índice del banco no es JSON") from None
+    if not isinstance(datos, dict):
+        raise CasoInvalido("el índice del banco no es un objeto")
+    semilla = datos.get("semilla")
+    generado = isinstance(semilla, int) and not isinstance(semilla, bool)
+    if not generado and datos.get("banco") != MARCA_DE_EVALUACION:
+        raise CasoInvalido(
+            "el índice del banco no trae la semilla de un banco generado ni la marca del banco "
+            f"de evaluación («banco»: «{MARCA_DE_EVALUACION}»)"
+        )
+
+
 class CasoConstruido:
     """Un archivo del banco ficticio, leído de una carpeta permitida y con su huella comprobada."""
 
@@ -85,37 +161,25 @@ class CasoConstruido:
         self.sha256 = sha256
 
     @classmethod
-    def cargar(
-        cls,
-        ruta: Path,
-        *,
-        banco: Path | None = None,
-        huellas: Mapping[str, str] | None = None,
-    ) -> CasoConstruido:
+    def cargar(cls, ruta: Path, *, banco: BancoSellado | None = None) -> CasoConstruido:
         """El caso de `ruta`, o `CasoInvalido` si no se puede cargar.
 
-        `banco` es la carpeta del banco que fija la corrida; `huellas` son los SHA-256 del
-        manifiesto sellado, por ruta relativa a esa carpeta. Un archivo del banco exige su
-        huella; uno de las fixtures la comprueba si el manifiesto la trae."""
+        Con `banco` (el que fija la corrida), el archivo tiene que estar en su carpeta y con su
+        huella del manifiesto sellado. Sin banco, en las carpetas de las fixtures."""
         archivo = Path(ruta).resolve()
         if not archivo.is_file():
             raise CasoInvalido(f"«{ruta}» no es un archivo")
-        relativa = _relativa_al_banco(archivo, banco)
-        if relativa is not None:
-            if huellas is None or relativa not in huellas:
-                raise CasoInvalido(f"«{relativa}» no tiene su huella en el manifiesto sellado")
-        else:
-            relativa = next(
-                (r for c in CARPETAS_DE_FIXTURES if (r := _dentro_de(archivo, c)) is not None), None
-            )
-            if relativa is None:
-                raise CasoInvalido(
-                    f"«{archivo.name}» está fuera de las carpetas de casos construidos"
-                )
+        carpetas = CARPETAS_DE_FIXTURES if banco is None else (banco.carpeta,)
+        relativa = next((r for c in carpetas if (r := _dentro_de(archivo, c)) is not None), None)
+        if relativa is None:
+            raise CasoInvalido(f"«{archivo.name}» está fuera de las carpetas de casos construidos")
         datos = archivo.read_bytes()
         huella = huella_de_caso(datos, archivo.suffix)
-        if huellas is not None and relativa in huellas and huellas[relativa] != huella:
-            raise CasoInvalido(f"«{relativa}» tiene otra huella que la del manifiesto")
+        if banco is not None:
+            if relativa not in banco.huellas:
+                raise CasoInvalido(f"«{relativa}» no tiene su huella en el manifiesto sellado")
+            if banco.huellas[relativa] != huella:
+                raise CasoInvalido(f"«{relativa}» tiene otra huella que la del manifiesto")
         return cls(archivo, datos, huella, _llave=_LLAVE)
 
     def documento(self) -> Documento:
@@ -138,13 +202,18 @@ class CasoConstruido:
         return (Adjunto(_ADJUNTOS[sufijo][1], self.datos),)  # type: ignore[arg-type]
 
 
-def _relativa_al_banco(archivo: Path, banco: Path | None) -> str | None:
-    return None if banco is None else _dentro_de(archivo, banco)
-
-
 @dataclass(frozen=True, slots=True)
 class MensajeDeCaso(Mensaje):
-    """Un `Mensaje` que salió de un caso construido: la marca que el adaptador de Gemini exige."""
+    """Un `Mensaje` que salió de un caso construido: la marca que el adaptador de Gemini exige.
+
+    Solo `preparar_envio_de_caso` lo construye: sin la llave del módulo, `TypeError`. El servicio
+    lo delimita con `dataclasses.replace`, que copia la llave, y así la marca llega al proveedor."""
+
+    _llave: object = field(default=None, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        if self._llave is not _LLAVE:
+            raise TypeError("un MensajeDeCaso lo construye solo preparar_envio_de_caso")
 
 
 def preparar_envio_de_caso(
@@ -168,4 +237,5 @@ def preparar_envio_de_caso(
         preparado.resultados,
         preparado.crudo,
         preparado.adjuntos,
+        _llave=_LLAVE,
     )

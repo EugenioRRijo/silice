@@ -11,7 +11,7 @@
 - **Las grabaciones se escriben solo hacia adelante**: `anexar_grabacion` agrega una línea (con
   `flush` y `fsync`) y no repite una idéntica, así recoger dos veces el mismo trabajo no duplica
   nada. Una última línea cortada por un apagón se ignora al leer y se recorta al anotar
-  (`scripts/medicion_ia/jsonl.py`).
+  (`asistente/jsonl.py`).
 """
 
 from __future__ import annotations
@@ -25,8 +25,8 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Final
 
+from asistente.jsonl import anexar_linea, lineas_del_archivo
 from asistente.proveedores.base import Tarifa, Uso, a_json
-from scripts.medicion_ia.jsonl import anexar_linea, lineas_del_archivo
 
 __all__ = [
     "CLAVES_DE_GOOGLE",

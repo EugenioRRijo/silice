@@ -228,10 +228,11 @@ def test_un_indice_sin_semilla_ni_marca_no_abre_el_banco(tmp_path: Path, indice:
 
 def test_un_banco_sin_indice_no_se_abre(tmp_path: Path):
     banco, _ = _banco(tmp_path, "abc.txt", b"abc")
+    escribir_indice(banco)
+    manifiesto = manifiesto_minimo(banco, {"abc.txt": FIPS_ABC})
+    (banco / "indice.json").unlink()
     with pytest.raises(CasoInvalido, match="índice"):
-        BancoSellado.abrir(
-            banco, {"casos": {}, "sha256_indice": "0" * 64, "sha256": "0" * 64}, "0" * 64
-        )
+        BancoSellado.abrir(banco, manifiesto, str(manifiesto["sha256"]))
 
 
 def test_un_banco_sellado_no_se_construye_a_mano(tmp_path: Path):

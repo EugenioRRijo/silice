@@ -12,7 +12,9 @@ from dataclasses import asdict, dataclass
 from decimal import Decimal
 from pathlib import Path
 
-PROVEEDORES = ("claude", "ollama")
+#: «gemini» desde T12 de la capacidad A. Con D2 = «No» la fábrica no lo ofrece (solo lee los casos
+#: construidos de la medición) y, cuando D2 cambie, necesita su propia clave (`fabrica.py`).
+PROVEEDORES = ("claude", "ollama", "gemini")
 NOMBRE_DEL_ARCHIVO = "ia_config.json"
 
 

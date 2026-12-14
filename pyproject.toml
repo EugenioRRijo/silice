@@ -71,7 +71,16 @@ package = false
 python_version = "3.12"
 strict = true
 follow_imports = "silent"
-files = ["aplicacion", "api", "seguridad", "asistente/cotizaciones"]
+files = [
+    "aplicacion",
+    "api",
+    "seguridad",
+    "asistente/cotizaciones",
+    # capacidad A, T12 (2026-12-14): el adaptador de Gemini y lo que comparte con la corrida
+    "asistente/proveedores/gemini.py",
+    "asistente/proveedores/trabajos.py",
+    "asistente/jsonl.py",
+]
 
 # Excepciones de `api` (lote 12). Cada una dice por qué y hasta cuándo; la lista solo se achica
 # (tests/unit/test_mypy_estricto.py).

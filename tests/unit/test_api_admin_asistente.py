@@ -185,6 +185,12 @@ def test_el_estado_de_fabrica(entorno) -> None:
         "proveedores": [
             {"valor": "claude", "etiqueta": "Claude (en la nube, con la clave de la empresa)"},
             {"valor": "ollama", "etiqueta": "Ollama (local, en este equipo)"},
+            {
+                "valor": "gemini",
+                "etiqueta": (
+                    "Gemini (en la nube de Google; con D2 = «No», solo para la medición de la tesis)"
+                ),
+            },
         ],
         "modelo_claude": "claude-opus-5-5",
         "modelo_local": "",

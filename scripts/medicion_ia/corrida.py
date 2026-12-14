@@ -41,7 +41,12 @@ from asistente.proveedores.base import (
     Mensaje,
     Tarifa,
     Turno,
-    Uso,
+)
+from asistente.proveedores.trabajos import (
+    ErrorDeTransporte,
+    EstadoDeTrabajo,
+    ResultadoDeLinea,
+    TrabajoListado,
 )
 from scripts.medicion_ia.diario import Diario, Situacion, Trabajo, contenido_del_lote
 from scripts.medicion_ia.grabaciones import (
@@ -162,51 +167,11 @@ class ProveedorGrabado:
 
 
 # --- el cliente del trabajo ----------------------------------------------------------------------
-
-
-class EstadoDeTrabajo(StrEnum):
-    """Los estados de un trabajo en Google [verificar los nombres en T12] y qué se hace (§4)."""
-
-    PENDIENTE = "pendiente"
-    EN_CURSO = "en_curso"
-    CON_EXITO = "con_exito"
-    FALLIDO = "fallido"
-    CANCELADO = "cancelado"
-    VENCIDO = "vencido"
+# `EstadoDeTrabajo`, `TrabajoListado`, `ResultadoDeLinea` y `ErrorDeTransporte` viven en
+# `asistente/proveedores/trabajos.py` desde T12: los comparte el cliente real de Gemini.
 
 
 _VIVOS: Final = frozenset({EstadoDeTrabajo.PENDIENTE, EstadoDeTrabajo.EN_CURSO})
-
-
-@dataclass(frozen=True, slots=True)
-class TrabajoListado:
-    display_name: str
-    nombre: str
-    estado: EstadoDeTrabajo
-
-
-@dataclass(frozen=True, slots=True)
-class ResultadoDeLinea:
-    """Una línea del archivo de resultados ya analizada: la clave, la respuesta o la falla técnica
-    y el uso que el cliente sacó de ella (el análisis del formato real es de T12)."""
-
-    clave: str
-    respuesta_cruda: Mapping[str, object] | None
-    falla_tecnica: str | None
-    uso: Uso
-
-
-class ErrorDeTransporte(Exception):  # noqa: N818 (nombre de dominio)
-    """Una falla de la llamada al servicio. `codigo` es el HTTP, o `None` si no hubo conexión."""
-
-    def __init__(self, codigo: int | None, mensaje: str) -> None:
-        super().__init__(mensaje)
-        self.codigo = codigo
-
-    @property
-    def pasajera(self) -> bool:
-        """Sin conexión, 429 o 5xx pasan con el tiempo; 400, 401 o 403 no se arreglan esperando."""
-        return self.codigo is None or self.codigo == 429 or 500 <= self.codigo < 600
 
 
 class ClienteDeLotes(Protocol):

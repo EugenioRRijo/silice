@@ -15,7 +15,8 @@ del repositorio y `huella_de_caso` en las cotizaciones del banco, la misma huell
 - `asistente/precios_ia.json`;
 - el nombre exacto del modelo, el nivel de razonamiento y la temperatura.
 
-El `sha256` global es el de todo lo anterior en forma canónica: si cambia cualquier cosa, cambia.
+El `sha256` global es el de todo lo anterior en forma canónica (`huella_del_manifiesto`): si cambia
+cualquier cosa, cambia. Es el sello que `BancoSellado.abrir` recibe de fuera del banco (T12).
 No consulta el reloj: mismas entradas, mismo diccionario. Un archivo del índice que no está en el
 disco (el banco de desarrollo no versiona los PDF ni las PNG) se nombra en `archivos_que_faltan`.
 """
@@ -23,12 +24,11 @@ disco (el banco de desarrollo no versiona los PDF ni las PNG) se nombra en `arch
 from __future__ import annotations
 
 import hashlib
-import json
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Final
 
-from asistente.cotizaciones.huella import huella_de_caso
+from asistente.cotizaciones.huella import huella_de_caso, huella_del_manifiesto
 from scripts.medicion_ia import huella_lf, leer_json
 
 __all__ = ["manifiesto_de_a"]
@@ -84,5 +84,5 @@ def manifiesto_de_a(
         ),
         "sha256_precios": huella_lf(raiz / "asistente/precios_ia.json"),
     }
-    canonico = json.dumps(contenido, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return {**contenido, "sha256": hashlib.sha256(canonico.encode("utf-8")).hexdigest()}
+    # El sello: el que exige `BancoSellado.abrir` (una sola regla, `huella_del_manifiesto`).
+    return {**contenido, "sha256": huella_del_manifiesto(contenido)}

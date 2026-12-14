@@ -1,0 +1,64 @@
+"""Los tipos del cliente de un trabajo de la corrida: lo que comparten el conductor
+(`scripts/medicion_ia/corrida.py`) y los clientes reales (`asistente/proveedores/gemini.py`).
+
+Nacieron en `corrida.py` (T11 de A) y se mudaron aquí en T12: el cliente real vive en
+`asistente/proveedores/` (ADR 15) y `asistente/` no puede importar `scripts/`
+(`tests/unit/test_arquitectura_asistente.py`). `corrida.py` los importa de aquí y los sigue
+exportando. Solo biblioteca estándar.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from enum import StrEnum
+
+from asistente.proveedores.base import Uso
+
+__all__ = ["ErrorDeTransporte", "EstadoDeTrabajo", "ResultadoDeLinea", "TrabajoListado"]
+
+
+class EstadoDeTrabajo(StrEnum):
+    """Los estados de un trabajo y qué hace el conductor con cada uno (diseño de la corrida, §4).
+    Los nombres de Google se traducen a estos en el cliente de lotes, que no se construyó (T12)."""
+
+    PENDIENTE = "pendiente"
+    EN_CURSO = "en_curso"
+    CON_EXITO = "con_exito"
+    FALLIDO = "fallido"
+    CANCELADO = "cancelado"
+    VENCIDO = "vencido"
+
+
+@dataclass(frozen=True, slots=True)
+class TrabajoListado:
+    display_name: str
+    nombre: str
+    estado: EstadoDeTrabajo
+
+
+@dataclass(frozen=True, slots=True)
+class ResultadoDeLinea:
+    """Una línea del archivo de resultados ya analizada: la clave, la respuesta o la falla técnica
+    y el uso que el cliente sacó de ella."""
+
+    clave: str
+    respuesta_cruda: Mapping[str, object] | None
+    falla_tecnica: str | None
+    uso: Uso
+
+
+class ErrorDeTransporte(Exception):  # noqa: N818 (nombre de dominio)
+    """Una falla de la llamada al servicio. `codigo` es el HTTP, o `None` si no hubo conexión.
+
+    Su mensaje nunca lleva la clave: lo arma quien la lanza, con el código y, a lo más, el nombre
+    del error que da Google (`TransporteHTTP`)."""
+
+    def __init__(self, codigo: int | None, mensaje: str) -> None:
+        super().__init__(mensaje)
+        self.codigo = codigo
+
+    @property
+    def pasajera(self) -> bool:
+        """Sin conexión, 429 o 5xx pasan con el tiempo; 400, 401 o 403 no se arreglan esperando."""
+        return self.codigo is None or self.codigo == 429 or 500 <= self.codigo < 600

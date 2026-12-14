@@ -21,7 +21,6 @@ Lo que comparten los bancos, las líneas base y las mediciones, cada cosa en un 
 
 from __future__ import annotations
 
-import hashlib
 import json
 from collections.abc import Mapping, Sequence, Set
 from dataclasses import dataclass, field
@@ -31,6 +30,7 @@ from pathlib import Path
 from typing import Protocol, runtime_checkable
 
 from aplicacion.cifras import CifraInvalida, cifra_escrita
+from asistente.cotizaciones.huella import huella_de_texto
 from scripts.medir_auditoria_libro import _destino_seguro
 
 __all__ = [
@@ -71,7 +71,7 @@ def leer_cifra(escrita: object) -> Decimal | None:
 
 def huella_lf(ruta: Path) -> str:
     """SHA-256 del archivo con finales LF: el mismo en Windows (core.autocrlf) y en Linux."""
-    return hashlib.sha256(Path(ruta).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+    return huella_de_texto(Path(ruta).read_bytes())
 
 
 # --- capacidad A: cotizaciones ----------------------------------------------------------------

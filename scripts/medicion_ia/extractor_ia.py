@@ -3,8 +3,8 @@ producto (especificación de A, §3.13; RF-232; T11).
 
 `ExtractorIA` cumple `scripts.medicion_ia.Extractor`. Para cada cotización:
 
-1. carga el archivo como un `CasoConstruido` (solo de las carpetas de casos construidos o de la
-   carpeta del banco con su huella del manifiesto);
+1. carga el archivo como un `CasoConstruido` (solo de las carpetas de casos construidos o del
+   `BancoSellado` que fija la corrida, con su huella del manifiesto sellado);
 2. llama a `leer_cotizacion`, **el servicio del producto**, con la preparación del envío de los
    casos (`preparar_envio_de_caso`: salta solo la tabla de D2). El validador que mide es, entonces,
    el mismo `validar_lectura` del producto;
@@ -41,6 +41,7 @@ from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.pool import NullPool
 
 from asistente.cotizaciones.casos_construidos import (
+    BancoSellado,
     CasoConstruido,
     CasoInvalido,
     preparar_envio_de_caso,
@@ -138,15 +139,13 @@ class ExtractorIA:
         *,
         tarifa: Tarifa,
         carpeta_de_trabajo: Path | None = None,
-        banco: Path | None = None,
-        huellas: Mapping[str, str] | None = None,
+        banco: BancoSellado | None = None,
         nombres: NombresConocidos | None = None,
         reloj: Callable[[], float] = time.monotonic,
     ) -> None:
         self._proveedor = proveedor
         self._tarifa = tarifa
         self._banco = banco
-        self._huellas = huellas
         self._nombres = nombres or NombresConocidos()
         self._reloj = reloj
         self._temporal = carpeta_de_trabajo is None
@@ -189,7 +188,7 @@ class ExtractorIA:
     # --- el contrato Extractor ---
 
     def extraer(self, ruta: Path, formato: Formato) -> Extraccion:
-        caso = CasoConstruido.cargar(ruta, banco=self._banco, huellas=self._huellas)
+        caso = CasoConstruido.cargar(ruta, banco=self._banco)
         try:
             documento = caso.documento()
         except CasoInvalido as error:
@@ -291,8 +290,7 @@ def peticiones_del_banco(
     constructor: ConstructorDePeticion,
     tarifa: Tarifa,
     k: int,
-    banco: Path | None = None,
-    huellas: Mapping[str, str] | None = None,
+    banco: BancoSellado | None = None,
     nombres: NombresConocidos | None = None,
 ) -> PeticionesDelBanco:
     """Las `k` peticiones de cada caso `(id, ruta, formato)`: lo mismo que enviaría el servicio.
@@ -305,7 +303,7 @@ def peticiones_del_banco(
     clave_de: dict[tuple[str, int], str] = {}
     negadas: list[tuple[str, str]] = []
     for id_, ruta, formato in casos:
-        caso = CasoConstruido.cargar(ruta, banco=banco, huellas=huellas)
+        caso = CasoConstruido.cargar(ruta, banco=banco)
         documento: Documento = caso.documento()
         if documento.formato.value != formato.value:
             negadas.append((id_, f"el archivo es {documento.formato.value}"))

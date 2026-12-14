@@ -33,6 +33,7 @@ AVISO_DE_NUBE = (
 ETIQUETAS_DE_PROVEEDOR = {
     "claude": "Claude (en la nube, con la clave de la empresa)",
     "ollama": "Ollama (local, en este equipo)",
+    "gemini": "Gemini (en la nube de Google; con D2 = «No», solo para la medición de la tesis)",
 }
 SIN_EXTRA_IA = (
     "Falta el componente del asistente de IA en este equipo. Instálelo con «uv sync --extra ia» "
