@@ -54,6 +54,7 @@ from asistente.sentido.revisor import (
     TopesDeRevision,
     fichas_de_entrada,
     mensaje_de_la_vista,
+    quien_anotado,
 )
 from asistente.sentido.vista import LibroConSecreto, vista_saneada
 
@@ -203,18 +204,31 @@ def revisar_libro(
     *,
     configuracion: ConfiguracionIA,
     nombres: NombresConocidos,
+    pedida_por: str = "",
 ) -> ResultadoRevision | RevisionNegada:
-    """Los pasos del módulo; `RevisionNegada` si alguno lo niega antes de enviar nada."""
+    """Los pasos del módulo; `RevisionNegada` si alguno lo niega antes de enviar nada. La sesión
+    anota quién pidió la revisión (`pedida_por`, H19): solo esa persona o quien revisa decide."""
     vista = _preparar(datos, nombre, proveedor, topes, configuracion, nombres)
     if isinstance(vista, RevisionNegada):
         return vista
     revisor = RevisorIA(
-        proveedor, tarifa, registro=registro, proyecto=proyecto_del_libro(datos), topes=topes
+        proveedor,
+        tarifa,
+        registro=registro,
+        proyecto=proyecto_del_libro(datos),
+        topes=topes,
+        pedida_por=pedida_por,
     )
     return revisor.revisar_con_detalle(vista)
 
 
 # --- la decisión de un aviso (RF-239) ---------------------------------------------------------
+
+
+def _pedida_por(pedido: str) -> str:
+    """Quién pidió la revisión, leído del pedido de su sesión («…; pedida_por=Ana <ana>»)."""
+    campos = dict(campo.partition("=")[::2] for campo in pedido.split("; "))
+    return campos.get("pedida_por", "")
 
 
 class AvisoInexistente(LookupError):  # noqa: N818 (nombre de dominio)
@@ -232,12 +246,15 @@ def decidir_aviso(
     estado: Literal["aceptada", "rechazada"],
     quien: str,
     ahora: Callable[[], datetime],
+    *,
+    puede_revisar: bool = False,
 ) -> None:
     """Pasa el aviso de `pendiente` a `estado` una sola vez (`decidir_con_conteo` de A, que
-    confirma en el acto). `AvisoInexistente` si no es un aviso de una revisión de sentido;
+    confirma en el acto). `AvisoInexistente` si no es un aviso de una revisión de sentido, o si
+    `quien` no la pidió y no puede revisar (H19: para esa persona, el aviso no existe);
     `AvisoYaDecidido` si otra decisión llegó antes."""
     existe = conexion.execute(
-        select(ia_propuestas.c.id)
+        select(ia_propuestas.c.id, ia_sesiones.c.pedido)
         .join(ia_sesiones, ia_sesiones.c.id == ia_propuestas.c.sesion_id)
         .where(
             ia_propuestas.c.sesion_id == sesion,
@@ -245,7 +262,7 @@ def decidir_aviso(
             ia_sesiones.c.capacidad == CapacidadIA.SENTIDO.value,
         )
     ).first()
-    if existe is None:
+    if existe is None or not (puede_revisar or _pedida_por(existe.pedido) == quien_anotado(quien)):
         raise AvisoInexistente(f"No hay ningún aviso {aviso} en la revisión n.º {sesion}.")
     registro = RegistroIA(conexion, ahora, confirmar=True)
     if registro.decidir_con_conteo(sesion, aviso, estado, quien) != 1:

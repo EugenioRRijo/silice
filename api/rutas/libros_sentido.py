@@ -34,6 +34,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Path, UploadFile, s
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.concurrency import run_in_threadpool
 
 from api.dependencias import MAYOR_ID, ConexionDeInstalacionDep, responsable_de
 from api.errores import rechazo
@@ -42,7 +43,7 @@ from api.rutas.libros import ACCESO_LIBROS, ERRORES_DEL_USUARIO, _exigir_extensi
 from api.sesion_web import ahora
 from api.sin_cache import RutaSinCache
 from asistente.configuracion import ConfiguracionIA
-from asistente.cotizaciones.envio import NombresConocidos
+from asistente.cotizaciones.servicio import nombres_de_la_instalacion
 from asistente.gasto import gasto_del_mes
 from asistente.orquestador import MotivoFin
 from asistente.proveedores.base import ProveedorIA, Tarifa
@@ -58,6 +59,7 @@ from asistente.sentido.servicio import (
     revisar_libro,
     vista_previa,
 )
+from seguridad.permisos import Rol
 from seguridad.sesiones import SesionActiva
 
 MENSAJE_INESPERADO = "No se pudo revisar el sentido del libro; la auditoría por reglas sigue igual."
@@ -213,6 +215,7 @@ def disponible(revisora: RevisoraDep) -> SentidoDisponible:
 @router.post("/vista-previa", response_model=VistaPreviaDeSentido, responses=_TOPE_MENSUAL)
 async def previa(
     revisora: RevisoraDep,
+    conexion: ConexionDeInstalacionDep,
     libro: Annotated[UploadFile, File(description="Libro de la empresa (.xlsx sin macros)")],
 ) -> VistaPreviaDeSentido | JSONResponse:
     """Exactamente lo que se enviaría y su costo estimado; no envía nada."""
@@ -220,7 +223,9 @@ async def previa(
     proveedor = _proveedor_disponible(revisora)
     if isinstance(proveedor, JSONResponse):
         return proveedor
-    resultado = _traducir(
+    # H18: leer el libro y armar la vista es trabajo de CPU y de disco: fuera del hilo del bucle
+    resultado = await run_in_threadpool(
+        _traducir,
         lambda: vista_previa(
             datos,
             nombre,
@@ -228,7 +233,7 @@ async def previa(
             revisora.tarifa,
             revisora.topes,
             configuracion=revisora.configuracion,
-            nombres=NombresConocidos(),
+            nombres=nombres_de_la_instalacion(conexion),
         ),
         "la vista previa del sentido",
     )
@@ -253,6 +258,7 @@ async def previa(
 async def revisar(
     revisora: RevisoraDep,
     conexion: ConexionDeInstalacionDep,
+    activa: Activa,
     libro: Annotated[UploadFile, File(description="Libro de la empresa (.xlsx sin macros)")],
 ) -> RevisionDeSentido | JSONResponse:
     """Revisa el sentido del libro y deja cada aviso válido como propuesta pendiente."""
@@ -260,7 +266,10 @@ async def revisar(
     proveedor = _proveedor_disponible(revisora)
     if isinstance(proveedor, JSONResponse):
         return proveedor
-    resultado = _traducir(
+    pedida_por = responsable_de(activa)
+    # H18: hasta 120 s de un proveedor, openpyxl y SQLite: fuera del hilo del bucle
+    resultado = await run_in_threadpool(
+        _traducir,
         lambda: revisar_libro(
             datos,
             nombre,
@@ -269,7 +278,8 @@ async def revisar(
             RegistroIA(conexion, ahora, confirmar=True),
             revisora.topes,
             configuracion=revisora.configuracion,
-            nombres=NombresConocidos(),
+            nombres=nombres_de_la_instalacion(conexion),
+            pedida_por=pedida_por,
         ),
         "revisar el sentido",
     )
@@ -320,7 +330,13 @@ def decidir(
     """«Es un error» (`aceptada`) o «No lo es» (`rechazada`), una sola vez; queda quién y cuándo."""
     _traducir(
         lambda: decidir_aviso(
-            conexion, sesion, aviso, decision.estado, responsable_de(activa), ahora
+            conexion,
+            sesion,
+            aviso,
+            decision.estado,
+            responsable_de(activa),
+            ahora,
+            puede_revisar=activa is not None and Rol.REVISA in activa.roles,
         ),
         "decidir un aviso de sentido",
     )

@@ -41,6 +41,7 @@ from asistente.proveedores.base import (
 from asistente.registro import RegistroIA, crear_esquema_ia
 from asistente.sentido.contrato import Aviso, PartidaVista
 from asistente.sentido.revisor import (
+    TEXTO_DE_RESULTADOS,
     ResultadoRevision,
     RevisorIA,
     TopesDeRevision,
@@ -67,10 +68,11 @@ from scripts.medicion_ia.grabaciones import Grabacion, Peticion
 
 __all__ = ["TEXTO_DE_RECHAZOS", "RondaDeSentido", "correr_ronda", "ronda_de_sentido"]
 
-#: El texto máximo de los rechazos que vuelven al modelo en el turno 2, en bytes: el supuesto del
-#: diseño de la corrida, §8 (10.000). La cota real del turno 2 la vuelve a comprobar `Corrida` con
-#: su petición, antes de enviarla.
-TEXTO_DE_RECHAZOS: Final = 10_000
+#: El texto máximo de los resultados que vuelven al modelo en el turno 2, en bytes: la cota de
+#: verdad del revisor (`TEXTO_DE_RESULTADOS`: `LLAMADAS_POR_TURNO` resultados, cada uno en su peor
+#: caso; revisión de seguridad H20). Reemplaza el supuesto de 10.000 del diseño de la corrida, §8,
+#: que un turno [repetido, rechazo, rechazo] pasaba (87.250 bytes).
+TEXTO_DE_RECHAZOS: Final = TEXTO_DE_RESULTADOS
 
 
 class _ProveedorDeLaRonda:

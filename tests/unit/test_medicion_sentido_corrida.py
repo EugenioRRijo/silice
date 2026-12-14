@@ -38,7 +38,12 @@ from asistente.sentido.vista import vista_de_libro, vista_saneada
 from scripts.medicion_ia.banco_sentido import Banco, construir_banco
 from scripts.medicion_ia.corrida import Corrida, EstadoDeCorrida, TopeExcedido, gastado_en
 from scripts.medicion_ia.grabaciones import PAGADA, Peticion, leer_grabaciones, respuestas_por_clave
-from scripts.medicion_ia.sentido_ia import RondaDeSentido, correr_ronda, ronda_de_sentido
+from scripts.medicion_ia.sentido_ia import (
+    TEXTO_DE_RECHAZOS,
+    RondaDeSentido,
+    correr_ronda,
+    ronda_de_sentido,
+)
 from scripts.medir_sentido import medir
 from tests.fixtures.medicion_ia.bancos import sellado
 from tests.fixtures.medicion_ia.clientes import ClienteDeLotesDeMentira
@@ -48,7 +53,7 @@ LOTES = "gemini-4-hydrogen:lotes"
 TARIFA = Tarifa(entrada=Decimal(2), salida=Decimal(10))
 TARIFAS = {LOTES: TARIFA}
 SALIDA = 16_384
-RECHAZOS = 10_000
+RECHAZOS = TEXTO_DE_RECHAZOS  # la cota de verdad del revisor (H20)
 K = 2
 MILLON = Decimal(1_000_000)
 

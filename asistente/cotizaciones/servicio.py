@@ -110,6 +110,7 @@ __all__ = [
     "leer_cotizacion",
     "negativa",
     "nombres_conocidos",
+    "nombres_de_la_instalacion",
     "tope_mensual_alcanzado",
 ]
 
@@ -304,18 +305,25 @@ class ResultadoLectura:
     categoria: str = ""
 
 
+def _nombres(conexion: Connection, consulta: str) -> tuple[str, ...]:
+    vistos = {fila[0] for fila in conexion.execute(text(consulta)) if fila[0]}
+    return tuple(sorted(vistos, key=str.casefold))
+
+
+def nombres_de_la_instalacion(instalacion: Connection) -> NombresConocidos:
+    """Los nombres de `instalacion.db` que no salen del equipo: la empresa propia y los usuarios.
+    La revisión de sentido (capacidad B, H17) no tiene caso: usa solo estos."""
+    return NombresConocidos(
+        empresa=_nombres(instalacion, "SELECT nombre FROM empresa_propia"),
+        usuarios=_nombres(instalacion, "SELECT nombre FROM usuario"),
+    )
+
+
 def nombres_conocidos(caso: Connection, instalacion: Connection) -> NombresConocidos:
     """Los nombres que no salen del equipo (§3.10): la empresa propia y los usuarios de la
     instalación, y las obras del caso. Cada grupo, sin repetir y en orden alfabético."""
-
-    def nombres(conexion: Connection, consulta: str) -> tuple[str, ...]:
-        vistos = {fila[0] for fila in conexion.execute(text(consulta)) if fila[0]}
-        return tuple(sorted(vistos, key=str.casefold))
-
-    return NombresConocidos(
-        empresa=nombres(instalacion, "SELECT nombre FROM empresa_propia"),
-        obras=nombres(caso, "SELECT nombre FROM proyecto"),
-        usuarios=nombres(instalacion, "SELECT nombre FROM usuario"),
+    return replace(
+        nombres_de_la_instalacion(instalacion), obras=_nombres(caso, "SELECT nombre FROM proyecto")
     )
 
 

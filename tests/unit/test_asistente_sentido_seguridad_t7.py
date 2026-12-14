@@ -9,6 +9,8 @@ el total general es 5.055,52157 y el subtotal 4.358,20825.
 
 from __future__ import annotations
 
+import json
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -53,8 +55,9 @@ def _enviado(descripcion: str | None = None, *, siembra: Siembra | None = None) 
 
 
 def _descripcion(enviado: str) -> str:
-    inicio = enviado.index('"descripcion":"') + len('"descripcion":"')
-    return enviado[inicio : enviado.index('"', inicio)]
+    """La descripción de la primera partida del bloque de datos que recibe el modelo."""
+    datos = json.loads(enviado.split("\n")[2])
+    return str(datos["partidas"][0]["descripcion"])
 
 
 # --- H15: cifras con otros dígitos, invisibles y monedas -----------------------------------------
@@ -81,6 +84,7 @@ def _descripcion(enviado: str) -> str:
         "Friso BsS 30 el día",
         "Friso BsF 30 el día",
         "Friso Bs\u066b 120 el día",
+        "Friso a 14,49c/u",  # con decimales, aunque vaya pegada a una letra
     ],
 )
 def test_h15_un_precio_con_otros_digitos_invisibles_o_monedas_se_tapa(descripcion) -> None:
@@ -175,14 +179,14 @@ def test_h21_un_precio_de_1e30_no_rompe_la_vista() -> None:
 
 
 def test_h22_el_codigo_de_un_insumo_pasa_por_la_misma_limpieza() -> None:
-    insumos = tuple(
-        Insumo(SIEMBRA.cliente[:10], i.descripcion, i.unidad, i.precio, i.fuente)
-        if i.codigo == "MT-01"
-        else i
-        for i in INSUMOS
-    )
-    enviado = _enviado(siembra=Siembra(insumos=insumos))
-    assert SIEMBRA.cliente[:10] not in enviado
+    """El código de una línea de APU con la palabra propia del cliente («Ejemplo») se sanea. El
+    generador no admite otro código, así que se cambia en el libro ya leído."""
+    leido = leer_libro(construir_libro().datos, "h.xlsx")
+    apu = leido.apus[0]
+    linea = replace(apu.lineas[0], codigo="Ejemplo-01")
+    leido = replace(leido, apus=(replace(apu, lineas=(linea, *apu.lineas[1:])), *leido.apus[1:]))
+    codigos = [c.codigo for p in vista_saneada(leido, NombresConocidos()) for c in p.componentes]
+    assert "<empresa>-01" in codigos and not any("Ejemplo" in c for c in codigos)
 
 
 # --- H20: el texto de los resultados del turno 2 tiene cota de verdad ----------------------------

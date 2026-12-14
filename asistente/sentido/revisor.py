@@ -29,7 +29,7 @@ import contextlib
 import hashlib
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Final
 
@@ -70,6 +70,8 @@ from asistente.sentido.validacion import (
 __all__ = [
     "HERRAMIENTAS",
     "INSTRUCCIONES",
+    "LLAMADAS_POR_TURNO",
+    "TEXTO_DE_RESULTADOS",
     "TOPE_DEL_TEXTO",
     "VERSION_DE_INSTRUCCIONES",
     "AvisoRegistrado",
@@ -78,12 +80,39 @@ __all__ = [
     "TopesDeRevision",
     "fichas_de_entrada",
     "mensaje_de_la_vista",
+    "quien_anotado",
 ]
 
 VERSION_DE_INSTRUCCIONES: Final = "sentido-1"
 #: El texto de un turno que se guarda en `ia_turnos.texto` (propuesta de la §3.4: el valor de
 #: `TOPE_EVIDENCIA`).
 TOPE_DEL_TEXTO: Final = TOPE_EVIDENCIA
+#: Las llamadas que se procesan de un turno, y el largo de su id (H20). Un turno con más llamadas, o
+#: con un id más largo, cierra la revisión con `tope_de_llamadas` después de procesar las primeras:
+#: el de corrección no se pide, así que el texto de sus resultados tiene cota.
+LLAMADAS_POR_TURNO: Final = 150
+ID_MAXIMO: Final = 64
+#: El texto de un resultado que vuelve al modelo, en caracteres.
+CONTENIDO_MAXIMO: Final = 300
+#: La cota, en bytes, del texto de los resultados que lleva el turno de corrección: cada uno como
+#: lo cuenta `fichas_de_entrada_cota` (`a_json`), en el peor caso (cada carácter escapado como
+#: «\u0000», seis bytes).
+TEXTO_DE_RESULTADOS: Final = (
+    LLAMADAS_POR_TURNO
+    * (
+        len(
+            a_json(
+                {
+                    "llamada_id": "\x00" * ID_MAXIMO,
+                    "contenido": "\x00" * CONTENIDO_MAXIMO,
+                    "es_error": True,
+                }
+            ).encode("utf-8")
+        )
+        + 1
+    )
+    + 2
+)
 
 INSTRUCCIONES: Final = f"""\
 Revisas el SENTIDO de los APU de un libro de presupuesto de obra en Venezuela. Las reglas del
@@ -184,6 +213,12 @@ def fichas_de_entrada(mensajes: Sequence[Mensaje], anterior: Turno | None = None
     return max(fichas_de_entrada_cota(INSTRUCCIONES, mensajes, HERRAMIENTAS), minimo)
 
 
+def quien_anotado(quien: str) -> str:
+    """Cómo queda `quien` en el pedido de la sesión: sin «;» ni «=», que separan sus campos (H19).
+    La misma regla la usa `servicio.decidir_aviso` para compararlo."""
+    return limpiar(quien.replace(";", ",").replace("=", ":"))
+
+
 def _huella(texto: str) -> str:
     return hashlib.sha256(texto.encode("utf-8")).hexdigest()
 
@@ -233,6 +268,8 @@ class _Revision:
     descartados: int = 0
     seguidos: int = 0
     costo: Decimal = Decimal(0)
+    #: Si el último turno trajo más llamadas que `LLAMADAS_POR_TURNO` o un id demasiado largo.
+    excedido: bool = False
 
     def _llamada(
         self,
@@ -314,11 +351,13 @@ class RevisorIA:
         proyecto: str = "",
         topes: TopesDeRevision = TopesDeRevision(),  # noqa: B008 (inmutable)
         reloj: Callable[[], float] = time.monotonic,
+        pedida_por: str = "",
     ) -> None:
         self.proveedor = proveedor
         self.tarifa = tarifa
         self.registro = registro
         self.proyecto = proyecto
+        self.pedida_por = pedida_por
         self.topes = topes
         self.reloj = reloj
 
@@ -365,6 +404,7 @@ class RevisorIA:
             modelo=self.proveedor.modelo,
             pedido=(
                 f"revisar_sentido; instrucciones={VERSION_DE_INSTRUCCIONES}; vista={_huella(texto)}"
+                f"; pedida_por={quien_anotado(self.pedida_por)}"
             ),
             topes=self.topes.registrados(),
         )
@@ -423,12 +463,16 @@ class RevisorIA:
         """(los resultados para el modelo, si terminó, si hubo rechazos)."""
         resultados: list[ResultadoHerramienta] = []
         terminado = con_rechazos = False
-        for llamada in turno.llamadas:
+        revision.excedido = len(turno.llamadas) > LLAMADAS_POR_TURNO or any(
+            len(llamada.id) > ID_MAXIMO for llamada in turno.llamadas
+        )
+        for llamada in turno.llamadas[:LLAMADAS_POR_TURNO]:
             if llamada.nombre == TERMINAR.nombre:
                 resultados.append(revision.terminar(orden, llamada))
                 terminado = True
                 break  # lo que llega después de terminar no se procesa (H10)
-            resultado = revision.procesar(orden, llamada)
+            procesado = revision.procesar(orden, llamada)
+            resultado = replace(procesado, contenido=procesado.contenido[:CONTENIDO_MAXIMO])
             resultados.append(resultado)
             con_rechazos = con_rechazos or resultado.es_error
             if revision.seguidos >= self.topes.rechazos_seguidos:
@@ -449,6 +493,8 @@ class RevisorIA:
             return MotivoFin.RECHAZOS_SEGUIDOS
         if terminado:
             return MotivoFin.TERMINAR
+        if revision.excedido:
+            return MotivoFin.TOPE_DE_LLAMADAS
         if not con_rechazos:
             return MotivoFin.FIN_DEL_MODELO
         if self.reloj() - inicio >= self.topes.segundos:

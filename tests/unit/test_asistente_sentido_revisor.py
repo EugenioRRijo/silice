@@ -181,7 +181,7 @@ def test_el_guion_grabado_deja_sus_avisos_y_el_registro_exacto(conexion) -> None
         "proveedor": "guionado",
         "modelo_pedido": "guion-1",
         "pedido": f"revisar_sentido; instrucciones={VERSION_DE_INSTRUCCIONES}; "
-        f"vista={hashlib.sha256(texto.encode('utf-8')).hexdigest()}",
+        f"vista={hashlib.sha256(texto.encode('utf-8')).hexdigest()}; pedida_por=",
         "topes": a_json(TopesDeRevision().registrados()),
         "motivo_fin": "terminar",
     }
