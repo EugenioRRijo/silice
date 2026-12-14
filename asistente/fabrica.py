@@ -8,10 +8,11 @@ trata como nube (`envia_fuera_del_equipo`) y la pantalla lo avisa.
 from __future__ import annotations
 
 from asistente.clave import ClaveDeIA
-from asistente.configuracion import ConfiguracionIA
+from asistente.configuracion import PROVEEDORES, ConfiguracionIA
 from asistente.cotizaciones.envio import puede_leer_cotizaciones
 from asistente.proveedores.base import ProveedorIA
 from asistente.proveedores.claude import ProveedorClaude
+from asistente.proveedores.gemini import ProveedorGemini
 from asistente.proveedores.ollama_local import ProveedorOllama
 from asistente.registro import CapacidadIA
 
@@ -40,7 +41,7 @@ def proveedores(
     La capacidad es obligatoria para que la defensa no dependa de quien llama.
     """
     if not configuracion.activo:
-        return {n: (None, APAGADO) for n in ("claude", "ollama")}
+        return {n: (None, APAGADO) for n in PROVEEDORES}
     ofertas: dict[str, Oferta] = {}
     claude = ProveedorClaude(
         clave.vigente if clave is not None else None, modelo=configuracion.modelo_claude
@@ -56,6 +57,9 @@ def proveedores(
         ofertas["ollama"] = _oferta(local, capacidad)
     else:
         ofertas["ollama"] = (None, SIN_MODELO_LOCAL)
+    # La clave de la instalación es la de Claude: a Gemini nunca se le da (T12). Con D2 = «No» no se
+    # ofrece para ninguna capacidad; cuando D2 cambie, hace falta guardar una clave por proveedor.
+    ofertas["gemini"] = _oferta(ProveedorGemini(None), capacidad)
     return ofertas
 
 

@@ -1,0 +1,40 @@
+{
+  "origen": "SINTETICA (2026-12-14, T12): construida a mano con la forma documentada de GenerateContentResponse en https://aistudio.google.com/api-reference/generate-content (candidates, finishReason, usageMetadata, modelVersion, responseId, promptFeedback). No es una respuesta real de Google; las grabadas del peldano 1 se suman a esta carpeta.",
+  "herramienta": "leer_cotizacion",
+  "respuesta": {
+    "candidates": [
+      {
+        "content": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "{\"transcripcion\": null, \"lineas\": [{\"insumo\": \"Cem"
+            }
+          ]
+        },
+        "finishReason": "MAX_TOKENS",
+        "index": 0
+      }
+    ],
+    "usageMetadata": {
+      "promptTokenCount": 800,
+      "candidatesTokenCount": 4000,
+      "thoughtsTokenCount": 96,
+      "totalTokenCount": 4896
+    },
+    "modelVersion": "gemini-4-hydrogen",
+    "responseId": "sintetica-2"
+  },
+  "esperado": {
+    "fin": "limite",
+    "llamadas": [],
+    "uso": {
+      "entrada": 800,
+      "salida": 4096,
+      "cache_lectura": 0,
+      "cache_escritura": 0
+    },
+    "modelo": "gemini-4-hydrogen",
+    "motivo": "max_tokens"
+  }
+}

@@ -1,5 +1,9 @@
 """Archivos de líneas JSON que solo crecen, y su corte a mitad de escritura (T11 de A).
 
+Vive en `asistente/` desde T12 (antes `scripts/medicion_ia/jsonl.py`): lo usan el diario y las
+grabaciones de la corrida y el archivo de `ClienteUnoPorUno` (`asistente/proveedores/gemini.py`), y
+`asistente/` no puede importar `scripts/` (`tests/unit/test_arquitectura_asistente.py`).
+
 `diario.jsonl` y `grabaciones.jsonl` se escriben línea por línea. Si el equipo se apaga a mitad de
 una, queda al final una línea cortada. Esa y solo esa se tolera: la ÚLTIMA línea, si no termina en
 `\\n` y no es JSON, se ignora al leer y se trunca antes de anotar más. Una línea mala en medio, o la

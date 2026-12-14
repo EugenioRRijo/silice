@@ -66,7 +66,11 @@ def local(**extra):
 
 def test_apagado_no_ofrece_ninguno_y_lo_dice_sin_tocar_la_clave():
     ofertas = proveedores(ConfiguracionIA(), None, MINIMA, capacidad=ARMAR)
-    assert ofertas == {"claude": (None, APAGADO), "ollama": (None, APAGADO)}
+    assert ofertas == {
+        "claude": (None, APAGADO),
+        "ollama": (None, APAGADO),
+        "gemini": (None, APAGADO),
+    }
 
 
 def test_activo_sin_clave_ofrece_solo_el_local_y_dice_que_falta_la_clave(tmp_path):
@@ -147,6 +151,7 @@ def test_de_la_instalacion_apagado_no_toca_la_clave_ni_seguridad(datos, monkeypa
     assert instalacion.proveedores_de_la_instalacion(capacidad=ARMAR) == {
         "claude": (None, APAGADO),
         "ollama": (None, APAGADO),
+        "gemini": (None, APAGADO),
     }
     guardar(datos.ruta, ConfiguracionIA(prefijos_de_maprex=("MPX-",)))
     assert instalacion.prefijos_de_maprex() == ("MPX-",)
@@ -178,6 +183,7 @@ def test_sin_el_extra_ia_la_hoja_no_se_cae(datos, monkeypatch):
     assert instalacion.proveedores_de_la_instalacion(capacidad=ARMAR) == {
         "claude": (None, FALTA_EL_COMPONENTE),
         "ollama": (None, FALTA_EL_COMPONENTE),
+        "gemini": (None, FALTA_EL_COMPONENTE),
     }
 
 
@@ -323,3 +329,32 @@ def _ollama_falso(modelo, *, anfitrion, version_minima, **_ollama):
 def test_los_proveedores_de_la_instalacion_piden_la_capacidad(datos):
     with pytest.raises(TypeError):
         instalacion.proveedores_de_la_instalacion()  # type: ignore[call-arg]
+
+
+# --- Gemini en la fabrica (capacidad A, T12) ----------------------------------------------------
+
+
+def test_con_d2_no_gemini_no_se_ofrece_para_ninguna_capacidad(tmp_path):
+    from asistente.proveedores.gemini import SOLO_CASOS_CONSTRUIDOS
+
+    cfg = ConfiguracionIA(activo=True)
+    con_clave = clave_de(tmp_path, con_clave=True)
+    assert proveedores(cfg, con_clave, MINIMA, capacidad=ARMAR)["gemini"] == (
+        None,
+        SOLO_CASOS_CONSTRUIDOS,
+    )
+    assert proveedores(cfg, con_clave, MINIMA, capacidad=COTIZACIONES)["gemini"] == (
+        None,
+        NO_AUTORIZADO,
+    )
+
+
+def test_la_clave_de_la_empresa_nunca_va_a_gemini(tmp_path, monkeypatch):
+    """La clave de IA de la instalacion es la de Claude: darsela a Google la filtraria. Gemini
+    necesita su propia clave, que el producto todavia no guarda (se anota para cuando D2 cambie)."""
+    from asistente.proveedores.gemini import FALTA_LA_CLAVE
+
+    monkeypatch.setattr(envio, "D2_VIGENTE", D2.SI)
+    cfg = ConfiguracionIA(activo=True)
+    ofertas = proveedores(cfg, clave_de(tmp_path, con_clave=True), MINIMA, capacidad=ARMAR)
+    assert ofertas["gemini"] == (None, FALTA_LA_CLAVE)

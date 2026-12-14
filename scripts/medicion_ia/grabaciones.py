@@ -11,12 +11,11 @@
 - **Las grabaciones se escriben solo hacia adelante**: `anexar_grabacion` agrega una línea (con
   `flush` y `fsync`) y no repite una idéntica, así recoger dos veces el mismo trabajo no duplica
   nada. Una última línea cortada por un apagón se ignora al leer y se recorta al anotar
-  (`scripts/medicion_ia/jsonl.py`).
+  (`asistente/jsonl.py`).
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 from collections.abc import Iterable, Mapping
@@ -25,8 +24,9 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Final
 
+from asistente.jsonl import anexar_linea, lineas_del_archivo
 from asistente.proveedores.base import Tarifa, Uso, a_json
-from scripts.medicion_ia.jsonl import anexar_linea, lineas_del_archivo
+from asistente.proveedores.trabajos import clave_de_peticion
 
 __all__ = [
     "CLAVES_DE_GOOGLE",
@@ -54,13 +54,6 @@ _PERMITIDOS: Final = _OBLIGATORIOS | {"respuesta_cruda", "falla_tecnica"}
 
 class GrabacionInvalida(ValueError):  # noqa: N818 (nombre de dominio)
     """Una línea de grabación no cumple el contrato."""
-
-
-def clave_de_peticion(cuerpo: Mapping[str, object], r: int) -> str:
-    """La clave de la petición con ese `cuerpo` en su repetición `r` (de 1 a k)."""
-    if isinstance(r, bool) or not isinstance(r, int) or r < 1:
-        raise ValueError(f"la repetición va de 1 a k, no {r!r}")
-    return hashlib.sha256(f"{a_json(cuerpo)}|{r}".encode()).hexdigest()
 
 
 @dataclass(frozen=True, slots=True)

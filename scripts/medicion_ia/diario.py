@@ -25,7 +25,7 @@ from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
 
-from scripts.medicion_ia.jsonl import anexar_linea, lineas_del_archivo
+from asistente.jsonl import anexar_linea, lineas_del_archivo
 
 __all__ = ["Diario", "DiarioInvalido", "Situacion", "Trabajo", "contenido_del_lote"]
 

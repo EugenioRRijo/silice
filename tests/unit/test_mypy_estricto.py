@@ -24,6 +24,10 @@ MYPY_ESTRICTO_MINIMO = {
     "seguridad",
     "asistente/cotizaciones",  # capacidad A, T4 (2026-12-12): el resto de asistente/, después
     "asistente/sentido",  # capacidad B, revisión de T3 (2026-12-14)
+    # capacidad A, T12 (2026-12-14): el adaptador de Gemini y lo que comparte con la corrida
+    "asistente/proveedores/gemini.py",
+    "asistente/proveedores/trabajos.py",
+    "asistente/jsonl.py",
 }
 
 #: Los pares (módulo, clave) de los `[[tool.mypy.overrides]]`, cada uno con su porqué y su fin en
