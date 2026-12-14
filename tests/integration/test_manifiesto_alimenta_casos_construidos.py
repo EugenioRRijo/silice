@@ -7,7 +7,7 @@ y LF normalizado solo para `.txt`.
 
 Oráculo: un banco construido a mano en `tmp_path`, con un PNG real (la firma de ocho bytes
 `89 50 4E 47 0D 0A 1A 0A` más un `IHDR` y un `IEND` válidos), un PDF con relleno `\\r\\n` y
-un `.txt` con CRLF; la prueba pasa lo que dice `manifiesto_de_a(banco)["casos"]` a `CasoConstruido.cargar`.
+un `.txt` con CRLF; la prueba pasa `manifiesto_de_a(banco)["casos"]` a `CasoConstruido.cargar`.
 """
 
 from __future__ import annotations
