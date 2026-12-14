@@ -1028,6 +1028,8 @@ El rojo esperado es el mismo de A: solo
 |---|---|---|---|---|
 | T0 | `eee9efe0` | ninguno | El contrato pasa a `asistente/sentido/contrato.py` y la vista a `asistente/sentido/vista.py`; cambian `scripts/medicion_ia/__init__.py` y `scripts/medicion_ia/banco_sentido.py`, que no son del congelado | — |
 | T1 | `9c5a57f5` | `asistente/propuestas.py` | El tipo `SENTIDO`, su clave `S:<fila>:<tipo>` y que `aplicar` lo salte como a `SIN_PARTIDA` (§3.4) | +3 líneas y 2 cambiadas: `SENTIDO = "sentido"` (37); la rama de `clave` (81-82); la condición de `aplicar` (136) y una línea de su docstring (130) |
+| T2 | `92fb58fc` | ninguno | `METADATA_IA` entra en `METADATAS_INSTALACION` (`migraciones/metadatos.py`) y la revisión `ins_0020_ia` crea las tablas `ia_*` en `instalacion.db`; ni `asistente/registro.py` ni las migraciones son del congelado | — |
+| T3 | `bb1375c8` | ninguno | `validar_aviso` vive en `asistente/sentido/validacion.py`, nuevo; reutiliza `_Estricto` de `asistente/herramientas.py` sin cambiarlo | — |
 
 Diff literal de T1 en el congelado:
 
@@ -1062,3 +1064,15 @@ antes y después del movimiento: SHA-256 `d3f494c7df831a267bcc03d1d16006a6e1d558
 (la de antes se guardó en el directorio temporal, en `8e591051`, y se comparó con `cmp`). La carga lleva la huella de
 `scripts/medir_sentido.py` y de `scripts/medicion_ia/linea_base_sentido.py`, así que esos dos archivos no se tocaron:
 siguen importando de `scripts.medicion_ia`, que reexporta el contrato.
+
+**T2, la revisión de la instalación.** La especificación la llamaba `ins_0013_ia` sobre `ins_0012_conteo_anulado`. Alembic
+da otra cabeza en esta rama (`ScriptDirectory(...).get_heads()` → `['ins_0019_indices_fk']`), así que la revisión es
+`ins_0020_ia` y cuelga de `ins_0019_indices_fk`. Lleva la columna `capacidad` de A (`caso_0030_ia_capacidad`) y los
+índices de `sesion_id` de `caso_0026_indices_fk`. Además de las dos aserciones que nombra la fila T2 (la tupla de
+`METADATAS_INSTALACION` y la cabeza en `test_migracion_instalacion.py`), la cabeza `ins_0019_indices_fk` estaba fijada en
+16 archivos de prueba de migraciones, respaldo y `preparar_base` (26 pruebas en rojo con la revisión y sin ese cambio), y
+tres de ellos listaban las tablas exactas de la instalación. Pasaron a `ins_0020_ia` y suman `ia_*` en el commit `d3befdf9` (8 en rojo sin la revisión), como hizo cada
+revisión anterior de la instalación.
+
+**T3.** La capa 4 de la §3.3 (un segundo aviso con la misma fila y el mismo tipo se ignora) no es un rechazo y necesita
+los avisos ya aceptados: queda para el revisor de T5, no para `validar_aviso`.
