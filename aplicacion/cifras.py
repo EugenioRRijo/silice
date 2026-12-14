@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Collection, Iterator
+from collections.abc import Callable, Iterator
 from decimal import Decimal
 from typing import Final
 
@@ -201,22 +201,25 @@ def cifras_sueltas_en(texto: str) -> tuple[str, ...]:
 
 
 def tapar_cifras(
-    texto: str, valores: Collection[Decimal], *, con_punto_decimal: bool, tapa: str
+    texto: str,
+    debe_tapar: Callable[[str, Decimal, str, str], bool],
+    *,
+    con_punto_decimal: bool,
+    tapa: str,
 ) -> str:
-    """`texto` con `tapa` en lugar de cada cifra del rastreo cuyo valor está en `valores`.
+    """`texto` con `tapa` en lugar de cada cifra del rastreo que `debe_tapar` señala.
 
-    Solo se tapa una cifra que no va pegada a una letra: «m3» o «Bs.250» quedan como están, porque
-    son una unidad o una abreviatura, no una cifra suelta. La lee `cifra_citada`, como `cifras_en`.
-    Lo usa la capacidad B para que ningún precio del libro llegue al modelo dentro de un texto.
+    Cada candidato se lee con `cifra_citada`, como en `cifras_en`; `debe_tapar(candidato, valor,
+    antes, despues)` recibe además el texto anterior y el posterior, para que quien llama decida
+    según lo que rodea a la cifra (una moneda, una unidad). Lo usa la capacidad B para que ningún
+    precio del libro llegue al modelo dentro de un texto.
     """
     partes: list[str] = []
     desde = 0
     for candidato in _CANDIDATO.finditer(texto):
-        antes = texto[candidato.start() - 1] if candidato.start() else ""
-        despues = texto[candidato.end()] if candidato.end() < len(texto) else ""
-        if antes.isalpha() or despues.isalpha() or antes == ".":
-            continue
-        if _lectura(candidato.group(), con_punto_decimal) in valores:
+        valor = _lectura(candidato.group(), con_punto_decimal)
+        antes, despues = texto[: candidato.start()], texto[candidato.end() :]
+        if valor is not None and debe_tapar(candidato.group(), valor, antes, despues):
             partes += [texto[desde : candidato.start()], tapa]
             desde = candidato.end()
     return "".join([*partes, texto[desde:]])

@@ -9,15 +9,18 @@ el `precio` de cada línea del APU no se copia (`Componente` no tiene ese campo)
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+import re
+import unicodedata
+from collections.abc import Callable, Iterable
 from dataclasses import replace
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Final
 
 from adapters.hoja_empresa.modelo import LibroLeido, Rotulo
 from adapters.hoja_empresa.perfil import cargar_perfil
 from aplicacion.cifras import tapar_cifras
 from asistente.cotizaciones.envio import NombresConocidos, sin_nombres_conocidos
+from asistente.cotizaciones.monedas import es_marca
 from asistente.privacidad import contiene_secreto
 from asistente.sentido.contrato import Componente, PartidaVista
 
@@ -27,6 +30,7 @@ __all__ = ["TAPA_DE_PRECIO", "LibroConSecreto", "vista_de_libro", "vista_saneada
 TAPA_DE_PRECIO: Final = "<cifra>"
 #: Los rótulos de un APU que no son dinero: no se tapan.
 _SIN_DINERO: Final = frozenset({Rotulo.REND, Rotulo.ESC})
+_CENTIMO: Final = Decimal("0.01")
 
 
 class LibroConSecreto(ValueError):  # noqa: N818 (nombre de dominio)
@@ -69,33 +73,40 @@ def vista_de_libro(leido: LibroLeido) -> tuple[PartidaVista, ...]:
 
 
 def vista_saneada(leido: LibroLeido, nombres: NombresConocidos) -> tuple[PartidaVista, ...]:
-    """La vista que se envía al modelo (revisión de seguridad, H3): la de `vista_de_libro` con cada
-    texto (descripciones y unidades de partidas e insumos) sin nombres ni precios.
+    """La vista que se envía al modelo (revisión de seguridad, H3, H11 a H13): la de
+    `vista_de_libro` con cada texto (descripciones y unidades de partidas e insumos) normalizado,
+    sin nombres y sin precios.
 
-    - Si un texto trae algo que parece una clave (`privacidad.contiene_secreto`), `LibroConSecreto`
-      y no se envía nada.
-    - Los `nombres` conocidos y los de la PORTADA (cliente y contratista como empresa; obra y
-      ubicación como obra) se reemplazan con `sin_nombres_conocidos`, el reemplazo de A.
-    - Toda cifra suelta igual a un precio del libro (insumos, líneas de APU, sus subtotales y los
-      totales) se tapa con `TAPA_DE_PRECIO`.
+    1. Cada texto se normaliza primero (H11): sin caracteres de control ni de formato (U+200B no
+       parte una clave, un nombre ni un precio) y en NFKC (una tilde descompuesta, «１０»).
+    2. Si un texto trae algo que parece una clave (`privacidad.contiene_secreto`), crudo o
+       normalizado, `LibroConSecreto` y no se envía nada.
+    3. Los `nombres` conocidos y los de la PORTADA (cliente y contratista como empresa; obra y
+       ubicación como obra) se reemplazan con `sin_nombres_conocidos`, el reemplazo de A.
+    4. Se tapa con `TAPA_DE_PRECIO` cada cifra igual a un precio del libro (`_precios`, con su
+       redondeo a dos decimales) que va junto a una marca de moneda («Bs.30», «USD10», «15USD»,
+       «$ 30») o que lleva decimales («14,49»). Un entero suelto sin moneda («15 cm», «4 pulgadas»)
+       y una cifra pegada a una letra que no es moneda («m3») no se tapan: decisión del orquestador
+       del 2026-12-14 (H13).
 
     El validador compara contra esta misma vista: «lo citado» es lo que vio el modelo. Las celdas
     (`HOJA!REF`) no cambian, para que cada aviso siga llevando a su celda.
     """
     vista = vista_de_libro(leido)
-    if any(contiene_secreto(texto) for p in vista for texto in _textos(p)):
+    textos = [texto for p in vista for texto in _textos(p)]
+    if any(contiene_secreto(t) or contiene_secreto(_normal(t)) for t in textos):
         raise LibroConSecreto("un texto del libro trae algo que parece una clave")
     portada = leido.portada
     todos = NombresConocidos(
-        empresa=(*nombres.empresa, portada.cliente, portada.contratista),
-        obras=(*nombres.obras, portada.obra, portada.ubicacion),
-        usuarios=nombres.usuarios,
+        empresa=tuple(_normal(n) for n in (*nombres.empresa, portada.cliente, portada.contratista)),
+        obras=tuple(_normal(n) for n in (*nombres.obras, portada.obra, portada.ubicacion)),
+        usuarios=tuple(_normal(n) for n in nombres.usuarios),
     )
-    precios = {p for p in _precios(leido) if p}
+    debe_tapar = _tapa_de_precio(frozenset(_precios(leido)))
 
     def limpio(texto: str) -> str:
-        sin_nombres = sin_nombres_conocidos(texto, todos)
-        return tapar_cifras(sin_nombres, precios, con_punto_decimal=True, tapa=TAPA_DE_PRECIO)
+        sin_nombres = sin_nombres_conocidos(_normal(texto), todos)
+        return tapar_cifras(sin_nombres, debe_tapar, con_punto_decimal=True, tapa=TAPA_DE_PRECIO)
 
     return tuple(
         replace(
@@ -111,6 +122,33 @@ def vista_saneada(leido: LibroLeido, nombres: NombresConocidos) -> tuple[Partida
     )
 
 
+def _normal(texto: str) -> str:
+    """Sin caracteres de control ni de formato (`Cc`, `Cf`) y en NFKC (H11)."""
+    visible = "".join(c for c in texto if unicodedata.category(c) not in ("Cc", "Cf"))
+    return unicodedata.normalize("NFKC", visible)
+
+
+#: La palabra (o la marca) justo antes y justo después de una cifra, para ver si es una moneda.
+_PALABRA_ANTES: Final = re.compile(r"([^\W\d_]+\.?|[$€])\s*$")
+_PALABRA_DESPUES: Final = re.compile(r"^\s*([^\W\d_]+|[$€])")
+
+
+def _tapa_de_precio(precios: frozenset[Decimal]) -> Callable[[str, Decimal, str, str], bool]:
+    """La regla de la tapa (H12 y H13) para `tapar_cifras`."""
+
+    def debe_tapar(candidato: str, valor: Decimal, antes: str, despues: str) -> bool:
+        if valor not in precios:
+            return False
+        previa, siguiente = _PALABRA_ANTES.search(antes), _PALABRA_DESPUES.match(despues)
+        if any(m is not None and es_marca(m.group(1)) for m in (previa, siguiente)):
+            return True
+        pegada = antes[-1:].isalpha() or despues[:1].isalpha() or antes[-1:] == "."
+        con_decimales = "," in candidato or valor != valor.to_integral_value()
+        return con_decimales and not pegada
+
+    return debe_tapar
+
+
 def _textos(partida: PartidaVista) -> Iterable[str]:
     yield partida.descripcion
     yield partida.unidad
@@ -120,8 +158,17 @@ def _textos(partida: PartidaVista) -> Iterable[str]:
 
 
 def _precios(leido: LibroLeido) -> Iterable[Decimal]:
-    yield from (i.precio for i in leido.insumos)
+    """Los montos del libro (H12): insumos, líneas y subtotales de cada APU, lo guardado en cada
+    partida del PRESUPUESTO (también las que no tienen APU) y los totales; cada uno, también
+    redondeado a dos decimales con HALF_UP, como lo muestra el libro («14,486725» se ve «14,49»)."""
+    montos = [i.precio for i in leido.insumos]
     for apu in leido.apus:
-        yield from (linea.precio for linea in apu.lineas)
-        yield from (valor for rotulo, valor in apu.guardados.items() if rotulo not in _SIN_DINERO)
-    yield from leido.totales.values()
+        montos += [linea.precio for linea in apu.lineas]
+        montos += [valor for rotulo, valor in apu.guardados.items() if rotulo not in _SIN_DINERO]
+    for partida in leido.partidas:
+        montos += list(partida.guardados.values())
+    montos += list(leido.totales.values())
+    for monto in montos:
+        if monto:
+            yield monto
+            yield monto.quantize(_CENTIMO, rounding=ROUND_HALF_UP)

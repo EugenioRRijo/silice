@@ -16,7 +16,8 @@ RNF-35).
    tres rechazos seguidos (lo que queda del turno no se procesa), la respuesta cortada (su turno
    se registra y no propone nada), el rechazo o el error del proveedor, y los topes de costo y de
    tiempo, que se miran al cerrar cada turno: el turno ya pagado se procesa y el siguiente no se
-   pide. Los avisos válidos siempre se conservan.
+   pide. Antes de cada turno, su cota (`Tarifa.cota`) con el historial; si con lo gastado pasaría
+   el tope, no se envía (H4 y H14). Los avisos válidos siempre se conservan.
 4. Con `registro`, la sesión `ia_*` lleva `capacidad="sentido"` y las columnas de la §3.4; el texto
    de cada turno se guarda con `limpiar` a `TOPE_DEL_TEXTO` caracteres. La vista enviada no se
    guarda: el pedido lleva su SHA-256. Sin registro (la medición) no se escribe nada.
@@ -336,9 +337,11 @@ class RevisorIA:
             turnos=turnos,
         )
 
-    def _cota(self, mensajes: Sequence[Mensaje]) -> Decimal:
-        """El costo máximo del primer turno, antes de enviarlo (H4; diseño de la corrida, §5)."""
-        fichas = fichas_de_entrada_cota(INSTRUCCIONES, mensajes, HERRAMIENTAS)
+    def _cota(self, mensajes: Sequence[Mensaje], minimo: int = 0) -> Decimal:
+        """El costo máximo de un turno, antes de enviarlo (H4 y H14; diseño de la corrida, §5).
+        `minimo` es una cota inferior de sus fichas de entrada: el turno 2 lleva todo el turno 1,
+        así que tiene al menos las fichas de entrada y de salida del turno 1."""
+        fichas = max(fichas_de_entrada_cota(INSTRUCCIONES, mensajes, HERRAMIENTAS), minimo)
         return self.tarifa.cota(fichas, self.topes.salida)
 
     def _iniciar(self, texto: str) -> int | None:
@@ -387,20 +390,22 @@ class RevisorIA:
                 turno = self.proveedor.turno(INSTRUCCIONES, mensajes, HERRAMIENTAS)
             except ErrorDeProveedor:
                 return MotivoFin.ERROR_DE_PROVEEDOR, orden - 1
-            costo = self._registrar_turno(revision.sesion, orden, turno)
-            revision.costo += costo
+            revision.costo += self._registrar_turno(revision.sesion, orden, turno)
             if turno.fin is FinTurno.LIMITE:
                 return MotivoFin.LIMITE_DE_SALIDA, orden
             if turno.fin is FinTurno.RECHAZO:
                 return MotivoFin.REHUSADO, orden
             resultados, terminado, con_rechazos = self._procesar(revision, orden, turno)
-            fin = self._fin(revision, terminado, con_rechazos, inicio, orden, costo)
+            fin = self._fin(revision, terminado, con_rechazos, inicio, orden)
             if fin is not None:
                 return fin, orden
             mensajes += [
                 Mensaje("asistente", texto=turno.texto, llamadas=turno.llamadas, crudo=turno.crudo),
                 Mensaje("usuario", resultados=tuple(resultados)),
             ]
+            minimo = turno.uso.entrada + turno.uso.salida
+            if revision.costo + self._cota(mensajes, minimo) > self.topes.costo:
+                return MotivoFin.TOPE_DE_COSTO, orden
         return MotivoFin.TOPE_DE_TURNOS, self.topes.turnos  # pragma: no cover (turnos >= 1)
 
     def _procesar(
@@ -428,19 +433,15 @@ class RevisorIA:
         con_rechazos: bool,
         inicio: float,
         orden: int,
-        ultimo: Decimal,
     ) -> MotivoFin | None:
-        """Por qué termina la revisión después del turno `orden`, o `None` si sigue. El turno
-        siguiente se estima como el último (`ultimo`, H4): si con él se pasaría del tope, no se
-        pide."""
+        """Por qué termina la revisión después del turno `orden`, o `None` si sigue. El costo del
+        turno siguiente lo acota `_bucle` con su historial (H14)."""
         if revision.seguidos >= self.topes.rechazos_seguidos:
             return MotivoFin.RECHAZOS_SEGUIDOS
         if terminado:
             return MotivoFin.TERMINAR
         if not con_rechazos:
             return MotivoFin.FIN_DEL_MODELO
-        if revision.costo + ultimo > self.topes.costo:
-            return MotivoFin.TOPE_DE_COSTO
         if self.reloj() - inicio >= self.topes.segundos:
             return MotivoFin.TOPE_DE_TIEMPO
         if orden >= self.topes.turnos:
