@@ -22,13 +22,13 @@ pueden: lo vigila `tests/unit/test_arquitectura_casos_construidos.py`. El servic
 
 from __future__ import annotations
 
-import hashlib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
 from asistente.cotizaciones.envio import D2, EnvioNegado, NombresConocidos, _preparar_envio
+from asistente.cotizaciones.huella import huella_de_caso
 from asistente.cotizaciones.servicio import Documento, Formato
 from asistente.proveedores.base import Adjunto, Mensaje, ProveedorIA
 
@@ -37,7 +37,6 @@ __all__ = [
     "CasoConstruido",
     "CasoInvalido",
     "MensajeDeCaso",
-    "huella_de",
     "preparar_envio_de_caso",
 ]
 
@@ -59,11 +58,6 @@ _ADJUNTOS: Final = {
 
 class CasoInvalido(ValueError):  # noqa: N818 (nombre de dominio)
     """El archivo no es un caso construido que se pueda cargar (o no se puede leer como tal)."""
-
-
-def huella_de(datos: bytes) -> str:
-    """El SHA-256 de los bytes, el que lleva el manifiesto."""
-    return hashlib.sha256(datos).hexdigest()
 
 
 def _dentro_de(archivo: Path, carpeta: Path) -> str | None:
@@ -119,7 +113,7 @@ class CasoConstruido:
                     f"«{archivo.name}» está fuera de las carpetas de casos construidos"
                 )
         datos = archivo.read_bytes()
-        huella = huella_de(datos)
+        huella = huella_de_caso(datos, archivo.suffix)
         if huellas is not None and relativa in huellas and huellas[relativa] != huella:
             raise CasoInvalido(f"«{relativa}» tiene otra huella que la del manifiesto")
         return cls(archivo, datos, huella, _llave=_LLAVE)

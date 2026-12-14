@@ -73,7 +73,9 @@ def test_el_sha256_de_un_caso_es_el_de_sus_bytes(tmp_path: Path):
 
 def test_un_caso_de_las_fixtures_se_carga_sin_manifiesto():
     caso = CasoConstruido.cargar(BANCO_DE_DESARROLLO / "COT-001.txt")
-    assert caso.sha256 == _huella((BANCO_DE_DESARROLLO / "COT-001.txt").read_bytes())
+    # Un .txt se huella con LF (igual en Windows y Linux).
+    bytes_lf = (BANCO_DE_DESARROLLO / "COT-001.txt").read_bytes().replace(b"\r\n", b"\n")
+    assert caso.sha256 == _huella(bytes_lf)
 
 
 def test_un_caso_no_se_construye_a_mano():
