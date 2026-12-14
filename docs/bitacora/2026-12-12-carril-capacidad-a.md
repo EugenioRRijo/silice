@@ -1076,3 +1076,55 @@ revisión anterior de la instalación.
 
 **T3.** La capa 4 de la §3.3 (un segundo aviso con la misma fila y el mismo tipo se ignora) no es un rechazo y necesita
 los avisos ya aceptados: queda para el revisor de T5, no para `validar_aviso`.
+
+### Revisión independiente de T0 a T3 (2026-12-14): APROBADA CON OBSERVACIONES
+
+Rojo `bfbced35`, verde `22a7c461`.
+
+| Tarea | Commit | Archivo congelado | Por qué | Diff mínimo |
+|---|---|---|---|---|
+| Revisión de T3 | `22a7c461` | `asistente/propuestas.py` | `OBSERVACION_PRECIO` de A entra en la misma tupla que `SIN_PARTIDA` y `SENTIDO`: antes `aplicar` la buscaba en `TABLA_DE` y fallaba con `KeyError`. Prueba: `test_aplicar_una_observacion_de_precio_deja_el_borrador_igual` | Con las tres en la tupla la línea mide 114 columnas y ruff la parte en 5: +4 líneas sobre T1. La línea del docstring de `aplicar` cambia de texto («Las que no van a la hoja no lo cambian.») sin sumar líneas. Total del archivo desde `8e591051`: +9 y −2 |
+
+Diff literal de `aplicar` en el congelado desde `8e591051` (la parte de `TipoPropuesta` y de `clave` sigue igual que en
+T1):
+
+```diff
+-    No toca el `borrador` recibido (es inmutable). Las `SIN_PARTIDA` no cambian el borrador.
++    No toca el `borrador` recibido (es inmutable). Las que no van a la hoja no lo cambian.
+@@
+-        if propuesta.tipo is TipoPropuesta.SIN_PARTIDA:
++        if propuesta.tipo in (
++            TipoPropuesta.SIN_PARTIDA,
++            TipoPropuesta.SENTIDO,
++            TipoPropuesta.OBSERVACION_PRECIO,
++        ):
+```
+
+Las demás correcciones viven fuera del congelado:
+- H1, H2, H3, H4, H5 y H7 en `asistente/sentido/validacion.py`;
+- H1 también en `aplicacion/cifras.py`: `cifras_ilegibles_en` y `_lectura`, que ahora comparte `cifras_en`;
+- `asistente/sentido` entra en `[tool.mypy] files` y en `MYPY_ESTRICTO_MINIMO`.
+
+- **H1.** `cifras_ilegibles_en` cuenta las cifras Unicode de categoría Nd con `str.isdecimal`, no con `str.isdigit`.
+  `isdigit` también es verdadero para los superíndices, y «m²» o «m³» en una evidencia se rechazarían sin motivo.
+- **H7.** Los nombres se alinearon: `Rechazo(causa, motivo)`, con la enumeración `Causa` en
+  `asistente/sentido/validacion.py`. Es otra `Causa`, distinta de la de `asistente/validacion.py`: se importan
+  cualificadas. T5 registra `rechazo.causa` en `ia_llamadas.resultado` y `rechazo.motivo` en `ia_llamadas.motivo`.
+- **Tope.** Una prueba fija `TOPE_EVIDENCIA == TOPE_MENSAJE == 500`.
+
+**Hallazgo de A (no corregido; lo decide el orquestador).** El validador de la capacidad A
+(`asistente/cotizaciones/validacion.py`) **acepta** un precio cuando, en su fragmento, una cifra ASCII está pegada a
+cifras de ancho completo o arábigo-índicas. Esas otras cifras no las ve el rastreo de `cifras_en`, así que el tramo
+ASCII se lee solo. Las cuatro entradas exactas que se aceptan, todas con `precio="10,22"`, `moneda="USD"` y el texto
+del documento igual al fragmento:
+
+| Fragmento | Lo que dice el documento | Resultado |
+|---|---|---|
+| `- Cemento Portland tipo I: USD \uff1110,22 el saco` (U+FF11 y después «10,22») | 110,22 | ACEPTADA |
+| `- Cemento Portland tipo I: USD \u066110,22 el saco` (U+0661 y después «10,22») | 110,22 | ACEPTADA |
+| `- Cemento Portland tipo I: USD 10,22\uff15 el saco` («10,22» y después U+FF15) | 10,225 | ACEPTADA |
+| `- Cemento Portland tipo I: USD 10,22\u0665 el saco` («10,22» y después U+0665) | 10,225 | ACEPTADA |
+
+Cuando todas las cifras son de ancho completo o arábigo-índicas («USD １０,22», «USD １０,２２», «USD ١٠,٢٢»), la línea
+se rechaza con `numero_ausente_de_la_cita`. La sonda está en el directorio temporal de la sesión (`sonda_a.py`). La
+corrección posible sería la misma de B: rechazar el fragmento del precio si `cifras_ilegibles_en` no sale vacío.
