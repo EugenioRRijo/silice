@@ -489,3 +489,59 @@ def test_un_codigo_con_guion_unicode_sigue_citando_su_precio():
     texto = "Emulsión asfáltica RC\u2010250 1,41$ x litro\n"
     linea = _una(texto, _linea("Emulsión asfáltica RC-250 1,41$ x litro", "1,41"))
     assert isinstance(linea, LineaAceptada)
+
+
+# --- cifras que no se pueden leer pegadas al precio (hallazgo de la revisión de B, 2026-12-14) --
+
+#: Una cifra ASCII pegada a cifras de ancho completo o arábigo-índicas: el rastreo leía solo el
+#: tramo ASCII y aceptaba 10,22 donde el documento dice 110,22 o 10,225.
+_ILEGIBLES_PEGADAS = (
+    "- Cemento Portland tipo I: USD \uff1110,22 el saco",
+    "- Cemento Portland tipo I: USD \u066110,22 el saco",
+    "- Cemento Portland tipo I: USD 10,22\uff15 el saco",
+    "- Cemento Portland tipo I: USD 10,22\u0665 el saco",
+)
+
+
+@pytest.mark.parametrize(
+    "fragmento",
+    _ILEGIBLES_PEGADAS,
+    ids=["ancho-delante", "arabiga-delante", "ancho-detras", "arabiga-detras"],
+)
+def test_una_cifra_ilegible_pegada_al_precio_rechaza_la_linea(fragmento):
+    linea = _una(fragmento + "\n", _linea(fragmento, "10,22"))
+    assert isinstance(linea, LineaRechazada)
+    assert linea.rechazo.causa is AUSENTE
+    assert "no se puede leer" in linea.rechazo.motivo
+
+
+def test_una_cifra_ilegible_en_la_cita_de_la_tasa_rechaza_la_linea():
+    texto = "- Cemento Portland tipo I: Bs 10,22 el saco\nTasa BCV \uff1136,50 Bs por USD\n"
+    linea = _una(
+        texto,
+        _linea(
+            "- Cemento Portland tipo I: Bs 10,22 el saco",
+            "10,22",
+            moneda="Bs",
+            tasa_declarada="36,50",
+            cita={
+                "fragmento": "- Cemento Portland tipo I: Bs 10,22 el saco",
+                "fragmento_moneda": None,
+                "fragmento_tasa": "Tasa BCV \uff1136,50 Bs por USD",
+            },
+        ),
+    )
+    assert isinstance(linea, LineaRechazada)
+    assert linea.rechazo.causa is AUSENTE
+
+
+@pytest.mark.parametrize(
+    "fragmento",
+    [
+        "- Cemento Portland tipo I: USD 10,22 el saco, rinde 0,04 m³",
+        "- Cemento Portland tipo I: USD 10,22 el saco, para 2 m² de friso",
+    ],
+    ids=["m3", "m2"],
+)
+def test_los_superindices_de_m2_y_m3_no_son_cifras_ilegibles(fragmento):
+    assert isinstance(_una(fragmento + "\n", _linea(fragmento, "10,22")), LineaAceptada)
