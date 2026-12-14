@@ -1683,3 +1683,59 @@ dos.
 de `tests/unit/` y `tests/integration/test_manifiesto_alimenta_casos_construidos.py`): 1702 en verde. `uv run ruff check
 .` limpio; `uv run mypy` sin errores en 296 archivos; `scripts/meta_datos.py` 4/4. La suite completa queda para el
 orquestador.
+
+## Capacidad B: tercera pasada de seguridad (H15 a H22) y diseño (D1 a D6, S4) (2026-12-14)
+
+Rama `feature/capacidad-b-t7-t9`. Seguridad: rojo `b40de54f` y verde `346c95bd`. Diseño: rojo `9c0325d4` y verde `245a9cb5`.
+**Ningún archivo congelado ni sellado cambia.** No se tocan `api/rutas/libros.py` ni `core/`.
+
+| H | Corrección | Prueba |
+|---|---|---|
+| H15 | `_normal` quita también los invisibles por omisión que no son `Cf`, pasa a NFKC y lleva cada cifra Nd a ASCII; la clave se busca en ese texto. B reconoce, además de las marcas de A, VES, VEF, Bs.D, BsD, BsS, Bs.F, BsF, EUR, € y U$S (`_es_moneda`; la capa 4 de A no cambia), con un punto o un «$» internos y signos sueltos entre la marca y la cifra. Los nombres se comparan también sobre un esqueleto sin separadores ni puntuación | `tests/unit/test_asistente_sentido_seguridad_t7.py::test_h15_*` |
+| H16 | Redondeos HALF_UP a 0, 1, 2, 3 y 4 decimales de cada monto (el entero solo se tapa junto a una moneda, por H13). Los miles separados por un espacio, un NBSP, un U+202F, un apóstrofo o un guion bajo se juntan antes de tapar. «1,738» se compara también como 1738 | `test_h16_*` |
+| H17 | Las rutas arman los nombres con `nombres_de_la_instalacion`: la empresa propia y los usuarios de `instalacion.db`. Es nueva en `asistente/cotizaciones/servicio.py`, y `nombres_conocidos` de A la usa. Obras no hay: la revisión no tiene caso | `test_api_libros_sentido.py::test_h17_*` |
+| H18 | `vista_previa` y `revisar_libro` corren con `run_in_threadpool` | `test_h18_*`: la llamada no ve un bucle de eventos en su hilo |
+| H19 | El pedido de la sesión anota `pedida_por` (`quien_anotado`). `decidir_aviso` solo deja decidir a quien pidió o a quien tiene el rol `revisa`; para los demás el aviso no existe (404) | `test_h19_*` |
+| H20 | Se procesan como mucho `LLAMADAS_POR_TURNO = 150` llamadas por turno, con ids de hasta `ID_MAXIMO = 64` caracteres. Un turno con más termina la revisión con `tope_de_llamadas`, sin pedir el de corrección. Cada resultado se corta a `CONTENIDO_MAXIMO = 300`. `TEXTO_DE_RESULTADOS` (cada resultado en su peor caso, todo escapado) es ahora el `TEXTO_DE_RECHAZOS` de la medición: deja de ser el supuesto de 10.000 | `test_h20_*` (el patrón [repetido, rechazo, rechazo] de `ataque_rechazos.py`) |
+| H21 | `_redondeos` corre en un `localcontext` con la precisión que haga falta: un precio de 1E+30 no rompe | `test_h21_*` |
+| H22 | El código de cada insumo pasa por la misma limpieza | `test_h22_*` |
+
+**Decisión del 2026-12-14 (H15, la palabra suelta).**
+- Cada palabra de 5 letras o más de un nombre de empresa (empresa propia, cliente o contratista) o de persona
+  (usuarios) se tapa también sola, salvo las de `_PALABRAS_COMUNES`, un léxico corto de palabras de razón social y de
+  obra: constructora, condominio, inversiones, servicios, ingeniería, grupo…
+- Los nombres de obra y de ubicación solo se tapan enteros, porque suelen ser descriptivos («Rehabilitación de
+  fachada») y tapar sus palabras quitaría oficios de las partidas.
+- El nombre entero se busca sobre el esqueleto solo con 6 letras o cifras o más, y siempre en un borde de palabra:
+  «Ana» no se tapa dentro de «ventana».
+
+**Otra decisión del 2026-12-14.** Una cifra con decimales igual a un precio se tapa aunque vaya pegada a una letra
+(«14,49c/u», de `ataque_vista.py`). Un entero sigue la regla H13.
+
+**Lo que sigue sin taparse, a propósito:**
+- «Friso total 4.358»: un entero sin moneda. Lo deja así la regla H13, aunque sea el subtotal redondeado.
+- El «,49» de «USD 14 ,49»: el revisor lo marcó con «?». La cifra 14 sí se tapa.
+
+**Para H9 en `ataque_b_revisor.py`:** queda resuelto en la pantalla (T8).
+
+**Diseño (T8):**
+- D1: sin «IA» para la persona. El título es «Revisión de sentido (informativa)» y la caja dice «Lo que dice la lectura
+  automática (puede equivocarse)».
+- D2: guarda de reentrada; «Revisando…» se ve con la lista vieja a la vista.
+- D3: cada aviso tiene un nombre accesible único («S2, Rendimiento fuera de rango, fila 12»), y los botones empiezan
+  por su texto visible.
+- D4: la ayuda dice «Cada decisión es definitiva en esta revisión.», y la pantalla muestra «Quedan N por decidir. M
+  marcados como error.».
+- D5: `aria-current="true"`.
+- D6: la ficha, alineada con el código.
+- S4: aviso visible de que la lista se pierde al abrir otro libro o al recargar.
+- S1 a S4 quedan ratificados por el orquestador el 2026-12-14 (ficha §9).
+- Pendientes de T10 (ficha §11): D7 (el alto del panel), D8 (la hoja en «Fila N»), «Ver qué se enviaría» (S3/RF-240)
+  y atar las peticiones de B a `CasoConstruido` en `_exigir_caso`.
+
+**Los guiones del revisor:**
+- `ataque_vista.py`, `ataque_vista2.py`, `ataque_vista3.py`, `ataque_clave.py` y `ataque_enorme.py` quedan
+  bloqueados, salvo los dos casos de arriba.
+- El «codigo: StopIteration» de `ataque_vista2.py` es del generador de libros: H22 se prueba cambiando el código en el
+  libro ya leído.
+- `ataque_rechazos.py` falla al leer el turno 2 porque ya no se pide (`tope_de_llamadas`).
