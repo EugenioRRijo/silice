@@ -49,6 +49,7 @@ from aplicacion.cifras import (
     PUNTO_DECIMAL_EN_COTIZACIONES,
     cifra_escrita,
     cifras_en,
+    cifras_sueltas_en,
     entero_con_miles,
 )
 from asistente.cotizaciones.esquema import (
@@ -197,7 +198,17 @@ def _cifras(cita: str) -> tuple[tuple[Decimal, ...], tuple[Decimal, ...]]:
 
 
 def _cifra_en_la_cita(campo: str, cifra: str, cita: str) -> Rechazo | None:
-    """Capas 3 y 5: la cifra propuesta está entre las de su cita."""
+    """Capas 3 y 5: la cifra propuesta está entre las de su cita, y la cita no trae cifras que el
+    rastreo no toma (`cifras_sueltas_en`): un dígito de ancho completo o arábigo-índico, o un «½»,
+    un «¹» o un «²» pegado al precio («１10,22», «10½»), cambia la cifra que dice el documento, y
+    el rastreo solo leería el tramo ASCII. Un tramo ASCII que la regla no lee («42.5 kg») no tumba
+    la línea (revisión de seguridad, H6): no cambia el precio."""
+    if ilegibles := cifras_sueltas_en(cita):
+        return Rechazo(
+            Causa.NUMERO_AUSENTE_DE_LA_CITA,
+            f"{campo}: la cita trae {' '.join(ilegibles)[:40]!r}, una cifra que no se puede leer; "
+            "teclee la línea",
+        )
     valor = cifra_escrita(cifra)
     sueltas, pegadas = _cifras(cita)
     if valor in sueltas:

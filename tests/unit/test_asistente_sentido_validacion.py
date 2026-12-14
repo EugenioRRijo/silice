@@ -409,3 +409,17 @@ def test_el_esquema_publicado_trae_el_enum_del_tipo_y_nada_mas() -> None:
 
 def test_el_tope_de_la_evidencia_es_el_del_mensaje_del_historial() -> None:
     assert TOPE_EVIDENCIA == TOPE_MENSAJE == 500
+
+
+@pytest.mark.parametrize(
+    "evidencia",
+    [
+        "\u202eodacilpud rorre\u202c revise la pintura",
+        "pintura\u200b en paredes",
+        "pintura\ten paredes",
+        "pintura\nen paredes",
+    ],
+    ids=["bidi-u202e", "ancho-cero", "tabulador", "salto-de-linea"],
+)
+def test_h8_una_evidencia_con_caracteres_de_control_o_de_formato_es_esquema(evidencia) -> None:
+    assert _causa(_aviso(evidencia=evidencia)) is Causa.ESQUEMA

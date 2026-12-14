@@ -489,3 +489,100 @@ def test_un_codigo_con_guion_unicode_sigue_citando_su_precio():
     texto = "Emulsión asfáltica RC\u2010250 1,41$ x litro\n"
     linea = _una(texto, _linea("Emulsión asfáltica RC-250 1,41$ x litro", "1,41"))
     assert isinstance(linea, LineaAceptada)
+
+
+# --- cifras que no se pueden leer pegadas al precio (hallazgo de la revisión de B, 2026-12-14) --
+
+#: Una cifra ASCII pegada a cifras de ancho completo o arábigo-índicas: el rastreo leía solo el
+#: tramo ASCII y aceptaba 10,22 donde el documento dice 110,22 o 10,225.
+_ILEGIBLES_PEGADAS = (
+    "- Cemento Portland tipo I: USD \uff1110,22 el saco",
+    "- Cemento Portland tipo I: USD \u066110,22 el saco",
+    "- Cemento Portland tipo I: USD 10,22\uff15 el saco",
+    "- Cemento Portland tipo I: USD 10,22\u0665 el saco",
+)
+
+
+@pytest.mark.parametrize(
+    "fragmento",
+    _ILEGIBLES_PEGADAS,
+    ids=["ancho-delante", "arabiga-delante", "ancho-detras", "arabiga-detras"],
+)
+def test_una_cifra_ilegible_pegada_al_precio_rechaza_la_linea(fragmento):
+    linea = _una(fragmento + "\n", _linea(fragmento, "10,22"))
+    assert isinstance(linea, LineaRechazada)
+    assert linea.rechazo.causa is AUSENTE
+    assert "no se puede leer" in linea.rechazo.motivo
+
+
+def test_una_cifra_ilegible_en_la_cita_de_la_tasa_rechaza_la_linea():
+    texto = "- Cemento Portland tipo I: Bs 10,22 el saco\nTasa BCV \uff1136,50 Bs por USD\n"
+    linea = _una(
+        texto,
+        _linea(
+            "- Cemento Portland tipo I: Bs 10,22 el saco",
+            "10,22",
+            moneda="Bs",
+            tasa_declarada="36,50",
+            cita={
+                "fragmento": "- Cemento Portland tipo I: Bs 10,22 el saco",
+                "fragmento_moneda": None,
+                "fragmento_tasa": "Tasa BCV \uff1136,50 Bs por USD",
+            },
+        ),
+    )
+    assert isinstance(linea, LineaRechazada)
+    assert linea.rechazo.causa is AUSENTE
+
+
+@pytest.mark.parametrize(
+    "fragmento",
+    [
+        "- Cemento Portland tipo I: USD 10,22 el saco, rinde 0,04 m³",
+        "- Cemento Portland tipo I: USD 10,22 el saco, para 2 m² de friso",
+    ],
+    ids=["m3", "m2"],
+)
+def test_los_superindices_de_m2_y_m3_no_son_cifras_ilegibles(fragmento):
+    assert isinstance(_una(fragmento + "\n", _linea(fragmento, "10,22")), LineaAceptada)
+
+
+# --- revisión de seguridad (2026-12-14): H6, controles; H7, numéricos pegados al precio --------
+
+
+@pytest.mark.parametrize(
+    "fragmento",
+    [
+        "- Cemento Portland tipo I: USD 10,22 el saco de 1 m\u00b2",
+        "- Cemento Portland tipo I 1\u00ba calidad: USD 10,22 el saco",
+        "- Tubo PVC \u00bd pulgada: USD 10,22 la pieza",
+        "- Cabilla N\u00b0 4: USD 10,22 la pieza",
+        "- Bloque tipo IV y \u2163: USD 10,22 la pieza",
+        "- Cemento Portland 42.5 kg: USD 10,22 el saco",
+        "- Tubo galvanizado 1.5 pulgadas: USD 10,22 la pieza",
+        "- Lamina 2.5 mm: USD 10,22 la pieza",
+        "- Cemento ref. 12.3456: USD 10,22 el saco",
+    ],
+    ids=["m2", "ordinal", "medio-suelto", "numero", "romano", "42.5-kg", "1.5-pulgadas",
+         "2.5-mm", "ref-12.3456"],
+)  # fmt: skip
+def test_h6_una_cifra_con_punto_o_un_simbolo_suelto_no_rechaza_la_linea(fragmento):
+    """En A, un tramo ASCII que la regla no lee («42.5») no tumba la línea: solo cuentan las cifras
+    que no son ASCII y las que el rastreo deja sueltas o pegadas al precio (B sigue estricto)."""
+    assert isinstance(_una(fragmento + "\n", _linea(fragmento, "10,22")), LineaAceptada)
+
+
+@pytest.mark.parametrize(
+    ("fragmento", "precio"),
+    [
+        ("- Cemento Portland tipo I: USD 10\u00bd el saco", "10"),
+        ("- Cemento Portland tipo I: USD \u00b910,22 el saco", "10,22"),
+        ("- Cemento Portland tipo I: USD 10,22\u00b2 el saco", "10,22"),
+        ("- Cemento Portland tipo I: USD \U0001d7cf10,22 el saco", "10,22"),
+    ],
+    ids=["medio-pegado", "superindice-delante", "superindice-detras", "negrita-matematica"],
+)
+def test_h7_un_caracter_numerico_pegado_al_precio_rechaza_la_linea(fragmento, precio):
+    linea = _una(fragmento + "\n", _linea(fragmento, precio))
+    assert isinstance(linea, LineaRechazada)
+    assert linea.rechazo.causa is AUSENTE

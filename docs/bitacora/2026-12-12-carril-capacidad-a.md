@@ -1331,7 +1331,7 @@ Las demás correcciones viven fuera del congelado:
   cualificadas. T5 registra `rechazo.causa` en `ia_llamadas.resultado` y `rechazo.motivo` en `ia_llamadas.motivo`.
 - **Tope.** Una prueba fija `TOPE_EVIDENCIA == TOPE_MENSAJE == 500`.
 
-**Hallazgo de A (no corregido; lo decide el orquestador).** El validador de la capacidad A
+**Hallazgo de A (corregido el 2026-12-14 por decisión del orquestador; ver abajo).** El validador de la capacidad A
 (`asistente/cotizaciones/validacion.py`) **acepta** un precio cuando, en su fragmento, una cifra ASCII está pegada a
 cifras de ancho completo o arábigo-índicas. Esas otras cifras no las ve el rastreo de `cifras_en`, así que el tramo
 ASCII se lee solo. Las cuatro entradas exactas que se aceptan, todas con `precio="10,22"`, `moneda="USD"` y el texto
@@ -1347,3 +1347,168 @@ del documento igual al fragmento:
 Cuando todas las cifras son de ancho completo o arábigo-índicas («USD １０,22», «USD １０,２２», «USD ١٠,٢٢»), la línea
 se rechaza con `numero_ausente_de_la_cita`. La sonda está en el directorio temporal de la sesión (`sonda_a.py`). La
 corrección posible sería la misma de B: rechazar el fragmento del precio si `cifras_ilegibles_en` no sale vacío.
+
+**Corrección del hallazgo de A (2026-12-14).** Rama `feature/capacidad-a-cifras-ilegibles`, desde
+`feature/capacidad-a-carril` en `f90afb4f`. Rojo `00a885e8`: las cuatro entradas de la sonda y una tasa con U+FF11
+delante de 36,50, las cinco salían `LineaAceptada`. Verde `dff37da6`: `_cifra_en_la_cita`
+(`asistente/cotizaciones/validacion.py`, capas 3 y 5, precio y tasa) rechaza con `numero_ausente_de_la_cita` si
+`cifras_ilegibles_en(cita)` no sale vacío. Se reutiliza esa causa porque `Causa` vive en `asistente/validacion.py`, que
+es del congelado, y no se crea ninguna nueva. Ningún archivo congelado cambia. «m²» y «m³» siguen pasando
+(`test_los_superindices_de_m2_y_m3_no_son_cifras_ilegibles`). Las pruebas de cotizaciones, medición, extractor, casos
+construidos, manifiesto y cifras dan 1739 en verde.
+
+## Capacidad B, T4 a T6 (2026-12-14)
+
+Rama `feature/capacidad-b-t4-t6`, que sale de `feature/capacidad-a-cifras-ilegibles` en `c219828b`. Sin IA real: solo el
+proveedor guionado.
+
+| Tarea | Rojo | Verde | Archivo congelado | Por qué | Diff mínimo |
+|---|---|---|---|---|---|
+| T4 | `af252a0d` | `defb8fec` | `asistente/privacidad.py` | `vista_para_sentido`, la única lista blanca de B (§3.5): la lista blanca vive en un solo módulo | +31 líneas, ninguna cambiada: 2 del docstring del módulo, 2 importaciones (`texto_de_cifra` y `asistente.sentido.contrato as sentido`) y la función (27) |
+| T5 | `49a4dbb8` | `e448c527` | ninguno | `asistente/sentido/revisor.py` y `asistente/sentido/servicio.py`, nuevos. Usan `MotivoFin` de `asistente/orquestador.py` y `TipoPropuesta` y `EstadoPropuesta` de `asistente/propuestas.py` sin cambiarlos | — |
+| T6 | — | `f2245eba` | ninguno | Solo una prueba: el comportamiento lo construyó T5 | — |
+
+Diff literal de T4 en el congelado:
+
+```diff
+diff --git a/asistente/privacidad.py b/asistente/privacidad.py
+index a9ae289f..b007a451 100644
+--- a/asistente/privacidad.py
++++ b/asistente/privacidad.py
+@@ -6,6 +6,8 @@
+ * Cotizaciones (capacidad A, §3.10, RNF-33): solo la cotizacion del proveedor, solo si D2 lo
+   permite (`D2_VIGENTE`, en `asistente/cotizaciones/envio.py`; hoy «No»: no sale del equipo), sin
+   secretos y con los nombres conocidos reemplazados (`preparar_envio`).
++* Sentido de los APU (capacidad B, §3.5): `vista_para_sentido`, la lista ampliada con los insumos,
++  sus cantidades, el rendimiento y las celdas; las cifras con coma decimal y sin precios.
+ * De las partidas de MaPreX, en modo nube solo el codigo y la unidad (P7, ratificada por Eugenio el
+   2026-10-11).
+ * Todo texto que una herramienta devuelve es dato NO confiable: se limpia (categorias Unicode `Cc`
+@@ -22,9 +24,11 @@ from collections.abc import Iterable, Mapping
+ from decimal import Decimal
+ 
+ from adapters.espacio import Espacio
++from aplicacion.cifras import texto_de_cifra
+ from aplicacion.hoja import Borrador
+ from asistente.catalogo import PartidaVista
+ from asistente.proveedores.base import a_json
++from asistente.sentido import contrato as sentido
+ from core.verification.informe import InformeAuditoria
+ from seguridad import formatos_de_clave
+ 
+@@ -150,6 +154,33 @@ def resumen_del_borrador(borrador: Borrador) -> dict[str, object]:
+     }
+ 
+ 
++def vista_para_sentido(vista: Iterable[sentido.PartidaVista]) -> dict[str, object]:
++    """Lo que ve el modelo de un libro para revisar el sentido (capacidad B, §3.5): cada texto con
++    `limpiar` y cada cifra con `texto_de_cifra`, no con `_n` (1,234 llegaria «1.234»)."""
++    partidas: list[dict[str, object]] = []
++    for p in vista:
++        datos: dict[str, object] = {
++            "fila": p.fila,
++            "descripcion": limpiar(p.descripcion),
++            "unidad": limpiar(p.unidad),
++            "celdas": {k: limpiar(v) for k, v in p.celdas.items()},
++        }
++        if p.rendimiento is not None:
++            datos["rendimiento"] = texto_de_cifra(p.rendimiento)
++            datos["componentes"] = [
++                {
++                    "codigo": limpiar(c.codigo),
++                    "descripcion": limpiar(c.descripcion),
++                    "unidad": limpiar(c.unidad),
++                    "cantidad": texto_de_cifra(c.cantidad),
++                    "celda": limpiar(c.celda),
++                }
++                for c in p.componentes
++            ]
++        partidas.append(datos)
++    return {"partidas": partidas}
++
++
+ def describir_partida(partida: PartidaVista, *, nube: bool) -> dict[str, object]:
+     """Codigo y unidad siempre; la descripcion no viaja si la partida es de MaPreX en modo nube."""
+     datos: dict[str, object] = {"codigo": partida.codigo, "unidad": partida.unidad}
+```
+
+**Lo que el árbitro tiene que comprobar en T4:** ningún camino del auditor ni de «armar» llama a `vista_para_sentido`,
+y las funciones que ya estaban no cambian. Lo prueban `tests/unit/test_asistente_privacidad.py`, sin cambios, y el
+experimento, que no la importa.
+
+**T4. El permiso y D2.**
+- `ConfiguracionIA` gana `sentido_en_la_nube` (apagado), `sentido_permiso_fecha` y `sentido_permiso_carta`. Encenderlo
+  sin la fecha y la carta es un `ValueError`. `asistente/configuracion.py` no es del congelado.
+- `asistente/sentido/disponibilidad.py::disponibilidad_de_sentido` decide en este orden: asistente apagado (el motivo
+  `APAGADO` de la fábrica), proveedor no disponible, proveedor local (se ofrece), nube sin permiso y nube con permiso
+  pero D2 «No».
+- D2 se lee con `puede_leer_cotizaciones` (`asistente/cotizaciones/envio.py`), que aplica la tabla única de D2 para el
+  texto con `D2_VIGENTE` al llamar. **Con la decisión vigente (D2 = «No»), B no se ofrece en la nube aunque haya
+  permiso.** La medición irá por casos construidos, como en A.
+- La fábrica no se toca: unir `proveedor_de_sentido` a `asistente.fabrica.proveedores` es de T10.
+
+**T5. Decisiones propias:**
+- **El tope de costo y el de tiempo se miran al cerrar cada turno.** El turno ya pagado se procesa y el siguiente no se
+  pide. La prueba del turno exacto da `tope_de_costo` con tope 0,002 USD y `terminar` con 0,0021.
+- **Fin cortado (`FinTurno.LIMITE`).** El turno se registra (se pagó), sus llamadas no se procesan y la revisión
+  termina como `limite_de_salida`.
+- **Rechazos seguidos.** Al tercer rechazo seguido la revisión se detiene y no se procesa lo que quedaba del turno. Un
+  aviso válido, o uno repetido, reinicia la cuenta.
+- **Capa 4.** Un aviso con la misma fila y el mismo tipo que uno ya aceptado es «repetido»: va a `ia_llamadas` con
+  `resultado="repetido"`, no crea propuesta y no cuenta como rechazo.
+- **Nombres en `ia_llamadas`.**
+  - Una herramienta desconocida es un rechazo de causa `esquema`.
+  - Una llamada válida queda con `resultado="propuesta"`, `motivo="valida"` y `respuesta` = el id (`P1`, `P2`…).
+  - Una pasada del tope de avisos queda con `resultado="descartado"` y `motivo="tope_de_avisos"`.
+  - `terminar_revision` queda con `resultado="terminar"`.
+- **Excepciones.** Una excepción que no sea `ErrorDeProveedor` cierra la sesión como `error_de_proveedor` y se
+  relanza: no se esconde un defecto.
+- **Lo que se guarda.**
+  - `ia_sesiones.pedido` = `revisar_sentido; instrucciones=sentido-1; vista=<sha256 del texto enviado>`.
+  - `ia_sesiones.topes` = `TopesDeRevision.registrados()`.
+  - El texto de cada turno se guarda con `limpiar(texto, 500)`. La prueba de RNF-35 busca en todas las tablas textos
+    de la vista que ningún aviso cita, y no los encuentra.
+- **Sin registro.** `RevisorIA` funciona sin registro (`registro=None`, la medición): no escribe nada.
+
+**T6.** No tiene rojo propio: no hizo falta código de producción. Para que la prueba no fuera vacía se rompió a mano
+`RevisorIA.revisar` (que devolviera `[]`): la prueba de la clave entera cayó (1 en rojo y 3 en verde) y, restaurado,
+pasan las cuatro. `REVISORES` sigue siendo solo `palabras_clave`.
+
+### Revisión de seguridad de T4 a T6 (2026-12-14)
+
+La revisión de seguridad independiente rechazó `feature/capacidad-a-cifras-ilegibles` y `feature/capacidad-b-t4-t6`.
+Las correcciones de A (H6 y H7) van en su rama: rojo `88da183a`, verde `00d159a8`. Esa rama se unió a la de B
+(`273eafc3`). Las de B van en `feature/capacidad-b-t4-t6`: rojo `cda12f26`, verde `cc1e7199`. **Ningún archivo
+congelado cambia en esta ronda:** `asistente/privacidad.py` sigue como lo dejó T4.
+
+| H | Qué era | Corrección | Prueba |
+|---|---|---|---|
+| H1 (bloqueante) | La vista enviada quedaba en `ia_llamadas`: el nombre de la herramienta y los argumentos se guardaban enteros (3.508 a 4.163 caracteres, con tramos de 501 de la vista) | El nombre se guarda cortado a 40. En un rechazo de `esquema` los argumentos son solo `{"claves", "sha256"}`. En lo demás, cada texto pasa por `limpiar` a 500, las listas se cortan a 4 elementos y las claves a 40 (`_registrables`) | `test_h1_la_vista_no_queda_en_ia_llamadas_aunque_el_modelo_la_repita`, con las tres formas de eco (evidencia, campo de más y nombre de herramienta); `test_h1_los_argumentos_de_un_rechazo_que_cumple_el_esquema_se_guardan_recortados` |
+| H2 | `revisar_libro` no aplicaba D2 ni el permiso | `revisar_libro` recibe la `ConfiguracionIA` y llama primero a `disponibilidad_de_sentido`. Si B no está disponible, devuelve `RevisionNegada(no_disponible)` sin leer el libro, sin abrir sesión y sin enviar nada | `test_h2_el_servicio_no_envia_nada_a_la_nube_si_b_no_esta_disponible`, con el asistente apagado, sin permiso y con permiso pero D2 «No»: `recibidos == []` |
+| H3 | La vista dejaba salir claves, nombres y precios escritos en celdas de texto | `asistente/sentido/vista.py::vista_saneada`, no en `privacidad.py`. Si un texto trae una clave (`contiene_secreto`), lanza `LibroConSecreto` y el servicio devuelve `RevisionNegada(secreto)`. Reemplaza los `NombresConocidos` y el cliente, el contratista, la obra y la ubicación de la PORTADA (`sin_nombres_conocidos`, el reemplazo de A). Tapa con `<cifra>` toda cifra suelta igual a un precio del libro: insumos, líneas, subtotales del APU y totales (`aplicacion/cifras.py::tapar_cifras`; «m3» y «Bs.250» no se tapan). El validador compara contra la vista saneada | Las tres `test_h3_*` con el libro hostil de `ataque_b_vista.py` |
+| H4 | El tope de costo se pasaba: 1,9 + 1,9 = 3,8 con tope de 2 | Antes del turno 1, si `Tarifa.cota(fichas_de_entrada_cota(…), topes.salida)` pasa el tope, no se envía ni se registra (`tope_de_costo`, 0 turnos). Antes del turno 2, se estima como el turno 1 y no se pide si el total pasaría el tope | `test_el_tope_de_costo_no_pide_un_turno_que_lo_pasaria`, `test_un_turno_de_1_9_usd_no_deja_pedir_otro_con_tope_de_2` y `test_si_la_cota_del_primer_turno_pasa_el_tope_no_se_envia_ni_se_registra` |
+| H5 | El permiso se encendía con `"no"`, `"x"` y `"x"` | `__post_init__` exige booleanos en `activo` y `sentido_en_la_nube`, una fecha ISO (`date.fromisoformat`) y una carta con 3 o más letras o cifras. Un `ia_config.json` editado a mano así vuelve a la configuración de fábrica, apagada | `test_h5_*` |
+| H6 (A) | El arreglo de A rechazaba «42.5 kg», «1.5 pulgadas», «2.5 mm» y «ref. 12.3456» | En A, `cifras_sueltas_en`: solo cuentan las cifras Nd fuera de los candidatos y los numéricos pegados. Los candidatos ASCII que la regla no lee ya no cuentan. B sigue estricto (`cifras_ilegibles_en`) | `test_h6_*`, con nueve controles |
+| H7 (A) | Se colaban «10½» (con 10), «¹10,22» y «10,22²» (con 10,22) | Un carácter con `unicodedata.numeric` (No, Nl) pegado a un candidato es una cifra suelta. «m²», «½ pulgada» y «Ⅳ» sueltos siguen pasando | `test_h7_*` y las pruebas de `cifras_sueltas_en` |
+| H8 | La evidencia con U+202E se aceptaba | Una evidencia con caracteres `Cc` o `Cf` se rechaza con causa `esquema`. La de solo invisibles sigue siendo `sin_evidencia`, que se comprueba antes | `test_h8_*` (U+202E, U+200B, tabulador y salto de línea) |
+| H9 (diseño) | Una inyección en el libro produce un aviso aceptado con un teléfono («FRAUDE… llame al 0414 5551234», citando la descripción que lo trae) | **No se corrige en código. Es requisito de T8:** la pantalla muestra la evidencia como texto de la IA, marcado como tal, junto al contenido de la celda citada, para que la persona vea de dónde salió. El aviso sigue siendo informativo y no toca el dictamen | — |
+| H10 | Se aceptaban avisos que llegaban después de `terminar_revision` | `break` al terminar | `test_h10_lo_que_llega_despues_de_terminar_no_se_acepta` |
+
+**Notas del revisor, atendidas:**
+- `_cerrar` va dentro de `contextlib.suppress(Exception)` en el `except`, así que si también falla el cierre se relanza
+  la excepción original (`test_si_tambien_falla_al_cerrar_se_relanza_la_excepcion_original`).
+- T6 comprueba `len(banco.clave) > 0`.
+
+**Para la integración del adaptador (T10):** el tiempo que queda de los 120 s no se le puede pasar al adaptador,
+porque `ProveedorIA.turno(sistema, mensajes, herramientas)` no recibe un tiempo máximo. El revisor mira el reloj al
+cerrar cada turno y no pide el siguiente si se pasó. Al unir el adaptador real hay que darle como tiempo máximo lo que
+queda, o fijarlo en su construcción.
+
+**Los guiones del revisor:**
+- `ataque_a.py`: 13 de 13 OK.
+- `ataque_b_revisor.py`: queda cerrado del 1 al 5. El 6 falla con `TypeError`, porque `revisar_libro` exige ahora
+  `configuracion` y `nombres`. Una variante con esos argumentos (`ataque_b_vista_saneada.py`) da
+  `RevisionNegada(no_disponible)` y `recibidos: 0` en los tres casos.
+- `ataque_b_vista.py` sigue mostrando la fuga porque usa `vista_de_libro`, la traducción cruda que usa el banco de
+  desarrollo (cambiarla movería las vistas del banco y la carga de T0). El camino del producto es `vista_saneada`. Por
+  ese camino, la variante da `LibroConSecreto` con las claves y no deja salir el cliente, el contratista ni «14,49».

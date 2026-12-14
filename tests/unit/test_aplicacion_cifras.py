@@ -28,6 +28,7 @@ from aplicacion.cifras import (
     cifra_escrita,
     cifras_en,
     cifras_ilegibles_en,
+    cifras_sueltas_en,
     decimal_de_maquina,
     texto_de_cifra,
 )
@@ -362,3 +363,38 @@ def test_cifras_ilegibles_en_y_cifras_en_se_reparten_el_texto():
     texto = "12 sacos, 1..5 kg y 7,5 m"
     assert cifras_en(texto, con_punto_decimal=True) == (Decimal("12"), Decimal("7.5"))
     assert cifras_ilegibles_en(texto, con_punto_decimal=True) == ("1..5",)
+
+
+# --- revisión de seguridad (2026-12-14): cifras_sueltas_en (A) y H7 en cifras_ilegibles_en (B) --
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("Cemento 42.5 kg a 10,22", ()),
+        ("ref. 12.3456 y 1..5", ()),
+        ("1 m\u00b2, \u00bd pulgada, N\u00b0 4, \u2163", ()),
+        ("rinde ,5", ("5",)),
+        ("USD \uff1110,22", ("\uff11",)),
+        ("USD 10\u00bd", ("\u00bd",)),
+        ("USD \u00b910,22", ("\u00b9",)),
+        ("USD 10,22\u00b2", ("\u00b2",)),
+    ],
+    ids=["punto-ascii", "candidatos-ascii", "simbolos-sueltos", "coma-inicial", "ancho",
+         "medio-pegado", "superindice-delante", "superindice-detras"],
+)  # fmt: skip
+def test_cifras_sueltas_en_solo_cuenta_lo_que_el_rastreo_no_toma(texto, esperado):
+    assert cifras_sueltas_en(texto) == esperado
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("rinde 10\u00bd", ("\u00bd",)),
+        ("rinde \u00b91,234", ("\u00b9",)),
+        ("rinde 1,234\u00b2", ("\u00b2",)),
+        ("rinde 1.2.3 en m\u00b2", ("1.2.3",)),
+    ],
+)
+def test_cifras_ilegibles_en_cuenta_tambien_los_numericos_pegados(texto, esperado):
+    assert cifras_ilegibles_en(texto, con_punto_decimal=True) == esperado
