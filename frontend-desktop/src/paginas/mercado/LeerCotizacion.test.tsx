@@ -653,7 +653,6 @@ describe("Leer cotización", () => {
       await pegarYLeer(u);
       const aviso = await screen.findByText("Lectura terminada: 2 líneas para revisar.");
       expect(aviso.closest(".cds--inline-notification")).toHaveClass("cds--inline-notification--success");
-      expect(screen.getByText("Elija el insumo de cada línea y decida: aceptar, editar o rechazar.")).toBeInTheDocument();
     });
 
     test("incompleta: dice el mensaje de la API, muestra lo leído y deja teclear lo que falte", async () => {

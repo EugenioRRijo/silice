@@ -219,12 +219,13 @@ describe("Estudio de mercado", () => {
     vi.unstubAllGlobals();
   });
 
-  test("un solo h1, las cuatro pestañas y, sin elegir nada, qué hacer", () => {
+  test("un solo h1, las cinco pestañas (con «Leer cotización») y, sin elegir nada, qué hacer", () => {
     montar();
     expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Estudio de mercado"]);
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
       "Lo que compramos",
       "Lo que cobramos",
+      "Leer cotización",
       "Histórico de precios",
       "Cotizaciones de la obra",
     ]);

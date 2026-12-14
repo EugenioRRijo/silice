@@ -8,8 +8,18 @@ import {
   PantallaConDialogos,
 } from "./CotizacionesDeLaObra";
 import { EstudioDelLado } from "./EstudioDelLado";
+import type { PedidoDeEstudio } from "./EstudioDelLado";
 import { HistoricoDePrecios } from "./HistoricoDePrecios";
+import { LeerCotizacion } from "./LeerCotizacion";
+import type { InsumoAnotado } from "./LineaPropuesta";
 import "./mercado.scss";
+
+// Lo que las pestañas se piden entre sí: «Leer cotización» lleva al estudio de compra (con un insumo elegido o con el foco en su
+// buscador).
+interface Enlaces {
+  pedido: PedidoDeEstudio | undefined;
+  alIrAlEstudio: (insumo: InsumoAnotado | null) => void;
+}
 
 interface Pestana {
   titulo: string;
@@ -17,14 +27,25 @@ interface Pestana {
   escribe: boolean;
   // Si el panel solo se monta al elegir la pestaña.
   alElegir: boolean;
-  contenido: ReactNode;
+  // Si, una vez montado, el panel se queda montado al elegir otra: «Leer cotización» no pierde la lectura al ir al estudio.
+  conservar?: boolean;
+  contenido: (enlaces: Enlaces) => ReactNode;
 }
 
+const COMPRA = "Lo que compramos";
+
 const PESTANAS: readonly Pestana[] = [
-  { titulo: "Lo que compramos", escribe: true, alElegir: false, contenido: <EstudioDelLado lado="compra" /> },
-  { titulo: "Lo que cobramos", escribe: true, alElegir: false, contenido: <EstudioDelLado lado="cobro" /> },
-  { titulo: "Histórico de precios", escribe: false, alElegir: true, contenido: <HistoricoDePrecios /> },
-  { titulo: "Cotizaciones de la obra", escribe: false, alElegir: true, contenido: <CotizacionesDeLaObra /> },
+  { titulo: COMPRA, escribe: true, alElegir: false, contenido: ({ pedido }) => <EstudioDelLado lado="compra" pedido={pedido} /> },
+  { titulo: "Lo que cobramos", escribe: true, alElegir: false, contenido: () => <EstudioDelLado lado="cobro" /> },
+  {
+    titulo: "Leer cotización",
+    escribe: true,
+    alElegir: true,
+    conservar: true,
+    contenido: ({ alIrAlEstudio }) => <LeerCotizacion alTeclear={() => alIrAlEstudio(null)} alVerEstudio={alIrAlEstudio} />,
+  },
+  { titulo: "Histórico de precios", escribe: false, alElegir: true, contenido: () => <HistoricoDePrecios /> },
+  { titulo: "Cotizaciones de la obra", escribe: false, alElegir: true, contenido: () => <CotizacionesDeLaObra /> },
 ];
 
 // «Estudio de mercado» (plan de montar un presupuesto, Tarea 15; diseno §5.1): dos pestanas, lo que la empresa compra
@@ -41,6 +62,18 @@ export default function PaginaMercado() {
   const edita = sesion.acciones.includes("editar_hoja");
   const pestanas = PESTANAS.filter((p) => edita || !p.escribe);
   const [elegida, setElegida] = useState(0);
+  // Los paneles que se montan al elegirlos y se conservan: los índices que ya se visitaron.
+  const [visitadas, setVisitadas] = useState<ReadonlySet<number>>(() => new Set());
+  const [pedido, setPedido] = useState<PedidoDeEstudio | undefined>(undefined);
+  function elegir(indice: number) {
+    setElegida(indice);
+    setVisitadas((previas) => (previas.has(indice) ? previas : new Set(previas).add(indice)));
+  }
+  function alIrAlEstudio(insumo: InsumoAnotado | null) {
+    elegir(pestanas.findIndex((p) => p.titulo === COMPRA));
+    setPedido((previo) => ({ n: (previo?.n ?? 0) + 1, insumo }));
+  }
+  const enlaces: Enlaces = { pedido, alIrAlEstudio };
   return (
     <PantallaConDialogos>
       <section
@@ -55,7 +88,7 @@ export default function PaginaMercado() {
             ? "Anote los precios que ve en el mercado y compárelos. Sílice calcula las cifras de los últimos días y propone un precio; usted decide cuál usar."
             : "Vea cómo cambiaron los precios de los insumos y las cotizaciones de la obra."}
         </p>
-        <Tabs onChange={({ selectedIndex }) => setElegida(selectedIndex)}>
+        <Tabs selectedIndex={elegida} onChange={({ selectedIndex }) => elegir(selectedIndex)}>
           <TabList aria-label="Qué estudiar" contained>
             {pestanas.map((p) => (
               <Tab key={p.titulo}>{p.titulo}</Tab>
@@ -63,7 +96,9 @@ export default function PaginaMercado() {
           </TabList>
           <TabPanels>
             {pestanas.map((p, i) => (
-              <TabPanel key={p.titulo}>{(!p.alElegir || elegida === i) && p.contenido}</TabPanel>
+              <TabPanel key={p.titulo}>
+                {(!p.alElegir || elegida === i || (p.conservar === true && visitadas.has(i))) && p.contenido(enlaces)}
+              </TabPanel>
             ))}
           </TabPanels>
         </Tabs>
