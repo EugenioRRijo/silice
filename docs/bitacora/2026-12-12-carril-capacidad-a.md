@@ -1621,3 +1621,65 @@ escribir la función, pero su rojo va en el commit verde, no en el rojo.
 **Comprobación:** `npm run lint` limpio; `npx vitest run --maxWorkers=3`, 406 archivos y 6.377 pruebas en verde; `npm run
 build` ok; `npm run duplicado` 0,61 % (umbral 1 %); `npm run muerto` sin hallazgos. Sin captura de pantalla ni prueba en
 navegador: la pantalla con avisos solo existe con una revisora, que llega con T10.
+
+## Capacidad B, T9: la medición con su cota (2026-12-14)
+
+Rojo `20cdf7c8` (los dos archivos de prueba no se importaban: falta `CostoDelLibro` en `asistente.sentido.servicio`, y con
+él `costo_por_libro` y `scripts.medicion_ia.sentido_ia`), verde `b90ac6b3`. Sin IA real: cuerpo, lector y cliente de
+mentira (`tests/fixtures/medicion_ia/`). **Ningún archivo congelado ni sellado cambia** (cruzado con
+`archivos_del_auditor` de `asistente/experimento/protocolo.json`). No se toca T10: la fábrica, `REVISORES` y el adaptador
+siguen igual.
+
+**Qué se construyó**
+- `scripts/medicion_ia/sentido_ia.py` (nuevo): `ronda_de_sentido` reproduce cada revisión (libro y repetición r) con el
+  `RevisorIA` del producto sobre el `ProveedorGrabado` de A. Lo que el revisor pide y no está grabado es la ronda
+  siguiente: primero los turnos 1; después, solo los turnos 2 que pidió porque hubo rechazos; con todo grabado, nada.
+  `correr_ronda` prepara con los turnos por venir y después corre con la `Corrida` de A (diario, cerrojo, reanudación y
+  gasto sin cambios).
+- `scripts/medicion_ia/corrida.py`: `PorVenir` y `preparar(..., por_venir=...)`; el resumen dice «y n turnos por venir»
+  cuando los hay (sin ellos, el texto de A no cambia).
+- `asistente/sentido/revisor.py`: `fichas_de_entrada(mensajes, anterior)`, la regla única de las fichas de un turno (con el
+  mínimo de H14), ahora pública para que la medición no cuente por su cuenta. El revisor se porta igual.
+- `asistente/sentido/servicio.py`: `preparar_vista` (la lectura, el tope de partidas y la `vista_saneada`, sin la
+  disponibilidad), `CostoDelLibro` y `costo_por_libro` (RF-242); `vista_previa` cuenta con `fichas_de_entrada`.
+
+**Decisiones**
+- **H13.** La medición arma la vista con `preparar_vista`, la misma `vista_saneada` del producto. Lo prueba un nombre
+  conocido que cambia el texto enviado: es el de la vista saneada y no el de la cruda.
+- **D2 = «No».** `ronda_de_sentido` solo acepta `CasoConstruido` (cargado de las fixtures o de un `BancoSellado`); otra
+  cosa es `TypeError` antes de enviar nada. Salta solo la disponibilidad (D2 y el permiso), como A salta solo D2. Que
+  `ClienteUnoPorUno` acepte las peticiones de B con D2 = «No» es de T10, con el adaptador.
+- **La cota de los turnos 2 que todavía no existen** (corrida §5): por cada turno 1 por enviar, `turnos - 1` turnos por
+  venir, cada uno con las fichas del turno 1 más el tope de salida (16.384) más el texto máximo de los rechazos. Ese texto
+  es `TEXTO_DE_RECHAZOS = 10.000` bytes, el supuesto del diseño de la corrida, §8. Si el turno 2 real resulta mayor, la
+  `Corrida` vuelve a comprobar el tope con su petición antes de enviarla.
+- **Los topes.** `correr_ronda` llama a `preparar` con los turnos por venir: si lo gastado más esa cota pasa el tope de
+  la corrida, `TopeExcedido` y el cliente no recibe nada (la prueba usa un tope que alcanza para los turnos 1 y no para
+  los 2).
+- **El informe de costo por libro.** La reproducción registra en una base `ia_*` en memoria, con `proyecto =
+  proyecto_del_libro(datos)` como el producto; el informe es `costo_por_libro`, la misma función del servicio (RF-242).
+  `costo_por_libro(conexion)` devuelve, por `proyecto`, las revisiones, los turnos, las fichas y la suma de
+  `ia_turnos.costo`; solo cuentan las sesiones de `capacidad="sentido"`. Todavía no tiene ruta ni pantalla.
+- **El turno de una petición** es 1 más los mensajes del asistente que lleva; el anterior de un turno 2 es el último que
+  devolvió el grabado (el revisor pide los turnos de una revisión seguidos).
+
+**Pruebas**
+- `tests/unit/test_medicion_sentido_corrida.py` (9): un banco de 2 libros de `construir_banco` escrito en `tmp_path` y
+  abierto con `BancoSellado`, k = 2 y `Tarifa(2, 10)`.
+  - La cota impresa es la calculada a mano, con los 4 turnos 2 por venir.
+  - La ronda 2 envía solo los 2 turnos 2 de LIB-01.
+  - Hay 6 claves distintas: turno 1 y turno 2, y r = 1 y r = 2.
+  - Reanudar con todo grabado no crea ningún trabajo, ni con otro conductor.
+  - El costo registrado es 0,020 en LIB-01 y 0,008 en LIB-02; lo gastado, 0,028, es igual a la suma y no pasa de la cota.
+  - La medición final detecta las 4 siembras sin falsos avisos.
+- `tests/unit/test_sentido_costo.py` (2): la prueba que pide RF-242.
+
+**La carga de T0.** `scripts/medir_sentido.py` y `scripts/medicion_ia/linea_base_sentido.py` no cambian. La carga de
+`uv run python scripts/medir_sentido.py --banco tests/fixtures/sentido --salida <dir temporal nuevo>` es idéntica a la
+guardada (`cmp` sin diferencias), con el SHA-256 `d3f494c7df831a267bcc03d1d16006a6e1d5584672e686b39a23c9c6b68c95bb` en las
+dos.
+
+**Comprobación:** `uv run pytest -W error -n 3 -p no:cacheprovider` sobre las pruebas tocadas y sus vecinas (17 archivos
+de `tests/unit/` y `tests/integration/test_manifiesto_alimenta_casos_construidos.py`): 1702 en verde. `uv run ruff check
+.` limpio; `uv run mypy` sin errores en 296 archivos; `scripts/meta_datos.py` 4/4. La suite completa queda para el
+orquestador.
