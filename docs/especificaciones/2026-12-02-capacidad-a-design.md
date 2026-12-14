@@ -79,6 +79,13 @@ a «kg») hoy entra como `aceptada`, sin convertir: `aceptar_propuesta` no compa
 la unidad del insumo de la carpeta junto a la de la propuesta, para que la persona lo vea antes de aceptar. Si se
 convierte (y con qué factor) queda como **pregunta abierta** (P11, §5).
 
+*Nota del 2026-12-13 (T10).* La pantalla se construyó como una **pestaña** del estudio de mercado, «Leer cotización», y no como
+un botón que abre un diálogo: es una captura larga con un formulario por línea y su lectura se conserva al ir al estudio de un
+insumo y volver. Con D2 = «No» dice la causa por categoría y su único botón principal es «Teclear la observación». «Editar» y
+«Teclear esta línea» usan el mismo formulario de «Anotar una observación». Una línea sin fecha se anota con la de hoy. Lo que
+decidió T10, con su porqué, está en la [bitácora del carril](../bitacora/2026-12-12-carril-capacidad-a.md) (sección T10) y la
+ficha, en [`docs/planes/2026-12-13-ficha-leer-cotizacion.md`](../planes/2026-12-13-ficha-leer-cotizacion.md).
+
 ### 3.3 Estados y transiciones
 
 **Una lectura** (una fila de `ia_sesiones`, §3.4):

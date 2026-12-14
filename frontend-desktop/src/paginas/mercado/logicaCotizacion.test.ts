@@ -3,6 +3,7 @@ import {
   deLineas,
   explicacionDeUnidades,
   extensionesDe,
+  formatosEscritos,
   resaltarPrecio,
   textoDeLaEntrada,
   textoSinLectura,
@@ -159,5 +160,12 @@ describe("textos cortos", () => {
     expect(extensionesDe(["texto", "pdf"])).toEqual([".pdf"]);
     expect(extensionesDe(["texto", "pdf", "png", "jpeg"])).toEqual([".pdf", ".png", ".jpg", ".jpeg"]);
     expect(extensionesDe(["texto"])).toEqual([]);
+  });
+
+  test("los formatos de archivo se dicen en una frase: «PDF, PNG o JPEG»", () => {
+    expect(formatosEscritos(["texto", "pdf", "png", "jpeg"])).toBe("PDF, PNG o JPEG");
+    expect(formatosEscritos(["texto", "pdf", "png"])).toBe("PDF o PNG");
+    expect(formatosEscritos(["texto", "pdf"])).toBe("PDF");
+    expect(formatosEscritos(["texto"])).toBe("");
   });
 });

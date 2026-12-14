@@ -7,7 +7,7 @@ import type { InsumoDelCatalogo } from "./logica";
 
 export type BuscarInsumos = (q: string, senal: AbortSignal, limite: number) => Promise<GrupoDeResultados<InsumoDelCatalogo>[]>;
 
-export const FALTA_EL_INSUMO = "Elija el insumo de su carpeta para esta línea.";
+const FALTA_EL_INSUMO = "Elija el insumo de su carpeta para esta línea.";
 
 // El insumo de la carpeta que la persona elige a mano para una línea de la cotización (el modelo no ve el catálogo, §3.2 del
 // diseño). Lo escrito es una búsqueda: si cambia después de elegir, lo elegido se suelta, para que el insumo y lo que se ve en el

@@ -816,6 +816,80 @@ pantalla ofrece «Teclear la observación» (RNF-31).
 - **Al cierre del carril:** el ERS (RNF-31 y RNF-32) dice `tests/unit/test_api_cotizaciones.py` «(por crear en T9 de
   A)»: ya existe.
 
+## T10 (RNF-31; §3.2, §3.3 y §3.9): la pantalla «Leer cotización», con el flujo de teclear
+
+Ficha de 10 partes (antes del código): [`docs/planes/2026-12-13-ficha-leer-cotizacion.md`](../planes/2026-12-13-ficha-leer-cotizacion.md).
+
+Rojo y verde:
+- ficha: `30284e97`;
+- rojo: `89b003ba`. No existían `LeerCotizacion.tsx` ni `logicaCotizacion.ts` y el estudio no tenía la quinta pestaña (3 pruebas
+  fallaban y 3 módulos de prueba no cargaban);
+- verde: `26d83c91`.
+
+| Tarea | Commit | Archivo congelado | Por qué | Diff mínimo |
+|---|---|---|---|---|
+| T10 | `26d83c91` | ninguno | Todo vive en `frontend-desktop/src/paginas/mercado/`, `src/comun/ayuda/textos.ts` y `DESIGN.md`; ni `core/`, ni `SELLOS`, ni `archivos_del_auditor`; no se tocó Python | — |
+
+**Cómo se ve hoy, con D2 = «No»** (la lectura con IA no tiene proveedor; la ruta de T9 responde `disponible = false`):
+- «Leer cotización» es la quinta pestaña del estudio de mercado, solo con `editar_hoja`. Una nota informativa dice la causa
+  por categoría («La empresa no autorizó que sus cotizaciones salgan de este equipo, y aquí no hay un modelo local que las
+  lea.», o «La lectura con IA está apagada en esta instalación; la enciende el administrador.») y termina siempre con la salida;
+- el único botón principal es «Teclear la observación»: lleva a «Lo que compramos» con el foco en «Insumo», donde se tecleaba
+  siempre. «Leer la cotización» sigue a la vista, **sin `disabled`** (`BotonInactivo`), y al pulsarlo repite la causa;
+- no hay formulario que no sirva, ni error, ni pantalla vacía; el estudio de mercado sigue entero.
+
+**Con lectura** (cuando haya proveedor): pegar el texto o subir PDF, PNG o JPEG (dos botones de opción excluyentes), con a dónde
+va el documento dicho antes de enviar. Por cada línea: los datos leídos, el fragmento citado con el precio en `<mark>`, el aviso de
+la tasa, el insumo de la carpeta (a mano), la unidad del insumo junto a la de la cotización y «Aceptar», «Editar» y «Rechazar».
+
+**Estados** (§3.3): completa (éxito), incompleta (advertencia), fallida (error con `role="alert"`, «Teclear la observación» y
+«Leer otra vez») y en curso («Ver si ya terminó» vuelve a pedir la lectura por su número). Un 503 del `POST` (con su categoría)
+deja el texto escrito y manda a teclear; un 422 se dice con su mensaje.
+
+**Decisiones de T10, con su porqué:**
+1. **Una pestaña y no un diálogo.** La §3.2 habla de un botón que abre un diálogo, pero fija «qué muestran, no su forma». Es una
+   captura larga y repetida con un formulario por línea (UX-23: va en página) y la lectura debe **conservarse** al ir al estudio
+   de un insumo y volver: la pestaña se monta al elegirla y se queda montada (`conservar`). Las otras tres no cambian. Supuesto S4
+   de la ficha, por confirmar con Eugenio.
+2. **«Editar» y «Teclear esta línea» son el mismo formulario de siempre.** Se extrajo `FormularioDeObservacion` de
+   `AnotarObservacion` (que queda como un envoltorio delgado, con sus pruebas intactas): una sola puerta (§3.9). «Editar» no
+   pide «De dónde sale» ni «Fuente» (la fuente es la cotización y la pone el servidor); «Teclear esta línea» sí, porque anota por
+   `POST /v1/mercado/observaciones`.
+3. **El 409 se confirma contra la lectura.** La ruta responde 409 por dos causas («ya decidida» y «carpeta sin moneda»), y desde
+   el navegador no se distinguen. Tras un 409 se vuelve a pedir `GET /v1/cotizaciones/lecturas/{id}`: si la línea ya no está
+   pendiente se dice «Ya se decidió» con el estado en que quedó; si sigue pendiente, o si no se pudo volver a pedir, se dice el
+   mensaje de la API y la línea sigue a mano. Así «ya se decidió» nunca se dice de una carpeta sin moneda.
+4. **El precio aceptado sale de la API, no de la pantalla.** Aceptar envía el precio leído (`textoParaEscribir`: «1250.00» pasa a
+   «1.250,00», que lee `cifra_escrita`), la moneda y la fecha leídos; `Editar` envía lo que la persona escribió. La interfaz no
+   calcula montos: el resaltado del fragmento solo compara texto.
+5. **Sin fecha en la cotización, se anota con la de hoy y la línea lo dice** (supuesto S1; el servidor no cuenta eso como edición,
+   T8 H4).
+6. **Unidad distinta, advertencia que no bloquea** (P11, supuesto S2): «La cotización dice «kg» y su insumo se mide en «saco»: el
+   precio entra sin convertir. Revise antes de aceptar.», en una región viva con ícono y la palabra «Advertencia:». «m2» frente
+   a «m²» o «Día» frente a «dia» cuentan como la misma unidad.
+7. **Sin «Aceptar todas»** y sin elegir el insumo por la persona: la línea no se envía y el campo del insumo recibe el foco con
+   su error («Elija el insumo de su carpeta para esta línea.»). Los botones no se deshabilitan para validar.
+8. **Moneda de una línea rechazada: bolívares** (supuesto S3): esas líneas no traen moneda.
+9. **La pestaña no pide nada al servidor mientras nadie la abre**, como «Histórico» y «Cotizaciones»: por eso las demás pruebas del
+   estudio no cambian.
+
+**Accesibilidad:** región viva «Avisos de la lectura» (`role="status"`, siempre montada) para «Leyendo la cotización…», el
+resultado y cada línea decidida; las fallas con `role="alert"`; el foco va al título de las líneas al llegar la lectura, al
+campo del insumo al faltar, al precio al abrir «Editar», al botón «Editar» al cancelar y a «Ver el estudio de …» al decidir (o al
+título de la línea al rechazarla); cada línea es un `listitem` con nombre («Línea 1: …») y sus botones llevan el número
+(«Aceptar la línea 1»); `aria-expanded` en «Editar» y en «Teclear esta línea»; el precio resaltado va en `<mark>`, negrita y
+subrayado, no solo con color; todo por teclado.
+
+**Pruebas:** `frontend-desktop/src/paginas/mercado/LeerCotizacion.test.tsx` (51), `logicaCotizacion.test.ts` (20),
+`Mercado.test.tsx` (2 nuevas y la de las pestañas) y `QuienRevisa.test.tsx` (la de quien arma, con la quinta pestaña).
+
+**Para el cierre del carril:**
+- el texto de las causas por categoría vive en `logicaCotizacion.ts` (`textoSinLectura`): si D2 cambia y aparece `sin_clave`, hay
+  que sumarla (hoy la API no la produce);
+- la transcripción del modelo de una imagen (L-IMG) no viaja en `LecturaRespuesta`: la pantalla muestra la imagen que se envió
+  junto a las líneas y sus fragmentos citados;
+- P11 sigue abierta: la unidad no se convierte.
+
 ## Rojo esperado en la suite del carril
 
 | Tras | Prueba en rojo | Mensaje | Se arregla con |
