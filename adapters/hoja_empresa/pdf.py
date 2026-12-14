@@ -63,6 +63,7 @@ from adapters.hoja_empresa.pdf_reglas import cotejar_con_libro, reglas_pdf_simpl
 from adapters.hoja_empresa.pdf_tabla import _leer_tabla, _lineas, _numero_y_fecha, _palabras
 
 __all__ = [
+    "MAX_BYTES_INFLADOS",
     "MAX_BYTES_PDF",
     "MAX_PAGINAS_PDF",
     "TOLERANCIA",
@@ -87,6 +88,13 @@ MAX_BYTES_PDF = MAX_BYTES
 #: tiene 24 páginas (medido el 2026-10-13); 60 deja margen y acota el trabajo de pdfminer, que
 #: analiza cada página entera para extraer sus palabras.
 MAX_PAGINAS_PDF = 60
+
+#: Lo máximo que pueden pesar, ya descomprimidos y sumados, los flujos que pdfminer leerá (el
+#: contenido de las páginas, los formularios que invocan y los mapas `ToUnicode`).
+#: SUPUESTO_DECLARADO (revisión T9, H1): el contenido de texto de una página pesa decenas de KiB,
+#: así que 32 MiB (del orden del tope del PDF crudo) deja holgura de sobra y acota la memoria y el
+#: tiempo, porque el tamaño del PDF crudo no dice cuánto se infla.
+MAX_BYTES_INFLADOS = 32 * 1024 * 1024
 
 #: Mensaje fijo cuando el PDF no se puede abrir o leer: el texto técnico de pdfminer no le dice
 #: nada al usuario y podría mostrar rutas internas.
@@ -139,11 +147,15 @@ def _abrir(datos: bytes, nombre: str) -> Iterator[Any]:
 
     Las páginas se cuentan dos veces: primero el `/Count` que declara el documento (barato, antes
     de que pdfplumber construya cada página) y después `len(doc.pages)`, porque el `/Count` puede
-    mentir. Las dos van antes de leer ninguna página.
+    mentir. Las dos van antes de leer ninguna página. Después se vigila cuánto se infla lo que
+    pdfminer va a decodificar (`vigilar_flujos`, `MAX_BYTES_INFLADOS`): el PDF crudo no dice cuánto
+    pesa su contenido.
     """
     _verificar_bytes(datos, nombre)
     try:
         import pdfplumber
+
+        from adapters.hoja_empresa.pdf_flujos import FlujoDemasiadoGrande, vigilar_flujos
     except ImportError as exc:
         raise ArchivoRechazado(
             "Esta instalación no puede leer PDF: falta el componente pdf."
@@ -162,6 +174,14 @@ def _abrir(datos: bytes, nombre: str) -> Iterator[Any]:
                 f"El PDF «{nombre}» tiene {paginas} páginas y el máximo es {MAX_PAGINAS_PDF}. "
                 "No parece un presupuesto."
             )
+        try:
+            vigilar_flujos(doc, MAX_BYTES_INFLADOS)
+        except FlujoDemasiadoGrande:
+            raise ArchivoRechazado(
+                f"El PDF «{nombre}» se infla a más de {MAX_BYTES_INFLADOS // (1024 * 1024)} MiB "
+                "al leerlo: no parece un presupuesto. Imprímalo de nuevo a PDF desde el programa "
+                "original."
+            ) from None
         yield doc
     except ArchivoRechazado:
         raise
