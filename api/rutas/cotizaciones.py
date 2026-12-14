@@ -410,6 +410,7 @@ def leer(
     conexion: ConexionDelCasoDep,
     sesion: SesionDep,
     instalacion_db: SesionInstalacionDep,
+    activa: Activa,
     texto: Annotated[str | None, Form(description="El texto pegado de la cotización")] = None,
     archivo: Annotated[UploadFile | None, File(description="PDF, PNG o JPEG")] = None,
 ) -> LecturaRespuesta | JSONResponse:
@@ -427,6 +428,7 @@ def leer(
             tarifa=lectora.tarifa,
             nombres=nombres_conocidos(conexion, instalacion_db.connection()),
             gastado_en_el_mes=_gastado(),
+            pedida_por=responsable_de(activa),
         )
 
     resultado = _traducir(hacer, "leer una cotización")

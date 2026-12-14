@@ -350,19 +350,21 @@ def _adjuntos(documento: Documento) -> tuple[Adjunto, ...]:
     return (Adjunto(_TIPO_DEL_ADJUNTO[documento.formato], documento.datos),)
 
 
-def _pedido(documento: Documento, enviado: str) -> str:
+def _pedido(documento: Documento, enviado: str, pedida_por: str | None) -> str:
     """`ia_sesiones.pedido` (§3.4): formato, huella, caracteres y el texto que se envió; de una
-    imagen o un PDF sin capa, solo la huella."""
+    imagen o un PDF sin capa, solo la huella. Con `pedida_por` (el usuario que la pidió, H2 de la
+    revisión de T9) lo anota también; sin él (la medición) el pedido es el de siempre."""
     propio = documento.texto is not None
-    return a_json(
-        {
-            "formato": documento.formato.value,
-            "sha256": hashlib.sha256(documento.datos).hexdigest(),
-            "caracteres": len(enviado) if propio else 0,
-            "texto": enviado if propio else None,
-            "instrucciones": hashlib.sha256(INSTRUCCIONES.encode("utf-8")).hexdigest(),
-        }
-    )
+    pedido: dict[str, object] = {
+        "formato": documento.formato.value,
+        "sha256": hashlib.sha256(documento.datos).hexdigest(),
+        "caracteres": len(enviado) if propio else 0,
+        "texto": enviado if propio else None,
+        "instrucciones": hashlib.sha256(INSTRUCCIONES.encode("utf-8")).hexdigest(),
+    }
+    if pedida_por is not None:
+        pedido["pedida_por"] = pedida_por
+    return a_json(pedido)
 
 
 class _Lectura:
@@ -534,8 +536,11 @@ def leer_cotizacion(
     topes: TopesDeLectura = TOPES,
     reloj: Callable[[], float] = time.monotonic,
     preparar: Preparador = preparar_envio,
+    pedida_por: str | None = None,
 ) -> ResultadoLectura | LecturaNegada:
     """Lee `documento` con `proveedor` en UN turno y deja su sesión `ia_*` (ver el módulo).
+
+    `pedida_por` es el usuario que la pidió (`Nombre <login>`): va en el `pedido` de la sesión.
 
     `gastado_en_el_mes` es `gasto_del_mes` de la instalación (`asistente/gasto.py`). `reloj` se
     llama dos veces, antes y después del turno. `preparar` es la preparación del envío: el producto
@@ -556,7 +561,7 @@ def leer_cotizacion(
         version_partida="",
         proveedor=proveedor.nombre,
         modelo=proveedor.modelo,
-        pedido=_pedido(documento, enviado),
+        pedido=_pedido(documento, enviado, pedida_por),
         topes=topes.registrados(),
     )
     try:

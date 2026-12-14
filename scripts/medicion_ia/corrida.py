@@ -5,7 +5,8 @@ y los clientes reales viven en `asistente/proveedores/` (T12); aquí solo hay lo
 red, con un cliente inyectado (`ClienteDeLotes`, y uno de mentira en las pruebas).
 
 - `ProveedorGrabado` reproduce las respuestas ya grabadas, por clave y sin orden.
-- `Corrida` es el conductor. `preparar` es el ensayo en seco (cota y tope, sin red); `enviar` toma
+- `Corrida` es el conductor; `enviar`, `recoger` y `correr` toman el cerrojo al entrar.
+  `preparar` es el ensayo en seco (cota y tope, sin red); `enviar` toma
   el cerrojo, vuelve a comprobar el tope con él tomado, anota `por_crear`, crea el trabajo y anota
   `creado`; `recoger` guarda lo crudo antes de analizarlo y graba cada respuesta; `correr` es la
   reanudación: envía solo las claves sin respuesta y sin trabajo vivo.
@@ -435,7 +436,9 @@ class Corrida:
     # --- recoger ---
 
     def recoger(self, peticiones: Iterable[Peticion]) -> int:
-        """Recoge los trabajos creados que ya terminaron; devuelve las grabaciones nuevas."""
+        """Recoge los trabajos creados que ya terminaron; devuelve las grabaciones nuevas. Toma el
+        cerrojo al entrar: dos conductores no escriben las mismas grabaciones."""
+        self._tomar_cerrojo()
         plan = {p.clave: p for p in peticiones}
         nuevas = 0
         for trabajo in self.diario.trabajos().values():
@@ -499,7 +502,9 @@ class Corrida:
         los que siguen vivos y envía solo las claves sin respuesta y sin trabajo vivo. Termina
         `COMPLETA`; `EN_ESPERA` si un trabajo sigue vivo tras `consultas` consultas; `EN_PAUSA` si
         una ronda no trajo nada (el límite diario de la capa gratuita). Se detiene con
-        `CorridaDetenida` ante un error de clave o si una clave falla 2 rondas."""
+        `CorridaDetenida` ante un error de clave o si una clave falla 2 rondas. Toma el cerrojo al
+        entrar, antes de leer el diario o de consultar a Google."""
+        self._tomar_cerrojo()
         plan = {p.clave: p for p in _sin_repetir(peticiones)}
         creados = 0
         restantes = consultas

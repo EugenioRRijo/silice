@@ -701,6 +701,21 @@ def _estados(ana, sesion_id: int) -> dict[str, str]:
     return {p["id"]: p["estado"] for p in cuerpo["propuestas"]}
 
 
+def test_la_lectura_anota_quien_la_pidio_en_su_pedido(ana, caso: Path) -> None:
+    sesion_id = _leida(ana)  # la pide Ana
+    motor = crear_motor(f"sqlite:///{caso.as_posix()}")
+    try:
+        with motor.connect() as conexion:
+            (pedido,) = conexion.exec_driver_sql(
+                "SELECT pedido FROM ia_sesiones WHERE id = ?", (sesion_id,)
+            ).one()
+    finally:
+        motor.dispose()
+    # Dentro del `pedido` JSON de la sesión (sin columna nueva). El GET de la lectura no se filtra
+    # por usuario: el estudio de mercado es compartido por el caso.
+    assert json.loads(pedido)["pedida_por"] == "Ana <ana>"
+
+
 def test_aceptar_tal_cual_registra_la_observacion_y_marca_aceptada(ana) -> None:
     sesion_id = _leida(ana)
     respuesta = _aceptar(ana, sesion_id, "P5")
@@ -736,10 +751,21 @@ def test_aceptar_una_propuesta_que_no_existe_es_404(ana) -> None:
     sesion_id = _leida(ana)
     respuesta = _aceptar(ana, sesion_id, "P9")
     assert respuesta.status_code == 404, respuesta.text
+    # H3 de la revisión de T9: el mensaje no repite el id que llegó de fuera.
     assert respuesta.json() == {
-        "detalle": f"No hay ninguna propuesta P9 de la lectura de cotización n.º {sesion_id}."
+        "detalle": f"No hay esa propuesta en la lectura de cotización n.º {sesion_id}."
     }
     assert _rechazar(ana, 77, "P1").status_code == 404
+
+
+@pytest.mark.parametrize("accion", [_aceptar, _rechazar], ids=["aceptar", "rechazar"])
+def test_el_404_de_una_propuesta_no_repite_el_id_que_llego(ana, accion) -> None:
+    sesion_id = _leida(ana)
+    hostil = "<b>P9&x"  # 7 caracteres: cabe en el id, y no es una propuesta
+    respuesta = accion(ana, sesion_id, hostil)
+    assert respuesta.status_code == 404, respuesta.text
+    assert respuesta.json()["detalle"].startswith("No hay esa propuesta")  # llegó a la regla
+    assert "<b>" not in respuesta.text and "P9" not in respuesta.text
 
 
 @pytest.mark.parametrize(

@@ -1,7 +1,9 @@
 """El manifiesto de la medición de la capacidad A: la lista única del diseño de la corrida (§4;
 protocolo §3.6; RF-232; T11).
 
-Lleva, cada uno con su SHA-256 calculado con `huella_lf` (el mismo en Windows y Linux):
+Lleva, cada uno con su SHA-256 (el mismo en Windows y Linux: `huella_lf` en los archivos de texto
+del repositorio y `huella_de_caso` en las cotizaciones del banco, la misma huella que comprueba
+`CasoConstruido.cargar`: los bytes tal cual para PDF y PNG y LF solo para `.txt`):
 
 - el banco (las cotizaciones del índice) y la clave (su verdad), cada uno como la huella de la lista
   `nombre:huella` de sus archivos, ordenada; más el índice y, por cotización, su huella (`casos`),
@@ -26,6 +28,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Final
 
+from asistente.cotizaciones.huella import huella_de_caso
 from scripts.medicion_ia import huella_lf, leer_json
 
 __all__ = ["manifiesto_de_a"]
@@ -58,7 +61,7 @@ def manifiesto_de_a(
     for entrada in cotizaciones:
         archivo = Path(banco) / entrada["archivo"]
         if archivo.is_file():
-            del_banco[entrada["archivo"]] = huella_lf(archivo)
+            del_banco[entrada["archivo"]] = huella_de_caso(archivo.read_bytes(), archivo.suffix)
         else:
             faltan.append(entrada["archivo"])
         verdad = Path(banco) / entrada["verdad"]

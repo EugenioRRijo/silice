@@ -25,6 +25,8 @@ from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
 
+from scripts.medicion_ia.jsonl import anexar_linea, lineas_del_archivo
+
 __all__ = ["Diario", "DiarioInvalido", "Situacion", "Trabajo", "contenido_del_lote"]
 
 
@@ -65,18 +67,12 @@ class Diario:
         self.ruta = ruta
 
     def anotar(self, evento: str, **datos: object) -> None:
-        self.ruta.parent.mkdir(parents=True, exist_ok=True)
         linea = json.dumps({"evento": evento, **datos}, ensure_ascii=False, sort_keys=True)
-        with self.ruta.open("a", encoding="utf-8", newline="\n") as archivo:
-            archivo.write(linea + "\n")
+        anexar_linea(self.ruta, linea)
 
     def eventos(self) -> list[dict[str, object]]:
-        if not self.ruta.is_file():
-            return []
         eventos = []
-        for numero, texto in enumerate(self.ruta.read_text(encoding="utf-8").splitlines(), 1):
-            if not texto.strip():
-                continue
+        for numero, texto in lineas_del_archivo(self.ruta):
             try:
                 evento = json.loads(texto)
             except json.JSONDecodeError:
