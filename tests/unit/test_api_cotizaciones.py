@@ -736,10 +736,21 @@ def test_aceptar_una_propuesta_que_no_existe_es_404(ana) -> None:
     sesion_id = _leida(ana)
     respuesta = _aceptar(ana, sesion_id, "P9")
     assert respuesta.status_code == 404, respuesta.text
+    # H3 de la revisión de T9: el mensaje no repite el id que llegó de fuera.
     assert respuesta.json() == {
-        "detalle": f"No hay ninguna propuesta P9 de la lectura de cotización n.º {sesion_id}."
+        "detalle": f"No hay esa propuesta en la lectura de cotización n.º {sesion_id}."
     }
     assert _rechazar(ana, 77, "P1").status_code == 404
+
+
+@pytest.mark.parametrize("accion", [_aceptar, _rechazar], ids=["aceptar", "rechazar"])
+def test_el_404_de_una_propuesta_no_repite_el_id_que_llego(ana, accion) -> None:
+    sesion_id = _leida(ana)
+    hostil = "<b>P9&x"  # 7 caracteres: cabe en el id, y no es una propuesta
+    respuesta = accion(ana, sesion_id, hostil)
+    assert respuesta.status_code == 404, respuesta.text
+    assert respuesta.json()["detalle"].startswith("No hay esa propuesta")  # llegó a la regla
+    assert "<b>" not in respuesta.text and "P9" not in respuesta.text
 
 
 @pytest.mark.parametrize(

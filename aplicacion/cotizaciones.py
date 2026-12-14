@@ -103,10 +103,9 @@ class Aceptada:
     aviso_de_tasa: str | None
 
 
-def _no_existe(sesion_ia: int, propuesta: str) -> NoExiste:
-    return NoExiste(
-        f"No hay ninguna propuesta {propuesta} de la lectura de cotización n.º {sesion_ia}."
-    )
+def _no_existe(sesion_ia: int) -> NoExiste:
+    """Sin eco: el id de la propuesta llega de la URL y no se repite en el mensaje (H3 de T9)."""
+    return NoExiste(f"No hay esa propuesta en la lectura de cotización n.º {sesion_ia}.")
 
 
 def _linea_pendiente(sesion: Session, sesion_ia: int, propuesta: str) -> dict[str, Any]:
@@ -123,7 +122,7 @@ def _linea_pendiente(sesion: Session, sesion_ia: int, propuesta: str) -> dict[st
         )
     ).one_or_none()
     if fila is None:
-        raise _no_existe(sesion_ia, propuesta)
+        raise _no_existe(sesion_ia)
     if fila.estado != registro_ia.PENDIENTE:
         raise YaDecidida(
             f"La propuesta {propuesta} de la lectura de cotización n.º {sesion_ia} ya está "
