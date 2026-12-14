@@ -37,6 +37,12 @@ export function finDeLaRevision(motivoFin: string): string | null {
   return `La revisión terminó antes de tiempo${ANTES_DE_TIEMPO[motivoFin] === undefined ? "" : `: ${ANTES_DE_TIEMPO[motivoFin]}`}.`;
 }
 
+// Cuántos avisos faltan por decidir y cuántos se marcaron como error (D4): la persona sabe dónde va sin contar a mano.
+export function resumenDeDecisiones(pendientes: number, marcados: number): string {
+  const quedan = pendientes === 0 ? "No queda ninguno por decidir" : pendientes === 1 ? "Queda 1 por decidir" : `Quedan ${pendientes} por decidir`;
+  return `${quedan}. ${marcados === 1 ? "1 marcado" : `${marcados} marcados`} como error.`;
+}
+
 export function deAvisos(n: number): string {
   return `${n} ${n === 1 ? "aviso" : "avisos"}`;
 }

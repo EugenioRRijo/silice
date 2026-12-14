@@ -5,6 +5,11 @@
 > `disenar-desde-la-tarea` y su capa `.agents/skills/interfaz-silice/`. Rutas de T7: `api/rutas/libros_sentido.py` y
 > `docs/api.json`. Modelo seguido: [`2026-12-13-ficha-leer-cotizacion.md`](2026-12-13-ficha-leer-cotizacion.md) (T10 de A).
 
+> **Enmienda de diseño (2026-12-14, revisiones de seguridad y de diseño; decidió el orquestador).** A la persona no se le
+> dice «IA» (D1): el título del apartado es «Revisión de sentido (informativa)» (el §3.6 decía «(IA, informativa)») y el rótulo
+> de la evidencia es «Lo que dice la lectura automática (puede equivocarse)». Las demás correcciones (D2 a D6 y S4) están en la
+> §8 y la §10; los pendientes que pasan a T10, en la §11.
+
 **Alcance.** Hoy no hay revisora conectada (`revisora_de_la_instalacion` responde «no conectada» hasta T10 de B). El camino
 que la persona ve **hoy** es el de «sin disponibilidad»: una línea con el motivo y nada más. La pantalla con avisos queda
 construida y probada con respuestas simuladas, lista para cuando exista la revisora. Ninguna parte toca Python ni el
@@ -33,7 +38,7 @@ que de verdad está mal** sin que una lectura automática cambie la auditoría n
   equipo»), la ayuda larga queda tras «¿Qué es esto?» y cada código «S1» a «S4» va **siempre con su nombre**
   («Rendimiento fuera de rango»), nunca solo.
 - **Seguridad (H9):** el libro es una entrada hostil. Un texto dentro de una celda puede intentar «hablar como Sílice» o como
-  la IA. Por eso cada aviso separa a la vista **lo que dice la IA** (la evidencia) de **lo que dice el libro** (el contenido
+  la lectura automática. Por eso cada aviso separa a la vista **lo que dice la lectura automática** (la evidencia) de **lo que dice el libro** (el contenido
   tal cual de cada celda citada), con su rótulo y su caja, y todo se pinta como texto, nunca como HTML.
 
 ## 4. Camino crítico
@@ -75,18 +80,18 @@ escoger). Nunca en blanco: con el libro abierto, el botón ya está listo.
 
 | Estado | Qué pasó | Un solo paso siguiente |
 |---|---|---|
-| Revisando si hay revisión | La pantalla pregunta a la API si hay quién revise (`GET /disponible`) | (nada: se anuncia «Revisando si se puede revisar el sentido…») |
+| Revisando si hay revisión | La pantalla pregunta a la API si hay quién revise (`GET /disponible`) | (nada: el texto visible es «Consultando si hay revisión de sentido…», sin anuncio; D6) |
 | No se pudo saber | El aviso de error con el `detalle`; sin botón | (la auditoría sigue; recargar el libro vuelve a preguntar) |
 | **Sin disponibilidad** (apagada, sin permiso, tope del mes, no conectada) | **Solo el motivo, en una línea**, en lenguaje llano; sin «IA» ni «modelo»; sin botón | — (la auditoría queda igual) |
 | Disponible, sin revisar | Dice a dónde va el texto | «Revisar el sentido» |
-| Revisando | El botón queda a la vista con `aria-disabled` y su clic se ignora; no se pierde el foco | (esperar; se anuncia «Revisando el libro…») |
+| Revisando | El botón queda a la vista con `aria-disabled` y su clic se ignora; no se pierde el foco. Con una lista vieja a la vista («Revisar otra vez» de la franja) se ve «Revisando…» y la lista se queda; la revisión en vuelo no se repite (guarda de reentrada, D2) | (esperar; se anuncia «Revisando el libro…») |
 | Revisión fallida (409, 422, 503, 5xx, red) | El `detalle` de la API tal cual, sin borrar nada de la hoja ni de la auditoría | «Revisar el sentido» (otra vez) |
-| Completa con avisos | La frase de respuesta y la lista; el foco va al título de la lista | Decidir el primer aviso |
+| Completa con avisos | La frase de respuesta, «Quedan N por decidir. M marcados como error.» (D4), la advertencia «Esta lista se pierde al abrir otro libro o al recargar la página.» (S4) y la lista; el foco va al resultado | Decidir el primer aviso |
 | Completa sin avisos | «La revisión no encontró nada que avisar. La auditoría sigue igual.» | «Revisar otra vez» |
 | Incompleta (`motivo_fin` distinto de `terminar` y `fin_del_modelo`) | Los avisos válidos que llegaron y el motivo del fin en palabras de la persona | Decidir los avisos que llegaron |
 | Con descartados | Una línea: «No se muestran N avisos: R no pasaron la validación, P repetían otro y D pasaron el tope.» | — |
 | Decidiendo un aviso | Sus dos botones usan `aria-disabled` y el clic se ignora | (esperar) |
-| Aviso decidido | «Marcado como error» o «Marcado como no es un error», con ícono y palabra; el foco va a esa línea | Seguir con otro aviso |
+| Aviso decidido | «Marcado como error» o «Marcado como no es un error», con ícono y palabra; el foco va a esa línea. Cada decisión es definitiva en esta revisión (lo dice la ayuda, D4) | Seguir con otro aviso |
 | Aviso ya decidido (409) | «Ya estaba decidido» con el `detalle` de la API; los botones desaparecen y el aviso queda como la API dice | Seguir con otro aviso |
 | Aviso no existe (404) u otro error | El `detalle` en el mismo aviso; los botones se quedan | Volver a pulsar la decisión |
 | Sin permiso | El apartado no se pinta si la API contesta 403; con 401 se expira la sesión | — |
@@ -98,10 +103,10 @@ Un error nunca borra la lista ni las decisiones ya tomadas.
 
 | # | Supuesto | Quién lo confirma |
 |---|---|---|
-| S1 | **«Es un error» envía `aceptada` y «No lo es» envía `rechazada`.** El aviso se «acepta» como hallazgo de la IA. Coincide con la ruta de T7 (`{estado: "aceptada" \| "rechazada"}`) y con el texto de la §3.6 | Orquestador |
-| S2 | **El motivo sin disponibilidad es el del servidor, salvo que diga «IA», «modelo» o «D2»**: en ese caso la pantalla dice una frase fija («La revisión de sentido no está disponible en esta instalación. La auditoría por reglas sigue igual.»). Los motivos de `asistente/fabrica.py` traen «modelo local» y «D2 = «No»», jerga que la persona no domina (H5 de A) | Orquestador |
-| S3 | **La pantalla no ofrece la vista previa.** `POST /vista-previa` tiene su lector (cada ruta lo tiene, §3.8) pero ningún control lo usa hoy: sin revisora conectada no hay nada que previsualizar. La pantalla sí dice a dónde irá el texto (`envia_fuera_del_equipo`). «Ver qué se enviaría» se añade en T10, cuando exista la revisora | Eugenio, con el orquestador |
-| S4 | **Los avisos no sobreviven a cambiar de libro** (la clave del apartado es el SHA-256 del libro abierto). Cambiar la fecha de la revisión del visor **no** los borra, porque no cambia el libro. Si el visor se desmonta por una sesión vencida, hay que revisar otra vez (no se guardan en el almacén del visor) | Orquestador |
+| S1 | **«Es un error» envía `aceptada` y «No lo es» envía `rechazada`.** El aviso se «acepta» como hallazgo de la IA. Coincide con la ruta de T7 (`{estado: "aceptada" \| "rechazada"}`) y con el texto de la §3.6 | Orquestador **Ratificado por el orquestador el 2026-12-14, tal como está.** |
+| S2 | **El motivo sin disponibilidad es el del servidor, salvo que diga «IA», «modelo» o «D2»**: en ese caso la pantalla dice una frase fija («La revisión de sentido no está disponible en esta instalación. La auditoría por reglas sigue igual.»). Los motivos de `asistente/fabrica.py` traen «modelo local» y «D2 = «No»», jerga que la persona no domina (H5 de A) | Orquestador **Ratificado por el orquestador el 2026-12-14, tal como está.** |
+| S3 | **La pantalla no ofrece la vista previa.** `POST /vista-previa` tiene su lector (cada ruta lo tiene, §3.8) pero ningún control lo usa hoy: sin revisora conectada no hay nada que previsualizar. La pantalla sí dice a dónde irá el texto (`envia_fuera_del_equipo`). «Ver qué se enviaría» se añade en T10, cuando exista la revisora | Eugenio, con el orquestador **Ratificado por el orquestador el 2026-12-14, tal como está.** |
+| S4 | **Los avisos no sobreviven a cambiar de libro ni a recargar, y la pantalla lo advierte** («Esta lista se pierde al abrir otro libro o al recargar la página.») (la clave del apartado es el SHA-256 del libro abierto). Cambiar la fecha de la revisión del visor **no** los borra, porque no cambia el libro. Si el visor se desmonta por una sesión vencida, hay que revisar otra vez (no se guardan en el almacén del visor) | Orquestador **Ratificado por el orquestador el 2026-12-14, tal como está.** |
 | S5 | Sin halos en la hoja en el primer corte (§3.6): elegir un aviso solo lleva a su celda | Diseño de B (ya decidido) |
 
 ## 10. Las pruebas que lo fijan
@@ -116,14 +121,31 @@ Un error nunca borra la lista ni las decisiones ya tomadas.
 `frontend-desktop/src/visor/ListaSentido.test.tsx` (Vitest):
 - sin disponibilidad, solo el motivo en una línea, sin botón y sin «IA» ni «modelo» en ese mensaje, aunque el servidor los diga;
 - con disponibilidad, «Revisar el sentido» envía el libro abierto y muestra la frase de respuesta y los avisos;
-- **H9:** la evidencia («Lo que dice la IA») y el contenido de cada celda («Lo que dice el libro») están en regiones
+- **H9:** la evidencia («Lo que dice la lectura automática») y el contenido de cada celda («Lo que dice el libro») están en regiones
   distintas, cada una con su rótulo; un texto con HTML o con una falsa «Sílice dice:» se pinta como texto;
 - elegir un aviso o una celda llama a `irACelda` con la celda correcta; una referencia que no es celda no es botón;
 - «Es un error» y «No lo es» llaman a la ruta con el cuerpo exacto; el aviso queda decidido con ícono y palabra y el foco va a
   esa línea; el 409 muestra «Ya estaba decidido» y no rompe;
 - un error de revisión muestra el `detalle` y deja volver a pulsar; los avisos y decisiones ya hechas se conservan;
-- los controles visibles por omisión son 8 o menos; el éxito muestra el paso siguiente; un error no borra lo hecho.
+- los controles visibles por omisión son 8 o menos; el éxito muestra el paso siguiente; un error no borra lo hecho;
+- D1: «IA» no aparece en ningún texto visible ni nombre accesible del apartado;
+- D2: pulsar dos veces «Revisar otra vez» envía una sola revisión y se ve «Revisando…» con la lista vieja;
+- D3: cada botón de decisión tiene un nombre accesible único («Es un error: S2, Rendimiento fuera de rango, fila 12») que empieza
+  por su texto visible, y el anuncio `aria-live` lleva el título completo;
+- D4: la ayuda dice «Cada decisión es definitiva en esta revisión.» y la pantalla dice cuántos quedan por decidir y cuántos se
+  marcaron como error;
+- D5: el título del aviso elegido usa `aria-current="true"`, no `aria-pressed` (lleva a la celda, no alterna);
+- S4: la advertencia de que la lista se pierde está a la vista.
 
 `frontend-desktop/src/visor/Visor.test.tsx` (Vitest):
 - el conteo «Hallazgos (n)», los filtros por severidad, «Por causa raíz» y el resumen por hoja de las pestañas **no
   cambian** antes y después de una revisión con avisos «S»; y «Revisión de sentido» queda debajo de «Hallazgos».
+
+## 11. Pendientes de T10 (anotados el 2026-12-14)
+
+| # | Pendiente | Por qué espera |
+|---|---|---|
+| D7 | El alto del panel: «Revisión de sentido» desplaza dentro de la mitad del panel lateral (`max-block-size: 50%`) y con 100 avisos queda estrecho | Hoy no hay revisora que dé avisos; se mide con una real |
+| D8 | La hoja en «Fila N»: el aviso dice la fila pero no a qué hoja pertenece; la hoja sale de la primera celda citada | Va con el rediseño del aviso al conectar la revisora |
+| — | «Ver qué se enviaría» (S3, RF-240): la vista previa con su lector ya probado | No hay nada que previsualizar sin revisora |
+| — | Atar las peticiones de B a `CasoConstruido` en `_exigir_caso` (API) | Es del carril de Python; sin revisora conectada no hay petición que atar |

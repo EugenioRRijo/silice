@@ -9,7 +9,7 @@ import { FranjaDelPaso } from "../comun/FranjaDelPaso";
 import { QueEsEsto } from "../comun/QueEsEsto";
 import { parsearCelda } from "./celdas";
 import type { CeldaRef } from "./hojaVisor";
-import { celdaDelAviso, deAvisos, descartadosEnPalabras, finDeLaRevision, motivoParaLaPersona } from "./logicaSentido";
+import { celdaDelAviso, deAvisos, descartadosEnPalabras, finDeLaRevision, motivoParaLaPersona, resumenDeDecisiones } from "./logicaSentido";
 
 interface Props {
   // El libro abierto en el visor: la revisión lo envía tal cual, sin pedir otro.
@@ -28,7 +28,8 @@ type Disponibilidad =
 // Lo que ya se decidió de un aviso: la decisión que guardó la API, o que ya estaba decidido (409) sin saber en qué sentido.
 type Decision = { tipo: "decidido"; estado: DecisionDeAviso } | { tipo: "ya_estaba"; detalle: string };
 
-const TITULO = "Revisión de sentido (IA, informativa)";
+// La persona no ve «IA» (D1 de la revisión de diseño): es una lectura automática, informativa.
+const TITULO = "Revisión de sentido (informativa)";
 
 function decisionInicial(aviso: AvisoDeSentido): Decision | undefined {
   return aviso.estado === "pendiente" ? undefined : { tipo: "decidido", estado: aviso.estado };
@@ -74,6 +75,7 @@ export function ListaSentido({ archivo, irACelda, alExpirar }: Props) {
             <p>Sílice relee las partidas del libro y avisa de lo que no tiene sentido: un componente que falta, un rendimiento fuera de rango, una unidad incorrecta o una partida repetida.</p>
             <p>Es informativa: no cambia la auditoría, ni el conteo de hallazgos, ni marca nada en la hoja. Usted decide cuáles avisos son errores.</p>
             <p>Puede equivocarse. Cada aviso muestra aparte lo que dice la lectura automática y lo que dice su libro, para que compruebe la celda.</p>
+            <p>Cada decisión es definitiva en esta revisión.</p>
           </QueEsEsto>
         )}
       </div>
@@ -107,6 +109,8 @@ function Revisora({ datos, archivo, irACelda, alExpirar }: PropsDeRevisora) {
   // Lo que se dice en la región viva: cada estado y cada aviso decidido, una vez.
   const [anuncio, setAnuncio] = useState("");
   const resultado = useRef<HTMLDivElement>(null);
+  // Una revisión en vuelo no se repite: el botón de la franja no sabe de `revisando`, y un doble clic enviaría el libro dos veces.
+  const enCurso = useRef(false);
 
   // Al llegar la revisión el foco va a su resultado (la frase de respuesta), no se queda en un botón que ya no está.
   useEffect(() => {
@@ -114,6 +118,8 @@ function Revisora({ datos, archivo, irACelda, alExpirar }: PropsDeRevisora) {
   }, [revision]);
 
   async function revisar() {
+    if (enCurso.current) return;
+    enCurso.current = true;
     setError(null);
     setRevisando(true);
     setAnuncio("Revisando el libro…");
@@ -128,6 +134,7 @@ function Revisora({ datos, archivo, irACelda, alExpirar }: PropsDeRevisora) {
       setAnuncio("");
       setError(e);
     } finally {
+      enCurso.current = false;
       setRevisando(false);
     }
   }
@@ -181,13 +188,20 @@ function Revisora({ datos, archivo, irACelda, alExpirar }: PropsDeRevisora) {
                 ? "La revisión no encontró nada que avisar. La auditoría sigue igual."
                 : `La revisión leyó el libro y dejó ${deAvisos(lista.length)}. Ninguno cambia la auditoría; usted decide cuáles son errores.`}
             </p>
+            {lista.length > 0 && (
+              <>
+                <p className="cds--type-body-compact-01">{resumenDeDecisiones(pendientes, marcados.length)}</p>
+                <p className="cds--type-helper-text-01">Esta lista se pierde al abrir otro libro o al recargar la página.</p>
+              </>
+            )}
+            {revisando && <p className="cds--type-body-compact-01">Revisando…</p>}
             {fin !== null && <p className="cds--type-body-compact-01">{fin}</p>}
             {descartados !== null && <p className="cds--type-body-compact-01">{descartados}</p>}
           </div>
           {lista.length === 0 && (
             <div className="lista-sentido__botones">
               <BotonOcupado kind="secondary" size="sm" ocupado={revisando} onClick={() => void revisar()}>
-                {revisando ? "Revisando…" : "Revisar otra vez"}
+                Revisar otra vez
               </BotonOcupado>
             </div>
           )}
@@ -244,8 +258,8 @@ interface PropsDeAviso {
   alExpirar?: () => void;
 }
 
-// Un aviso: su título (que lleva a su celda), lo que dice la IA y lo que dice el libro EN CAJAS SEPARADAS (H9: un libro con texto
-// inyectado no puede hacerse pasar por Sílice ni por la IA), y la decisión. Todo se pinta como texto, nunca como HTML.
+// Un aviso: su título (que lleva a su celda), lo que dice la lectura automática y lo que dice el libro EN CAJAS SEPARADAS (H9: un libro con texto
+// inyectado no puede hacerse pasar por Sílice ni por la lectura automática), y la decisión. Todo se pinta como texto, nunca como HTML.
 function AvisoItem({ aviso, sesion, decision, elegido, alElegir, alDecidir, alExpirar }: PropsDeAviso) {
   const id = useId();
   const idTitulo = `${id}-titulo`;
@@ -256,7 +270,7 @@ function AvisoItem({ aviso, sesion, decision, elegido, alElegir, alDecidir, alEx
   const estado = useRef<HTMLParagraphElement>(null);
   const enfocarEstado = useRef(false);
   const destino = celdaDelAviso(aviso);
-  const titulo = `${aviso.codigo}, ${aviso.tipo_texto}`;
+  const titulo = `${aviso.codigo}, ${aviso.tipo_texto}, fila ${aviso.fila}`;
 
   // Al decidir, los botones desaparecen: el foco pasa a la línea que dice qué quedó decidido.
   useEffect(() => {
@@ -300,7 +314,7 @@ function AvisoItem({ aviso, sesion, decision, elegido, alElegir, alDecidir, alEx
             id={idTitulo}
             type="button"
             className="lista-sentido__titulo"
-            aria-pressed={elegido}
+            aria-current={elegido ? "true" : undefined}
             onClick={() => alElegir(destino)}
           >
             {titulo}
@@ -312,7 +326,7 @@ function AvisoItem({ aviso, sesion, decision, elegido, alElegir, alDecidir, alEx
       <div role="group" aria-labelledby={idIa} className="lista-sentido__caja lista-sentido__caja--ia">
         <p id={idIa} className="lista-sentido__rotulo cds--type-label-01">
           <MachineLearning size={16} aria-hidden="true" />
-          <strong>Lo que dice la IA</strong> <span>(puede equivocarse)</span>
+          <strong>Lo que dice la lectura automática</strong> <span>(puede equivocarse)</span>
         </p>
         <p className="lista-sentido__texto-ia cds--type-body-compact-01">{aviso.evidencia}</p>
       </div>
@@ -353,10 +367,10 @@ function AvisoItem({ aviso, sesion, decision, elegido, alElegir, alDecidir, alEx
       {decision === undefined ? (
         <>
           <div className="lista-sentido__botones" role="group" aria-label={`Decidir ${titulo}`}>
-            <BotonOcupado kind="secondary" size="sm" ocupado={enviando} onClick={() => void decidir("aceptada")}>
+            <BotonOcupado kind="secondary" size="sm" ocupado={enviando} aria-label={`Es un error: ${titulo}`} onClick={() => void decidir("aceptada")}>
               Es un error
             </BotonOcupado>
-            <BotonOcupado kind="ghost" size="sm" ocupado={enviando} onClick={() => void decidir("rechazada")}>
+            <BotonOcupado kind="ghost" size="sm" ocupado={enviando} aria-label={`No lo es: ${titulo}`} onClick={() => void decidir("rechazada")}>
               No lo es
             </BotonOcupado>
           </div>

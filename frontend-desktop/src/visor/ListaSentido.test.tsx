@@ -481,7 +481,7 @@ describe("«Revisión de sentido» en el panel del visor", () => {
       const tercero = screen.getByRole("listitem", { name: /S1, Componente faltante/ });
       expect(within(tercero).getByText("APU-03!Rendimiento")).toBeVisible();
       expect(within(tercero).queryByRole("button", { name: /Ir a la celda/ })).toBeNull();
-      expect(within(tercero).queryByRole("button", { name: /S1, Componente faltante/ })).toBeNull();
+      expect(within(tercero).queryByRole("button", { name: /^S1, Componente faltante/ })).toBeNull();
       expect(within(tercero).getByText("S1, Componente faltante, fila 31")).toBeVisible();
       expect(irACelda).not.toHaveBeenCalled();
     });
