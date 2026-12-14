@@ -113,9 +113,12 @@ class Lector:
         topes: TopesDeLectura | None = None,
         tarifa: Tarifa = TARIFA,
         reloj: Callable[[], float] | None = None,
+        pedida_por: str | None = None,
     ) -> tuple[ResultadoLectura | LecturaNegada, ProveedorGuionado]:
         proveedor = proveedor or ProveedorGuionado(list(guion))
         extra: dict[str, Any] = {}
+        if pedida_por is not None:
+            extra["pedida_por"] = pedida_por
         if topes is not None:
             extra["topes"] = topes
         resultado = leer_cotizacion(
@@ -729,6 +732,24 @@ def test_una_imagen_se_valida_contra_la_transcripcion_y_guarda_solo_su_huella(le
     pedido = json.loads(lector.volcado()["ia_sesiones"][0]["pedido"])
     assert pedido["formato"] == "png" and pedido["texto"] is None and pedido["caracteres"] == 0
     assert pedido["sha256"] == hashlib.sha256(datos).hexdigest()
+
+
+def test_el_pedido_anota_quien_pidio_la_lectura_y_sin_nadie_no_lleva_la_clave(lector: Lector):
+    # H2 de la revisión de T9: el usuario que la pidió va DENTRO del `pedido` JSON, sin columna
+    # nueva (ni migración); sin usuario (la medición), el pedido es el de siempre.
+    texto = "Cemento gris: USD 10,00 el saco"
+    base = {
+        "formato": "texto",
+        "sha256": hashlib.sha256(texto.encode("utf-8")).hexdigest(),
+        "caracteres": len(texto),
+        "texto": texto,
+        "instrucciones": hashlib.sha256(INSTRUCCIONES.encode("utf-8")).hexdigest(),
+    }
+    lector.leer(Documento.de_texto(texto), [_turno(VACIA)], pedida_por="Ana <ana>")
+    lector.leer(Documento.de_texto(texto), [_turno(VACIA)])
+    primero, segundo = (s["pedido"] for s in lector.volcado()["ia_sesiones"])
+    assert primero == a_json({**base, "pedida_por": "Ana <ana>"})
+    assert segundo == a_json(base)
 
 
 def test_una_imagen_no_va_a_un_proveedor_que_solo_lee_texto(lector: Lector):
