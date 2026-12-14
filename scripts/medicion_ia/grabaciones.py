@@ -8,8 +8,10 @@
   llegó, o su falla técnica. Su JSON Schema vive en
   `tests/fixtures/medicion_ia/grabacion.schema.json` y toda grabación, real o de mentira, lo
   cumple; `Grabacion.de_linea` lo comprueba al entrar (se valida donde entra el dato).
-- **Las grabaciones se escriben solo hacia adelante**: `anexar_grabacion` agrega una línea y no
-  repite una idéntica, así recoger dos veces el mismo trabajo no duplica nada.
+- **Las grabaciones se escriben solo hacia adelante**: `anexar_grabacion` agrega una línea (con
+  `flush` y `fsync`) y no repite una idéntica, así recoger dos veces el mismo trabajo no duplica
+  nada. Una última línea cortada por un apagón se ignora al leer y se recorta al anotar
+  (`scripts/medicion_ia/jsonl.py`).
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from asistente.proveedores.base import Tarifa, Uso, a_json
+from scripts.medicion_ia.jsonl import anexar_linea, lineas_del_archivo
 
 __all__ = [
     "CLAVES_DE_GOOGLE",
@@ -155,12 +158,8 @@ def _serializada(grabacion: Grabacion) -> str:
 
 def leer_grabaciones(ruta: Path) -> list[Grabacion]:
     """Las grabaciones de `ruta`, en el orden en que se escribieron; sin archivo, ninguna."""
-    if not ruta.is_file():
-        return []
     grabaciones = []
-    for numero, texto in enumerate(ruta.read_text(encoding="utf-8").splitlines(), start=1):
-        if not texto.strip():
-            continue
+    for numero, texto in lineas_del_archivo(ruta):
         try:
             grabaciones.append(Grabacion.de_linea(json.loads(texto)))
         except (json.JSONDecodeError, GrabacionInvalida) as error:
@@ -176,9 +175,7 @@ def anexar_grabacion(ruta: Path, grabacion: Grabacion, *, omitir_repetida: bool 
     linea = _serializada(grabacion)
     if omitir_repetida and any(_serializada(g) == linea for g in leer_grabaciones(ruta)):
         return False
-    ruta.parent.mkdir(parents=True, exist_ok=True)
-    with ruta.open("a", encoding="utf-8", newline="\n") as archivo:
-        archivo.write(linea + "\n")
+    anexar_linea(ruta, linea)
     return True
 
 
