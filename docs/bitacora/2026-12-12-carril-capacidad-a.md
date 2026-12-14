@@ -1559,3 +1559,65 @@ congelado ni sellado cambia.** `api/rutas/libros.py` está sellado: el módulo n
 - **`docs/api.json` regenerado.** Los modelos llevan nombres propios (`VistaPreviaDeSentido`, `AvisoDeSentido`…)
   para no chocar con otros del mismo nombre.
 - **`SIN_PERMISO_D2`** ya no dice «modelo».
+
+## Capacidad B, T8: el lector y «Revisión de sentido» (2026-12-14)
+
+Ficha `2e4d90df`, rojo `cae973df`, verde `d63bd6c2`. La ficha de la pantalla, con sus 10 partes, es
+[`docs/planes/2026-12-14-ficha-revisar-sentido.md`](../planes/2026-12-14-ficha-revisar-sentido.md) y se escribió antes del
+código. **No se toca Python ni ningún archivo congelado o sellado**: solo cambian `frontend-desktop/src/` (que no está en
+`archivos_del_auditor` ni en los `SELLOS`) y la ficha. `docs/api.json` no cambia: el contrato es el de T7.
+
+**Qué se construyó**
+- `frontend-desktop/src/api/sentido.ts`: un lector por ruta de T7 (`disponibilidadDeSentido`, `vistaPreviaDeSentido`,
+  `revisarSentido` y `decidirAviso`), armado con `lectores.ts`. Rechaza como `respuesta_invalida` un código fuera de «S1» a
+  «S4», un estado desconocido, una celda sin `contenido`, un costo con coma o un número, y no deja pasar lo que no declara.
+- `frontend-desktop/src/visor/ListaSentido.tsx`, con `logicaSentido.ts` (lo puro) y sus estilos en `visor.scss`. Va en el
+  panel lateral del `Visor`, **debajo** de `ListaHallazgos` y como hermano suyo (no dentro), con el título «Revisión de
+  sentido (IA, informativa)». `Visor.tsx` solo lo monta, con la clave del SHA-256 del libro abierto.
+- El libro que se revisa es el que ya está abierto en el visor (`archivo`): no se vuelve a subir.
+
+**Cómo se cumple H9** (un libro con texto inyectado no puede hacerse pasar por Sílice ni por la IA)
+1. Cada aviso tiene dos cajas, cada una un `role="group"` con su rótulo: «Lo que dice la IA (puede equivocarse)», con la
+   `evidencia`, y «Lo que dice el libro (tal cual, de cada celda)», con la `ref` y el `contenido` de cada celda citada. Una
+   prueba comprueba que ninguna contiene a la otra y que el texto de una no aparece en la otra.
+2. Se distinguen por forma y no solo por color: la de la IA lleva borde discontinuo y fondo alzado; la del libro, borde
+   continuo y el fondo de la hoja. Cada rótulo lleva su ícono y su palabra. No se usa ningún token de severidad: los avisos «S»
+   son informativos.
+3. Todo se pinta como texto de React: no hay `dangerouslySetInnerHTML`. Una prueba mete `<img onerror>`, `<b>` y `<script>` en
+   la evidencia y en la celda y comprueba que el DOM no tiene ningún `img`, `b` ni `script`, y que el «Sílice dice:» del libro
+   queda dentro de su caja.
+4. El texto del libro va en un `bdi` con `unicode-bidi: isolate` y `white-space: pre-wrap`, para que un control de dirección
+   (U+202E) no reordene el texto de alrededor.
+5. Una referencia que no es una celda de la hoja (`APU-03!Rendimiento`) se ve como texto: no es botón y no lleva a ninguna parte.
+
+**Lo que no cambia** (prueba en `Visor.test.tsx`): el conteo «Hallazgos (n)», el texto completo de la lista de hallazgos, los
+filtros por severidad, las pestañas con su resumen por hoja, el número de halos y las llamadas a `/auditoria` y `/replica`
+(una sola cada una) son iguales antes y después de una revisión con avisos «S». Sin halos: elegir un aviso solo llama al
+`irACelda` de la lista.
+
+**Decisiones de diseño** (la ficha, §9, las marca por confirmar)
+- **S1.** «Es un error» envía `aceptada` y «No lo es» envía `rechazada`. Con 409 el aviso queda como «Ya estaba decidido», con
+  el `detalle` de la API, sin saber en qué sentido; no cuenta como error marcado.
+- **S2.** El motivo sin disponibilidad es el del servidor, salvo que diga «IA», «modelo» o «D2» (palabra entera): entonces sale
+  una frase fija en lenguaje llano. `SIN_PERMISO_D2` y los motivos de `asistente/fabrica.py` los traen, y `disponible` no da
+  categoría que traducir como en A. El título del apartado conserva «IA» por mandato del diseño §3.6; el mensaje no.
+- **S3.** La pantalla no ofrece la vista previa: el lector existe y está probado (cada ruta lo tiene, §3.8), pero hoy no hay
+  revisora conectada y no hay nada que previsualizar. Sí dice a dónde irá el texto con `envia_fuera_del_equipo` («este
+  equipo» u «otro servicio, fuera del equipo»). «Ver qué se enviaría» va en T10, cuando exista la revisora.
+- **S4.** Los avisos no sobreviven a abrir otro libro (clave: SHA-256); cambiar la fecha de la revisión no los borra.
+- Con todos los avisos decididos, el paso siguiente es una `FranjaDelPaso`: «Ver la primera celda marcada» si hubo errores, o
+  «Revisar otra vez» si no. Los botones de decisión usan `aria-disabled` mientras envían (`BotonOcupado`) y el foco pasa a la
+  línea que dice qué quedó decidido.
+- Sin permiso (403) el apartado no se pinta. Una respuesta mal formada de la disponibilidad es un error visible, nunca
+  «disponible».
+
+**Pruebas** (rojo visto fallar por la razón correcta antes del verde): `sentido.test.ts` (13), `logicaSentido.test.ts` (12),
+`ListaSentido.test.tsx` (49) y 6 nuevas en `Visor.test.tsx`. Dos pruebas ajenas se tocaron porque la consulta de disponibilidad
+del apartado nuevo las alteraba: `Visor.test.tsx` («al montar toma el archivo que Inicio dejó pendiente») contaba todas las
+llamadas de red y ahora cuenta las del libro, y `VisorPdfHallazgos.test.tsx` («el error de un libro anterior…») devolvía el
+mismo 500 del PDF a toda ruta desconocida. La prueba de `descartadosEnPalabras` se vio fallar (`is not a function`) antes de
+escribir la función, pero su rojo va en el commit verde, no en el rojo.
+
+**Comprobación:** `npm run lint` limpio; `npx vitest run --maxWorkers=3`, 406 archivos y 6.377 pruebas en verde; `npm run
+build` ok; `npm run duplicado` 0,61 % (umbral 1 %); `npm run muerto` sin hallazgos. Sin captura de pantalla ni prueba en
+navegador: la pantalla con avisos solo existe con una revisora, que llega con T10.
