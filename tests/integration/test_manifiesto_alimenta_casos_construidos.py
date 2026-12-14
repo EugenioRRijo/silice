@@ -6,8 +6,8 @@ El revisor de T11 halló que el manifiesto calculaba la huella con los finales L
 y LF normalizado solo para `.txt`.
 
 Oráculo: un banco construido a mano en `tmp_path`, con un PNG real (la firma de ocho bytes
-`89 50 4E 47 0D 0A 1A 0A` más un `IHDR` y un `IEND` válidos), un PDF con relleno `\\r\\n` y un `.txt`
-con CRLF; la prueba pasa lo que dice `manifiesto_de_a(banco)["casos"]` a `CasoConstruido.cargar`.
+`89 50 4E 47 0D 0A 1A 0A` más un `IHDR` y un `IEND` válidos), un PDF con relleno `\\r\\n` y
+un `.txt` con CRLF; la prueba pasa lo que dice `manifiesto_de_a(banco)["casos"]` a `CasoConstruido.cargar`.
 """
 
 from __future__ import annotations
@@ -33,7 +33,8 @@ def _png() -> bytes:
     """Un PNG real de 1x1: su firma lleva `0D 0A`, el CRLF que `huella_lf` convertía en LF."""
     ihdr = struct.pack(">IIBBBBB", 1, 1, 8, 0, 0, 0, 0)
     idat = zlib.compress(b"\x00\x00")
-    return b"\x89PNG\r\n\x1a\n" + _trozo(b"IHDR", ihdr) + _trozo(b"IDAT", idat) + _trozo(b"IEND", b"")
+    trozos = _trozo(b"IHDR", ihdr) + _trozo(b"IDAT", idat) + _trozo(b"IEND", b"")
+    return b"\x89PNG\r\n\x1a\n" + trozos
 
 
 @pytest.fixture
