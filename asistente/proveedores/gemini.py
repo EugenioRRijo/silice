@@ -66,6 +66,7 @@ from asistente.proveedores.trabajos import (
     ResultadoDeLinea,
     TrabajoListado,
 )
+from seguridad import formatos_de_clave
 
 __all__ = [
     "FALTA_LA_CLAVE",
@@ -352,7 +353,10 @@ class TransporteHTTP:
             f"{URL_BASE}/models/{quote(modelo, safe='')}:generateContent",
             data=json.dumps(cuerpo, ensure_ascii=False).encode("utf-8"),
             method="POST",
-            headers={"x-goog-api-key": self._clave, "Content-Type": "application/json"},
+            headers={
+                formatos_de_clave.CABECERA_DE_GOOGLE: self._clave,
+                "Content-Type": "application/json",
+            },
         )
         falla: ErrorDeTransporte | None = None
         crudo = b""

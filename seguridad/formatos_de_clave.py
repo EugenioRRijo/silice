@@ -20,6 +20,9 @@ from functools import partial
 #: Inicio de un bloque PEM; `operacion.registro.copiar_salida` lo busca linea a linea.
 INICIO_PEM = "-----BEGIN"
 FIN_PEM = "-----END"
+#: La cabecera en que viaja la clave de Google: la envía el adaptador de Gemini
+#: (`asistente/proveedores/gemini.py`) y la tapa el formato «cabecera de Google».
+CABECERA_DE_GOOGLE = "x-goog-api-key"
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,7 +54,7 @@ FORMATOS: tuple[FormatoDeClave, ...] = (
     ),
     FormatoDeClave(
         "cabecera de Google",
-        re.compile(r"(?i)x-goog-api-key[\"']?\s*[:=]\s*[\"']?(?P<valor>[^\s\"',}]+)"),
+        re.compile(rf"(?i){CABECERA_DE_GOOGLE}[\"']?\s*[:=]\s*[\"']?(?P<valor>[^\s\"',}}]+)"),
         "",
     ),
 )

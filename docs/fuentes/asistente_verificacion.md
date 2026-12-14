@@ -6,6 +6,7 @@ con las fuentes públicas citadas. «No comprobado» significa que ningún dato 
 | Dato | Valor | Fuente | Fecha | Destino |
 |---|---|---|---|---|
 | Modelo `claude-opus-5-5`: precios (USD por millón de fichas) | entrada 4; salida 20; escritura de caché 5m 5; lectura de caché 0,20 | https://platform.claude.com/docs/en/about-claude/pricing (fila «Claude Opus 5.5») | 2026-10-12 | `asistente/precios_ia.json` (fecha_verificacion 2026-10-12) |
+| Modelo `gemini-4-hydrogen`: precios (USD por millón de fichas, nivel de pago Standard) | entrada 1,50; salida (con el razonamiento) 7,50; caché 0,075, solo implícita (sin escritura); capa gratuita sin costo. Lotes: 0,75, 3,75 y 0,0375 (no se usan: no hay cliente de lotes) | https://aistudio.google.com/docs/pricing (fila «Gemini 4 Hydrogen»), verificado con WebFetch en la capacidad A, T12 | 2026-12-14 | `asistente/precios_ia.json` (fecha_verificacion 2026-12-14) |
 | Id del modelo en la API (`GET /v1/models/claude-opus-5-5`) | no comprobado (requiere clave de API; lo hace la prueba manual de la tarea 13) | — | — | — |
 | Esfuerzo por defecto `medium`, `tool_choice` forzado = 400, `strict: true`, palabras clave de JSON Schema admitidas, `fallbacks` | no comprobado contra la documentación vigente; se conservan los valores del plan y la tarea 11 los relee | skill `claude-api` (caché del 2026-09-25) | — | `NO_ADMITIDAS_EN_ESTRICTO` (tarea 11) |
 | Beta del Tool Runner (S4 §4, enfoque B) | no comprobado; decisión RS4-2 ya tomada | — | — | — |
