@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -24,6 +25,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.engine import Connection
 
 from adapters.hoja_empresa.lector import leer_libro
+from asistente.configuracion import ConfiguracionIA
+from asistente.cotizaciones.envio import NombresConocidos
 from asistente.orquestador import MotivoFin
 from asistente.privacidad import DELIMITADOR_FIN, DELIMITADOR_INICIO, delimitar, vista_para_sentido
 from asistente.proveedores.base import (
@@ -46,10 +49,17 @@ from asistente.sentido.revisor import (
     TopesDeRevision,
     mensaje_de_la_vista,
 )
-from asistente.sentido.servicio import RevisionNegada, revisar_libro
-from asistente.sentido.vista import vista_de_libro
-from tests.fixtures.asistente_sentido import VACIADO, VISTA
-from tests.fixtures.libros_empresa import construir_libro
+from asistente.sentido.servicio import MotivoDeNegativa, RevisionNegada, revisar_libro
+from asistente.sentido.vista import vista_de_libro, vista_saneada
+from tests.fixtures.asistente_sentido import LOSA, VACIADO, VISTA
+from tests.fixtures.libros_empresa import (
+    APUS_LIMPIOS,
+    INSUMOS,
+    Insumo,
+    Siembra,
+    con,
+    construir_libro,
+)
 
 GUIONES = Path(__file__).resolve().parents[1] / "fixtures" / "asistente" / "sentido"
 TARIFA = Tarifa(entrada=Decimal(1), salida=Decimal(5))
@@ -122,17 +132,25 @@ def conexion():
     motor.dispose()
 
 
-def _revisar(conexion: Connection, guion, topes: TopesDeRevision | None = None, **revisor):
+def _revisar(
+    conexion: Connection,
+    guion,
+    topes: TopesDeRevision | None = None,
+    *,
+    tarifa: Tarifa = TARIFA,
+    vista=VISTA,
+    **revisor,
+):
     proveedor = ProveedorGuionado(guion)
     ia = RevisorIA(
         proveedor,
-        TARIFA,
+        tarifa,
         registro=RegistroIA(conexion),
         proyecto="libro:0123456789abcdef",
         topes=topes or TopesDeRevision(),
         **revisor,
     )
-    return ia.revisar_con_detalle(VISTA), proveedor
+    return ia.revisar_con_detalle(vista), proveedor
 
 
 # --- el guion bueno y el registro exacto -------------------------------------------------------
@@ -328,15 +346,41 @@ def test_el_tope_de_turnos_es_2(conexion) -> None:
 # --- los topes -----------------------------------------------------------------------------------
 
 
-def test_el_tope_de_costo_corta_en_el_turno_exacto(conexion) -> None:
-    """El turno 1 cuesta 0,002 USD: con tope 0,002 no se pide el de corrección."""
+#: Solo cobra la salida: 200 fichas a 10 USD por millón son 0,002 USD, y la cota con un tope de
+#: salida de 200 fichas también es 0,002.
+TARIFA_DE_SALIDA = Tarifa(entrada=Decimal(0), salida=Decimal(10))
+
+
+def test_el_tope_de_costo_no_pide_un_turno_que_lo_pasaria(conexion) -> None:
+    """H4: el turno 2 se estima como el 1. Con tope 0,002 no se pide (0,002 + 0,002 > 0,002); con
+    0,004, sí (no lo pasa)."""
     guion = [_turno(_aviso(BUENO_S3), _aviso(HOSTILES["celda_inventada"])), _turno(TERMINAR)]
-    resultado, proveedor = _revisar(conexion, guion, TopesDeRevision(costo=Decimal("0.002")))
+    topes = TopesDeRevision(costo=Decimal("0.002"), salida=200)
+    resultado, proveedor = _revisar(conexion, guion, topes, tarifa=TARIFA_DE_SALIDA)
     assert resultado.motivo_fin is MotivoFin.TOPE_DE_COSTO
     assert len(proveedor.recibidos) == 1
     assert [a.id for a in resultado.avisos] == ["P1"]
-    resultado, proveedor = _revisar(conexion, guion, TopesDeRevision(costo=Decimal("0.0021")))
+    topes = TopesDeRevision(costo=Decimal("0.004"), salida=200)
+    resultado, proveedor = _revisar(conexion, guion, topes, tarifa=TARIFA_DE_SALIDA)
     assert resultado.motivo_fin is MotivoFin.TERMINAR and len(proveedor.recibidos) == 2
+
+
+def test_un_turno_de_1_9_usd_no_deja_pedir_otro_con_tope_de_2(conexion) -> None:
+    caro = Uso(entrada=900_000, salida=200_000)  # 0,9 + 1,0 = 1,9 USD
+    guion = [_turno(_aviso(HOSTILES["fila_inexistente"]), uso=caro), _turno(TERMINAR, uso=caro)]
+    resultado, proveedor = _revisar(conexion, guion)
+    assert resultado.motivo_fin is MotivoFin.TOPE_DE_COSTO
+    assert len(proveedor.recibidos) == 1
+    assert sum(Decimal(t["costo"]) for t in volcado(conexion)["ia_turnos"]) <= Decimal(2)
+
+
+def test_si_la_cota_del_primer_turno_pasa_el_tope_no_se_envia_ni_se_registra(conexion) -> None:
+    caro = Tarifa(entrada=Decimal(1_000), salida=Decimal(1_000))
+    resultado, proveedor = _revisar(conexion, [_turno(TERMINAR)], tarifa=caro)
+    assert resultado.motivo_fin is MotivoFin.TOPE_DE_COSTO
+    assert (resultado.sesion, resultado.turnos, resultado.avisos) == (None, 0, ())
+    assert proveedor.recibidos == []
+    assert volcado(conexion)["ia_sesiones"] == []
 
 
 def test_el_tope_de_tiempo_no_pide_el_segundo_turno(conexion) -> None:
@@ -374,12 +418,35 @@ def test_los_valores_de_los_topes_son_los_de_la_especificacion() -> None:
     assert topes.costo == Decimal(2)
 
 
-# --- el servicio: lee el libro, arma la vista y revisa -----------------------------------------
+# --- el servicio: disponibilidad, lectura, saneo y revisión -----------------------------------
+
+LOCAL = ConfiguracionIA(activo=True)
+CON_PERMISO = ConfiguracionIA(
+    activo=True,
+    sentido_en_la_nube=True,
+    sentido_permiso_fecha="2026-12-14",
+    sentido_permiso_carta="Carta ficticia 001",
+)
 
 
-def test_el_servicio_lee_el_libro_y_marca_el_proyecto_con_la_huella(conexion) -> None:
+def _servicio(conexion, datos, proveedor, *, configuracion=LOCAL, topes=None, nombres=None):
+    return revisar_libro(
+        datos,
+        "libro.xlsx",
+        proveedor,
+        TARIFA,
+        RegistroIA(conexion),
+        topes or TopesDeRevision(),
+        configuracion=configuracion,
+        nombres=nombres or NombresConocidos(),
+    )
+
+
+def test_el_servicio_lee_el_libro_sanea_la_vista_y_marca_el_proyecto_con_la_huella(
+    conexion,
+) -> None:
     construido = construir_libro()
-    vista = vista_de_libro(leer_libro(construido.datos, "libro.xlsx"))
+    vista = vista_saneada(leer_libro(construido.datos, "libro.xlsx"), NombresConocidos())
     primera = vista[0]
     aviso = {
         "fila": primera.fila,
@@ -388,9 +455,7 @@ def test_el_servicio_lee_el_libro_y_marca_el_proyecto_con_la_huella(conexion) ->
         "celdas": [primera.celdas["descripcion"]],
     }
     proveedor = ProveedorGuionado([_turno(_aviso(aviso), TERMINAR)])
-    resultado = revisar_libro(
-        construido.datos, "libro.xlsx", proveedor, TARIFA, RegistroIA(conexion), TopesDeRevision()
-    )
+    resultado = _servicio(conexion, construido.datos, proveedor)
     assert [a.aviso.fila for a in resultado.avisos] == [primera.fila]
     ((_, mensajes, _),) = proveedor.recibidos
     assert mensajes[0].texto == mensaje_de_la_vista(vista)
@@ -403,14 +468,167 @@ def test_un_libro_con_mas_partidas_que_el_tope_no_se_revisa_ni_se_registra(conex
     construido = construir_libro()
     partidas = len(vista_de_libro(leer_libro(construido.datos, "libro.xlsx")))
     proveedor = ProveedorGuionado([])
-    negada = revisar_libro(
-        construido.datos,
-        "libro.xlsx",
-        proveedor,
-        TARIFA,
-        RegistroIA(conexion),
-        TopesDeRevision(partidas=partidas - 1),
+    negada = _servicio(
+        conexion, construido.datos, proveedor, topes=TopesDeRevision(partidas=partidas - 1)
     )
-    assert negada == RevisionNegada(partidas=partidas, tope=partidas - 1)
+    assert isinstance(negada, RevisionNegada)
+    assert negada.motivo is MotivoDeNegativa.DEMASIADAS_PARTIDAS
+    assert str(partidas) in negada.detalle
     assert proveedor.recibidos == []
     assert volcado(conexion)["ia_sesiones"] == []
+
+
+@pytest.mark.parametrize(
+    "configuracion",
+    [ConfiguracionIA(), LOCAL, CON_PERMISO],
+    ids=["apagado", "sin-permiso", "con-permiso-y-d2-no"],
+)
+def test_h2_el_servicio_no_envia_nada_a_la_nube_si_b_no_esta_disponible(
+    conexion, configuracion
+) -> None:
+    nube = ProveedorGuionado([_turno(TERMINAR)], envia_fuera_del_equipo=True)
+    negada = _servicio(conexion, construir_libro().datos, nube, configuracion=configuracion)
+    assert isinstance(negada, RevisionNegada)
+    assert negada.motivo is MotivoDeNegativa.NO_DISPONIBLE
+    assert nube.recibidos == []
+    assert volcado(conexion)["ia_sesiones"] == []
+
+
+# --- H3: el libro hostil (casos ficticios) -----------------------------------------------------
+
+CLAVE_FICTICIA = "sk-ant-api03-" + "A1b2C3d4" * 12
+GOOGLE_FICTICIA = "AIza" + "B" * 35
+SIEMBRA = Siembra()
+
+
+def _libro_hostil(*, con_secretos: bool) -> bytes:
+    insumos = tuple(
+        Insumo(i.codigo, f"{i.descripcion} {SIEMBRA.contratista} {CLAVE_FICTICIA}", i.unidad,
+               i.precio, i.fuente)
+        if con_secretos and i.codigo == "MT-01"
+        else Insumo(i.codigo, GOOGLE_FICTICIA, i.unidad, i.precio, i.fuente)
+        if con_secretos and i.codigo == "MT-02"
+        else Insumo(i.codigo, f"{i.descripcion} de {SIEMBRA.contratista}", i.unidad, i.precio,
+                    i.fuente)
+        if i.codigo == "MT-01"
+        else i
+        for i in INSUMOS
+    )  # fmt: skip
+    apus = (
+        con(
+            APUS_LIMPIOS[0],
+            descripcion=f"Friso para {SIEMBRA.cliente} a USD 14,49 el m2",
+            unidad="m2 a 14,49",
+        ),
+        *APUS_LIMPIOS[1:],
+    )
+    # 14,49 es un precio del libro: el de un insumo nuevo
+    insumos = (*insumos, Insumo("MT-09", "Pego (ficticio)", "saco", Decimal("14.49"), "Ficticia"))
+    return construir_libro(apus, Siembra(insumos=insumos)).datos
+
+
+def test_h3_un_libro_con_una_clave_no_se_envia_ni_se_registra(conexion) -> None:
+    proveedor = ProveedorGuionado([_turno(TERMINAR)])
+    negada = _servicio(conexion, _libro_hostil(con_secretos=True), proveedor)
+    assert isinstance(negada, RevisionNegada) and negada.motivo is MotivoDeNegativa.SECRETO
+    assert CLAVE_FICTICIA not in negada.detalle and GOOGLE_FICTICIA not in negada.detalle
+    assert proveedor.recibidos == []
+    assert volcado(conexion)["ia_sesiones"] == []
+
+
+def test_h3_al_modelo_no_llegan_el_cliente_el_contratista_los_nombres_ni_los_precios(
+    conexion,
+) -> None:
+    proveedor = ProveedorGuionado([_turno(TERMINAR)])
+    nombres = NombresConocidos(empresa=("Constructora Didáctica",), usuarios=("Autor Ficticio",))
+    _servicio(conexion, _libro_hostil(con_secretos=False), proveedor, nombres=nombres)
+    ((_, mensajes, _),) = proveedor.recibidos
+    enviado = mensajes[0].texto
+    for dato in (SIEMBRA.cliente, SIEMBRA.contratista, "Constructora Didáctica", "14,49",
+                 "14.49"):  # fmt: skip
+        assert dato not in enviado, dato
+    assert "<empresa>" in enviado
+    assert "m2 a <cifra>" in enviado  # la unidad se tapa sin perder «m2»
+
+
+def test_h3_el_validador_compara_con_la_vista_saneada(conexion) -> None:
+    """Un aviso que cita el precio tapado no pasa: «lo citado» es lo que vio el modelo."""
+    datos = _libro_hostil(con_secretos=False)
+    vista = vista_saneada(leer_libro(datos, "libro.xlsx"), NombresConocidos())
+    friso = next(p for p in vista if "Friso" in p.descripcion)
+    aviso = {
+        "fila": friso.fila,
+        "tipo": "unidad_incorrecta",
+        "evidencia": "la unidad dice m2 a 14,49",
+        "celdas": [friso.celdas["unidad"]],
+    }
+    proveedor = ProveedorGuionado([_turno(_aviso(aviso), TERMINAR)])
+    resultado = _servicio(conexion, datos, proveedor)
+    assert resultado.avisos == () and resultado.rechazados == 1
+    assert volcado(conexion)["ia_llamadas"][0]["motivo"] == "cifra_no_citada"
+
+
+# --- H1, H10 y la excepción original ------------------------------------------------------------
+
+
+def test_h1_la_vista_no_queda_en_ia_llamadas_aunque_el_modelo_la_repita(conexion) -> None:
+    """Las tres formas de eco: dentro de la evidencia, en un campo de más y como nombre de
+    herramienta. Ningún tramo de 501 caracteres de la vista queda en `ia_*`."""
+    largas = tuple(
+        replace(
+            LOSA,
+            fila=10 + i,
+            descripcion=f"Partida ficticia numero {i} de la obra X",
+            celdas={**LOSA.celdas, "descripcion": f"PRESUPUESTO!D{10 + i}",
+                    "unidad": f"PRESUPUESTO!E{10 + i}"},
+        )
+        for i in range(6)
+    )  # fmt: skip
+    vista = (*VISTA, *largas)
+    texto = a_json(vista_para_sentido(vista))
+    assert len(texto) > 2_000
+    eco = _turno(
+        _aviso({**BUENO_S3, "evidencia": texto}),
+        _aviso({**BUENO_S3, "copia": texto}),
+        (texto, {}),
+        TERMINAR,
+    )
+    _revisar(conexion, [eco, _turno(TERMINAR)], vista=vista)
+    filas = volcado(conexion)
+    guardado = json.dumps(filas, default=str, ensure_ascii=False).replace('\\"', '"')
+    for inicio in range(0, len(texto) - 501, 97):
+        assert texto[inicio : inicio + 501] not in guardado, inicio
+    for llamada in filas["ia_llamadas"]:
+        assert len(llamada["herramienta"]) <= 40
+        if llamada["motivo"] == "esquema":
+            assert set(json.loads(llamada["argumentos"])) == {"claves", "sha256"}
+
+
+def test_h1_los_argumentos_de_un_rechazo_que_cumple_el_esquema_se_guardan_recortados(
+    conexion,
+) -> None:
+    celda_larga = "X" * 5_000
+    _revisar(conexion, [_turno(_aviso({**BUENO_S3, "celdas": [celda_larga]}), TERMINAR)])
+    (llamada, _) = volcado(conexion)["ia_llamadas"]
+    assert llamada["motivo"] == "celda_ajena"
+    argumentos = json.loads(llamada["argumentos"])
+    assert argumentos["celdas"] == ["X" * 500]
+    assert argumentos["evidencia"] == BUENO_S3["evidencia"]
+
+
+def test_h10_lo_que_llega_despues_de_terminar_no_se_acepta(conexion) -> None:
+    resultado, _ = _revisar(conexion, [_turno(TERMINAR, _aviso(BUENO_S3))])
+    assert resultado.avisos == () and resultado.motivo_fin is MotivoFin.TERMINAR
+    assert [ll["herramienta"] for ll in volcado(conexion)["ia_llamadas"]] == ["terminar_revision"]
+
+
+class _RegistroQueFallaAlCerrar(RegistroIA):
+    def cerrar(self, sesion: int, motivo: str) -> None:
+        raise RuntimeError("tambien falla al cerrar")
+
+
+def test_si_tambien_falla_al_cerrar_se_relanza_la_excepcion_original(conexion) -> None:
+    proveedor = ProveedorGuionado([RuntimeError("defecto del adaptador")])
+    revisor = RevisorIA(proveedor, TARIFA, registro=_RegistroQueFallaAlCerrar(conexion))
+    with pytest.raises(RuntimeError, match="defecto del adaptador"):
+        revisor.revisar_con_detalle(VISTA)

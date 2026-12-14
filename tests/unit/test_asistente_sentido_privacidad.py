@@ -215,3 +215,46 @@ def test_con_d2_que_deja_salir_el_texto_y_el_permiso_b_esta_disponible_en_la_nub
     assert disponibilidad_de_sentido(ACTIVO, nube) == Disponibilidad(
         False, SIN_PERMISO_DE_LA_EMPRESA
     )
+
+
+# --- H5: el permiso no se enciende con un texto ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "campos",
+    [
+        {"activo": "si"},
+        {"sentido_en_la_nube": "no", "sentido_permiso_fecha": "2026-12-14",
+         "sentido_permiso_carta": "Carta ficticia 001"},
+        {"sentido_en_la_nube": True, "sentido_permiso_fecha": "x",
+         "sentido_permiso_carta": "Carta ficticia 001"},
+        {"sentido_en_la_nube": True, "sentido_permiso_fecha": "2026-14-02",
+         "sentido_permiso_carta": "Carta ficticia 001"},
+        {"sentido_en_la_nube": True, "sentido_permiso_fecha": "2026-12-14",
+         "sentido_permiso_carta": "x"},
+        {"sentido_en_la_nube": True, "sentido_permiso_fecha": "2026-12-14",
+         "sentido_permiso_carta": "- - -"},
+    ],
+    ids=["activo-texto", "permiso-texto", "fecha-x", "fecha-invalida", "carta-x",
+         "carta-sin-letras"],
+)  # fmt: skip
+def test_h5_el_permiso_exige_tipos_y_datos_de_verdad(campos) -> None:
+    with pytest.raises(ValueError):
+        ConfiguracionIA(**campos)
+
+
+def test_h5_un_ia_config_editado_a_mano_con_textos_vuelve_a_la_configuracion_apagada(
+    tmp_path,
+) -> None:
+    ruta = tmp_path / "ia_config.json"
+    ruta.write_text(
+        json.dumps(
+            {"activo": True, "sentido_en_la_nube": "no", "sentido_permiso_fecha": "x",
+             "sentido_permiso_carta": "x"}
+        ),
+        encoding="utf-8",
+    )  # fmt: skip
+    configuracion = leer(ruta)
+    assert configuracion == ConfiguracionIA()
+    nube = ProveedorGuionado([], envia_fuera_del_equipo=True)
+    assert not disponibilidad_de_sentido(configuracion, nube).disponible

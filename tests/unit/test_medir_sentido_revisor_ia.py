@@ -50,6 +50,7 @@ def banco():
 
 
 def _medicion(banco, con_la_clave: bool):
+    assert len(banco.clave) > 0  # la medición no es vacía
     guion = [
         _turno([e for e in banco.clave if e.libro == libro] if con_la_clave else [])
         for libro in banco.libros
