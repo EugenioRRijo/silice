@@ -1112,7 +1112,7 @@ Las demás correcciones viven fuera del congelado:
   cualificadas. T5 registra `rechazo.causa` en `ia_llamadas.resultado` y `rechazo.motivo` en `ia_llamadas.motivo`.
 - **Tope.** Una prueba fija `TOPE_EVIDENCIA == TOPE_MENSAJE == 500`.
 
-**Hallazgo de A (no corregido; lo decide el orquestador).** El validador de la capacidad A
+**Hallazgo de A (corregido el 2026-12-14 por decisión del orquestador; ver abajo).** El validador de la capacidad A
 (`asistente/cotizaciones/validacion.py`) **acepta** un precio cuando, en su fragmento, una cifra ASCII está pegada a
 cifras de ancho completo o arábigo-índicas. Esas otras cifras no las ve el rastreo de `cifras_en`, así que el tramo
 ASCII se lee solo. Las cuatro entradas exactas que se aceptan, todas con `precio="10,22"`, `moneda="USD"` y el texto
@@ -1128,3 +1128,12 @@ del documento igual al fragmento:
 Cuando todas las cifras son de ancho completo o arábigo-índicas («USD １０,22», «USD １０,２２», «USD ١٠,٢٢»), la línea
 se rechaza con `numero_ausente_de_la_cita`. La sonda está en el directorio temporal de la sesión (`sonda_a.py`). La
 corrección posible sería la misma de B: rechazar el fragmento del precio si `cifras_ilegibles_en` no sale vacío.
+
+**Corrección del hallazgo de A (2026-12-14).** Rama `feature/capacidad-a-cifras-ilegibles`, desde
+`feature/capacidad-a-carril` en `f90afb4f`. Rojo `00a885e8`: las cuatro entradas de la sonda y una tasa con U+FF11
+delante de 36,50, las cinco salían `LineaAceptada`. Verde `dff37da6`: `_cifra_en_la_cita`
+(`asistente/cotizaciones/validacion.py`, capas 3 y 5, precio y tasa) rechaza con `numero_ausente_de_la_cita` si
+`cifras_ilegibles_en(cita)` no sale vacío. Se reutiliza esa causa porque `Causa` vive en `asistente/validacion.py`, que
+es del congelado, y no se crea ninguna nueva. Ningún archivo congelado cambia. «m²» y «m³» siguen pasando
+(`test_los_superindices_de_m2_y_m3_no_son_cifras_ilegibles`). Las pruebas de cotizaciones, medición, extractor, casos
+construidos, manifiesto y cifras dan 1739 en verde.
