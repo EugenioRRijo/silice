@@ -1137,3 +1137,120 @@ delante de 36,50, las cinco salían `LineaAceptada`. Verde `dff37da6`: `_cifra_e
 es del congelado, y no se crea ninguna nueva. Ningún archivo congelado cambia. «m²» y «m³» siguen pasando
 (`test_los_superindices_de_m2_y_m3_no_son_cifras_ilegibles`). Las pruebas de cotizaciones, medición, extractor, casos
 construidos, manifiesto y cifras dan 1739 en verde.
+
+## Capacidad B, T4 a T6 (2026-12-14)
+
+Rama `feature/capacidad-b-t4-t6`, que sale de `feature/capacidad-a-cifras-ilegibles` en `c219828b`. Sin IA real: solo el
+proveedor guionado.
+
+| Tarea | Rojo | Verde | Archivo congelado | Por qué | Diff mínimo |
+|---|---|---|---|---|---|
+| T4 | `af252a0d` | `defb8fec` | `asistente/privacidad.py` | `vista_para_sentido`, la única lista blanca de B (§3.5): la lista blanca vive en un solo módulo | +31 líneas, ninguna cambiada: 2 del docstring del módulo, 2 importaciones (`texto_de_cifra` y `asistente.sentido.contrato as sentido`) y la función (27) |
+| T5 | `49a4dbb8` | `e448c527` | ninguno | `asistente/sentido/revisor.py` y `asistente/sentido/servicio.py`, nuevos. Usan `MotivoFin` de `asistente/orquestador.py` y `TipoPropuesta` y `EstadoPropuesta` de `asistente/propuestas.py` sin cambiarlos | — |
+| T6 | — | `f2245eba` | ninguno | Solo una prueba: el comportamiento lo construyó T5 | — |
+
+Diff literal de T4 en el congelado:
+
+```diff
+diff --git a/asistente/privacidad.py b/asistente/privacidad.py
+index a9ae289f..b007a451 100644
+--- a/asistente/privacidad.py
++++ b/asistente/privacidad.py
+@@ -6,6 +6,8 @@
+ * Cotizaciones (capacidad A, §3.10, RNF-33): solo la cotizacion del proveedor, solo si D2 lo
+   permite (`D2_VIGENTE`, en `asistente/cotizaciones/envio.py`; hoy «No»: no sale del equipo), sin
+   secretos y con los nombres conocidos reemplazados (`preparar_envio`).
++* Sentido de los APU (capacidad B, §3.5): `vista_para_sentido`, la lista ampliada con los insumos,
++  sus cantidades, el rendimiento y las celdas; las cifras con coma decimal y sin precios.
+ * De las partidas de MaPreX, en modo nube solo el codigo y la unidad (P7, ratificada por Eugenio el
+   2026-10-11).
+ * Todo texto que una herramienta devuelve es dato NO confiable: se limpia (categorias Unicode `Cc`
+@@ -22,9 +24,11 @@ from collections.abc import Iterable, Mapping
+ from decimal import Decimal
+ 
+ from adapters.espacio import Espacio
++from aplicacion.cifras import texto_de_cifra
+ from aplicacion.hoja import Borrador
+ from asistente.catalogo import PartidaVista
+ from asistente.proveedores.base import a_json
++from asistente.sentido import contrato as sentido
+ from core.verification.informe import InformeAuditoria
+ from seguridad import formatos_de_clave
+ 
+@@ -150,6 +154,33 @@ def resumen_del_borrador(borrador: Borrador) -> dict[str, object]:
+     }
+ 
+ 
++def vista_para_sentido(vista: Iterable[sentido.PartidaVista]) -> dict[str, object]:
++    """Lo que ve el modelo de un libro para revisar el sentido (capacidad B, §3.5): cada texto con
++    `limpiar` y cada cifra con `texto_de_cifra`, no con `_n` (1,234 llegaria «1.234»)."""
++    partidas: list[dict[str, object]] = []
++    for p in vista:
++        datos: dict[str, object] = {
++            "fila": p.fila,
++            "descripcion": limpiar(p.descripcion),
++            "unidad": limpiar(p.unidad),
++            "celdas": {k: limpiar(v) for k, v in p.celdas.items()},
++        }
++        if p.rendimiento is not None:
++            datos["rendimiento"] = texto_de_cifra(p.rendimiento)
++            datos["componentes"] = [
++                {
++                    "codigo": limpiar(c.codigo),
++                    "descripcion": limpiar(c.descripcion),
++                    "unidad": limpiar(c.unidad),
++                    "cantidad": texto_de_cifra(c.cantidad),
++                    "celda": limpiar(c.celda),
++                }
++                for c in p.componentes
++            ]
++        partidas.append(datos)
++    return {"partidas": partidas}
++
++
+ def describir_partida(partida: PartidaVista, *, nube: bool) -> dict[str, object]:
+     """Codigo y unidad siempre; la descripcion no viaja si la partida es de MaPreX en modo nube."""
+     datos: dict[str, object] = {"codigo": partida.codigo, "unidad": partida.unidad}
+```
+
+**Lo que el árbitro tiene que comprobar en T4:** ningún camino del auditor ni de «armar» llama a `vista_para_sentido`,
+y las funciones que ya estaban no cambian. Lo prueban `tests/unit/test_asistente_privacidad.py`, sin cambios, y el
+experimento, que no la importa.
+
+**T4. El permiso y D2.**
+- `ConfiguracionIA` gana `sentido_en_la_nube` (apagado), `sentido_permiso_fecha` y `sentido_permiso_carta`. Encenderlo
+  sin la fecha y la carta es un `ValueError`. `asistente/configuracion.py` no es del congelado.
+- `asistente/sentido/disponibilidad.py::disponibilidad_de_sentido` decide en este orden: asistente apagado (el motivo
+  `APAGADO` de la fábrica), proveedor no disponible, proveedor local (se ofrece), nube sin permiso y nube con permiso
+  pero D2 «No».
+- D2 se lee con `puede_leer_cotizaciones` (`asistente/cotizaciones/envio.py`), que aplica la tabla única de D2 para el
+  texto con `D2_VIGENTE` al llamar. **Con la decisión vigente (D2 = «No»), B no se ofrece en la nube aunque haya
+  permiso.** La medición irá por casos construidos, como en A.
+- La fábrica no se toca: unir `proveedor_de_sentido` a `asistente.fabrica.proveedores` es de T10.
+
+**T5. Decisiones propias:**
+- **El tope de costo y el de tiempo se miran al cerrar cada turno.** El turno ya pagado se procesa y el siguiente no se
+  pide. La prueba del turno exacto da `tope_de_costo` con tope 0,002 USD y `terminar` con 0,0021.
+- **Fin cortado (`FinTurno.LIMITE`).** El turno se registra (se pagó), sus llamadas no se procesan y la revisión
+  termina como `limite_de_salida`.
+- **Rechazos seguidos.** Al tercer rechazo seguido la revisión se detiene y no se procesa lo que quedaba del turno. Un
+  aviso válido, o uno repetido, reinicia la cuenta.
+- **Capa 4.** Un aviso con la misma fila y el mismo tipo que uno ya aceptado es «repetido»: va a `ia_llamadas` con
+  `resultado="repetido"`, no crea propuesta y no cuenta como rechazo.
+- **Nombres en `ia_llamadas`.**
+  - Una herramienta desconocida es un rechazo de causa `esquema`.
+  - Una llamada válida queda con `resultado="propuesta"`, `motivo="valida"` y `respuesta` = el id (`P1`, `P2`…).
+  - Una pasada del tope de avisos queda con `resultado="descartado"` y `motivo="tope_de_avisos"`.
+  - `terminar_revision` queda con `resultado="terminar"`.
+- **Excepciones.** Una excepción que no sea `ErrorDeProveedor` cierra la sesión como `error_de_proveedor` y se
+  relanza: no se esconde un defecto.
+- **Lo que se guarda.**
+  - `ia_sesiones.pedido` = `revisar_sentido; instrucciones=sentido-1; vista=<sha256 del texto enviado>`.
+  - `ia_sesiones.topes` = `TopesDeRevision.registrados()`.
+  - El texto de cada turno se guarda con `limpiar(texto, 500)`. La prueba de RNF-35 busca en todas las tablas textos
+    de la vista que ningún aviso cita, y no los encuentra.
+- **Sin registro.** `RevisorIA` funciona sin registro (`registro=None`, la medición): no escribe nada.
+
+**T6.** No tiene rojo propio: no hizo falta código de producción. Para que la prueba no fuera vacía se rompió a mano
+`RevisorIA.revisar` (que devolviera `[]`): la prueba de la clave entera cayó (1 en rojo y 3 en verde) y, restaurado,
+pasan las cuatro. `REVISORES` sigue siendo solo `palabras_clave`.
