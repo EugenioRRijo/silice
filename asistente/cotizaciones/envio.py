@@ -54,6 +54,7 @@ __all__ = [
     "preparar_envio",
     "puede_leer_cotizaciones",
     "puede_recibir_adjuntos",
+    "sin_nombres_conocidos",
 ]
 
 
@@ -157,6 +158,12 @@ def _sin_nombres(texto: str, nombres: NombresConocidos) -> str:
         desde = hallado.end()
     partes.append(texto[desde:])
     return "".join(partes)
+
+
+def sin_nombres_conocidos(texto: str, nombres: NombresConocidos) -> str:
+    """`texto` con cada nombre conocido reemplazado por su marca («<empresa>», «<obra>»,
+    «<usuario>»): el mismo reemplazo de la preparación del envío, para la capacidad B."""
+    return _sin_nombres(texto, nombres)
 
 
 def _destino_autorizado(d2: D2, *, fuera_del_equipo: bool, con_adjuntos: bool) -> bool:

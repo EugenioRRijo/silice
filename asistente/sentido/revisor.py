@@ -24,9 +24,10 @@ RNF-35).
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Final
@@ -51,6 +52,7 @@ from asistente.proveedores.base import (
     Tarifa,
     Turno,
     a_json,
+    fichas_de_entrada_cota,
 )
 from asistente.registro import CapacidadIA, RegistroIA
 from asistente.sentido.contrato import Aviso, PartidaVista, TipoSentido
@@ -172,6 +174,36 @@ def _huella(texto: str) -> str:
     return hashlib.sha256(texto.encode("utf-8")).hexdigest()
 
 
+#: Cuánto de un nombre de herramienta o de una clave del modelo se guarda (revisión de seguridad,
+#: H1), y cuántas claves.
+_ECO: Final = 40
+_CLAVES_GUARDADAS: Final = 10
+
+
+def _registrables(argumentos: Mapping[str, object], *, solo_huella: bool) -> dict[str, object]:
+    """Lo que se guarda en `ia_llamadas.argumentos` (H1, RNF-35): nunca un texto largo del modelo,
+    que podría repetir la vista. De un rechazo de esquema, solo las claves (cortadas) y la huella;
+    de lo demás, cada texto con `limpiar` a `TOPE_EVIDENCIA`, las listas a `MAXIMO_CELDAS` y las
+    claves a `_ECO`."""
+    claves = [limpiar(str(k), _ECO) for k in list(argumentos)[:_CLAVES_GUARDADAS]]
+    if solo_huella:
+        return {"claves": claves, "sha256": _huella(a_json(argumentos))}
+    return {
+        limpiar(str(k), _ECO): _recortado(v)
+        for k, v in list(argumentos.items())[:_CLAVES_GUARDADAS]
+    }
+
+
+def _recortado(valor: object) -> object:
+    if isinstance(valor, str):
+        return limpiar(valor, TOPE_EVIDENCIA)
+    if isinstance(valor, list):
+        return [_recortado(v) for v in valor[:MAXIMO_CELDAS] if not isinstance(v, (list, dict))]
+    if valor is None or isinstance(valor, (bool, int, float)):
+        return valor
+    return "<omitido>"
+
+
 @dataclass(slots=True)
 class _Revision:
     """El estado de UNA revisión: lo aceptado y las cuentas."""
@@ -198,7 +230,13 @@ class _Revision:
     ) -> None:
         if self.registro is not None and self.sesion is not None:
             self.registro.llamada(
-                self.sesion, turno, llamada.nombre, llamada.argumentos, resultado, motivo, respuesta
+                self.sesion,
+                turno,
+                llamada.nombre[:_ECO],
+                _registrables(llamada.argumentos, solo_huella=motivo == Causa.ESQUEMA.value),
+                resultado,
+                motivo,
+                respuesta,
             )
 
     def procesar(self, turno: int, llamada: LlamadaHerramienta) -> ResultadoHerramienta:
@@ -276,12 +314,16 @@ class RevisorIA:
     def revisar_con_detalle(self, partidas: Sequence[PartidaVista]) -> ResultadoRevision:
         vista = tuple(partidas)
         texto = mensaje_de_la_vista(vista)
+        mensajes = [Mensaje("usuario", texto=texto)]
+        if self._cota(mensajes) > self.topes.costo:
+            return ResultadoRevision(None, MotivoFin.TOPE_DE_COSTO, (), 0, 0, 0, 0)
         sesion = self._iniciar(texto)
         revision = _Revision(vista, self.topes, self.registro, sesion)
         try:
-            motivo, turnos = self._bucle(revision, [Mensaje("usuario", texto=texto)])
+            motivo, turnos = self._bucle(revision, mensajes)
         except BaseException:
-            self._cerrar(sesion, MotivoFin.ERROR_DE_PROVEEDOR)
+            with contextlib.suppress(Exception):  # no tapar la excepción original
+                self._cerrar(sesion, MotivoFin.ERROR_DE_PROVEEDOR)
             raise
         self._cerrar(sesion, motivo)
         return ResultadoRevision(
@@ -293,6 +335,11 @@ class RevisorIA:
             descartados=revision.descartados,
             turnos=turnos,
         )
+
+    def _cota(self, mensajes: Sequence[Mensaje]) -> Decimal:
+        """El costo máximo del primer turno, antes de enviarlo (H4; diseño de la corrida, §5)."""
+        fichas = fichas_de_entrada_cota(INSTRUCCIONES, mensajes, HERRAMIENTAS)
+        return self.tarifa.cota(fichas, self.topes.salida)
 
     def _iniciar(self, texto: str) -> int | None:
         if self.registro is None:
@@ -340,13 +387,14 @@ class RevisorIA:
                 turno = self.proveedor.turno(INSTRUCCIONES, mensajes, HERRAMIENTAS)
             except ErrorDeProveedor:
                 return MotivoFin.ERROR_DE_PROVEEDOR, orden - 1
-            revision.costo += self._registrar_turno(revision.sesion, orden, turno)
+            costo = self._registrar_turno(revision.sesion, orden, turno)
+            revision.costo += costo
             if turno.fin is FinTurno.LIMITE:
                 return MotivoFin.LIMITE_DE_SALIDA, orden
             if turno.fin is FinTurno.RECHAZO:
                 return MotivoFin.REHUSADO, orden
             resultados, terminado, con_rechazos = self._procesar(revision, orden, turno)
-            fin = self._fin(revision, terminado, con_rechazos, inicio, orden)
+            fin = self._fin(revision, terminado, con_rechazos, inicio, orden, costo)
             if fin is not None:
                 return fin, orden
             mensajes += [
@@ -365,7 +413,7 @@ class RevisorIA:
             if llamada.nombre == TERMINAR.nombre:
                 resultados.append(revision.terminar(orden, llamada))
                 terminado = True
-                continue
+                break  # lo que llega después de terminar no se procesa (H10)
             resultado = revision.procesar(orden, llamada)
             resultados.append(resultado)
             con_rechazos = con_rechazos or resultado.es_error
@@ -374,16 +422,24 @@ class RevisorIA:
         return resultados, terminado, con_rechazos
 
     def _fin(
-        self, revision: _Revision, terminado: bool, con_rechazos: bool, inicio: float, orden: int
+        self,
+        revision: _Revision,
+        terminado: bool,
+        con_rechazos: bool,
+        inicio: float,
+        orden: int,
+        ultimo: Decimal,
     ) -> MotivoFin | None:
-        """Por qué termina la revisión después del turno `orden`, o `None` si sigue."""
+        """Por qué termina la revisión después del turno `orden`, o `None` si sigue. El turno
+        siguiente se estima como el último (`ultimo`, H4): si con él se pasaría del tope, no se
+        pide."""
         if revision.seguidos >= self.topes.rechazos_seguidos:
             return MotivoFin.RECHAZOS_SEGUIDOS
         if terminado:
             return MotivoFin.TERMINAR
         if not con_rechazos:
             return MotivoFin.FIN_DEL_MODELO
-        if revision.costo >= self.topes.costo:
+        if revision.costo + ultimo > self.topes.costo:
             return MotivoFin.TOPE_DE_COSTO
         if self.reloj() - inicio >= self.topes.segundos:
             return MotivoFin.TOPE_DE_TIEMPO

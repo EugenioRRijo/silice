@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from decimal import Decimal
 from typing import Final
 
@@ -62,6 +62,7 @@ __all__ = [
     "entero_con_miles",
     "leer_banda",
     "precision_para",
+    "tapar_cifras",
     "texto_de_cifra",
 ]
 
@@ -197,6 +198,28 @@ def cifras_sueltas_en(texto: str) -> tuple[str, ...]:
     regla no lee («42.5 kg») tampoco: eso lo decide `cifras_ilegibles_en`.
     """
     return tuple(tramo for tramo, candidato in _recorrido(texto) if not candidato)
+
+
+def tapar_cifras(
+    texto: str, valores: Collection[Decimal], *, con_punto_decimal: bool, tapa: str
+) -> str:
+    """`texto` con `tapa` en lugar de cada cifra del rastreo cuyo valor está en `valores`.
+
+    Solo se tapa una cifra que no va pegada a una letra: «m3» o «Bs.250» quedan como están, porque
+    son una unidad o una abreviatura, no una cifra suelta. La lee `cifra_citada`, como `cifras_en`.
+    Lo usa la capacidad B para que ningún precio del libro llegue al modelo dentro de un texto.
+    """
+    partes: list[str] = []
+    desde = 0
+    for candidato in _CANDIDATO.finditer(texto):
+        antes = texto[candidato.start() - 1] if candidato.start() else ""
+        despues = texto[candidato.end()] if candidato.end() < len(texto) else ""
+        if antes.isalpha() or despues.isalpha() or antes == ".":
+            continue
+        if _lectura(candidato.group(), con_punto_decimal) in valores:
+            partes += [texto[desde : candidato.start()], tapa]
+            desde = candidato.end()
+    return "".join([*partes, texto[desde:]])
 
 
 def _recorrido(texto: str) -> Iterator[tuple[str, bool]]:

@@ -9,7 +9,8 @@ el primer rechazo gana:
    severidad): tipos, campos de más o de menos, evidencia de hasta `TOPE_EVIDENCIA` caracteres y de
    1 a `MAXIMO_CELDAS` celdas distintas (`esquema`); el tipo, uno de `TipoSentido`
    (`tipo_desconocido`); la evidencia, con al menos una letra o una cifra: vacía, de solo espacios
-   o de caracteres invisibles (U+200B, U+2060, U+00AD) no dice nada (`sin_evidencia`).
+   o de caracteres invisibles (U+200B, U+2060, U+00AD) no dice nada (`sin_evidencia`); y sin
+   caracteres de control ni de formato (`Cc`, `Cf`: un U+202E invierte lo que se lee; `esquema`).
 2. **Referencias.** La fila es una partida de la vista (`fila_inexistente`); cada celda es de esa
    partida: su descripción, su unidad, su rendimiento o la cantidad de uno de sus componentes
    (`celda_ajena`). Una `partida_duplicada` cita además la descripción de **otra** partida, su
@@ -28,6 +29,7 @@ resuelve quien revisa, que conoce los avisos ya aceptados.
 
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
@@ -76,6 +78,9 @@ PUNTO_DECIMAL_EN_SENTIDO: Final[bool] = True
 #: Cuánto de un texto del modelo (una celda, un tipo, un campo, una cifra ilegible) se repite en el
 #: motivo.
 _ECO: Final = 40
+#: Las categorías Unicode que una evidencia no puede traer (revisión de seguridad, H8): `Cc`
+#: (control: saltos de línea, tabuladores) y `Cf` (formato: U+200B, U+202E…).
+_CONTROL_Y_FORMATO: Final = frozenset({"Cc", "Cf"})
 
 
 class Causa(StrEnum):
@@ -159,6 +164,12 @@ def _esquema(argumentos: Mapping[str, object]) -> tuple[AvisarSentido, TipoSenti
         )
     if not any(c.isalnum() for c in datos.evidencia):
         return Rechazo(Causa.SIN_EVIDENCIA, "evidencia: no tiene ninguna letra ni cifra")
+    if any(unicodedata.category(c) in _CONTROL_Y_FORMATO for c in datos.evidencia):
+        return Rechazo(
+            Causa.ESQUEMA,
+            "evidencia: trae caracteres de control o invisibles (saltos de línea, tabuladores, "
+            "marcas de dirección); escríbala en una sola línea de texto",
+        )
     return datos, tipo
 
 
