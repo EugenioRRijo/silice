@@ -34,6 +34,7 @@ class TipoPropuesta(StrEnum):
     PARTIDA = "partida"
     SIN_PARTIDA = "sin_partida"
     OBSERVACION_PRECIO = "observacion_precio"
+    SENTIDO = "sentido"
 
 
 class EstadoPropuesta(StrEnum):
@@ -77,6 +78,8 @@ class Propuesta:
             )
         if self.tipo is TipoPropuesta.PARTIDA:
             return fila["codigo"]
+        if self.tipo is TipoPropuesta.SENTIDO:
+            return f"S:{fila['fila']}:{fila['tipo']}"
         return fila.get("id") or fila.get("necesidad", "")
 
 
@@ -124,13 +127,13 @@ def aplicar(
 ) -> Borrador:
     """El borrador con `propuestas` aplicadas, o `HojaInvalida` si la hoja no las construye.
 
-    No toca el `borrador` recibido (es inmutable). Las `SIN_PARTIDA` no cambian el borrador.
+    No toca el `borrador` recibido (es inmutable). Las `SIN_PARTIDA` y `SENTIDO` no lo cambian.
     """
     filas = filas_desde_espacio(borrador.espacio)
     propuestos: list[Recorrido] = []
     items = list(borrador.items_base)
     for propuesta in propuestas:
-        if propuesta.tipo is TipoPropuesta.SIN_PARTIDA:
+        if propuesta.tipo in (TipoPropuesta.SIN_PARTIDA, TipoPropuesta.SENTIDO):
             continue
         if propuesta.tipo is TipoPropuesta.PARTIDA:
             items.append(_item(propuesta, origen, catalogo))
