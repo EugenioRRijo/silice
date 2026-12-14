@@ -840,6 +840,14 @@ ni los archivos de la medición están entre los 72).
 | f (H3) | El 404 repetía el `propuesta_id` de la URL | `No hay esa propuesta en la lectura de cotización n.º N.` Prueba con un id hostil en aceptar y en rechazar |
 | g (H2) | La lectura no decía quién la pidió | `leer_cotizacion(…, pedida_por=…)` anota el usuario en el `pedido` JSON de `ia_sesiones` (`responsable_de(activa)`, `Nombre <login>` o el de la clave de API); sin migración. Sin usuario (la medición) el pedido no cambia. El GET no se filtra por usuario |
 
+Suite completa tras las correcciones (`uv run pytest -W error -n auto --dist loadfile`, 2026-12-13, en `c6aa3a9a`):
+`4 failed, 17820 passed in 3110.66s`. Las cuatro son:
+- la del congelado (esperada);
+- `test_aplicacion_cotizaciones.py::test_una_propuesta_que_no_existe_es_no_existe` (2 casos), que aún exigía el eco del
+  id en el mensaje: corregida en `45041f13` (la prueba ahora fija el mensaje sin eco);
+- `tests/integration/test_arranque_real.py::test_arranca_en_el_bucle_local_y_se_detiene`, de carga en paralelo: sola
+  pasa (`1 passed`).
+
 **Lo que la defensa de e no cubre** (residuos, a la vista del próximo revisor): el flujo de referencias cruzadas y los
 flujos de objetos (`/ObjStm`) que pdfminer decodifica al abrir el documento, antes de `vigilar_flujos`; los archivos
 de fuente incrustados; y el tiempo de interpretar muchas veces un mismo formulario. Las imágenes no cuentan a propósito
