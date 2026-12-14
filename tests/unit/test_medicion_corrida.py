@@ -206,6 +206,53 @@ def test_con_el_cerrojo_de_otra_corrida_enviar_se_niega_y_no_crea_nada(tmp_path:
     assert (carpeta / "corrida.lock").read_text(encoding="utf-8") == "otra corrida"  # no es suyo
 
 
+def test_con_el_cerrojo_de_otro_conductor_recoger_se_niega_y_no_toca_a_google(tmp_path: Path):
+    peticiones = _peticiones(2)
+    cliente = ClienteDeLotesDeMentira(estado_al_crear=EstadoDeTrabajo.CON_EXITO)
+    with _corrida(tmp_path, cliente) as primera:
+        primera.enviar(peticiones)  # un trabajo creado y sin recoger
+    carpeta = tmp_path / "corrida"
+    (carpeta / "corrida.lock").write_text("otro conductor", encoding="utf-8")
+    consultas_antes = dict(cliente.llamadas)
+
+    with pytest.raises(CorridaEnCurso), _corrida(tmp_path, cliente) as corrida:
+        corrida.recoger(peticiones)
+
+    assert dict(cliente.llamadas) == consultas_antes  # ni estado ni resultados
+    assert _grabaciones(tmp_path) == []
+    assert (carpeta / "corrida.lock").read_text(encoding="utf-8") == "otro conductor"
+
+
+def test_con_el_cerrojo_de_otro_conductor_correr_se_niega_antes_de_consultar_a_google(
+    tmp_path: Path,
+):
+    peticiones = _peticiones(2)
+    cliente = ClienteDeLotesDeMentira(estado_al_crear=EstadoDeTrabajo.CON_EXITO)
+    with _corrida(tmp_path, cliente) as primera:
+        primera.enviar(peticiones)  # un trabajo vivo en el diario: correr lo consultaría
+    (tmp_path / "corrida" / "corrida.lock").write_text("otro conductor", encoding="utf-8")
+    consultas_antes = dict(cliente.llamadas)
+
+    with pytest.raises(CorridaEnCurso), _corrida(tmp_path, cliente) as corrida:
+        corrida.correr(peticiones)
+
+    assert dict(cliente.llamadas) == consultas_antes
+    assert _grabaciones(tmp_path) == []
+
+
+def test_recoger_y_correr_toman_el_cerrojo_al_entrar_y_se_sueltan_al_salir(tmp_path: Path):
+    lock = tmp_path / "corrida" / "corrida.lock"
+    cliente = ClienteDeLotesDeMentira()
+    with _corrida(tmp_path, cliente) as corrida:
+        corrida.recoger(_peticiones(1))  # no hay nada que recoger, pero ya es el conductor
+        assert lock.exists()
+    assert not lock.exists()
+    with _corrida(tmp_path, cliente) as otra:
+        otra.correr(_peticiones(1))
+        assert lock.exists()
+    assert not lock.exists()
+
+
 def test_el_cerrojo_se_toma_al_enviar_y_se_suelta_al_terminar_la_corrida(tmp_path: Path):
     lock = tmp_path / "corrida" / "corrida.lock"
     cliente = ClienteDeLotesDeMentira()
