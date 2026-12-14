@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "grabacion.schema.json",
+  "title": "Una grabacion de la corrida con la API del modelo (diseno de la corrida, §4)",
+  "description": "Una linea de grabaciones.jsonl: la respuesta de UNA peticion, tal como llego, o su falla tecnica. Toda grabacion, real o de mentira, cumple este contrato.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["clave", "r", "uso", "tarifa", "clave_de_google"],
+  "properties": {
+    "clave": {
+      "description": "SHA-256 del cuerpo exacto enviado, mas el indice de la repeticion r.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "r": {
+      "description": "La repeticion, de 1 a k.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "respuesta_cruda": {
+      "description": "La respuesta del modelo, tal como llega. Exactamente una de respuesta_cruda y falla_tecnica.",
+      "type": "object"
+    },
+    "falla_tecnica": {
+      "description": "Por que no hubo respuesta (sin conexion, 429, 5xx...). La clave queda pendiente para la ronda siguiente.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "uso": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entrada", "salida", "cache_lectura", "cache_escritura"],
+      "properties": {
+        "entrada": {"type": "integer", "minimum": 0},
+        "salida": {"type": "integer", "minimum": 0},
+        "cache_lectura": {"type": "integer", "minimum": 0},
+        "cache_escritura": {"type": "integer", "minimum": 0}
+      }
+    },
+    "tarifa": {
+      "description": "El identificador de la tarifa que aplico el cliente que la envio (asistente/precios_ia.json).",
+      "type": "string",
+      "minLength": 1
+    },
+    "clave_de_google": {
+      "description": "La clave del proyecto de Google con que se envio: solo la del proyecto con facturacion suma a lo gastado.",
+      "enum": ["tesis-gemini-gratis", "tesis-gemini-lotes"]
+    }
+  },
+  "oneOf": [
+    {"required": ["respuesta_cruda"], "not": {"required": ["falla_tecnica"]}},
+    {"required": ["falla_tecnica"], "not": {"required": ["respuesta_cruda"]}}
+  ]
+}

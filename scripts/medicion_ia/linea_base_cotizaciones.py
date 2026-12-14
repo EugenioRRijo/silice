@@ -54,6 +54,7 @@ __all__ = [
     "MOTIVO_NO_LEE",
     "Extraccion",
     "ExtractorPorReglas",
+    "aciertos_por_linea",
     "exactitud_por_campo",
     "extraer_por_reglas",
     "lineas_sobrantes",
@@ -414,14 +415,23 @@ def exactitud_por_campo(
     sobrante no suma al total (se cuenta con `lineas_sobrantes`). Los precios y las tasas se
     comparan como cifras leídas con `cifra_escrita` («1.250,00» = «1250»; «1,250.00» no se lee);
     el insumo, la unidad, la moneda y el proveedor, normalizados; lo demás, igual."""
-    parejas = _emparejar(propuestas, verdad)
+    lineas = aciertos_por_linea(propuestas, verdad)
     return {
-        campo: (
-            sum(1 for v, p in parejas if p is not None and _acierta(campo, p.get(campo), v[campo])),
-            len(parejas),
-        )
+        campo: (sum(1 for linea in lineas if linea is not None and linea[campo]), len(lineas))
         for campo in CAMPOS
     }
+
+
+def aciertos_por_linea(
+    propuestas: Sequence[Mapping], verdad: Sequence[Mapping]
+) -> list[dict[str, bool] | None]:
+    """Por cada línea de la verdad, en su orden: `None` si ninguna propuesta se le empareja; si
+    no, qué campos acertó. Es la base de `exactitud_por_campo` y de la estabilidad pass^k, que
+    necesita saber QUÉ línea acertó en cada corrida."""
+    return [
+        None if p is None else {campo: _acierta(campo, p.get(campo), v[campo]) for campo in CAMPOS}
+        for v, p in _emparejar(propuestas, verdad)
+    ]
 
 
 def lineas_sobrantes(propuestas: Sequence[Mapping], verdad: Sequence[Mapping]) -> int:
