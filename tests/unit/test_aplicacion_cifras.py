@@ -27,6 +27,7 @@ from aplicacion.cifras import (
     cifra_citada,
     cifra_escrita,
     cifras_en,
+    cifras_ilegibles_en,
     decimal_de_maquina,
     texto_de_cifra,
 )
@@ -145,8 +146,25 @@ def test_decimal_de_maquina_lee_el_punto_exacto(texto, esperado):
 
 @pytest.mark.parametrize(
     "texto",
-    ["", "  ", "1e3", "1E-7", "1_000", "+5", "1,5", "1.234,5", ".5", "5.", "NaN",
-     "Infinity", "-Infinity", "١٢", "１２", "1 000", "--1"],
+    [
+        "",
+        "  ",
+        "1e3",
+        "1E-7",
+        "1_000",
+        "+5",
+        "1,5",
+        "1.234,5",
+        ".5",
+        "5.",
+        "NaN",
+        "Infinity",
+        "-Infinity",
+        "١٢",
+        "１２",
+        "1 000",
+        "--1",
+    ],
 )
 def test_decimal_de_maquina_rechaza_lo_que_no_es_el_contrato(texto):
     with pytest.raises(CifraInvalida, match="punto"):
@@ -293,3 +311,54 @@ def test_escribir_miles_es_una_sola_regla():
     ]
     for modulo in (consulta, plan_rendimientos):
         assert ":,}" not in inspect.getsource(modulo), modulo.__name__
+
+
+# --- cifras_ilegibles_en: lo que parece cifra y la regla no lee (capacidad B, revisión de T3) -----
+
+
+@pytest.mark.parametrize(
+    ("texto", "con_punto", "esperado"),
+    [
+        ("rinde 1,234 m3", True, ()),
+        ("rinde 7.5", True, ()),
+        ("rinde 7.5", False, ("7.5",)),
+        ("pintura en m² y m³", True, ()),  # superíndices: no son cifras decimales (Nd)
+        ("rinde \uff11\uff12", True, ("\uff11", "\uff12")),  # ancho completo
+        ("rinde \u0661\u0662", True, ("\u0661", "\u0662")),  # arábigo-índicas
+        ("rinde ,5", True, ("5",)),
+        ("rinde .5", True, ("5",)),
+        ("rinde 1..5", True, ("1..5",)),
+        ("rinde 12,5,3", True, ("12,5,3",)),
+        ("rinde 1.2.3", True, ("1.2.3",)),
+        ("rinde 25.000.5", True, ("25.000.5",)),
+        ("rinde 1,234 y deberia ser 1.2345,6", True, ("1.2345,6",)),
+        ("USD \uff1110,22", True, ("\uff11",)),  # el tramo ASCII se lee; el dígito ancho queda
+    ],
+    ids=[
+        "legible",
+        "punto-con-la-via",
+        "punto-sin-la-via",
+        "superindices",
+        "ancho-completo",
+        "arabigas",
+        "coma-inicial",
+        "punto-inicial",
+        "dos-puntos",
+        "dos-comas",
+        "dos-puntos-de-miles-mal",
+        "miles-y-punto",
+        "miles-y-coma-mal",
+        "mezcla-ancho-y-ascii",
+    ],
+)
+def test_cifras_ilegibles_en_da_los_candidatos_descartados_y_los_digitos_sueltos(
+    texto, con_punto, esperado
+):
+    assert cifras_ilegibles_en(texto, con_punto_decimal=con_punto) == esperado
+
+
+def test_cifras_ilegibles_en_y_cifras_en_se_reparten_el_texto():
+    """Lo que `cifras_en` lee no sale como ilegible, y al revés: un solo rastreo."""
+    texto = "12 sacos, 1..5 kg y 7,5 m"
+    assert cifras_en(texto, con_punto_decimal=True) == (Decimal("12"), Decimal("7.5"))
+    assert cifras_ilegibles_en(texto, con_punto_decimal=True) == ("1..5",)

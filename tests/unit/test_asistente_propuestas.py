@@ -239,3 +239,17 @@ def test_aplicar_un_aviso_de_sentido_deja_el_borrador_igual():
     assert aplicar(con_filas, [_aviso()], ORIGEN, catalogo()) == con_filas
     mezcla = [_aviso("P0"), *_pendientes().propuestas, _aviso()]
     assert aplicar(vacio, mezcla, ORIGEN, catalogo()) == con_filas
+
+
+def test_aplicar_una_observacion_de_precio_deja_el_borrador_igual():
+    """Hallazgo de la revisión de B: una `OBSERVACION_PRECIO` de A tampoco entra a la hoja; antes
+    `aplicar` la buscaba en `TABLA_DE` y fallaba con `KeyError`."""
+    observacion = Propuesta(
+        id="P8",
+        tipo=TipoPropuesta.OBSERVACION_PRECIO,
+        filas=({"insumo": "Cemento gris (ficticio)", "precio": "10,22", "moneda": "USD"},),
+    )
+    vacio = Borrador(fecha=FECHA)
+    assert aplicar(vacio, [observacion], ORIGEN, catalogo()) == vacio
+    con_filas = aplicar(vacio, _pendientes().propuestas, ORIGEN, catalogo())
+    assert aplicar(con_filas, [observacion], ORIGEN, catalogo()) == con_filas
