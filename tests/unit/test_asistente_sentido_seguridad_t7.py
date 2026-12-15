@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
+from datetime import datetime
 from decimal import Decimal
 
 import pytest
+from sqlalchemy import create_engine
 
 from adapters.hoja_empresa.lector import leer_libro
 from asistente.cotizaciones.envio import NombresConocidos
@@ -21,13 +23,16 @@ from asistente.orquestador import MotivoFin
 from asistente.privacidad import contiene_secreto
 from asistente.proveedores.base import FinTurno, LlamadaHerramienta, Tarifa, Turno, Uso, a_json
 from asistente.proveedores.guionado import ProveedorGuionado
+from asistente.registro import RegistroIA, crear_esquema_ia
 from asistente.sentido.revisor import (
     LLAMADAS_POR_TURNO,
     TEXTO_DE_RESULTADOS,
     RevisorIA,
     TopesDeRevision,
     mensaje_de_la_vista,
+    quien_anotado,
 )
+from asistente.sentido.servicio import AvisoInexistente, decidir_aviso
 from asistente.sentido.vista import LibroConSecreto, _normal, vista_saneada
 from scripts.medicion_ia.sentido_ia import TEXTO_DE_RECHAZOS
 from tests.fixtures.asistente_sentido import VISTA
@@ -41,6 +46,7 @@ from tests.fixtures.libros_empresa import (
 )
 
 SIEMBRA = Siembra()
+AHORA = datetime(2026, 12, 14, 9, 0)
 
 
 def _enviado(descripcion: str | None = None, *, siembra: Siembra | None = None) -> str:
@@ -230,3 +236,81 @@ def test_h20_los_resultados_del_turno_2_caben_en_la_cota_de_la_medicion() -> Non
         ]  # fmt: skip
     )
     assert len(enviado.encode("utf-8")) <= TEXTO_DE_RESULTADOS == TEXTO_DE_RECHAZOS
+
+
+# --- ajustes del 2026-12-14: H13 ampliada y H19 sin suplantación ----------------------------------
+
+
+@pytest.mark.parametrize(
+    "descripcion",
+    [
+        "Friso total 4.358",
+        "Friso total 4 358",
+        "Friso total 4\u00a0358",
+        "Friso total 4\u202f358",
+        "Friso total 4'358",
+        "Friso total 4_358",
+        "Friso total 1,738",
+        "Friso total 5.056",
+    ],
+)
+def test_h13_ampliada_un_entero_con_separador_de_miles_que_es_precio_se_tapa(descripcion) -> None:
+    """Ampliación de H13 del 2026-12-14: un entero escrito con separador de miles no es una medida;
+    si es un precio del libro (o su redondeo), se tapa aunque no vaya junto a una moneda."""
+    texto = _descripcion(_enviado(descripcion))
+    assert texto == "Friso total <cifra>", texto
+
+
+def test_h13_un_entero_sin_separador_y_sin_moneda_sigue_igual() -> None:
+    assert _descripcion(_enviado("Friso de 4358 unidades")) == "Friso de 4358 unidades"
+
+
+def test_h19_quien_pidio_se_anota_sin_que_dos_nombres_distintos_coincidan() -> None:
+    assert quien_anotado("A;B <v>") != quien_anotado("A,B <v>")
+    assert quien_anotado("x; pedida_por=Ana <ana>") != quien_anotado("Ana <ana>")
+    assert ";" not in quien_anotado("x; pedida_por=Ana <ana>")
+
+
+def _revision_pedida_por(conexion, quien: str) -> int:
+    p = VISTA[0]
+    aviso = {"fila": p.fila, "tipo": "componente_faltante", "evidencia": "falta algo",
+             "celdas": [p.celdas["descripcion"]]}  # fmt: skip
+    turno = Turno(
+        "",
+        (
+            LlamadaHerramienta("c1", "avisar_sentido", aviso),
+            LlamadaHerramienta("c2", "terminar_revision", {}),
+        ),
+        FinTurno.HERRAMIENTAS,
+    )
+    revisor = RevisorIA(
+        ProveedorGuionado([turno]),
+        Tarifa(Decimal(0), Decimal(0)),
+        registro=RegistroIA(conexion),
+        pedida_por=quien,
+    )
+    sesion = revisor.revisar_con_detalle(VISTA).sesion
+    assert sesion is not None
+    return sesion
+
+
+@pytest.mark.parametrize(
+    ("pidio", "decide"),
+    [
+        ("x; pedida_por=Ana <ana>", "Ana <ana>"),
+        ("A;B <v>", "A,B <v>"),
+        ("Ana <ana>", "Ana <ana>; pedida_por=Ana <ana>"),
+    ],
+    ids=["nombre-con-campo-inyectado", "punto-y-coma-por-coma", "quien-decide-inyecta"],
+)
+def test_h19_un_nombre_con_punto_y_coma_o_pedida_por_no_suplanta_a_otro(pidio, decide) -> None:
+    motor = create_engine("sqlite://")
+    crear_esquema_ia(motor)
+    try:
+        with motor.connect() as conexion:
+            sesion = _revision_pedida_por(conexion, pidio)
+            with pytest.raises(AvisoInexistente):
+                decidir_aviso(conexion, sesion, "P1", "aceptada", decide, lambda: AHORA)
+            decidir_aviso(conexion, sesion, "P1", "aceptada", pidio, lambda: AHORA)
+    finally:
+        motor.dispose()
