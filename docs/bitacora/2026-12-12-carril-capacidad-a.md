@@ -1739,3 +1739,21 @@ Rama `feature/capacidad-b-t7-t9`. Seguridad: rojo `b40de54f` y verde `346c95bd`.
 - El «codigo: StopIteration» de `ataque_vista2.py` es del generador de libros: H22 se prueba cambiando el código en el
   libro ya leído.
 - `ataque_rechazos.py` falla al leer el turno 2 porque ya no se pide (`tope_de_llamadas`).
+
+**Ajustes del 2026-12-14 (después de la tercera pasada).** Rojo `13f3673e`, verde `d8336018`.
+- **Ampliación de H13.** Un entero escrito con separador de miles (punto, coma anglosajona, espacio, NBSP, U+202F,
+  apóstrofo o guion bajo) no es una medida como «15 cm». Si es un precio del libro o uno de sus redondeos, se tapa
+  aunque no vaya junto a una moneda («Friso total 4.358», «5.056», «4 358»). `_normal` escribe ahora los miles
+  separados con punto («4 358» queda «4.358»), para que el separador se siga viendo al tapar. Un entero sin separador
+  sigue la regla H13: solo junto a una moneda («Friso de 4358 unidades» queda).
+- **Ratificado por el orquestador:** «14,49c/u», una cifra con decimales que es precio, se tapa aunque vaya pegada a
+  letras. «USD 14 ,49» se queda como está.
+- **H19, sin suplantación.** El esquema de antes reemplazaba «;» por «,» y «=» por «:».
+  - **Lo que no se podía:** inyectar un campo. Un nombre «x; pedida_por=Ana <ana>» quedaba como un solo campo, no
+    suplantaba a Ana, y la prueba lo confirma.
+  - **El fallo:** el reemplazo no era inyectivo. «A;B <v>» y «A,B <v>» quedaban iguales. Para explotarlo, dos
+    cuentas tendrían que compartir el login, que es único, pero se corrige igual.
+  - **La corrección:** `quien_anotado` escapa ahora por ciento (`urllib.parse.quote(quien, safe="")`). Es inyectivo,
+    no deja «;», «=» ni blancos, y no corta el nombre (antes `limpiar` lo cortaba a 80).
+  - No hace falta columna ni migración: el campo sigue dentro de `ia_sesiones.pedido`.
+  - Las pruebas cubren un nombre con «; pedida_por=…» al pedir y al decidir, y el par «A;B» / «A,B».
