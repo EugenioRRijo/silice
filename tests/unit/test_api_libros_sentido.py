@@ -413,7 +413,8 @@ def test_h19_la_sesion_anota_quien_pidio_la_revision(libro) -> None:
     sesion, _ = _revisado_por("ana", libro)
     with sesion_de_instalacion() as s:
         pedido = s.execute(select(ia_sesiones.c.pedido).where(ia_sesiones.c.id == sesion)).one()
-    assert "pedida_por=" in pedido.pedido and "<ana>" in pedido.pedido
+    # escapado por ciento (H19): «Ana <ana>» queda «...%3Cana%3E», sin «;» ni «=» que se inyecten
+    assert "pedida_por=" in pedido.pedido and "%3Cana%3E" in pedido.pedido
 
 
 def test_h19_decide_quien_pidio_o_quien_revisa_y_nadie_mas(http, libro) -> None:

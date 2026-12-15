@@ -32,6 +32,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Final
+from urllib.parse import quote
 
 from asistente.orquestador import MotivoFin
 from asistente.privacidad import (
@@ -214,9 +215,10 @@ def fichas_de_entrada(mensajes: Sequence[Mensaje], anterior: Turno | None = None
 
 
 def quien_anotado(quien: str) -> str:
-    """Cómo queda `quien` en el pedido de la sesión: sin «;» ni «=», que separan sus campos (H19).
-    La misma regla la usa `servicio.decidir_aviso` para compararlo."""
-    return limpiar(quien.replace(";", ",").replace("=", ":"))
+    """Cómo queda `quien` en el pedido de la sesión (H19): escapado por ciento (`quote`, sin nada
+    seguro), así que no trae «;», «=» ni blancos que separen campos y dos nombres distintos nunca
+    quedan iguales («A;B» y «A,B»). La misma regla la usa `servicio.decidir_aviso` para comparar."""
+    return quote(quien, safe="")
 
 
 def _huella(texto: str) -> str:

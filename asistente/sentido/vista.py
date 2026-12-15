@@ -146,7 +146,8 @@ _INVISIBLES: Final = frozenset(
     | set(range(0xE0100, 0xE01F0))
 )
 #: Unos miles separados por un blanco, un apóstrofo o un guion bajo, ya en NFKC (NBSP y U+202F
-#: son un espacio): «4 358,21», «4'358,21», «4_358,21» (H16).
+#: son un espacio): «4 358,21», «4'358,21», «4_358,21» (H16). Se escriben con punto, la regla de
+#: la casa («4.358,21»), para que el separador se siga viendo (ampliación de H13).
 _MILES_SEPARADOS: Final = re.compile(r"(?<=\d)[ '_](?=\d{3}(?!\d))")
 
 
@@ -162,7 +163,7 @@ def _normal(texto: str) -> str:
     ascii_ = "".join(
         str(unicodedata.decimal(c)) if c.isdecimal() and not c.isascii() else c for c in nfkc
     )
-    return _MILES_SEPARADOS.sub("", ascii_)
+    return _MILES_SEPARADOS.sub(".", ascii_)
 
 
 # --- los nombres sobre un esqueleto (H15) -------------------------------------------------------
@@ -256,9 +257,10 @@ def _tapa_de_precio(precios: frozenset[Decimal]) -> Callable[[str, Decimal, str,
         previa, siguiente = _PALABRA_ANTES.search(antes), _PALABRA_DESPUES.match(despues)
         if any(m is not None and _es_moneda(m.group(1)) for m in (previa, siguiente)):
             return True
-        # Una cifra con decimales se tapa aunque vaya pegada («14,49c/u»); un entero solo junto a
-        # una moneda (H13): «15 cm», «4 pulgadas» y la unidad «m3» quedan.
-        return "," in candidato or valor != valor.to_integral_value()
+        # Una cifra con decimales se tapa aunque vaya pegada («14,49c/u»), y un entero escrito con
+        # separador de miles también («4.358», «1,738»; ampliación de H13 del 2026-12-14). Un entero
+        # sin separador, solo junto a una moneda (H13): «15 cm», «4 pulgadas» y «m3» quedan.
+        return "," in candidato or "." in candidato or valor != valor.to_integral_value()
 
     return debe_tapar
 
