@@ -3,7 +3,8 @@
 Contrato (todas con `ACCESO_LIBROS`, la misma puerta de `/v1/libros`; `Cache-Control: no-store`):
 
 - `GET /v1/libros/sentido/disponible` → `{disponible, motivo, envia_fuera_del_equipo,
-  permiso_empresa}`. Sin inyección la instalación no tiene revisora (T10 la une a la fábrica).
+  permiso_empresa}`. Sin inyección, la revisora es la de la instalación (T10: la fábrica); con el
+  asistente apagado de fábrica, no está disponible y lo dice.
 - `POST /v1/libros/sentido/vista-previa` (multipart `libro`) → `{destino, texto, partidas,
   costo_estimado}`: exactamente lo que se enviaría; el proveedor no recibe nada.
 - `POST /v1/libros/sentido` (multipart `libro`) → 201 la revisión; 409 sin disponibilidad; 422 por
@@ -152,12 +153,16 @@ def _subir(http: TestClient, ruta: str, datos: bytes):
 # --- disponible ----------------------------------------------------------------------------------
 
 
-def test_sin_revisora_no_esta_disponible_y_lo_dice_en_lenguaje_llano(http) -> None:
+def test_sin_inyeccion_la_revisora_es_la_de_la_instalacion_y_apagada_no_esta_disponible(
+    http,
+) -> None:
+    """T10: `revisora_de_la_instalacion` ya no dice «no conectada»: lee la instalación (aquí sin
+    `ia_config.json`, el asistente apagado de fábrica) y no toca la clave."""
     r = http.get(f"{RUTA}/disponible")
     assert r.status_code == 200, r.text
     assert r.json() == {
         "disponible": False,
-        "motivo": NO_CONECTADA,
+        "motivo": APAGADO,
         "envia_fuera_del_equipo": None,
         "permiso_empresa": False,
     }
@@ -235,6 +240,7 @@ def test_una_revision_devuelve_sus_avisos_con_la_celda_citada_y_deja_la_marca(ht
             "tipo": "componente_faltante",
             "tipo_texto": "Componente faltante",
             "fila": primera.fila,
+            "hoja": "PRESUPUESTO",
             "evidencia": "le falta un insumo",
             "celdas": [{"ref": primera.celdas["descripcion"], "contenido": primera.descripcion}],
             "estado": "pendiente",
@@ -243,6 +249,24 @@ def test_una_revision_devuelve_sus_avisos_con_la_celda_citada_y_deja_la_marca(ht
     with sesion_de_instalacion() as s:
         sesion = s.execute(select(ia_sesiones)).one()
     assert (sesion.id, sesion.capacidad) == (datos["sesion"], "sentido")
+
+
+def test_la_hoja_del_aviso_es_la_de_su_fila_aunque_solo_cite_una_celda_de_su_apu(
+    http, libro
+) -> None:
+    """D8 de la ficha: «Fila N» es la del presupuesto. La hoja sale de la partida, no de la celda
+    citada (el rendimiento vive en la hoja del APU)."""
+    primera = _vista(libro)[0]
+    assert primera.hoja is not None and not primera.celdas["rendimiento"].startswith("PRESUPUESTO!")
+    aviso = {
+        "fila": primera.fila,
+        "tipo": "rendimiento_fuera_de_rango",
+        "evidencia": "rendimiento poco creible",
+        "celdas": [primera.celdas["rendimiento"]],
+    }
+    _con([_turno(("avisar_sentido", aviso), TERMINAR)])
+    (dado,) = _subir(http, RUTA, libro).json()["avisos"]
+    assert (dado["fila"], dado["hoja"]) == (primera.fila, "PRESUPUESTO")
 
 
 def test_un_error_del_proveedor_devuelve_lo_que_alcanzo_a_llegar(http, libro) -> None:
