@@ -80,6 +80,7 @@ __all__ = [
     "RevisorIA",
     "TopesDeRevision",
     "fichas_de_entrada",
+    "historial_de_correccion",
     "mensaje_de_la_vista",
     "quien_anotado",
 ]
@@ -447,39 +448,14 @@ class RevisorIA:
                 return MotivoFin.LIMITE_DE_SALIDA, orden
             if turno.fin is FinTurno.RECHAZO:
                 return MotivoFin.REHUSADO, orden
-            resultados, terminado, con_rechazos = self._procesar(revision, orden, turno)
+            resultados, terminado, con_rechazos = _procesar(revision, orden, turno)
             fin = self._fin(revision, terminado, con_rechazos, inicio, orden)
             if fin is not None:
                 return fin, orden
-            mensajes += [
-                Mensaje("asistente", texto=turno.texto, llamadas=turno.llamadas, crudo=turno.crudo),
-                Mensaje("usuario", resultados=tuple(resultados)),
-            ]
+            mensajes += _historial(turno, resultados)
             if revision.costo + self._cota(mensajes, turno) > self.topes.costo:
                 return MotivoFin.TOPE_DE_COSTO, orden
         return MotivoFin.TOPE_DE_TURNOS, self.topes.turnos  # pragma: no cover (turnos >= 1)
-
-    def _procesar(
-        self, revision: _Revision, orden: int, turno: Turno
-    ) -> tuple[list[ResultadoHerramienta], bool, bool]:
-        """(los resultados para el modelo, si terminó, si hubo rechazos)."""
-        resultados: list[ResultadoHerramienta] = []
-        terminado = con_rechazos = False
-        revision.excedido = len(turno.llamadas) > LLAMADAS_POR_TURNO or any(
-            len(llamada.id) > ID_MAXIMO for llamada in turno.llamadas
-        )
-        for llamada in turno.llamadas[:LLAMADAS_POR_TURNO]:
-            if llamada.nombre == TERMINAR.nombre:
-                resultados.append(revision.terminar(orden, llamada))
-                terminado = True
-                break  # lo que llega después de terminar no se procesa (H10)
-            procesado = revision.procesar(orden, llamada)
-            resultado = replace(procesado, contenido=procesado.contenido[:CONTENIDO_MAXIMO])
-            resultados.append(resultado)
-            con_rechazos = con_rechazos or resultado.es_error
-            if revision.seguidos >= self.topes.rechazos_seguidos:
-                break
-        return resultados, terminado, con_rechazos
 
     def _fin(
         self,
@@ -504,3 +480,49 @@ class RevisorIA:
         if orden >= self.topes.turnos:
             return MotivoFin.TOPE_DE_TURNOS
         return None
+
+
+def _procesar(
+    revision: _Revision, orden: int, turno: Turno
+) -> tuple[list[ResultadoHerramienta], bool, bool]:
+    """Las llamadas de un turno: (los resultados para el modelo, si terminó, si hubo rechazos)."""
+    resultados: list[ResultadoHerramienta] = []
+    terminado = con_rechazos = False
+    revision.excedido = len(turno.llamadas) > LLAMADAS_POR_TURNO or any(
+        len(llamada.id) > ID_MAXIMO for llamada in turno.llamadas
+    )
+    for llamada in turno.llamadas[:LLAMADAS_POR_TURNO]:
+        if llamada.nombre == TERMINAR.nombre:
+            resultados.append(revision.terminar(orden, llamada))
+            terminado = True
+            break  # lo que llega después de terminar no se procesa (H10)
+        procesado = revision.procesar(orden, llamada)
+        resultado = replace(procesado, contenido=procesado.contenido[:CONTENIDO_MAXIMO])
+        resultados.append(resultado)
+        con_rechazos = con_rechazos or resultado.es_error
+        if revision.seguidos >= revision.topes.rechazos_seguidos:
+            break
+    return resultados, terminado, con_rechazos
+
+
+def _historial(turno: Turno, resultados: Sequence[ResultadoHerramienta]) -> tuple[Mensaje, Mensaje]:
+    """Lo que el turno de corrección agrega al historial: el turno del modelo tal como llegó y los
+    resultados de sus llamadas."""
+    return (
+        Mensaje("asistente", texto=turno.texto, llamadas=turno.llamadas, crudo=turno.crudo),
+        Mensaje("usuario", resultados=tuple(resultados)),
+    )
+
+
+def historial_de_correccion(
+    vista: Sequence[PartidaVista],
+    turno: Turno,
+    topes: TopesDeRevision = TopesDeRevision(),  # noqa: B008 (inmutable)
+) -> tuple[Mensaje, Mensaje]:
+    """Lo que el revisor agrega al historial después del turno 1 `turno` sobre `vista`, sin
+    registro: la misma regla del bucle (T10 de B). La usa la guarda de Gemini con D2 = «No» para
+    rehacer el turno 2 de un caso construido y comparar: los resultados salen del validador, no de
+    quien arma la petición."""
+    revision = _Revision(tuple(vista), topes, None, None)
+    resultados, _, _ = _procesar(revision, 1, turno)
+    return _historial(turno, resultados)

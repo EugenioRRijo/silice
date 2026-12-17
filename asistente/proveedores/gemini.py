@@ -17,10 +17,18 @@ dice cada una están en la bitácora del carril, sección «T12»):
 - `peticion_gemini` y `turno_de_respuesta`, puras: lo que se mide es lo que el producto envía. La
   petición es `{"modelo", "cuerpo"}`: el cuerpo exacto de `generateContent` y el modelo, que viaja
   en el URL pero entra en la clave (§4).
+- **La revisión de sentido (B, T10)** lleva dos herramientas, y la salida estructurada de Gemini es
+  una sola: con varias herramientas, `peticion_gemini` usa las llamadas a funciones de Gemini
+  (`tools.functionDeclarations`, modo `ANY`) y `turno_de_llamadas` lee cada `functionCall`. El
+  turno 2 lleva el turno del modelo tal como llegó (`crudo`, con su `thoughtSignature`) y una
+  `functionResponse` por llamada, en su orden: lo que agrega el `RevisorIA`
+  (`historial_de_correccion`). [verificar en el peldaño 1: `parametersJsonSchema` con los `$defs`
+  de Pydantic, `functionCall.id` y que la firma se reenvía en la misma parte.]
 - `ProveedorGemini`, el adaptador (`ProveedorIA`). Su `turno` **nunca reintenta** (RNF-32: un 503
   deja la lectura `fallida`) y, mientras D2 sea «No», **rechaza todo mensaje sin la marca de caso
   construido** (`MensajeDeCaso`): una cotización de la empresa no sale aunque alguien lo llame
-  directamente (§3.13 de A).
+  directamente (§3.13 de A). La revisión de sentido solo sale atada a un caso construido
+  (`ProveedorGemini(..., sentido=...)`), con todo su cuerpo rehecho y comparado.
 - `TransporteHTTP`, el único que conoce la clave; no sigue redirecciones (urllib copiaría la
   cabecera con la clave a otro anfitrión).
 - `ClienteUnoPorUno`, el único cliente de la corrida: la clave de la tesis es solo de la capa
@@ -48,7 +56,13 @@ from typing import IO, Any, Final, Protocol
 from urllib.parse import quote
 
 from asistente.cotizaciones import envio
-from asistente.cotizaciones.casos_construidos import es_mensaje_de_caso, es_peticion_de_caso
+from asistente.cotizaciones.casos_construidos import (
+    SentidoDeCaso,
+    es_mensaje_de_caso,
+    es_peticion_de_caso,
+    es_peticion_de_sentido,
+    es_sentido_de_caso,
+)
 from asistente.cotizaciones.servicio import HERRAMIENTA_DE_LECTURA, INSTRUCCIONES, TOPES
 from asistente.jsonl import anexar_linea, lineas_del_archivo
 from asistente.proveedores.base import (
@@ -58,6 +72,7 @@ from asistente.proveedores.base import (
     FinTurno,
     LlamadaHerramienta,
     Mensaje,
+    ResultadoHerramienta,
     Turno,
     Uso,
     a_json,
@@ -68,6 +83,9 @@ from asistente.proveedores.trabajos import (
     ResultadoDeLinea,
     TrabajoListado,
 )
+from asistente.sentido.revisor import HERRAMIENTAS as HERRAMIENTAS_DE_SENTIDO
+from asistente.sentido.revisor import INSTRUCCIONES as INSTRUCCIONES_DE_SENTIDO
+from asistente.sentido.revisor import TopesDeRevision, historial_de_correccion
 from seguridad import formatos_de_clave
 
 __all__ = [
@@ -86,6 +104,7 @@ __all__ = [
     "TransporteHTTP",
     "abrir_sin_redirecciones",
     "peticion_gemini",
+    "turno_de_llamadas",
     "turno_de_respuesta",
     "uso_de_respuesta",
 ]
@@ -99,6 +118,8 @@ RAZONAMIENTO: Final = "LOW"
 #: futura dará error con ella. El peldaño 1 confirma que Hydrogen la acepta; si no, se quita del
 #: cuerpo (cambia todas las claves, y por eso se decide ahí, antes de congelar).
 TEMPERATURA: Final = 1.0
+#: El máximo de salida de una petición con funciones: el de la revisión de sentido (RNF-34).
+SALIDA_CON_FUNCIONES: Final = TopesDeRevision().salida
 URL_BASE: Final = "https://generativelanguage.googleapis.com/v1beta"
 #: Los límites de la capa gratuita para Hydrogen en AI Studio (los que ve Eugenio con su clave,
 #: 2026-12-12): 5 peticiones y 250.000 fichas de entrada por minuto, y 20 peticiones por día. La
@@ -162,8 +183,8 @@ def _contenido(mensaje: Mensaje) -> dict[str, Any]:
     """El turno de la persona: los adjuntos primero (como recomienda Google) y después el texto."""
     if mensaje.rol != "usuario" or mensaje.llamadas or mensaje.resultados:
         raise ValueError(
-            "peticion_gemini arma solo el turno de la persona (texto y adjuntos); el turno 2 de B "
-            "lo arma su T10"
+            "este turno no es de la persona (texto y adjuntos); con la salida estructurada (una "
+            "herramienta) la petición lleva solo turnos de la persona"
         )
     partes: list[dict[str, Any]] = [
         {"inlineData": {"mimeType": a.tipo, "data": base64.b64encode(a.datos).decode("ascii")}}
@@ -176,6 +197,14 @@ def _contenido(mensaje: Mensaje) -> dict[str, Any]:
     return {"role": "user", "parts": partes}
 
 
+def _generacion(temperatura: object, salida: int) -> dict[str, Any]:
+    return {
+        "temperature": _temperatura(temperatura),
+        "maxOutputTokens": salida,
+        "thinkingConfig": {"thinkingLevel": RAZONAMIENTO},
+    }
+
+
 def peticion_gemini(
     sistema: str,
     mensajes: Sequence[Mensaje],
@@ -185,31 +214,132 @@ def peticion_gemini(
 ) -> dict[str, Any]:
     """La petición exacta: `{"modelo", "cuerpo"}`. Pura y sin red.
 
-    La salida estructurada de Gemini es UNA herramienta: su esquema va en `responseFormat` y la
-    respuesta vuelve como una llamada (`turno_de_respuesta`). El máximo de salida es el tope de la
-    lectura (`TOPES.fichas_de_salida`, revisión de T7, H3) y, como va en el cuerpo, entra en la
-    clave. `temperatura` solo la cambian las pruebas: el producto y la medición usan la constante.
-    """
-    if len(herramientas) != 1:
-        raise ValueError("la salida estructurada de Gemini lleva una sola herramienta")
+    Con UNA herramienta (la lectura de A), la salida estructurada: su esquema va en
+    `responseFormat`, la respuesta vuelve como una llamada (`turno_de_respuesta`) y el máximo de
+    salida es el tope de la lectura (revisión de T7, H3). Con varias (la revisión de B), las
+    funciones de Gemini, con el máximo de salida de la revisión, y el turno 2 con el turno del
+    modelo y sus respuestas (`_contenidos_con_funciones`). Todo va en el cuerpo, así que entra en
+    la clave. `temperatura` solo la cambian las pruebas: el producto y la medición usan la
+    constante."""
+    if not herramientas:
+        raise ValueError("la petición lleva al menos una herramienta")
+    nombres = [h.nombre for h in herramientas]
+    if len(set(nombres)) != len(nombres):
+        raise ValueError("cada herramienta de la petición lleva un nombre distinto")
     if not mensajes:
         raise ValueError("la petición necesita mensajes")
-    (herramienta,) = herramientas
+    sistema_ = {"parts": [{"text": sistema}]}
+    if len(herramientas) == 1:
+        (herramienta,) = herramientas
+        generacion = _generacion(temperatura, TOPES.fichas_de_salida)
+        generacion["responseFormat"] = {
+            "text": {"mimeType": "APPLICATION_JSON", "schema": dict(herramienta.esquema)}
+        }
+        return {
+            "modelo": MODELO,
+            "cuerpo": {
+                "systemInstruction": sistema_,
+                "contents": [_contenido(m) for m in mensajes],
+                "generationConfig": generacion,
+            },
+        }
+    funciones = [
+        {"name": h.nombre, "description": h.descripcion, "parametersJsonSchema": dict(h.esquema)}
+        for h in herramientas
+    ]
     return {
         "modelo": MODELO,
         "cuerpo": {
-            "systemInstruction": {"parts": [{"text": sistema}]},
-            "contents": [_contenido(m) for m in mensajes],
-            "generationConfig": {
-                "temperature": _temperatura(temperatura),
-                "maxOutputTokens": TOPES.fichas_de_salida,
-                "thinkingConfig": {"thinkingLevel": RAZONAMIENTO},
-                "responseFormat": {
-                    "text": {"mimeType": "APPLICATION_JSON", "schema": dict(herramienta.esquema)}
-                },
-            },
+            "systemInstruction": sistema_,
+            "contents": _contenidos_con_funciones(mensajes),
+            "tools": [{"functionDeclarations": funciones}],
+            "toolConfig": {"functionCallingConfig": {"mode": "ANY"}},
+            "generationConfig": _generacion(temperatura, SALIDA_CON_FUNCIONES),
         },
     }
+
+
+def _contenidos_con_funciones(mensajes: Sequence[Mensaje]) -> list[dict[str, Any]]:
+    """Los turnos de una petición con funciones: el primero es de la persona; después, cada turno
+    del modelo va seguido de las respuestas a TODAS sus llamadas, en su orden (Gemini exige una
+    respuesta por llamada)."""
+    if mensajes[0].rol != "usuario" or mensajes[0].resultados:
+        raise ValueError("el primer turno es siempre de la persona")
+    contenidos: list[dict[str, Any]] = []
+    anterior: Mensaje | None = None
+    for mensaje in mensajes:
+        if mensaje.rol == "asistente":
+            contenidos.append(_turno_del_modelo(mensaje))
+        elif mensaje.resultados:
+            contenidos.append(_respuestas(mensaje.resultados, anterior))
+        else:
+            contenidos.append(_contenido(mensaje))
+        anterior = mensaje
+    return contenidos
+
+
+def _partes_del_modelo(crudo: object) -> list[Mapping[str, Any]] | None:
+    """Las partes del turno del modelo en una respuesta de `generateContent`, o `None`."""
+    if not isinstance(crudo, Mapping):
+        return None
+    candidatos = crudo.get("candidates")
+    candidato = candidatos[0] if isinstance(candidatos, list) and candidatos else None
+    contenido = candidato.get("content") if isinstance(candidato, Mapping) else None
+    partes = contenido.get("parts") if isinstance(contenido, Mapping) else None
+    if not isinstance(partes, list) or not all(isinstance(p, Mapping) for p in partes):
+        return None
+    return partes
+
+
+def _llamadas_de(partes: Sequence[Mapping[str, Any]]) -> tuple[LlamadaHerramienta, ...]:
+    """Cada `functionCall`, en su orden, con su `id` o, si no lo trae, «llamada-<n>»."""
+    llamadas = []
+    con_llamada = [p["functionCall"] for p in partes if isinstance(p.get("functionCall"), Mapping)]
+    for n, llamada in enumerate(con_llamada, start=1):
+        ident = llamada.get("id")
+        argumentos = llamada.get("args")
+        llamadas.append(
+            LlamadaHerramienta(
+                ident if isinstance(ident, str) and ident else f"llamada-{n}",
+                _texto(llamada.get("name")),
+                dict(argumentos) if isinstance(argumentos, Mapping) else {},
+            )
+        )
+    return tuple(llamadas)
+
+
+def _turno_del_modelo(mensaje: Mensaje) -> dict[str, Any]:
+    """El turno del modelo, tal como llegó de Gemini (`crudo`): sus partes sin editar, con la
+    firma del razonamiento donde vino. Sus llamadas tienen que ser las del mensaje."""
+    partes = _partes_del_modelo(mensaje.crudo)
+    if partes is None:
+        raise ValueError("el turno del modelo se reenvía tal como llegó de Gemini (crudo)")
+    if _llamadas_de(partes) != mensaje.llamadas:
+        raise ValueError("las llamadas del turno del modelo no son las de su respuesta")
+    return {"role": "model", "parts": [dict(p) for p in partes]}
+
+
+def _respuestas(
+    resultados: Sequence[ResultadoHerramienta], anterior: Mensaje | None
+) -> dict[str, Any]:
+    """Una `functionResponse` por llamada del turno anterior del modelo, en su orden: `output` o
+    `error` (las claves que recomienda Google), con el `id` de la llamada si lo traía."""
+    if anterior is None or anterior.rol != "asistente":
+        raise ValueError("las respuestas a las llamadas van después del turno del modelo")
+    if [r.llamada_id for r in resultados] != [ll.id for ll in anterior.llamadas]:
+        raise ValueError("el turno 2 responde cada llamada del modelo, en su orden")
+    partes = _partes_del_modelo(anterior.crudo) or []
+    originales = [p["functionCall"] for p in partes if isinstance(p.get("functionCall"), Mapping)]
+    respuestas = []
+    for resultado, llamada, original in zip(resultados, anterior.llamadas, originales, strict=True):
+        respuesta: dict[str, Any] = {
+            "name": llamada.nombre,
+            "response": {("error" if resultado.es_error else "output"): resultado.contenido},
+        }
+        if isinstance(original.get("id"), str) and original["id"]:
+            respuesta["id"] = original["id"]
+        respuestas.append({"functionResponse": respuesta})
+    return {"role": "user", "parts": respuestas}
 
 
 # --- la respuesta ---------------------------------------------------------------------------------
@@ -299,6 +429,42 @@ def turno_de_respuesta(respuesta: Mapping[str, Any], *, herramienta: str) -> Tur
         _texto(datos.get("responseId")) or "gemini", herramienta, argumentos
     )
     return Turno("", (llamada,), FinTurno.HERRAMIENTAS, uso, modelo, respuesta)
+
+
+def turno_de_llamadas(respuesta: Mapping[str, Any]) -> Turno:
+    """Un `Turno` desde la respuesta de `generateContent` con funciones (B, T10). Pura.
+
+    `STOP` con `functionCall` es un turno de herramientas, una llamada por `functionCall` (con su
+    `id` o «llamada-<n>»; unos argumentos que no son objeto quedan vacíos y el validador los
+    rechaza); `MAX_TOKENS` es `LIMITE`; un bloqueo o un rechazo de Google es `RECHAZO`. Lo demás
+    (sin llamadas, `MALFORMED_FUNCTION_CALL`, una respuesta sin forma) es un turno sin llamadas: el
+    revisor termina con `fin_del_modelo`."""
+    datos: Mapping[str, Any] = respuesta if isinstance(respuesta, Mapping) else {}
+    uso = uso_de_respuesta(datos)
+    modelo = _texto(datos.get("modelVersion"))
+
+    def turno(texto: str, fin: FinTurno, motivo: str) -> Turno:
+        return Turno(texto, (), fin, uso, modelo, respuesta, motivo)
+
+    candidatos = datos.get("candidates")
+    candidato = candidatos[0] if isinstance(candidatos, list) and candidatos else None
+    texto = _texto_del_candidato(candidato) if isinstance(candidato, Mapping) else None
+    partes = _partes_del_modelo(datos)
+    if candidato is None or texto is None:
+        bloqueo = datos.get("promptFeedback")
+        razon = _texto(bloqueo.get("blockReason")) if isinstance(bloqueo, Mapping) else ""
+        if razon:
+            return turno("", FinTurno.RECHAZO, razon.lower())
+        return turno("", FinTurno.FIN, "respuesta_sin_candidatos")
+    razon = _texto(candidato.get("finishReason"))
+    if razon == "MAX_TOKENS":
+        return turno(texto, FinTurno.LIMITE, "max_tokens")
+    if razon in _RECHAZOS:
+        return turno(texto, FinTurno.RECHAZO, razon.lower())
+    llamadas = _llamadas_de(partes or [])
+    if razon != "STOP" or not llamadas:
+        return turno(texto, FinTurno.FIN, razon.lower() or "sin_motivo")
+    return Turno(texto, llamadas, FinTurno.HERRAMIENTAS, uso, modelo, respuesta)
 
 
 # --- el transporte HTTP ---------------------------------------------------------------------------
@@ -412,11 +578,22 @@ class ProveedorGemini:
     envia_fuera_del_equipo = True
     admite_adjuntos = True
 
-    def __init__(self, clave: str | None, *, transporte: Transporte | None = None) -> None:
+    def __init__(
+        self,
+        clave: str | None,
+        *,
+        transporte: Transporte | None = None,
+        sentido: SentidoDeCaso | None = None,
+    ) -> None:
+        """`sentido` ata el adaptador a la revisión de sentido de UN caso construido (B, T10): con
+        D2 = «No» es lo único de B que sale, y el turno 2 solo con una respuesta que recibió este
+        mismo adaptador."""
         self.modelo = MODELO
         if transporte is None and clave:
             transporte = TransporteHTTP(clave)
         self._transporte = transporte
+        self._sentido = sentido
+        self._recibidas: set[str] = set()
 
     def __repr__(self) -> str:  # nunca la clave
         return f"ProveedorGemini(modelo={self.modelo!r})"
@@ -439,8 +616,11 @@ class ProveedorGemini:
         `D2_VIGENTE` se lee al llamar (como `preparar_envio`): nadie la elige desde fuera. Con
         «No», además, solo salen las instrucciones y la herramienta de la lectura: un mensaje
         marcado no lleva otro sistema (revisión de seguridad de T12, H3)."""
-        if envio.D2_VIGENTE is envio.D2.NO and not _es_la_lectura_de_un_caso(
-            sistema, mensajes, herramientas
+        if envio.D2_VIGENTE is envio.D2.NO and not (
+            _es_la_lectura_de_un_caso(sistema, mensajes, herramientas)
+            or _es_la_revision_de_un_caso(
+                self._sentido, sistema, mensajes, herramientas, self._recibio
+            )
         ):
             raise ErrorDeProveedor("otro", SOLO_CASOS_CONSTRUIDOS)
         if self._transporte is None:
@@ -450,7 +630,14 @@ class ProveedorGemini:
             respuesta = self._transporte(peticion["modelo"], peticion["cuerpo"])
         except ErrorDeTransporte as error:
             raise _traducir(error) from None
-        return turno_de_respuesta(respuesta, herramienta=herramientas[0].nombre)
+        if len(herramientas) == 1:
+            return turno_de_respuesta(respuesta, herramienta=herramientas[0].nombre)
+        if self._sentido is not None:
+            self._recibidas.add(a_json(respuesta))
+        return turno_de_llamadas(respuesta)
+
+    def _recibio(self, crudo: object) -> bool:
+        return a_json(crudo) in self._recibidas
 
 
 def _es_la_lectura_de_un_caso(
@@ -463,6 +650,34 @@ def _es_la_lectura_de_un_caso(
         and sistema == INSTRUCCIONES
         and tuple(herramientas) == (HERRAMIENTA_DE_LECTURA,)
     )
+
+
+def _es_la_revision_de_un_caso(
+    sentido: object,
+    sistema: str,
+    mensajes: Sequence[Mensaje],
+    herramientas: Sequence[EsquemaHerramienta],
+    recibida: Callable[[object], bool],
+) -> bool:
+    """La única revisión de sentido que sale con D2 = «No» (B, T10): la de un caso construido, con
+    las instrucciones y las herramientas de B y con TODOS sus mensajes rehechos aquí. El turno 1 es
+    la vista del caso; el turno 2, una respuesta que Google ya dio (`recibida`: la recibió este
+    mismo adaptador o la guardó este mismo cliente) con los resultados que da el revisor
+    (`historial_de_correccion`). Nada de lo que trae quien llama entra sin comparar."""
+    if not es_sentido_de_caso(sentido) or not isinstance(sentido, SentidoDeCaso):
+        return False
+    if sistema != INSTRUCCIONES_DE_SENTIDO or tuple(herramientas) != HERRAMIENTAS_DE_SENTIDO:
+        return False
+    vista = Mensaje("usuario", texto=sentido.texto)
+    if len(mensajes) == 1:
+        return tuple(mensajes) == (vista,)
+    if len(mensajes) != 3 or mensajes[0] != vista:  # noqa: PLR2004 (vista, modelo, resultados)
+        return False
+    crudo = mensajes[1].crudo
+    if not recibida(crudo) or not isinstance(crudo, Mapping):
+        return False
+    rehechos = historial_de_correccion(sentido.vista, turno_de_llamadas(crudo), sentido.topes)
+    return tuple(mensajes[1:]) == rehechos
 
 
 # --- el cliente de la corrida en la capa gratuita -------------------------------------------------
@@ -490,10 +705,24 @@ class PeticionNoAutorizada(ValueError):  # noqa: N818 (nombre de dominio)
     """Con D2 = «No», una petición que no es la lectura de un caso construido no sale."""
 
 
-def _exigir_caso(peticion: object) -> None:
+def _exigir_caso(peticion: object, recibida: Callable[[object], bool]) -> None:
     """Con D2 = «No» (H2): una `PeticionDeCaso` cuyo cuerpo es el que arma `peticion_gemini` con
-    sus mensajes, las instrucciones y la herramienta de la lectura. El cuerpo se rehace aquí: no
-    se confía en el que trae."""
+    sus mensajes, las instrucciones y la herramienta de la lectura; o una `PeticionDeSentido` (B,
+    T10) cuyo historial es el de la revisión de su caso (`_es_la_revision_de_un_caso`, con las
+    respuestas que guardó este cliente) y cuyo cuerpo es el que arma `peticion_gemini` con él. El
+    cuerpo se rehace aquí: no se confía en el que trae."""
+    if es_peticion_de_sentido(peticion):
+        sentido, mensajes = getattr(peticion, "sentido", None), getattr(peticion, "mensajes", ())
+        if not _es_la_revision_de_un_caso(
+            sentido, INSTRUCCIONES_DE_SENTIDO, mensajes, HERRAMIENTAS_DE_SENTIDO, recibida
+        ) or (
+            peticion_gemini(INSTRUCCIONES_DE_SENTIDO, mensajes, HERRAMIENTAS_DE_SENTIDO)
+            != getattr(peticion, "cuerpo", None)
+        ):
+            raise PeticionNoAutorizada(
+                "El cuerpo de la petición no es el de la revisión de sentido de su caso construido."
+            )
+        return
     if not es_peticion_de_caso(peticion):
         raise PeticionNoAutorizada(
             "Con D2 = «No», ClienteUnoPorUno solo envía peticiones de casos construidos."
@@ -631,9 +860,11 @@ class ClienteUnoPorUno:
                     f"una petición de {_con_miles(peticion.fichas)} fichas de cota pasa de las "
                     f"{_con_miles(self._fichas_por_minuto)} por minuto de la capa gratuita"
                 )
-            if envio.D2_VIGENTE is envio.D2.NO:
-                _exigir_caso(peticion)
         eventos = self._eventos()
+        recibidas = {a_json(e["respuesta"]) for e in eventos if e["evento"] == "respuesta"}
+        for peticion in peticiones:
+            if envio.D2_VIGENTE is envio.D2.NO:
+                _exigir_caso(peticion, lambda crudo: a_json(crudo) in recibidas)
         if not any(e["evento"] == "trabajo" and e["nombre"] == nombre for e in eventos):
             self._anotar("trabajo", display_name=display_name, nombre=nombre)
         del_trabajo = [e for e in eventos if e.get("trabajo") == nombre]

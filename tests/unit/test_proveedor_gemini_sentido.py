@@ -243,7 +243,7 @@ def test_un_fin_que_no_es_stop_no_trae_llamadas(fin: str, esperado: FinTurno, mo
     assert turno.llamadas == ()
 
 
-def test_un_stop_sin_llamadas_es_el_fin_del_modelo_y_unos_argumentos_que_no_son_objeto_quedan_vacios():
+def test_un_stop_sin_llamadas_es_el_fin_y_unos_argumentos_que_no_son_objeto_quedan_vacios():
     assert turno_de_llamadas(_respuesta(texto="nada que avisar")).fin is FinTurno.FIN
     raro = _respuesta(("avisar_sentido", {}, "c-1"))
     raro["candidates"][0]["content"]["parts"][0]["functionCall"]["args"] = ["no", "objeto"]
@@ -424,7 +424,9 @@ def test_atado_a_un_caso_solo_sale_su_vista_con_las_instrucciones_y_herramientas
     else:
         from asistente.proveedores.base import Adjunto
 
-        mensajes = (Mensaje("usuario", texto=sentido.texto, adjuntos=(Adjunto("image/png", b"x"),)),)
+        mensajes = (
+            Mensaje("usuario", texto=sentido.texto, adjuntos=(Adjunto("image/png", b"x"),)),
+        )
     transporte = TransporteFalso(_respuesta(TERMINAR))
     with pytest.raises(ErrorDeProveedor, match="casos construidos"):
         ProveedorGemini(None, transporte=transporte, sentido=sentido).turno(
@@ -553,7 +555,12 @@ def test_la_peticion_de_sentido_solo_se_arma_con_el_sentido_de_un_caso(sentido: 
     assert peticion.clave == clave_de_peticion(peticion.cuerpo, 1)
     with pytest.raises(TypeError, match="caso construido"):
         PeticionDeSentido.de(
-            peticion.cuerpo, 1, sentido=object(), mensajes=vista, fichas=1, tope_salida=1  # type: ignore[arg-type]
+            peticion.cuerpo,
+            1,
+            sentido=object(),
+            mensajes=vista,
+            fichas=1,
+            tope_salida=1,  # type: ignore[arg-type]
         )
     with pytest.raises(TypeError):
         PeticionDeSentido(peticion.clave, 1, {}, 1, 1, vista, sentido)  # type: ignore[call-arg]
@@ -612,7 +619,9 @@ def test_el_cliente_no_envia_una_peticion_de_sentido_con_otro_cuerpo(
 
 
 def test_una_peticion_comun_con_el_cuerpo_de_b_no_sale(sentido: SentidoDeCaso, tmp_path: Path):
-    cuerpo = peticion_gemini(INSTRUCCIONES, (Mensaje("usuario", texto=sentido.texto),), HERRAMIENTAS)
+    cuerpo = peticion_gemini(
+        INSTRUCCIONES, (Mensaje("usuario", texto=sentido.texto),), HERRAMIENTAS
+    )
     comun = Peticion.de(cuerpo, 1, fichas=1000, tope_salida=SALIDA_DE_B)
     transporte = TransporteFalso(_respuesta(TERMINAR))
     with pytest.raises(PeticionNoAutorizada):

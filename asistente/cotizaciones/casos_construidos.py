@@ -20,6 +20,12 @@ acepte casos construidos, los ficticios del banco:
   constructor pide la llave; `dataclasses.replace` la conserva).
 - El adaptador real de Gemini (T12) rechaza en `turno` todo mensaje sin esa marca mientras D2 sea
   «No». Así una cotización de la empresa no sale aunque alguien llame al adaptador directamente.
+- **La revisión de sentido (capacidad B, T10)** tiene su propia marca: `SentidoDeCaso`, que solo
+  arma `preparar_sentido_de_caso` desde un `CasoConstruido` (con la vista saneada del producto y el
+  texto exacto que recibe el modelo), y `PeticionDeSentido`, la petición de la corrida atada a él.
+  Con D2 = «No», el adaptador y `ClienteUnoPorUno` rehacen con ella todo el cuerpo (el turno 1 es
+  la vista del caso; el turno 2, la respuesta que Google ya dio con los resultados del revisor) y
+  comparan.
 
 **El producto no importa este módulo.** `api/`, `aplicacion/` y los `servicio*` del asistente no
 pueden: lo vigila `tests/unit/test_arquitectura_casos_construidos.py`. El servicio de lectura
@@ -34,13 +40,18 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from asistente.cotizaciones.envio import D2, EnvioNegado, NombresConocidos, _preparar_envio
 from asistente.cotizaciones.huella import huella_de_caso, huella_de_texto, huella_del_manifiesto
 from asistente.cotizaciones.servicio import Documento, Formato
 from asistente.proveedores.base import Adjunto, Mensaje, ProveedorIA
 from asistente.proveedores.trabajos import clave_de_peticion
+from asistente.sentido.contrato import PartidaVista
+from asistente.sentido.revisor import TopesDeRevision, mensaje_de_la_vista
+
+if TYPE_CHECKING:
+    from asistente.sentido.servicio import RevisionNegada
 
 __all__ = [
     "CARPETAS_DE_FIXTURES",
@@ -50,9 +61,14 @@ __all__ = [
     "CasoInvalido",
     "MensajeDeCaso",
     "PeticionDeCaso",
+    "PeticionDeSentido",
+    "SentidoDeCaso",
     "es_mensaje_de_caso",
     "es_peticion_de_caso",
+    "es_peticion_de_sentido",
+    "es_sentido_de_caso",
     "preparar_envio_de_caso",
+    "preparar_sentido_de_caso",
 ]
 
 _RAIZ: Final = Path(__file__).resolve().parents[2]
@@ -324,3 +340,144 @@ def preparar_envio_de_caso(
         preparado.adjuntos,
         _llave=_LLAVE,
     )
+
+
+# --- la revisión de sentido de un caso construido (capacidad B, T10) -----------------------------
+
+
+class SentidoDeCaso:
+    """La revisión de sentido de un caso construido: el caso, su vista saneada (la del producto),
+    el texto exacto que recibe el modelo (`mensaje_de_la_vista`) y los topes con que se armó. Solo
+    `preparar_sentido_de_caso` la construye; no se serializa ni se copia."""
+
+    __slots__ = ("_llave", "caso", "texto", "topes", "vista")
+
+    caso: CasoConstruido
+    vista: tuple[PartidaVista, ...]
+    texto: str
+    topes: TopesDeRevision
+
+    def __init__(
+        self,
+        caso: CasoConstruido,
+        vista: tuple[PartidaVista, ...],
+        texto: str,
+        topes: TopesDeRevision,
+        *,
+        _llave: object = None,
+    ) -> None:
+        if _llave is not _LLAVE:
+            raise TypeError("un SentidoDeCaso lo arma solo preparar_sentido_de_caso")
+        self._llave = _llave
+        self.caso = caso
+        self.vista = vista
+        self.texto = texto
+        self.topes = topes
+
+    def __reduce__(self) -> tuple[object, ...]:
+        raise TypeError("un SentidoDeCaso no se serializa ni se copia")
+
+
+def es_sentido_de_caso(sentido: object) -> bool:
+    """Si `sentido` lo armó `preparar_sentido_de_caso` (no `object.__new__` ni una subclase)."""
+    return type(sentido) is SentidoDeCaso and getattr(sentido, "_llave", None) is _LLAVE
+
+
+def preparar_sentido_de_caso(
+    caso: CasoConstruido,
+    *,
+    nombres: NombresConocidos | None = None,
+    topes: TopesDeRevision | None = None,
+) -> SentidoDeCaso | RevisionNegada:
+    """La revisión de sentido de `caso` con la misma vista que el producto (`preparar_vista`: la
+    lectura, el tope de partidas y la vista saneada, H13), o por qué no se revisa. Salta SOLO la
+    disponibilidad (D2 y el permiso de la empresa), como `preparar_envio_de_caso` salta solo D2.
+    Otra cosa que un `CasoConstruido` es `TypeError` antes de leer nada."""
+    if type(caso) is not CasoConstruido or getattr(caso, "ruta", None) is None:
+        raise TypeError(
+            "la medición de B solo revisa casos construidos (D2 = «No»): cargue cada libro con "
+            "CasoConstruido.cargar"
+        )
+    # Diferida: el servicio importa la disponibilidad, que importa la fábrica, que importa el
+    # adaptador de Gemini, que importa este módulo.
+    from asistente.sentido.servicio import RevisionNegada, preparar_vista
+
+    topes = topes or TopesDeRevision()
+    vista = preparar_vista(caso.datos, caso.ruta.name, topes, nombres or NombresConocidos())
+    if isinstance(vista, RevisionNegada):
+        return vista
+    return SentidoDeCaso(caso, vista, mensaje_de_la_vista(vista), topes, _llave=_LLAVE)
+
+
+class PeticionDeSentido:
+    """Una petición de la corrida de B atada al `SentidoDeCaso` de su libro: lo que el conductor lee
+    de una `Peticion` (`clave`, `r`, `cuerpo`, `fichas` y `tope_salida`), sus `mensajes` y el
+    `sentido`, para que `ClienteUnoPorUno` rehaga con D2 = «No» el cuerpo entero. Se arma con
+    `de`."""
+
+    __slots__ = ("_llave", "clave", "cuerpo", "fichas", "mensajes", "r", "sentido", "tope_salida")
+
+    clave: str
+    r: int
+    cuerpo: Mapping[str, object]
+    fichas: int
+    tope_salida: int
+    mensajes: tuple[Mensaje, ...]
+    sentido: SentidoDeCaso
+
+    def __init__(  # noqa: PLR0913 (los campos de la petición)
+        self,
+        clave: str,
+        r: int,
+        cuerpo: Mapping[str, object],
+        fichas: int,
+        tope_salida: int,
+        mensajes: tuple[Mensaje, ...],
+        sentido: SentidoDeCaso,
+        *,
+        _llave: object = None,
+    ) -> None:
+        if _llave is not _LLAVE:
+            raise TypeError("una PeticionDeSentido se arma con PeticionDeSentido.de(...)")
+        self._llave = _llave
+        self.clave = clave
+        self.r = r
+        self.cuerpo = cuerpo
+        self.fichas = fichas
+        self.tope_salida = tope_salida
+        self.mensajes = mensajes
+        self.sentido = sentido
+
+    @classmethod
+    def de(
+        cls,
+        cuerpo: Mapping[str, object],
+        r: int,
+        *,
+        sentido: SentidoDeCaso,
+        mensajes: Sequence[Mensaje],
+        fichas: int,
+        tope_salida: int,
+    ) -> PeticionDeSentido:
+        """La petición de `cuerpo` en la repetición `r`; `TypeError` si `sentido` no es el de un
+        caso construido. El cuerpo no se comprueba aquí: lo rehace el cliente que envía."""
+        if not es_sentido_de_caso(sentido):
+            raise TypeError("una PeticionDeSentido va atada al sentido de un caso construido")
+        return cls(
+            clave_de_peticion(cuerpo, r),
+            r,
+            cuerpo,
+            fichas,
+            tope_salida,
+            tuple(mensajes),
+            sentido,
+            _llave=_LLAVE,
+        )
+
+    def __reduce__(self) -> tuple[object, ...]:
+        raise TypeError("una PeticionDeSentido no se serializa ni se copia")
+
+
+def es_peticion_de_sentido(peticion: object) -> bool:
+    """Si `peticion` la armó `PeticionDeSentido.de` (no `object.__new__` ni una subclase)."""
+    return type(peticion) is PeticionDeSentido and getattr(peticion, "_llave", None) is _LLAVE
