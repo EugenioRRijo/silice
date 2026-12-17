@@ -25,6 +25,7 @@ function aviso(id: string, extra: Record<string, unknown> = {}) {
     tipo: "rendimiento_fuera_de_rango",
     tipo_texto: "Rendimiento fuera de rango",
     fila: 12,
+    hoja: "PRESUPUESTO",
     evidencia: "El rendimiento de 0,004 m3/h es muy bajo para un friso.",
     celdas: [
       { ref: "APU-01!F12", contenido: "0,004" },
@@ -243,6 +244,102 @@ describe("«Revisión de sentido» en el panel del visor", () => {
     });
   });
 
+  describe("ver qué se enviaría (RF-240), antes de enviar nada", () => {
+    const TEXTO = "Libro con 3 partidas.\n<<datos>>[{\"codigo\":\"E-01\",\"descripcion\":\"Friso liso en paredes\"}]";
+    const PREVIA = { destino: "otro servicio, fuera del equipo", texto: TEXTO, partidas: 3, costo_estimado: "0.0125" };
+
+    async function ver(usuario: Usuario) {
+      await usuario.click(await screen.findByRole("button", { name: "Ver qué se enviaría" }));
+      return screen.findByRole("region", { name: "Lo que se enviaría" });
+    }
+
+    test("muestra el texto exacto, a dónde va, cuántas partidas y la cota del costo en centésimas hacia arriba, con coma", async () => {
+      responder("GET", /\/disponible$/, () => json(FUERA_DEL_EQUIPO));
+      responder("POST", /\/vista-previa$/, () => json(PREVIA));
+      const usuario = userEvent.setup();
+      montar();
+      const region = await ver(usuario);
+      expect(within(region).getByText(/Esto es exactamente lo que se enviaría a otro servicio, fuera del equipo: 3 partidas\./)).toBeVisible();
+      expect(within(region).getByText(/hasta 0,02 USD/)).toBeVisible();
+      const texto = region.querySelector("pre");
+      expect(texto?.textContent).toBe(TEXTO); // tal cual, sin cambiar una letra
+      expect(texto).toHaveAttribute("tabindex", "0"); // se desplaza con el teclado
+      expect(region).toHaveFocus();
+    });
+
+    test("envía el libro abierto a la vista previa y no revisa ni decide nada", async () => {
+      responder("POST", /\/vista-previa$/, () => json(PREVIA));
+      const usuario = userEvent.setup();
+      montar();
+      await ver(usuario);
+      const previas = llamadas("POST", /\/vista-previa$/);
+      expect(previas).toHaveLength(1);
+      expect(((previas[0]!.cuerpo as FormData).get("libro") as File).name).toBe("libro_ficticio.xlsx");
+      expect(llamadas("POST", /\/sentido$/)).toHaveLength(0);
+      expect(llamadas("POST", /\/decision$/)).toHaveLength(0);
+      // «Revisar el sentido» sigue siendo el paso siguiente.
+      expect(screen.getByRole("button", { name: "Revisar el sentido" })).toBeVisible();
+    });
+
+    test("no dice «IA», «modelo» ni «D2» en nada de lo que ve la persona", async () => {
+      responder("POST", /\/vista-previa$/, () => json(PREVIA));
+      const usuario = userEvent.setup();
+      montar();
+      const region = await ver(usuario);
+      const visible = (region.textContent ?? "").replace(TEXTO, "");
+      expect(visible).not.toMatch(/\bIA\b|modelo|\bD2\b/i);
+      for (const elemento of region.querySelectorAll("[aria-label], [title]")) {
+        expect(`${elemento.getAttribute("aria-label") ?? ""} ${elemento.getAttribute("title") ?? ""}`).not.toMatch(/\bIA\b|modelo|\bD2\b/i);
+      }
+    });
+
+    test("«Ocultar» la cierra y el foco vuelve a «Ver qué se enviaría»", async () => {
+      responder("POST", /\/vista-previa$/, () => json(PREVIA));
+      const usuario = userEvent.setup();
+      montar();
+      const region = await ver(usuario);
+      await usuario.click(within(region).getByRole("button", { name: "Ocultar lo que se enviaría" }));
+      expect(screen.queryByRole("region", { name: "Lo que se enviaría" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Ver qué se enviaría" })).toHaveFocus();
+    });
+
+    test("un error de la vista previa muestra el detalle de la API y deja volver a pedirla", async () => {
+      responder("POST", /\/vista-previa$/, () => json({ detalle: "El libro tiene 301 partidas y la revisión llega a 300." }, 422));
+      const usuario = userEvent.setup();
+      montar();
+      await usuario.click(await screen.findByRole("button", { name: "Ver qué se enviaría" }));
+      expect(await screen.findByText("El libro tiene 301 partidas y la revisión llega a 300.")).toBeVisible();
+      expect(screen.queryByRole("region", { name: "Lo que se enviaría" })).toBeNull();
+      responder("POST", /\/vista-previa$/, () => json(PREVIA));
+      await usuario.click(screen.getByRole("button", { name: "Ver qué se enviaría" }));
+      expect(await screen.findByRole("region", { name: "Lo que se enviaría" })).toBeVisible();
+    });
+
+    test("sin disponibilidad no se ofrece", async () => {
+      responder("GET", /\/disponible$/, () => json(SIN_REVISORA));
+      montar();
+      expect(await screen.findByText(MOTIVO_DE_T7)).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Ver qué se enviaría" })).toBeNull();
+    });
+  });
+
+  describe("D8: el aviso dice a qué hoja pertenece su fila", () => {
+    test("«Fila 12 de la hoja PRESUPUESTO» cuando la API trae la hoja", async () => {
+      const usuario = userEvent.setup();
+      montar();
+      await revisar(usuario);
+      expect(within(aviso1()).getByText("Fila 12 de la hoja PRESUPUESTO")).toBeVisible();
+    });
+
+    test("solo «Fila 31» cuando no la trae", async () => {
+      responder("POST", /\/sentido$/, () => json(revision({ avisos: [{ ...A3, hoja: null }] }), 201));
+      const usuario = userEvent.setup();
+      montar();
+      await revisar(usuario);
+      expect(screen.getByText("Fila 31")).toBeVisible();
+    });
+  });
+
   describe("revisar", () => {
     test("envía el libro abierto, sin pedir otro, y mientras tanto el botón queda a la vista con aria-disabled", async () => {
       const usuario = userEvent.setup();
@@ -272,7 +369,7 @@ describe("«Revisión de sentido» en el panel del visor", () => {
       // Cada código con su nombre, nunca solo.
       expect(screen.getByText("S4, Partida duplicada, fila 20")).toBeVisible();
       expect(screen.getByText("S1, Componente faltante, fila 31")).toBeVisible();
-      expect(screen.getByText("Fila 12")).toBeVisible();
+      expect(screen.getByText("Fila 12 de la hoja PRESUPUESTO")).toBeVisible();
     });
 
     test("con un solo aviso dice «1 aviso»", async () => {

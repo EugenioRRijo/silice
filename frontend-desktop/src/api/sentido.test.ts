@@ -32,6 +32,7 @@ const AVISO = {
   tipo: "rendimiento_fuera_de_rango",
   tipo_texto: "Rendimiento fuera de rango",
   fila: 12,
+  hoja: "PRESUPUESTO",
   evidencia: "El rendimiento de 0,004 m3/h es muy bajo para un friso.",
   celdas: [CELDA],
   estado: "pendiente",
@@ -132,6 +133,11 @@ describe("las llamadas de la revisión de sentido", () => {
     expect(new Headers(opciones?.headers).get("X-Silice-CSRF")).toBe("tok");
   });
 
+  test("la hoja de la fila puede faltar (null): el aviso sigue siendo válido", async () => {
+    responder({ ...REVISION, avisos: [{ ...AVISO, hoja: null }] }, 201);
+    expect((await revisarSentido(libro())).avisos[0]?.hoja).toBeNull();
+  });
+
   test("una revisión sin avisos es válida", async () => {
     responder({ ...REVISION, avisos: [] }, 201);
     expect((await revisarSentido(libro())).avisos).toEqual([]);
@@ -142,6 +148,7 @@ describe("las llamadas de la revisión de sentido", () => {
       ["avisos[0].codigo", { ...REVISION, avisos: [{ ...AVISO, codigo: "S9" }] }],
       ["avisos[0].estado", { ...REVISION, avisos: [{ ...AVISO, estado: "editada" }] }],
       ["avisos[0].fila", { ...REVISION, avisos: [{ ...AVISO, fila: "12" }] }],
+      ["avisos[0].hoja", { ...REVISION, avisos: [{ ...AVISO, hoja: 12 }] }],
       ["avisos[0].evidencia", { ...REVISION, avisos: [{ ...AVISO, evidencia: null }] }],
       ["avisos[0].celdas[0].contenido", { ...REVISION, avisos: [{ ...AVISO, celdas: [{ ref: "APU-01!F12" }] }] }],
       ["avisos[0].celdas", { ...REVISION, avisos: [{ ...AVISO, celdas: "APU-01!F12" }] }],

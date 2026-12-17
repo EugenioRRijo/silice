@@ -2,7 +2,17 @@
 // la persona cuando no hay revisión o cuando terminó antes de tiempo, y a qué celda lleva un aviso. Sin red ni pantalla.
 import { describe, expect, test } from "vitest";
 import type { AvisoDeSentido } from "../api/sentido";
-import { celdaDelAviso, deAvisos, descartadosEnPalabras, finDeLaRevision, MOTIVO_FIJO, motivoParaLaPersona, resumenDeDecisiones } from "./logicaSentido";
+import {
+  celdaDelAviso,
+  cotaEnCentesimas,
+  deAvisos,
+  descartadosEnPalabras,
+  filaEnPalabras,
+  finDeLaRevision,
+  MOTIVO_FIJO,
+  motivoParaLaPersona,
+  resumenDeDecisiones,
+} from "./logicaSentido";
 
 const aviso = (celdas: { ref: string; contenido: string }[]): AvisoDeSentido => ({
   id: "A1",
@@ -10,6 +20,7 @@ const aviso = (celdas: { ref: string; contenido: string }[]): AvisoDeSentido => 
   tipo: "rendimiento_fuera_de_rango",
   tipo_texto: "Rendimiento fuera de rango",
   fila: 12,
+  hoja: null,
   evidencia: "x",
   celdas,
   estado: "pendiente",
@@ -117,5 +128,31 @@ describe("celdaDelAviso", () => {
   test("sin celdas citadas, o con referencias que no son celdas, no hay a dónde ir", () => {
     expect(celdaDelAviso(aviso([]))).toBeNull();
     expect(celdaDelAviso(aviso([{ ref: "APU-01!Rendimiento", contenido: "a" }]))).toBeNull();
+  });
+});
+
+describe("filaEnPalabras (D8)", () => {
+  test("con la hoja de la fila dice «Fila N de la hoja X»", () => {
+    expect(filaEnPalabras({ ...aviso([]), hoja: "PRESUPUESTO" })).toBe("Fila 12 de la hoja PRESUPUESTO");
+  });
+
+  test("sin la hoja dice solo «Fila N» (no la adivina de la celda citada, que puede ser de su APU)", () => {
+    expect(filaEnPalabras(aviso([{ ref: "APU-01!F12", contenido: "0,004" }]))).toBe("Fila 12");
+    expect(filaEnPalabras({ ...aviso([]), hoja: "   " })).toBe("Fila 12");
+  });
+});
+
+describe("cotaEnCentesimas (RF-240)", () => {
+  test("una cota se redondea HACIA ARRIBA a centésimas: nunca dice menos de lo que puede costar", () => {
+    expect(cotaEnCentesimas("0.0125")).toBe("0.02");
+    expect(cotaEnCentesimas("0.0100")).toBe("0.01");
+    expect(cotaEnCentesimas("0.0001")).toBe("0.01");
+    expect(cotaEnCentesimas("1.999")).toBe("2.00");
+    expect(cotaEnCentesimas("1234.5")).toBe("1234.50");
+    expect(cotaEnCentesimas("0")).toBe("0.00");
+  });
+
+  test("lo que no es un decimal con punto se devuelve tal cual", () => {
+    expect(cotaEnCentesimas("abc")).toBe("abc");
   });
 });
