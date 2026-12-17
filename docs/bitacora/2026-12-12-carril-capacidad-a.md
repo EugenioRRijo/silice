@@ -1757,3 +1757,45 @@ Rama `feature/capacidad-b-t7-t9`. Seguridad: rojo `b40de54f` y verde `346c95bd`.
     no deja «;», «=» ni blancos, y no corta el nombre (antes `limpiar` lo cortaba a 80).
   - No hace falta columna ni migración: el campo sigue dentro de `ia_sesiones.pedido`.
   - Las pruebas cubren un nombre con «; pedida_por=…» al pedir y al decidir, y el par «A;B» / «A,B».
+
+## Peldaño 1: el guion, su guía y la revisión de seguridad (2026-12-17)
+
+Rama `feature/peldano-1` (desde `a6357b1a`). Lo corre Eugenio con su clave de la capa gratuita; nada de esto gasta ni
+abre la red en las pruebas.
+
+**El guion.** Rojo `6095c611`, verde `70d8e0e4` y guía `f3d3f72a`.
+- `scripts/medicion_ia/peldano_1.py` tiene tres órdenes: `guardar-clave`, `correr --carpeta` y `borrar-clave`.
+- `guardar-clave` guarda la clave con `ClaveDeIA` bajo `tesis-gemini-gratis`.
+- `correr` envía COT-001 a 003 del banco de desarrollo con `ClienteUnoPorUno` + `TransporteHTTP` y `Corrida`. Envía 3
+  por vez como mucho, con 13 s entre envíos, y queda en pausa ante un 429. Al terminar escribe `informe.md`.
+- La guía es `docs/guias/peldano-1.md`.
+
+**Revisión de seguridad: APROBADA CON OBSERVACIONES.** Los ataques del revisor (`ataque1.py` y `ataque2.py`, en el
+scratchpad de la sesión) quedan como pruebas en `tests/unit/test_peldano_1.py`. Rojo y verde por bloque:
+
+| Bloque | Rojo | Verde | Qué |
+|---|---|---|---|
+| P2, P8 (cosmético) | `2147ae1e` | `575ce79a` | Cambios en `tapar` (`seguridad/formatos_de_clave.py`): busca todos los formatos en el texto original y sustituye una sola vez, sin el «[clave tapada] tapada]» de antes, y la cabecera enmascarada conserva `AIza…`. La `AQ.` pegada a una palabra se tapa con `patron_al_tapar`; la detección conserva su borde |
+| P1, P6 (destino) | `4fd54a23` | `24471390`, estilo `8f6a1852` | Una carpeta existente se usa solo si está vacía o tiene `peldano-1.marca`. `scripts/destinos.py` trae `destino_fuera_del_repo` (`DentroDelRepositorio`), que no mira si el destino existe |
+| P3 | `7cc7e4ac` | `11ed98ba` | `ClienteUnoPorUno(separacion=…)` espera antes de anotar `enviando`. Por omisión es 0, así que los demás usos no cambian |
+| P4, P5, P6, P7, P8 | `811c4ae4` | `527bf5aa` | P4: `CorridaEnCurso` no escribe el informe. P5: `HUELLAS` de los tres casos. P6: `abrir_sin_redirecciones` público. P7: aviso de `uv sync --extra ia` y `WinVaultKeyring` exigido en Windows. P8: `error.close()`. También la guía (paso 0, `AIza`/`AQ.`, historial y portapapeles) |
+
+**Archivo sellado que no se tocó (P6):**
+- `scripts/medir_auditoria_libro.py` está en `SELLOS` (`tests/unit/test_sellos_de_reglas.py`), así que no puede
+  importar `destino_fuera_del_repo`.
+- La regla queda copiada en `scripts/destinos.py` hasta el próximo re-congelado.
+- Mientras tanto, `tests/unit/test_destinos.py` comprueba que las dos copias digan lo mismo.
+- Archivos tocados en todo el lote: `seguridad/formatos_de_clave.py`, `asistente/proveedores/gemini.py`,
+  `scripts/destinos.py` (nuevo), `scripts/medicion_ia/peldano_1.py`, `scripts/README.md`, `pyproject.toml`, las guías
+  y las pruebas. Ninguno está en `archivos_del_auditor` ni en `SELLOS`, y `core/` no cambia.
+
+**Diferidos:**
+- **Los dos `cast` de `peldano_1.py`.**
+  - `cast(Secretos, secretos)`: el `Protocol` `Secretos` de `asistente/clave.py` declara `InvalidTag`, `HashingError`
+    y `SecretoCifrado` como atributos mutables, y mypy los trata como invariantes. El arreglo es declararlos de solo
+    lectura.
+  - `cast("list[Peticion]", …)`: `Corrida.correr` está tipada con `Peticion`, no con un `Protocol` que también
+    cumpla `PeticionDeCaso`.
+- **La hora del reinicio diario.** El mensaje y la guía dicen «después de las 4:00 a. m.» (medianoche del Pacífico en
+  horario de invierno). Con el horario de verano del Pacífico son las 3:00 a. m.
+- **`medir_auditoria_libro.py`** pasa a importar `scripts/destinos.py` en el próximo re-congelado de los sellos.
