@@ -6,6 +6,8 @@ import {
   celdaDelAviso,
   cotaEnCentesimas,
   deAvisos,
+  decisionDeEnviar,
+  destinoEnPalabras,
   descartadosEnPalabras,
   filaEnPalabras,
   finDeLaRevision,
@@ -154,5 +156,42 @@ describe("cotaEnCentesimas (RF-240)", () => {
 
   test("lo que no es un decimal con punto se devuelve tal cual", () => {
     expect(cotaEnCentesimas("abc")).toBe("abc");
+  });
+});
+
+describe("destinoEnPalabras (E9)", () => {
+  test("fuera del equipo dice el destino del servidor y cuántas partidas", () => {
+    expect(destinoEnPalabras("otro servicio, fuera del equipo", 3, true)).toBe(
+      "Esto es exactamente lo que se enviaría a otro servicio, fuera del equipo: 3 partidas.",
+    );
+    expect(destinoEnPalabras("otro servicio, fuera del equipo", 1, true)).toMatch(/: 1 partida\.$/);
+  });
+
+  test("un destino con jerga («IA», «modelo», «D2») o vacío se dice en lenguaje llano", () => {
+    for (const destino of ["el modelo de Google", "la IA de Gemini", "D2", "  "]) {
+      const frase = destinoEnPalabras(destino, 3, true);
+      expect(frase).toBe("Esto es exactamente lo que se enviaría a otro servicio, fuera del equipo: 3 partidas.");
+      expect(frase).not.toMatch(/\bIA\b|modelo|\bD2\b/i);
+    }
+  });
+
+  test("en este equipo lo dice por el dato de la disponibilidad, no por comparar el texto", () => {
+    expect(destinoEnPalabras("lo que diga el servidor", 2, false)).toBe(
+      "Esto es exactamente lo que se revisaría en este equipo, sin salir de él: 2 partidas.",
+    );
+  });
+});
+
+describe("decisionDeEnviar (E2)", () => {
+  test("fuera del equipo: pulsar si está de acuerdo; si no, el libro no sale", () => {
+    expect(decisionDeEnviar(true)).toBe(
+      "Si está de acuerdo, pulse «Revisar el sentido»; si no, no pulse nada: el libro no sale del equipo.",
+    );
+  });
+
+  test("en este equipo: lo mismo, sin hablar de salir", () => {
+    expect(decisionDeEnviar(false)).toBe(
+      "Si está de acuerdo, pulse «Revisar el sentido»; si no, no pulse nada: no se revisa nada.",
+    );
   });
 });

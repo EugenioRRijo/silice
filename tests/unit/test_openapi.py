@@ -207,7 +207,13 @@ def test_el_contrato_del_sentido():
     campos = {
         "SentidoDisponible": {"disponible", "motivo", "envia_fuera_del_equipo", "permiso_empresa"},
         "SentidoNoDisponible": {"detalle", "categoria"},
-        "VistaPreviaDeSentido": {"destino", "texto", "partidas", "costo_estimado"},
+        "VistaPreviaDeSentido": {
+            "destino",
+            "texto",
+            "partidas",
+            "costo_estimado",
+            "tope_revision",  # E1 de la revisión de diseño de T10
+        },
         "RevisionDeSentido": {
             "sesion",
             "revisor",

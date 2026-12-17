@@ -217,6 +217,8 @@ def test_la_vista_previa_es_exactamente_lo_que_se_enviaria_y_no_envia_nada(http,
         TopesDeRevision().salida,
     )
     assert Decimal(datos["costo_estimado"]) == cota
+    # E1 (revisión de diseño de T10): el tope total de la revisión, el de la revisora
+    assert Decimal(datos["tope_revision"]) == TopesDeRevision().costo
     siembra = Siembra()
     for dato in (siembra.cliente, siembra.obra, siembra.contratista):
         assert dato not in datos["texto"]
@@ -252,6 +254,12 @@ def test_una_revision_devuelve_sus_avisos_con_la_celda_citada_y_deja_la_marca(ht
     with sesion_de_instalacion() as s:
         sesion = s.execute(select(ia_sesiones)).one()
     assert (sesion.id, sesion.capacidad) == (datos["sesion"], "sentido")
+
+
+def test_la_vista_previa_dice_el_tope_por_revision_que_fijo_el_administrador(http, libro) -> None:
+    _con([], topes=TopesDeRevision(costo=Decimal("1.25")))
+    datos = _subir(http, f"{RUTA}/vista-previa", libro).json()
+    assert datos["tope_revision"] == "1.25"
 
 
 def test_la_hoja_del_aviso_es_la_de_su_fila_aunque_solo_cite_una_celda_de_su_apu(

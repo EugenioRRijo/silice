@@ -24,7 +24,7 @@ const SIN_REVISORA = {
   envia_fuera_del_equipo: null,
   permiso_empresa: false,
 };
-const VISTA_PREVIA = { destino: "este equipo", texto: "Partida 1: Friso liso\n  Cemento: 0,5 saco", partidas: 12, costo_estimado: "0.0125" };
+const VISTA_PREVIA = { destino: "este equipo", texto: "Partida 1: Friso liso\n  Cemento: 0,5 saco", partidas: 12, costo_estimado: "0.0125", tope_revision: "2" };
 const CELDA = { ref: "APU-01!F12", contenido: "Rendimiento 0,004 m3/h" };
 const AVISO = {
   id: "A1",
@@ -119,6 +119,11 @@ describe("las llamadas de la revisión de sentido", () => {
     expect(causaDe(await rechazo(vistaPreviaDeSentido(libro())))).toContain("costo_estimado");
     responder({ ...VISTA_PREVIA, partidas: "12" });
     expect(causaDe(await rechazo(vistaPreviaDeSentido(libro())))).toContain("partidas");
+    responder({ ...VISTA_PREVIA, tope_revision: "2,00" });
+    expect(causaDe(await rechazo(vistaPreviaDeSentido(libro())))).toContain("tope_revision");
+    const { tope_revision: _, ...sinTope } = VISTA_PREVIA;
+    responder(sinTope);
+    expect(causaDe(await rechazo(vistaPreviaDeSentido(libro())))).toContain("tope_revision");
   });
 
   test("revisar envía el libro como multipart y devuelve la revisión con sus avisos y celdas", async () => {

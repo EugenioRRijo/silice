@@ -22,6 +22,10 @@ const Z_INDEX_LIENZO_DE_UNIVER = 8;
 const Z_INDEX_DE_LOS_POPUPS = 1000;
 
 describe("estilos del visor", () => {
+  test("E4: lo que desplaza el apartado deja sitio a la cabecera fija, para que el foco no quede debajo de ella", () => {
+    expect(regla(".lista-sentido")).toMatch(/scroll-padding-block-start:\s*\d/);
+  });
+
   test("D7: la cabecera de «Revisión de sentido» queda fija arriba al desplazar sus avisos, con fondo opaco", () => {
     const cabecera = regla(".lista-sentido__cabecera");
     expect(cabecera).toMatch(/position:\s*sticky/);

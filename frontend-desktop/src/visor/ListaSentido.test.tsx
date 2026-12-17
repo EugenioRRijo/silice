@@ -254,25 +254,111 @@ describe("«Revisión de sentido» en el panel del visor", () => {
 
   describe("ver qué se enviaría (RF-240), antes de enviar nada", () => {
     const TEXTO = "Libro con 3 partidas.\n<<datos>>[{\"codigo\":\"E-01\",\"descripcion\":\"Friso liso en paredes\"}]";
-    const PREVIA = { destino: "otro servicio, fuera del equipo", texto: TEXTO, partidas: 3, costo_estimado: "0.0125" };
+    const PREVIA = {
+      destino: "otro servicio, fuera del equipo",
+      texto: TEXTO,
+      partidas: 3,
+      costo_estimado: "0.0125",
+      tope_revision: "2",
+    };
 
     async function ver(usuario: Usuario) {
       await usuario.click(await screen.findByRole("button", { name: "Ver qué se enviaría" }));
       return screen.findByRole("region", { name: "Lo que se enviaría" });
     }
 
-    test("muestra el texto exacto, a dónde va, cuántas partidas y la cota del costo en centésimas hacia arriba, con coma", async () => {
+    function conFueraDelEquipo() {
       responder("GET", /\/disponible$/, () => json(FUERA_DEL_EQUIPO));
       responder("POST", /\/vista-previa$/, () => json(PREVIA));
+    }
+
+    test("muestra a dónde va, cuántas partidas y el texto exacto en su propia región con rótulo visible", async () => {
+      conFueraDelEquipo();
       const usuario = userEvent.setup();
       montar();
       const region = await ver(usuario);
-      expect(within(region).getByText(/Esto es exactamente lo que se enviaría a otro servicio, fuera del equipo: 3 partidas\./)).toBeVisible();
-      expect(within(region).getByText(/hasta 0,02 USD/)).toBeVisible();
-      const texto = region.querySelector("pre");
+      expect(within(region).getByText("Esto es exactamente lo que se enviaría a otro servicio, fuera del equipo: 3 partidas.")).toBeVisible();
+      // E3: el texto va en una región nombrada por un rótulo visible, no con aria-label en el <pre>
+      const caja = within(region).getByRole("region", { name: "Texto exacto que se enviaría" });
+      expect(within(region).getByText("Texto exacto que se enviaría")).toBeVisible();
+      const texto = caja.querySelector("pre") ?? (caja.tagName === "PRE" ? caja : null);
       expect(texto?.textContent).toBe(TEXTO); // tal cual, sin cambiar una letra
-      expect(texto).toHaveAttribute("tabindex", "0"); // se desplaza con el teclado
+      expect(caja).toHaveAttribute("tabindex", "0"); // se desplaza con el teclado
+      expect(region.querySelector("pre")).not.toHaveAttribute("aria-label");
       expect(region).toHaveFocus();
+    });
+
+    test("E1: una sola cifra principal, la de la primera lectura en centésimas hacia arriba, con el exacto a mano, y el tope total en dinero", async () => {
+      conFueraDelEquipo();
+      const usuario = userEvent.setup();
+      montar();
+      const region = await ver(usuario);
+      const costo = within(region).getByText("Costo de la primera lectura: hasta 0,02 USD.");
+      expect(costo).toHaveAttribute("title", "Valor exacto: 0,0125 USD");
+      expect(within(region).getByText("Si hace falta corregir, el total de la revisión no pasará de 2,00 USD.")).toBeVisible();
+      expect(region.textContent).not.toMatch(/exacto: 0,0125/); // el exacto no compite con la cifra principal
+    });
+
+    test("E6: la región se describe con a dónde va y el costo", async () => {
+      conFueraDelEquipo();
+      const usuario = userEvent.setup();
+      montar();
+      const region = await ver(usuario);
+      expect(region).toHaveAccessibleDescription(/3 partidas\..*hasta 0,02 USD/);
+    });
+
+    test("E2: dice qué decidir y ofrece «Revisar el sentido» ahí mismo, junto a «Ocultar»", async () => {
+      conFueraDelEquipo();
+      const usuario = userEvent.setup();
+      montar();
+      const region = await ver(usuario);
+      expect(
+        within(region).getByText("Si está de acuerdo, pulse «Revisar el sentido»; si no, no pulse nada: el libro no sale del equipo."),
+      ).toBeVisible();
+      expect(within(region).getByRole("button", { name: "Ocultar lo que se enviaría" })).toBeVisible();
+      await usuario.click(within(region).getByRole("button", { name: "Revisar el sentido" }));
+      expect(await screen.findByRole("group", { name: "Resultado de la revisión" })).toBeVisible();
+      expect(llamadas("POST", /\/sentido$/)).toHaveLength(1);
+      // Un solo principal a la vista mientras está abierta: el de la región.
+      expect(screen.queryAllByRole("button", { name: "Revisar el sentido" }).length).toBeLessThanOrEqual(1);
+    });
+
+    test("E2: en este equipo, la decisión no habla de salir del equipo", async () => {
+      responder("POST", /\/vista-previa$/, () => json({ ...PREVIA, destino: "este equipo" }));
+      const usuario = userEvent.setup();
+      montar();
+      const region = await ver(usuario);
+      expect(within(region).getByText("Esto es exactamente lo que se revisaría en este equipo, sin salir de él: 3 partidas.")).toBeVisible();
+      expect(within(region).getByText("Si está de acuerdo, pulse «Revisar el sentido»; si no, no pulse nada: no se revisa nada.")).toBeVisible();
+      expect(screen.getAllByRole("button", { name: "Revisar el sentido" })).toHaveLength(1);
+    });
+
+    test("E5: «Ver qué se enviaría» es un botón secundario, como «Revisar otra vez»", async () => {
+      montar();
+      expect(await screen.findByRole("button", { name: "Ver qué se enviaría" })).toHaveClass("cds--btn--secondary");
+    });
+
+    test("E8: mientras la pide dice «Preparando…» y el clic se ignora", async () => {
+      let soltar: (r: Response) => void = () => undefined;
+      responder("POST", /\/vista-previa$/, () => new Promise<Response>((r) => (soltar = r)));
+      const usuario = userEvent.setup();
+      montar();
+      await usuario.click(await screen.findByRole("button", { name: "Ver qué se enviaría" }));
+      const ocupado = await screen.findByRole("button", { name: "Preparando…" });
+      expect(ocupado).toHaveAttribute("aria-disabled", "true");
+      await usuario.click(ocupado);
+      expect(llamadas("POST", /\/vista-previa$/)).toHaveLength(1);
+      soltar(json(PREVIA));
+      expect(await screen.findByRole("region", { name: "Lo que se enviaría" })).toBeVisible();
+    });
+
+    test("E9: un destino con jerga se dice en lenguaje llano", async () => {
+      responder("GET", /\/disponible$/, () => json(FUERA_DEL_EQUIPO));
+      responder("POST", /\/vista-previa$/, () => json({ ...PREVIA, destino: "el modelo de IA de Google" }));
+      const usuario = userEvent.setup();
+      montar();
+      const region = await ver(usuario);
+      expect(within(region).getByText("Esto es exactamente lo que se enviaría a otro servicio, fuera del equipo: 3 partidas.")).toBeVisible();
     });
 
     test("envía el libro abierto a la vista previa y no revisa ni decide nada", async () => {
@@ -285,12 +371,10 @@ describe("«Revisión de sentido» en el panel del visor", () => {
       expect(((previas[0]!.cuerpo as FormData).get("libro") as File).name).toBe("libro_ficticio.xlsx");
       expect(llamadas("POST", /\/sentido$/)).toHaveLength(0);
       expect(llamadas("POST", /\/decision$/)).toHaveLength(0);
-      // «Revisar el sentido» sigue siendo el paso siguiente.
-      expect(screen.getByRole("button", { name: "Revisar el sentido" })).toBeVisible();
     });
 
     test("no dice «IA», «modelo» ni «D2» en nada de lo que ve la persona", async () => {
-      responder("POST", /\/vista-previa$/, () => json(PREVIA));
+      conFueraDelEquipo();
       const usuario = userEvent.setup();
       montar();
       const region = await ver(usuario);
