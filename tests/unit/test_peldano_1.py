@@ -528,3 +528,37 @@ def test_p2_google_repite_la_clave_en_varios_campos_y_no_sale(tmp_path: Path, ca
     _sin_la_clave(salida.out + salida.err)
     _sin_la_clave(_archivos(carpeta))
     assert "tapada] tapada]" not in _archivos(carpeta)
+
+
+def test_p1_una_carpeta_existente_ajena_no_se_toma_como_reanudacion(tmp_path: Path, capsys):
+    """Ataque S1 del revisor: una carpeta con archivos de otra cosa se tomaba como una corrida que
+    se reanuda y su informe.md se pisaba."""
+    ajena = tmp_path / "ajena"
+    ajena.mkdir()
+    (ajena / "informe.md").write_text("MI INFORME DE OTRA COSA, NO BORRAR", encoding="utf-8")
+    (ajena / "notas.txt").write_text("x", encoding="utf-8")
+    reloj = Reloj()
+    abrir = Abrir(reloj)
+    assert _correr(ajena, abrir, reloj) != 0
+    assert abrir.pedidos == []
+    assert "NO BORRAR" in (ajena / "informe.md").read_text(encoding="utf-8")
+    assert sorted(p.name for p in ajena.iterdir()) == ["informe.md", "notas.txt"]
+    assert "otra carpeta" in capsys.readouterr().out.lower()
+
+
+def test_p1_una_carpeta_existente_y_vacia_se_usa_y_queda_marcada(tmp_path: Path):
+    vacia = tmp_path / "vacia"
+    vacia.mkdir()
+    reloj = Reloj()
+    assert _correr(vacia, Abrir(reloj), reloj) == 0
+    assert (vacia / peldano_1.MARCA).is_file()
+
+
+def test_p1_la_carpeta_nueva_queda_marcada_y_se_reanuda_por_su_marca(tmp_path: Path):
+    carpeta = tmp_path / "nueva"
+    reloj = Reloj()
+    assert _correr(carpeta, Abrir(reloj, {2: _http(429, _cuota(por_dia=False))}), reloj) != 0
+    assert peldano_1.MARCA == "peldano-1.marca"
+    assert (carpeta / peldano_1.MARCA).is_file()
+    reloj.esperar(120)
+    assert _correr(carpeta, Abrir(reloj), reloj) == 0  # con la marca: se reanuda
