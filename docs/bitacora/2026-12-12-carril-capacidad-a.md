@@ -1799,3 +1799,74 @@ scratchpad de la sesión) quedan como pruebas en `tests/unit/test_peldano_1.py`.
 - **La hora del reinicio diario.** El mensaje y la guía dicen «después de las 4:00 a. m.» (medianoche del Pacífico en
   horario de invierno). Con el horario de verano del Pacífico son las 3:00 a. m.
 - **`medir_auditoria_libro.py`** pasa a importar `scripts/destinos.py` en el próximo re-congelado de los sellos.
+
+## Capacidad B, T10 sin la corrida real (2026-12-17)
+
+Rama `feature/capacidad-b-t10` (desde el carril en `17ee900f`; trae el carril en `eb63c143`). Sin red, sin clave real y sin
+ninguna llamada a Gemini: transportes falsos, el guionado y respuestas escritas a mano. El contrato real contra Google y las
+respuestas grabadas son del peldaño 1, que corre Eugenio. `core/` no cambia.
+
+| Bloque | Rojo | Verde | Qué |
+|---|---|---|---|
+| Gemini con funciones y la guarda de B | `679fc707` | `f87651e1` | Turno 1 y turno 2 de B con las funciones de Gemini; `SentidoDeCaso` y `PeticionDeSentido`; la guarda de `ProveedorGemini.turno` y de `ClienteUnoPorUno` |
+| La revisora de la instalación y la hoja del aviso | `705ad4f6` | `204e2aa6` | `elegir_revisora` y `instalacion.revisora_de_sentido`; `hoja` en `AvisoDeSentido` (D8); `asistente/sentido/preparacion.py` |
+| La medición de B | `8be6b01c` | `ed893cc3` | Punta a punta con `ClienteUnoPorUno` y un Gemini de mentira; `manifiesto_de_b`; `REVISORES["ia"]`, `ejecutar_ia`, k y pass^k |
+| La pantalla | `f867d455` | `6f343e7a` | «Ver qué se enviaría» (RF-240), D7 y D8 |
+| Hallazgo de la trazabilidad (ADR 18) | `a319f442` | `4c03ae94` | 409, 413 y 415 declarados en las dos rutas que reciben el libro |
+| Trazabilidad | — | `64b4f6a2` | RF-233 y RF-240 con su fila en §8.0m; `RF_SIN_PRUEBA` vacía |
+
+**Decisiones (2026-12-17), con su porqué:**
+- **B con Gemini usa las funciones de Gemini, no la salida estructurada.** La salida estructurada es una sola herramienta (la de
+  A) y B tiene dos (`avisar_sentido` y `terminar_revision`) y varias llamadas por turno. Con varias herramientas,
+  `peticion_gemini` arma `tools.functionDeclarations` (con `parametersJsonSchema`, el esquema de Pydantic tal cual) y
+  `toolConfig.functionCallingConfig.mode = "ANY"`. Con una herramienta el cuerpo de A no cambia (ni sus claves).
+- **El tope de salida de B (RNF-34).** El cuerpo de B lleva `maxOutputTokens = TopesDeRevision().salida` (16.384); el de A sigue
+  con los 4.096 de su lectura. No hizo falta tocar `ProveedorIA` (`base.py`, congelado): el tope sale del tipo de petición, en un
+  solo lugar (`SALIDA_CON_FUNCIONES`). Residuo: si alguien arma el revisor con otro `topes.salida`, la cota y el cuerpo
+  difieren; el producto y la medición usan el de fábrica.
+- **El turno 2.** El turno del modelo se reenvía tal como llegó (`crudo`: sus partes sin editar, con la `thoughtSignature`
+  donde vino) y sus llamadas tienen que ser las de esa respuesta. Después va una `functionResponse` por llamada, en su orden, con
+  `output` o `error` y el `id` de la llamada si lo traía (si no, la llamada se nombra «llamada-n»). Gemini exige una respuesta
+  por llamada; el revisor solo pide el turno 2 cuando procesó todas.
+- **`historial_de_correccion`** (revisor) es la regla del bucle sin registro: la usa el bucle y la usa la guarda para rehacer
+  el turno 2.
+- **La guarda con D2 = «No».** Además de la lectura de A, sale solo la revisión de un caso construido:
+  - `SentidoDeCaso` solo lo arma `preparar_sentido_de_caso` desde un `CasoConstruido` (la misma `preparar_vista` del
+    producto). Lleva la llave del módulo y no se serializa.
+  - `ProveedorGemini(..., sentido=...)` y `PeticionDeSentido` (para `ClienteUnoPorUno`) rehacen el cuerpo entero: el turno 1
+    es la vista del caso; el turno 2, una respuesta que Google YA dio (la recibió el mismo adaptador, o está en el archivo del
+    mismo cliente), con los resultados que da el validador. Una respuesta forjada (con texto de la empresa en sus
+    argumentos) o unos resultados cambiados no salen.
+- **La revisora de la instalación (punto 5).** `elegir_revisora`, como `elegir_lectora` de A: el preferido del administrador
+  primero; el primero que B ofrece y, si ninguno, el primero que hay, para que la pantalla diga por qué no. Con D2 = «No»
+  ningún proveedor de nube revisa un libro de la empresa, con o sin permiso; apagado, no se toca la clave. **Ratificar:** un
+  modelo local (Ollama, en pausa por RS-8) sí se ofrecería si el administrador lo configurara: es lo que ya decía
+  `disponibilidad_de_sentido` desde T4 y no se amplía el modo local.
+- **D8.** La fila del aviso es la del presupuesto; su hoja la da la API (de la celda de la descripción de la partida), no la
+  primera celda citada, que puede ser de la hoja del APU y daría una hoja equivocada.
+- **RF-240.** La cota se muestra redondeada **hacia arriba** a centésimas (es un máximo), con el exacto al lado. La de la vista
+  previa es la de la primera lectura; la pantalla dice que una corrección puede costar algo más sin pasar el tope por
+  revisión.
+- **La medición.** `REVISORES["ia"]` se mide con las grabaciones (`ejecutar_ia`), como «ia» de A; llamado con `ejecutar`, sale
+  con 2 y lo dice. pass^k = los sembrados señalados en LAS k corridas sobre los sembrados, con el emparejamiento de `medir`
+  (una duplicada avisada en su par cuenta). Una ronda con peticiones por enviar no se mide (`MedicionIncompleta`). La carga de
+  «palabras_clave» sobre `tests/fixtures/sentido` es idéntica a la de antes salvo `sha256_metrica`.
+- **`asistente/sentido/preparacion.py`** (nuevo): `preparar_vista` y `RevisionNegada` salen del servicio (que las reexporta)
+  porque `casos_construidos` → servicio → disponibilidad → fábrica → gemini → `casos_construidos` era un ciclo (lo vio la
+  guardia de ciclos de `test_arquitectura.py`).
+
+**Archivos congelados y sellados.** Ninguno de `SELLOS` cambia. De `archivos_del_auditor` (`asistente/experimento/protocolo.json`)
+no cambia ninguno: `base.py`, `claude.py`, `privacidad.py`, `orquestador.py`, `tarifas.py` y `precios_ia.json` quedan igual.
+
+**[verificar] en el peldaño 1** (antes de grabar las respuestas de B): que Hydrogen acepta `parametersJsonSchema` con los
+`$defs` y `anyOf` de Pydantic, el modo `ANY`, si trae `functionCall.id`, que la `thoughtSignature` se reenvía en su misma parte
+y que las partes de texto del modelo se pueden reenviar tal cual; y si la firma cuenta como fichas de entrada (la cota del
+turno 2 toma como mínimo la entrada y la salida del turno 1).
+
+**Diferidos:**
+- `Corrida` sigue tipada con `Peticion`; `PeticionDeSentido` y `PeticionDeCaso` la cumplen por sus campos (el `Protocol` es el
+  diferido del peldaño 1).
+- La orden de línea de `medir_sentido.py --revisor ia` no arma la ronda desde la carpeta de la corrida: hoy se mide desde
+  Python (`ronda_de_sentido` + `ejecutar_ia`), como A. Se cablea con el peldaño, cuando haya grabaciones reales de B.
+- D7: el alto del apartado (la mitad del panel) no cambia; se mide con una revisora real.
+- Los peldaños 1 a 3 de B (contrato real, piloto si hace falta, corrida oficial) los corre Eugenio.
