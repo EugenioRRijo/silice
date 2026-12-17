@@ -1,6 +1,6 @@
 """`scripts/destinos.py`: si una carpeta cae fuera de todo repositorio (revisión de seguridad del
-peldaño 1, P6). La regla que usaban por dentro `_destino_seguro` de `medir_auditoria_libro.py` y
-el peldaño 1, con la semántica explícita: dice solo «fuera o dentro», no si la carpeta existe."""
+peldaño 1, P6). La regla de `_destino_seguro` de `medir_auditoria_libro.py` con la semántica
+explícita: dice solo «fuera o dentro», no si la carpeta existe."""
 
 from __future__ import annotations
 
@@ -46,10 +46,21 @@ def test_dentro_del_repositorio_es_un_value_error_para_quien_ya_lo_atrapa() -> N
     assert issubclass(DentroDelRepositorio, ValueError)
 
 
-def test_medir_auditoria_libro_usa_la_misma_regla(tmp_path: Path) -> None:
-    assert medir_auditoria_libro._destino_seguro.__module__ == "scripts.medir_auditoria_libro"
-    assert medir_auditoria_libro.destino_fuera_del_repo is destino_fuera_del_repo
-    existente = tmp_path / "ya.xlsx"
-    existente.write_bytes(b"")
-    with pytest.raises(FileExistsError):
-        medir_auditoria_libro._destino_seguro(existente, RAIZ)
+def test_es_la_misma_regla_que_la_de_medir_auditoria_libro(tmp_path: Path) -> None:
+    """`scripts/medir_auditoria_libro.py` está SELLADO (`SELLOS` de test_sellos_de_reglas.py) y
+    no puede importar esta función hasta el próximo re-congelado: mientras tanto las dos reglas
+    tienen que decir lo mismo para un destino que no existe."""
+    (tmp_path / "otro" / ".git").mkdir(parents=True)
+    casos = [RAIZ / "x" / "p.xlsx", tmp_path / "otro" / "p.xlsx", tmp_path / "fuera" / "p.xlsx"]
+    for destino in casos:
+        try:
+            destino_fuera_del_repo(destino, RAIZ)
+            nuevo = "fuera"
+        except DentroDelRepositorio:
+            nuevo = "dentro"
+        try:
+            medir_auditoria_libro._destino_seguro(destino, RAIZ)
+            sellado = "fuera"
+        except ValueError:
+            sellado = "dentro"
+        assert nuevo == sellado, destino

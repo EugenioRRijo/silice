@@ -75,7 +75,7 @@ from scripts.medicion_ia import BancoInvalido, Formato, leer_json
 from scripts.medicion_ia.corrida import Corrida, CorridaDetenida, EstadoDeCorrida
 from scripts.medicion_ia.extractor_ia import PeticionesDelBanco, peticiones_del_banco
 from scripts.medicion_ia.grabaciones import GRATIS, Peticion, leer_grabaciones
-from scripts.medir_auditoria_libro import _destino_seguro
+from scripts.destinos import DentroDelRepositorio, destino_fuera_del_repo
 from seguridad import formatos_de_clave, secretos
 
 __all__ = [
@@ -103,6 +103,8 @@ SEGUNDOS_ENTRE_ENVIOS: Final = 13.0
 INFORME: Final = "informe.md"
 ERRORES: Final = "errores_de_google.jsonl"
 ENVIOS: Final = "uno_por_uno.jsonl"
+#: La marca de una carpeta de corrida del peldaño 1: solo una carpeta con ella (o vacía) se usa.
+MARCA: Final = "peldano-1.marca"
 #: Donde `ClaveDeIA` dejaría la clave cifrada si el almacén del sistema fallara. El peldaño no da
 #: contraseña de respaldo, así que nunca se escribe: si `keyring` falla, la clave no se guarda.
 RESPALDO: Final = Path.home() / ".silice-medicion" / f"{GRATIS}.cifrada"
@@ -194,14 +196,22 @@ def _clave_guardada(almacen: Any) -> str | None:
 
 
 def carpeta_de_la_corrida(carpeta: Path, raiz_repo: Path = RAIZ) -> Path:
-    """`carpeta` resuelta si cae fuera de todo repositorio (y del checkout principal, la carpeta
-    TESIS); si ya existe, es la de una corrida que se reanuda. La regla es `_destino_seguro`."""
+    """`carpeta` resuelta si cae fuera de todo repositorio (`destino_fuera_del_repo`: también
+    fuera del checkout principal, la carpeta TESIS) y, si ya existe, está vacía o es una corrida
+    del peldaño 1 (tiene `MARCA`). Una carpeta con archivos de otra cosa no se toca (P1)."""
     try:
-        return _destino_seguro(Path(carpeta), raiz_repo)
-    except FileExistsError:
-        return Path(carpeta).resolve()  # fuera del repositorio y ya existe: se reanuda
-    except ValueError as error:
+        destino = destino_fuera_del_repo(Path(carpeta), raiz_repo)
+    except DentroDelRepositorio as error:
         raise CarpetaNoPermitida(str(error)) from None
+    if destino.exists():
+        if not destino.is_dir():
+            raise CarpetaNoPermitida(f"«{destino}» es un archivo. Elija otra carpeta.")
+        if not (destino / MARCA).is_file() and any(destino.iterdir()):
+            raise CarpetaNoPermitida(
+                f"«{destino}» ya tiene archivos que no son de esta prueba y no se tocan. Elija "
+                "otra carpeta, nueva o vacía."
+            )
+    return destino
 
 
 def peticiones_del_peldano(rutas: Sequence[Path]) -> PeticionesDelBanco:
@@ -540,6 +550,11 @@ def correr(  # noqa: PLR0913 (las piezas inyectadas: ninguna prueba abre la red)
         salida(f"No se envió nada: el servicio negó {lote.negadas[0][0]} ({lote.negadas[0][1]}).")
         return 2
     destino.mkdir(parents=True, exist_ok=True)
+    marca = destino / MARCA
+    if not marca.is_file():
+        marca.write_text(
+            "Carpeta de una corrida del peldaño 1 de la medición de IA de Sílice.\n", encoding="utf-8"
+        )
     transporte = _Envio(http, cuerpos, destino / ERRORES, reloj, esperar)
     archivo = destino / ENVIOS
     previas = _enviadas_en_24_horas(archivo, reloj)
