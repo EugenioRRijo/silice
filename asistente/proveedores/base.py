@@ -170,8 +170,9 @@ def fichas_de_entrada_cota(
 ) -> int:
     """Una cota de las fichas de entrada, sin red y neutral (diseno de la corrida, §5): los bytes
     UTF-8 de `a_json` de todo lo que se envia (ninguna ficha ocupa menos de un byte), mas los bytes
-    en base64 de cada adjunto. `crudo` no cuenta: lo reenvia solo el bucle de «armar», que no usa
-    la cota. La cuenta fija por imagen o pagina que publique el proveedor la agrega T12 [verificar].
+    en base64 de cada adjunto. `crudo` no cuenta aqui: quien lo reenvia y usa la cota lo suma
+    aparte (la revision de sentido, `asistente.sentido.revisor.fichas_de_entrada`; G4 de T10).
+    La cuenta fija por imagen o pagina que publique el proveedor la agrega T12 [verificar].
     """
     enviado = {
         "sistema": sistema,

@@ -58,10 +58,14 @@ from urllib.parse import quote
 from asistente.cotizaciones import envio
 from asistente.cotizaciones.casos_construidos import (
     SentidoDeCaso,
-    es_mensaje_de_caso,
     es_peticion_de_caso,
     es_peticion_de_sentido,
-    es_sentido_de_caso,
+)
+from asistente.cotizaciones.guarda_de_casos import (
+    Autorizada,
+    lectura_rehecha,
+    respuestas_de_un_cliente,
+    revision_rehecha,
 )
 from asistente.cotizaciones.servicio import HERRAMIENTA_DE_LECTURA, INSTRUCCIONES, TOPES
 from asistente.jsonl import anexar_linea, lineas_del_archivo
@@ -82,10 +86,13 @@ from asistente.proveedores.trabajos import (
     EstadoDeTrabajo,
     ResultadoDeLinea,
     TrabajoListado,
+    clave_de_peticion,
 )
 from asistente.sentido.revisor import HERRAMIENTAS as HERRAMIENTAS_DE_SENTIDO
 from asistente.sentido.revisor import INSTRUCCIONES as INSTRUCCIONES_DE_SENTIDO
-from asistente.sentido.revisor import TopesDeRevision, historial_de_correccion
+from asistente.sentido.revisor import (
+    TopesDeRevision,
+)
 from seguridad import formatos_de_clave
 
 __all__ = [
@@ -615,14 +622,20 @@ class ProveedorGemini:
 
         `D2_VIGENTE` se lee al llamar (como `preparar_envio`): nadie la elige desde fuera. Con
         «No», además, solo salen las instrucciones y la herramienta de la lectura: un mensaje
-        marcado no lleva otro sistema (revisión de seguridad de T12, H3)."""
-        if envio.D2_VIGENTE is envio.D2.NO and not (
-            _es_la_lectura_de_un_caso(sistema, mensajes, herramientas)
-            or _es_la_revision_de_un_caso(
-                self._sentido, sistema, mensajes, herramientas, self._recibio
+        marcado no lleva otro sistema (revisión de seguridad de T12, H3). Y lo que sale es lo
+        REHECHO por la guarda (`_lectura_rehecha` o `_revision_rehecha`), nunca lo que trae
+        quien llama (revisión de seguridad de T10, G2)."""
+        if envio.D2_VIGENTE is envio.D2.NO:
+            autorizada = lectura_rehecha(sistema, mensajes, herramientas) or revision_rehecha(
+                self._sentido, sistema, mensajes, herramientas, self._recibio, turno_de_llamadas
             )
-        ):
-            raise ErrorDeProveedor("otro", SOLO_CASOS_CONSTRUIDOS)
+            if autorizada is None:
+                raise ErrorDeProveedor("otro", SOLO_CASOS_CONSTRUIDOS)
+            sistema, mensajes, herramientas = (
+                autorizada.sistema,
+                autorizada.mensajes,
+                autorizada.herramientas,
+            )
         if self._transporte is None:
             raise ErrorDeProveedor("clave_invalida", FALTA_LA_CLAVE)
         peticion = peticion_gemini(sistema, mensajes, herramientas)
@@ -638,46 +651,6 @@ class ProveedorGemini:
 
     def _recibio(self, crudo: object) -> bool:
         return a_json(crudo) in self._recibidas
-
-
-def _es_la_lectura_de_un_caso(
-    sistema: str, mensajes: Sequence[Mensaje], herramientas: Sequence[EsquemaHerramienta]
-) -> bool:
-    """La única petición que sale con D2 = «No»: la lectura de A sobre casos construidos."""
-    return (
-        bool(mensajes)
-        and all(es_mensaje_de_caso(m) for m in mensajes)
-        and sistema == INSTRUCCIONES
-        and tuple(herramientas) == (HERRAMIENTA_DE_LECTURA,)
-    )
-
-
-def _es_la_revision_de_un_caso(
-    sentido: object,
-    sistema: str,
-    mensajes: Sequence[Mensaje],
-    herramientas: Sequence[EsquemaHerramienta],
-    recibida: Callable[[object], bool],
-) -> bool:
-    """La única revisión de sentido que sale con D2 = «No» (B, T10): la de un caso construido, con
-    las instrucciones y las herramientas de B y con TODOS sus mensajes rehechos aquí. El turno 1 es
-    la vista del caso; el turno 2, una respuesta que Google ya dio (`recibida`: la recibió este
-    mismo adaptador o la guardó este mismo cliente) con los resultados que da el revisor
-    (`historial_de_correccion`). Nada de lo que trae quien llama entra sin comparar."""
-    if not es_sentido_de_caso(sentido) or not isinstance(sentido, SentidoDeCaso):
-        return False
-    if sistema != INSTRUCCIONES_DE_SENTIDO or tuple(herramientas) != HERRAMIENTAS_DE_SENTIDO:
-        return False
-    vista = Mensaje("usuario", texto=sentido.texto)
-    if len(mensajes) == 1:
-        return tuple(mensajes) == (vista,)
-    if len(mensajes) != 3 or mensajes[0] != vista:  # noqa: PLR2004 (vista, modelo, resultados)
-        return False
-    crudo = mensajes[1].crudo
-    if not recibida(crudo) or not isinstance(crudo, Mapping):
-        return False
-    rehechos = historial_de_correccion(sentido.vista, turno_de_llamadas(crudo), sentido.topes)
-    return tuple(mensajes[1:]) == rehechos
 
 
 # --- el cliente de la corrida en la capa gratuita -------------------------------------------------
@@ -705,36 +678,32 @@ class PeticionNoAutorizada(ValueError):  # noqa: N818 (nombre de dominio)
     """Con D2 = «No», una petición que no es la lectura de un caso construido no sale."""
 
 
-def _exigir_caso(peticion: object, recibida: Callable[[object], bool]) -> None:
-    """Con D2 = «No» (H2): una `PeticionDeCaso` cuyo cuerpo es el que arma `peticion_gemini` con
-    sus mensajes, las instrucciones y la herramienta de la lectura; o una `PeticionDeSentido` (B,
-    T10) cuyo historial es el de la revisión de su caso (`_es_la_revision_de_un_caso`, con las
-    respuestas que guardó este cliente) y cuyo cuerpo es el que arma `peticion_gemini` con él. El
-    cuerpo se rehace aquí: no se confía en el que trae."""
+def _autorizada(peticion: object, recibida: Callable[[object], bool]) -> Autorizada:
+    """Con D2 = «No» (H2; revisión de seguridad de T10, G2): lo que sale de una `PeticionDeCaso` o
+    de una `PeticionDeSentido`, REHECHO desde sus casos construidos y lo que Google ya dio a este
+    cliente; `PeticionNoAutorizada` si no es ninguna de las dos o si no se puede rehacer."""
     if es_peticion_de_sentido(peticion):
-        sentido, mensajes = getattr(peticion, "sentido", None), getattr(peticion, "mensajes", ())
-        if not _es_la_revision_de_un_caso(
-            sentido, INSTRUCCIONES_DE_SENTIDO, mensajes, HERRAMIENTAS_DE_SENTIDO, recibida
-        ) or (
-            peticion_gemini(INSTRUCCIONES_DE_SENTIDO, mensajes, HERRAMIENTAS_DE_SENTIDO)
-            != getattr(peticion, "cuerpo", None)
-        ):
-            raise PeticionNoAutorizada(
-                "El cuerpo de la petición no es el de la revisión de sentido de su caso construido."
-            )
-        return
-    if not es_peticion_de_caso(peticion):
+        autorizada = revision_rehecha(
+            getattr(peticion, "sentido", None),
+            INSTRUCCIONES_DE_SENTIDO,
+            getattr(peticion, "mensajes", ()),
+            HERRAMIENTAS_DE_SENTIDO,
+            recibida,
+            turno_de_llamadas,
+        )
+    elif es_peticion_de_caso(peticion):
+        autorizada = lectura_rehecha(
+            INSTRUCCIONES, getattr(peticion, "mensajes", ()), (HERRAMIENTA_DE_LECTURA,)
+        )
+    else:
         raise PeticionNoAutorizada(
             "Con D2 = «No», ClienteUnoPorUno solo envía peticiones de casos construidos."
         )
-    mensajes = getattr(peticion, "mensajes", ())
-    cuerpo = getattr(peticion, "cuerpo", None)
-    if not _es_la_lectura_de_un_caso(INSTRUCCIONES, mensajes, (HERRAMIENTA_DE_LECTURA,)) or (
-        peticion_gemini(INSTRUCCIONES, mensajes, (HERRAMIENTA_DE_LECTURA,)) != cuerpo
-    ):
+    if autorizada is None:
         raise PeticionNoAutorizada(
-            "El cuerpo de la petición no es el de la lectura de sus casos construidos."
+            "El cuerpo de la petición no es el de la lectura o la revisión de su caso construido."
         )
+    return autorizada
 
 
 def _con_miles(numero: int) -> str:
@@ -852,19 +821,37 @@ class ClienteUnoPorUno:
 
     # --- el Protocol ClienteDeLotes ---
 
+    def _lista_para_enviar(
+        self, peticion: PeticionDeEnvio, recibidas: set[str]
+    ) -> tuple[str, Mapping[str, Any], int]:
+        """(modelo, cuerpo, fichas) de lo que se enviará, fijado AL CREAR (G2): con D2 = «No», lo
+        rehecho por la guarda, con su clave comprobada y su cota recalculada; si no, una copia
+        plana del cuerpo de la petición. Lo que la petición cambie después no sale (A6, B1)."""
+        if envio.D2_VIGENTE is not envio.D2.NO:
+            modelo, cuerpo = _modelo_y_cuerpo(json.loads(a_json(peticion.cuerpo)))
+            return modelo, cuerpo, peticion.fichas
+        autorizada = _autorizada(peticion, lambda crudo: a_json(crudo) in recibidas)
+        rehecha = peticion_gemini(autorizada.sistema, autorizada.mensajes, autorizada.herramientas)
+        r = getattr(peticion, "r", None)
+        if not isinstance(r, int) or clave_de_peticion(rehecha, r) != peticion.clave:
+            raise PeticionNoAutorizada(
+                "La clave de la petición no es la de su cuerpo rehecho: no se envía."
+            )
+        return rehecha["modelo"], rehecha["cuerpo"], max(peticion.fichas, autorizada.fichas)
+
     def crear(self, display_name: str, peticiones: Sequence[PeticionDeEnvio]) -> str:
         nombre = f"uno_por_uno/{display_name}"
+        eventos = self._eventos()
+        recibidas = respuestas_de_un_cliente(eventos)
+        listas: dict[str, tuple[str, Mapping[str, Any], int]] = {}
         for peticion in peticiones:
-            if peticion.fichas > self._fichas_por_minuto:
+            listas[peticion.clave] = self._lista_para_enviar(peticion, recibidas)
+            fichas = listas[peticion.clave][2]
+            if fichas > self._fichas_por_minuto:
                 raise ValueError(
-                    f"una petición de {_con_miles(peticion.fichas)} fichas de cota pasa de las "
+                    f"una petición de {_con_miles(fichas)} fichas de cota pasa de las "
                     f"{_con_miles(self._fichas_por_minuto)} por minuto de la capa gratuita"
                 )
-        eventos = self._eventos()
-        recibidas = {a_json(e["respuesta"]) for e in eventos if e["evento"] == "respuesta"}
-        for peticion in peticiones:
-            if envio.D2_VIGENTE is envio.D2.NO:
-                _exigir_caso(peticion, lambda crudo: a_json(crudo) in recibidas)
         if not any(e["evento"] == "trabajo" and e["nombre"] == nombre for e in eventos):
             self._anotar("trabajo", display_name=display_name, nombre=nombre)
         del_trabajo = [e for e in eventos if e.get("trabajo") == nombre]
@@ -880,18 +867,20 @@ class ClienteUnoPorUno:
                 )
             if not self._cabe_hoy():
                 break
-            if not self._enviar(nombre, peticion):
+            if not self._enviar(nombre, peticion.clave, *listas[peticion.clave]):
                 break
         self._anotar("fin", trabajo=nombre)
         return nombre
 
-    def _enviar(self, nombre: str, peticion: PeticionDeEnvio) -> bool:
-        """Envía y guarda UNA petición; `False` si Google dijo 429 (se sigue otro día)."""
-        modelo, cuerpo = _modelo_y_cuerpo(peticion.cuerpo)
-        self._esperar_turno(peticion.fichas)
+    def _enviar(  # noqa: PLR0913 (lo fijado al crear)
+        self, nombre: str, clave: str, modelo: str, cuerpo: Mapping[str, Any], fichas: int
+    ) -> bool:
+        """Envía y guarda UNA petición, con lo fijado al crear; `False` si Google dijo 429 (se
+        sigue otro día)."""
+        self._esperar_turno(fichas)
         enviada = self._reloj()
-        base = {"trabajo": nombre, "clave": peticion.clave, "enviada": enviada}
-        self._anotar("enviando", **base, fichas=peticion.fichas)
+        base = {"trabajo": nombre, "clave": clave, "enviada": enviada}
+        self._anotar("enviando", **base, fichas=fichas)
         try:
             respuesta = self._transporte(modelo, cuerpo)
         except ErrorDeTransporte as error:
@@ -900,9 +889,9 @@ class ClienteUnoPorUno:
             if not error.pasajera:
                 raise
             falla = str(error)[:_FALLA_MAXIMA] or "falla sin texto"
-            self._anotar("falla", **base, fichas=peticion.fichas, error=falla)
+            self._anotar("falla", **base, fichas=fichas, error=falla)
             return True
-        self._anotar("respuesta", **base, fichas=peticion.fichas, respuesta=dict(respuesta))
+        self._anotar("respuesta", **base, fichas=fichas, respuesta=dict(respuesta))
         return True
 
     def estado(self, nombre: str) -> EstadoDeTrabajo:

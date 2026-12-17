@@ -82,6 +82,10 @@ class RevisorConGrabaciones(RuntimeError):  # noqa: N818 (nombre de dominio)
     """El revisor «ia» se mide con las grabaciones de la corrida (`ejecutar_ia`)."""
 
 
+class ManifiestoQueNoCuadra(ValueError):  # noqa: N818 (nombre de dominio)
+    """El manifiesto de la corrida da otra huella que el banco medido para una misma clave."""
+
+
 class MedicionIncompleta(RuntimeError):  # noqa: N818 (nombre de dominio)
     """La ronda todavía tiene peticiones por enviar: medir ahora daría una cifra parcial."""
 
@@ -313,7 +317,7 @@ def _carga_ia(cargado: BancoCargado, ronda: RondaDeSentido, manifiesto: Mapping[
     return {
         "revisor": "ia",
         "k": len(repeticiones),
-        "manifiesto": {**_manifiesto(cargado), **manifiesto},
+        "manifiesto": _sin_choques(_manifiesto(cargado), manifiesto),
         "banco": _banco(cargado, medidas[0]),
         "corridas": [
             {"r": r, **_cifras(m, avisos)}
@@ -325,6 +329,23 @@ def _carga_ia(cargado: BancoCargado, ronda: RondaDeSentido, manifiesto: Mapping[
         "estabilidad_pass_k": _proporcion(*estabilidad(cargado.libros, cargado.clave, por_corrida)),
         "costo_por_libro": {libro: _costo(c) for libro, c in sorted(ronda.costos.items())},
     }
+
+
+def _sin_choques(
+    del_banco: Mapping[str, object], de_la_corrida: Mapping[str, object]
+) -> dict[str, object]:
+    """Los dos manifiestos juntos; `ManifiestoQueNoCuadra` si una clave de los dos trae otra huella
+    (revisión de seguridad de T10, G6: el de la corrida no pisa lo que se midió del banco)."""
+    choques = sorted(
+        clave
+        for clave in set(del_banco) & set(de_la_corrida)
+        if del_banco[clave] != de_la_corrida[clave]
+    )
+    if choques:
+        raise ManifiestoQueNoCuadra(
+            f"El manifiesto de la corrida no es el del banco medido: {', '.join(choques)}."
+        )
+    return {**del_banco, **de_la_corrida}
 
 
 def resumen_ia(carga: Mapping, *, destino: Path) -> str:

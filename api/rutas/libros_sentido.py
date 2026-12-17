@@ -218,7 +218,11 @@ def disponible(revisora: RevisoraDep) -> SentidoDisponible:
     return SentidoDisponible(
         disponible=estado.disponible,
         motivo="" if estado.disponible else estado.motivo,
-        envia_fuera_del_equipo=None if proveedor is None else proveedor.envia_fuera_del_equipo,
+        envia_fuera_del_equipo=(
+            revisora.envia_fuera_del_equipo
+            if proveedor is None
+            else proveedor.envia_fuera_del_equipo
+        ),
         permiso_empresa=revisora.configuracion.sentido_en_la_nube,
     )
 

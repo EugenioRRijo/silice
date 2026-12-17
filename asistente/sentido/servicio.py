@@ -98,6 +98,8 @@ class Revisora:
     configuracion: ConfiguracionIA
     topes: TopesDeRevision = field(default_factory=TopesDeRevision)
     motivo: str = NO_CONECTADA
+    #: Sin proveedor, a dónde iría el texto con el que hay (para `/disponible`); `None`, ninguno.
+    envia_fuera_del_equipo: bool | None = None
 
 
 def disponibilidad(revisora: Revisora, gastado: Decimal) -> Disponibilidad:
@@ -121,22 +123,25 @@ def elegir_revisora(
     """Quién revisa entre las ofertas de la fábrica para «sentido» (T10), como `elegir_lectora` de
     A: el preferido del administrador primero y después los demás, sin cambiar en silencio (la
     disponibilidad dice a dónde va el texto). El primero que B ofrece (`disponibilidad_de_sentido`:
-    el permiso de la empresa y D2; con D2 = «No», ninguno de nube); si ninguno, el primero que hay,
-    para que la pantalla diga por qué no; sin ninguno, el motivo de la oferta del preferido. El tope
-    por revisión es el del administrador (`tope_usd`)."""
+    el permiso de la empresa y D2; con D2 = «No», ninguno de nube). Si ninguno, NO lleva proveedor
+    (revisión de seguridad de T10, G5: uno que no se puede usar no queda a mano de nadie): el motivo
+    es el del primero que hay (o el de la oferta del preferido) y a dónde iría queda aparte, para
+    `/disponible`. El tope por revisión es el del administrador (`tope_usd`)."""
     topes = TopesDeRevision(costo=configuracion.tope_usd)
     orden = [preferido, *(nombre for nombre in ofertas if nombre != preferido)]
     hay = [p for nombre in orden if nombre in ofertas and (p := ofertas[nombre][0]) is not None]
-    elegido = next(
-        (p for p in hay if disponibilidad_de_sentido(configuracion, p).disponible),
-        hay[0] if hay else None,
-    )
+    elegido = next((p for p in hay if disponibilidad_de_sentido(configuracion, p).disponible), None)
     if elegido is not None:
         return Revisora(elegido, tarifa_de(elegido), configuracion, topes)
+    sin_revisora = Tarifa(Decimal(0), Decimal(0))
+    if hay:
+        motivo = disponibilidad_de_sentido(configuracion, hay[0]).motivo
+        return Revisora(
+            None, sin_revisora, configuracion, topes, motivo or NO_CONECTADA,
+            envia_fuera_del_equipo=hay[0].envia_fuera_del_equipo,
+        )  # fmt: skip
     motivo = ofertas[preferido][1] if preferido in ofertas else ""
-    return Revisora(
-        None, Tarifa(Decimal(0), Decimal(0)), configuracion, topes, motivo or NO_CONECTADA
-    )
+    return Revisora(None, sin_revisora, configuracion, topes, motivo or NO_CONECTADA)
 
 
 def proyecto_del_libro(datos: bytes) -> str:

@@ -24,7 +24,9 @@ disco (el banco de desarrollo no versiona los PDF ni las PNG) se nombra en `arch
 banco de sentido (`banco_sentido.generar_banco`; el índice nombra sus vistas y el libro va al lado,
 con su huella en `casos`), la clave (`clave.json`), la línea base `linea_base_sentido.py`, las
 instrucciones (el texto de `asistente.sentido.revisor.INSTRUCCIONES`, que no vive en un archivo
-propio) y el validador `asistente/sentido/validacion.py` con `aplicacion/cifras.py`, que lo lee.
+propio) y el validador `asistente/sentido/validacion.py` con `aplicacion/cifras.py`, que lo lee;
+y, desde la revisión de seguridad de T10 (G6), los esquemas de sus dos herramientas (lo que el
+modelo recibe como funciones) y el adaptador `asistente/proveedores/gemini.py`, que arma el cuerpo.
 """
 
 from __future__ import annotations
@@ -35,6 +37,8 @@ from pathlib import Path
 from typing import Final
 
 from asistente.cotizaciones.huella import huella_de_caso, huella_del_manifiesto
+from asistente.proveedores.base import a_json
+from asistente.sentido.revisor import HERRAMIENTAS as HERRAMIENTAS_DE_SENTIDO
 from asistente.sentido.revisor import INSTRUCCIONES as INSTRUCCIONES_DE_SENTIDO
 from scripts.medicion_ia import huella_lf, leer_json
 
@@ -142,5 +146,14 @@ def manifiesto_de_b(
             huella_lf(grabaciones) if grabaciones is not None and grabaciones.is_file() else None
         ),
         "sha256_precios": huella_lf(raiz / "asistente/precios_ia.json"),
+        "sha256_herramientas": hashlib.sha256(
+            a_json(
+                [
+                    {"nombre": h.nombre, "descripcion": h.descripcion, "esquema": dict(h.esquema)}
+                    for h in HERRAMIENTAS_DE_SENTIDO
+                ]
+            ).encode("utf-8")
+        ).hexdigest(),
+        "sha256_adaptador": huella_lf(raiz / "asistente/proveedores/gemini.py"),
     }
     return _sellado(contenido)

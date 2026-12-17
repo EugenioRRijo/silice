@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import json
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -213,9 +214,23 @@ def fichas_de_entrada(mensajes: Sequence[Mensaje], anterior: Turno | None = None
     """La cota de las fichas de entrada de un turno de la revisión (H4 y H14; diseño de la corrida,
     §5), una sola regla para el revisor y para la medición (T9): `fichas_de_entrada_cota` con las
     instrucciones y las herramientas de B y, en el turno de corrección, al menos las fichas de
-    entrada y de salida del turno `anterior`, porque lo lleva todo."""
+    entrada y de salida del turno `anterior`, porque lo lleva todo; más lo que se reenvía del turno
+    del modelo (`_reenviado`, G4)."""
     minimo = 0 if anterior is None else anterior.uso.entrada + anterior.uso.salida
-    return max(fichas_de_entrada_cota(INSTRUCCIONES, mensajes, HERRAMIENTAS), minimo)
+    cota = fichas_de_entrada_cota(INSTRUCCIONES, mensajes, HERRAMIENTAS) + _reenviado(mensajes)
+    return max(cota, minimo)
+
+
+def _reenviado(mensajes: Sequence[Mensaje]) -> int:
+    """Los bytes de lo que se reenvía del turno del modelo (`crudo`; en Gemini, sus partes con la
+    firma del razonamiento), que `fichas_de_entrada_cota` no cuenta (revisión de seguridad de
+    T10, G4: una firma de 200.000 bytes dejaba la cota en 11.955 fichas). Un `crudo` que no es
+    JSON (los bloques del SDK de Claude) se cuenta por su texto."""
+    return sum(
+        len(json.dumps(m.crudo, default=str, ensure_ascii=False).encode("utf-8"))
+        for m in mensajes
+        if m.rol == "asistente" and m.crudo is not None
+    )
 
 
 def quien_anotado(quien: str) -> str:

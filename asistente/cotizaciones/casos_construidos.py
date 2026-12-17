@@ -88,6 +88,25 @@ _ADJUNTOS: Final = {
 }
 
 
+class _Congelado:
+    """Un objeto que no se deja cambiar después de armarse (revisión de seguridad de T10, G1): su
+    `__init__` asigna con `object.__setattr__` y después toda asignación o borrado es
+    `AttributeError`. La guarda de Gemini no se fía de esto sola: rehace lo que envía (G2)."""
+
+    __slots__ = ()
+
+    def __setattr__(self, nombre: str, valor: object) -> None:
+        raise AttributeError(f"{type(self).__name__} no se cambia: «{nombre}» es de solo lectura")
+
+    def __delattr__(self, nombre: str) -> None:
+        raise AttributeError(f"{type(self).__name__} no se cambia: «{nombre}» es de solo lectura")
+
+
+def _fijar(objeto: object, **campos: object) -> None:
+    for nombre, valor in campos.items():
+        object.__setattr__(objeto, nombre, valor)
+
+
 class CasoInvalido(ValueError):  # noqa: N818 (nombre de dominio)
     """El archivo no es un caso construido que se pueda cargar (o no se puede leer como tal)."""
 
@@ -162,8 +181,9 @@ def _exigir_origen(indice: bytes) -> None:
         )
 
 
-class CasoConstruido:
-    """Un archivo del banco ficticio, leído de una carpeta permitida y con su huella comprobada."""
+class CasoConstruido(_Congelado):
+    """Un archivo del banco ficticio, leído de una carpeta permitida y con su huella comprobada.
+    No se deja cambiar (G1)."""
 
     __slots__ = ("datos", "ruta", "sha256")
 
@@ -174,9 +194,7 @@ class CasoConstruido:
     def __init__(self, ruta: Path, datos: bytes, sha256: str, *, _llave: object = None) -> None:
         if _llave is not _LLAVE:
             raise TypeError("un CasoConstruido se carga con CasoConstruido.cargar(ruta)")
-        self.ruta = ruta
-        self.datos = datos
-        self.sha256 = sha256
+        _fijar(self, ruta=ruta, datos=datos, sha256=sha256)
 
     @classmethod
     def cargar(cls, ruta: Path, *, banco: BancoSellado | None = None) -> CasoConstruido:
@@ -251,7 +269,7 @@ def es_mensaje_de_caso(mensaje: object) -> bool:
     return type(mensaje) is MensajeDeCaso and getattr(mensaje, "_llave", None) is _LLAVE
 
 
-class PeticionDeCaso:
+class PeticionDeCaso(_Congelado):
     """Una petición de la corrida armada con mensajes de casos construidos (revisión de seguridad
     de T12, H2). Tiene lo que el conductor lee de una `Peticion` (`clave`, `r`, `cuerpo`,
     `fichas` y `tope_salida`) más sus `mensajes`, para que `ClienteUnoPorUno` compruebe, con D2 =
@@ -279,13 +297,16 @@ class PeticionDeCaso:
     ) -> None:
         if _llave is not _LLAVE:
             raise TypeError("una PeticionDeCaso se arma con PeticionDeCaso.de(...)")
-        self._llave = _llave
-        self.clave = clave
-        self.r = r
-        self.cuerpo = cuerpo
-        self.fichas = fichas
-        self.tope_salida = tope_salida
-        self.mensajes = mensajes
+        _fijar(
+            self,
+            _llave=_llave,
+            clave=clave,
+            r=r,
+            cuerpo=cuerpo,
+            fichas=fichas,
+            tope_salida=tope_salida,
+            mensajes=mensajes,
+        )
 
     @classmethod
     def de(
@@ -343,17 +364,19 @@ def preparar_envio_de_caso(
 # --- la revisión de sentido de un caso construido (capacidad B, T10) -----------------------------
 
 
-class SentidoDeCaso:
+class SentidoDeCaso(_Congelado):
     """La revisión de sentido de un caso construido: el caso, su vista saneada (la del producto),
-    el texto exacto que recibe el modelo (`mensaje_de_la_vista`) y los topes con que se armó. Solo
-    `preparar_sentido_de_caso` la construye; no se serializa ni se copia."""
+    el texto exacto que recibe el modelo (`mensaje_de_la_vista`) y los nombres y topes con que se
+    armó. Solo `preparar_sentido_de_caso` la construye; no se cambia, no se serializa ni se copia.
+    La guarda de Gemini no usa su vista ni su texto: los rehace del caso (G1)."""
 
-    __slots__ = ("_llave", "caso", "texto", "topes", "vista")
+    __slots__ = ("_llave", "caso", "nombres", "texto", "topes", "vista")
 
     caso: CasoConstruido
     vista: tuple[PartidaVista, ...]
     texto: str
     topes: TopesDeRevision
+    nombres: NombresConocidos
 
     def __init__(
         self,
@@ -361,16 +384,15 @@ class SentidoDeCaso:
         vista: tuple[PartidaVista, ...],
         texto: str,
         topes: TopesDeRevision,
+        nombres: NombresConocidos,
         *,
         _llave: object = None,
     ) -> None:
         if _llave is not _LLAVE:
             raise TypeError("un SentidoDeCaso lo arma solo preparar_sentido_de_caso")
-        self._llave = _llave
-        self.caso = caso
-        self.vista = vista
-        self.texto = texto
-        self.topes = topes
+        _fijar(
+            self, _llave=_llave, caso=caso, vista=vista, texto=texto, topes=topes, nombres=nombres
+        )
 
     def __reduce__(self) -> tuple[object, ...]:
         raise TypeError("un SentidoDeCaso no se serializa ni se copia")
@@ -397,13 +419,14 @@ def preparar_sentido_de_caso(
             "CasoConstruido.cargar"
         )
     topes = topes or TopesDeRevision()
-    vista = preparar_vista(caso.datos, caso.ruta.name, topes, nombres or NombresConocidos())
+    nombres = nombres or NombresConocidos()
+    vista = preparar_vista(caso.datos, caso.ruta.name, topes, nombres)
     if isinstance(vista, RevisionNegada):
         return vista
-    return SentidoDeCaso(caso, vista, mensaje_de_la_vista(vista), topes, _llave=_LLAVE)
+    return SentidoDeCaso(caso, vista, mensaje_de_la_vista(vista), topes, nombres, _llave=_LLAVE)
 
 
-class PeticionDeSentido:
+class PeticionDeSentido(_Congelado):
     """Una petición de la corrida de B atada al `SentidoDeCaso` de su libro: lo que el conductor lee
     de una `Peticion` (`clave`, `r`, `cuerpo`, `fichas` y `tope_salida`), sus `mensajes` y el
     `sentido`, para que `ClienteUnoPorUno` rehaga con D2 = «No» el cuerpo entero. Se arma con
@@ -433,14 +456,17 @@ class PeticionDeSentido:
     ) -> None:
         if _llave is not _LLAVE:
             raise TypeError("una PeticionDeSentido se arma con PeticionDeSentido.de(...)")
-        self._llave = _llave
-        self.clave = clave
-        self.r = r
-        self.cuerpo = cuerpo
-        self.fichas = fichas
-        self.tope_salida = tope_salida
-        self.mensajes = mensajes
-        self.sentido = sentido
+        _fijar(
+            self,
+            _llave=_llave,
+            clave=clave,
+            r=r,
+            cuerpo=cuerpo,
+            fichas=fichas,
+            tope_salida=tope_salida,
+            mensajes=mensajes,
+            sentido=sentido,
+        )
 
     @classmethod
     def de(
