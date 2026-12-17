@@ -141,19 +141,23 @@ def test_una_temperatura_que_no_es_un_numero_de_0_a_2_no_se_envia(mala: Any):
         peticion_gemini("s", (Mensaje("usuario", "t"),), (HERRAMIENTA,), temperatura=mala)
 
 
-def test_la_salida_estructurada_exige_una_sola_herramienta():
-    with pytest.raises(ValueError, match="una sola herramienta"):
+def test_la_peticion_lleva_al_menos_una_herramienta_y_cada_una_con_su_nombre():
+    """Una herramienta es la salida estructurada de A; varias, las funciones de B (T10 de B,
+    `test_proveedor_gemini_sentido.py`)."""
+    with pytest.raises(ValueError, match="al menos una herramienta"):
         peticion_gemini("s", (Mensaje("usuario", "t"),), ())
-    with pytest.raises(ValueError, match="una sola herramienta"):
+    with pytest.raises(ValueError, match="nombre"):
         peticion_gemini("s", (Mensaje("usuario", "t"),), (HERRAMIENTA, HERRAMIENTA))
 
 
-def test_solo_arma_el_turno_de_la_persona():
-    """El turno 2 de B (con el turno del modelo y sus resultados) lo arma la T10 de B."""
+def test_con_la_salida_estructurada_solo_arma_turnos_de_la_persona():
+    """El turno 2 (con el turno del modelo y sus resultados) solo existe con funciones (B)."""
     with pytest.raises(ValueError, match="mensajes"):
         peticion_gemini("s", (), (HERRAMIENTA,))
     with pytest.raises(ValueError, match="persona"):
         peticion_gemini("s", (Mensaje("asistente", "x"),), (HERRAMIENTA,))
+    with pytest.raises(ValueError, match="persona"):
+        peticion_gemini("s", (Mensaje("usuario", "t"), Mensaje("asistente", "x")), (HERRAMIENTA,))
 
 
 def test_la_peticion_de_la_lectura_lleva_su_esquema_y_sus_instrucciones():
