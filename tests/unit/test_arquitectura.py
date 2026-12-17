@@ -2206,22 +2206,14 @@ def _rf_sin_prueba() -> set[str]:
     return _requisitos(ers) - _requisitos(_seccion_de_trazabilidad(plan))
 
 
-def _rangos_de_rf(*rangos: tuple[int, int]) -> frozenset[str]:
-    return frozenset(f"RF-{n}" for desde, hasta in rangos for n in range(desde, hasta + 1))
-
-
-#: RF del ERS sin fila en `docs/plan_pruebas.md` §8 (2026-12-17): 2 de 221 (antes 17; 31 antes de la
-#: ronda 3 y 87 antes de la 2). Los doce números reservados sin requisito tienen su fila en §8.0l,
-#: junto con RF-234 y RF-235 (reservados por la cadena con IA), y RF-189 la suya en §8.0k.
-#: RF-168 la ganó el 2026-12-09, cuando Eugenio cerró D-3 del diseño P-18. La cadena con IA
-#: (RF-226 a RF-232 y RF-236 a RF-242) ganó las suyas en §8.0m el 2026-12-17 (bitácora
-#: `docs/bitacora/2026-12-17-trazabilidad-ia.md`). Quedan dos, cada una con su motivo:
-#: - RF-233: la medición de B pide un manifiesto con la lista única, la estabilidad pass^k y el
-#:   registro del revisor de IA en `REVISORES`, y nada de eso existe todavía (T10 de B).
-#: - RF-240: su vista previa existe y está probada en la ruta, pero la pantalla «Ver qué se
-#:   enviaría» no (T10 de B, en `feature/capacidad-b-t10`).
-#: Al construirse, cada una gana su fila en §8.0m y sale de esta lista.
-RF_SIN_PRUEBA: frozenset[str] = _rangos_de_rf((233, 233), (240, 240))
+#: RF del ERS sin fila en `docs/plan_pruebas.md` §8 (2026-12-17): ninguno de 221 (antes 2; 17,
+#: 31 antes de la ronda 3 y 87 antes de la 2). Los doce números reservados sin requisito tienen su
+#: fila en §8.0l, junto con RF-234 y RF-235 (reservados por la cadena con IA), y RF-189 la suya en
+#: §8.0k. RF-168 la ganó el 2026-12-09, cuando Eugenio cerró D-3 del diseño P-18. La cadena con IA
+#: ganó las suyas en §8.0m el 2026-12-17 (bitácora `docs/bitacora/2026-12-17-trazabilidad-ia.md`);
+#: RF-233 (la medición de B) y RF-240 («Ver qué se enviaría»), con T10 de B ese mismo día.
+#: Un RF nuevo sin fila entra aquí con su motivo hasta construirse.
+RF_SIN_PRUEBA: frozenset[str] = frozenset()
 
 
 def test_todo_rf_tiene_fila_en_el_plan_de_pruebas():
