@@ -1870,3 +1870,53 @@ turno 2 toma como mínimo la entrada y la salida del turno 1).
   Python (`ronda_de_sentido` + `ejecutar_ia`), como A. Se cablea con el peldaño, cuando haya grabaciones reales de B.
 - D7: el alto del apartado (la mitad del panel) no cambia; se mide con una revisora real.
 - Los peldaños 1 a 3 de B (contrato real, piloto si hace falta, corrida oficial) los corre Eugenio.
+
+### T10 de B: las revisiones de seguridad y de diseño (2026-12-17)
+
+Las dos revisiones de T10 dieron APROBADA CON OBSERVACIONES. Los ataques del revisor (`ataques.py` y `ataques2.py`, con transporte
+falso y sin red) daban FUGA=SI en A1, A2, A3, A4 y A7. Cada escenario quedó como prueba en
+`tests/unit/test_t10_revision_de_seguridad.py`, y en todos FUGA=no. La rama trae el carril en `fba6bd45`.
+
+| Bloque | Rojo | Verde |
+|---|---|---|
+| Seguridad (G1 a G6) | `5b88a40f` | `d175ee89` |
+| Diseño (E1 a E9) y el tope total en la vista previa | `a3de93a6` | `514813e3` |
+
+**El principio (G1 y G2).** Con D2 = «No» la guarda no compara y luego envía lo del llamador. REHACE lo que se envía desde la
+fuente de confianza (el `CasoConstruido`, con su huella, y la respuesta que Google ya dio) y envía SOLO lo rehecho.
+- **Dónde vive.** La guarda está en `asistente/cotizaciones/guarda_de_casos.py` (nuevo). `gemini.py` pasaba de las 1.000 líneas
+  y un archivo nuevo en `proveedores/` contaría como adaptador. Recibe el lector `turno_de_llamadas` como argumento, para no
+  importar el adaptador.
+- **G1.** `CasoConstruido`, `SentidoDeCaso`, `PeticionDeSentido` y `PeticionDeCaso` no se dejan cambiar (`_Congelado`). La
+  guarda exige que los bytes del caso den su huella y rehace la vista con `preparar_vista` desde ellos. `SentidoDeCaso` guarda
+  los nombres y los topes con que se armó.
+- **G2.**
+  - Solo se aceptan `Mensaje` de tipo exacto.
+  - El turno del modelo se normaliza con `json.loads(a_json(...))` antes de compararlo con lo recibido, y lo normalizado es lo
+    que se reenvía.
+  - El cliente fija al crear el cuerpo rehecho de cada clave: comprueba que la clave de la petición es la de ese cuerpo, y
+    `_enviar` envía ese. Así cerraron A3, A6 y B1, y la lectura de A va igual.
+- **G3.** Una «respuesta» del archivo del cliente abre el turno 2 solo si antes están su trabajo «uno_por_uno/…» y su
+  «enviando» de la misma clave. **Límite, anotado:** quien escribe en la carpeta de la corrida puede escribir las tres líneas;
+  ya está dentro del equipo.
+- **G4.** `fichas_de_entrada` suma lo que se reenvía del turno del modelo, firma incluida (B2: la cota pasa de 11.955 a
+  212.316 fichas, frente a los 212.139 bytes enviados). El cliente usa la cota rehecha si es mayor que la de la petición.
+  **Archivo congelado tocado:** `asistente/proveedores/base.py`. Cambia solo el docstring de `fichas_de_entrada_cota` (ya no
+  dice que `crudo` lo reenvía solo «armar»); la lógica no cambia. Entra en el re-congelado único.
+- **G5.** Sin proveedor usable, la revisora no lleva ninguno. `envia_fuera_del_equipo` va aparte, para `/disponible`.
+- **G6.** `manifiesto_de_b` sella `sha256_herramientas` (`a_json` de los dos esquemas) y `sha256_adaptador` (`gemini.py`).
+  `ejecutar_ia` lanza `ManifiestoQueNoCuadra` si el manifiesto de la corrida pisa una huella del banco con otra.
+
+**Diseño (E1 a E9).**
+- La vista previa trae `tope_revision`, que el lector estricto exige.
+- Una sola cifra («Costo de la primera lectura: hasta 0,02 USD.», con el exacto en el `title`), y el tope total en dinero.
+- La decisión y su «Revisar el sentido» dentro de la región, junto a «Ocultar». Mientras está abierta, es el único principal.
+- La región tiene título visible y se describe con el destino y el costo. El texto exacto va en su propia región, con rótulo
+  visible.
+- `scroll-padding-block-start` para que la cabecera fija no tape el foco.
+- «Ver qué se enviaría» es secundario y dice «Preparando…» mientras pide.
+- El destino sale en lenguaje llano y se decide por el dato de la disponibilidad.
+
+**Los guiones del revisor.** `ataques.py` se corta ahora en A1, porque asignar ya lanza `AttributeError`. `ataques2.py` se corta
+en B3, porque la revisora ya no trae proveedor. Las copias `ataques_adaptado.py` y `ataques2_adaptado.py`, en el mismo scratchpad,
+siguen después del corte y dan FUGA=no en A1 a A7 y en B1, cero envíos en B3 y Gemini de fábrica no disponible.
