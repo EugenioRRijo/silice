@@ -71,11 +71,11 @@ from asistente.proveedores.gemini import (
 )
 from asistente.proveedores.trabajos import ErrorDeTransporte, clave_de_peticion
 from asistente.tarifas import tarifa_de
+from scripts.destinos import DentroDelRepositorio, destino_fuera_del_repo
 from scripts.medicion_ia import BancoInvalido, Formato, leer_json
 from scripts.medicion_ia.corrida import Corrida, CorridaDetenida, EstadoDeCorrida
 from scripts.medicion_ia.extractor_ia import PeticionesDelBanco, peticiones_del_banco
 from scripts.medicion_ia.grabaciones import GRATIS, Peticion, leer_grabaciones
-from scripts.destinos import DentroDelRepositorio, destino_fuera_del_repo
 from seguridad import formatos_de_clave, secretos
 
 __all__ = [
@@ -553,7 +553,8 @@ def correr(  # noqa: PLR0913 (las piezas inyectadas: ninguna prueba abre la red)
     marca = destino / MARCA
     if not marca.is_file():
         marca.write_text(
-            "Carpeta de una corrida del peldaño 1 de la medición de IA de Sílice.\n", encoding="utf-8"
+            "Carpeta de una corrida del peldaño 1 de la medición de IA de Sílice.\n",
+            encoding="utf-8",
         )
     transporte = _Envio(http, cuerpos, destino / ERRORES, reloj, esperar)
     archivo = destino / ENVIOS

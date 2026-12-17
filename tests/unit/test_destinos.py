@@ -16,9 +16,10 @@ RAIZ = Path(__file__).resolve().parents[2]
 
 def test_una_carpeta_fuera_se_acepta_exista_o_no(tmp_path: Path) -> None:
     assert destino_fuera_del_repo(tmp_path, RAIZ) == tmp_path.resolve()
-    assert destino_fuera_del_repo(tmp_path / "no" / "existe", RAIZ) == (
-        tmp_path / "no" / "existe"
-    ).resolve()
+    assert (
+        destino_fuera_del_repo(tmp_path / "no" / "existe", RAIZ)
+        == (tmp_path / "no" / "existe").resolve()
+    )
 
 
 def test_una_carpeta_dentro_del_repositorio_se_niega() -> None:
