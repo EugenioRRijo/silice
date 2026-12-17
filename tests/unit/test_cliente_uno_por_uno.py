@@ -423,3 +423,48 @@ def test_la_clave_nunca_queda_en_el_archivo_ni_en_las_grabaciones(tmp_path: Path
         if archivo.is_file():
             assert CLAVE not in archivo.read_text(encoding="utf-8"), archivo.name
     assert CLAVE not in repr(cliente)
+
+
+# --- la separación mínima (revisión de seguridad del peldaño 1, P3) -------------------------------
+
+
+def _enviando(tmp_path: Path) -> int:
+    archivo = tmp_path / "corrida" / "uno_por_uno.jsonl"
+    return sum(json.loads(x)["evento"] == "enviando" for x in archivo.read_text().splitlines())
+
+
+def test_la_separacion_minima_espera_entre_un_envio_y_otro(tmp_path: Path):
+    reloj = Reloj()
+    transporte = Transporte(reloj)
+    _cliente(tmp_path, transporte, reloj, separacion=13.0).crear("lote-1", _peticiones(3))
+    assert [t - 1_000_000.0 for t, _ in transporte.llamadas] == [0, 13, 26]
+
+
+def test_sin_separacion_el_ritmo_no_cambia(tmp_path: Path):
+    reloj = Reloj()
+    transporte = Transporte(reloj)
+    _cliente(tmp_path, transporte, reloj).crear("lote-1", _peticiones(3))
+    assert [t - 1_000_000.0 for t, _ in transporte.llamadas] == [0, 0, 0]
+
+
+@pytest.mark.parametrize("separacion", [-1.0, 60.5])
+def test_la_separacion_va_de_0_a_60_segundos(tmp_path: Path, separacion: float):
+    reloj = Reloj()
+    with pytest.raises(ValueError, match="separación"):
+        _cliente(tmp_path, Transporte(reloj), reloj, separacion=separacion)
+
+
+def test_un_corte_durante_la_separacion_no_deja_un_envio_fantasma(tmp_path: Path):
+    """P3: la espera va ANTES de anotar `enviando`; un Ctrl+C en ella no anota un envío que no
+    salió (antes, al reanudar, avisaba en falso que la petición «quedó en vuelo»)."""
+
+    class Corte(Reloj):
+        def esperar(self, segundos: float) -> None:
+            raise KeyboardInterrupt
+
+    reloj = Corte()
+    transporte = Transporte(reloj)
+    with pytest.raises(KeyboardInterrupt):
+        _cliente(tmp_path, transporte, reloj, separacion=13.0).crear("lote-1", _peticiones(3))
+    assert len(transporte.llamadas) == 1
+    assert _enviando(tmp_path) == 1

@@ -562,3 +562,32 @@ def test_p1_la_carpeta_nueva_queda_marcada_y_se_reanuda_por_su_marca(tmp_path: P
     assert (carpeta / peldano_1.MARCA).is_file()
     reloj.esperar(120)
     assert _correr(carpeta, Abrir(reloj), reloj) == 0  # con la marca: se reanuda
+
+
+def test_p3_un_ctrl_c_en_la_espera_no_deja_un_envio_fantasma(tmp_path: Path, capsys):
+    """Ataque 2 del revisor: Ctrl+C durante la espera de 13 s. Antes quedaba un `enviando` de una
+    petición que nunca salió y, al reanudar, el aviso falso de que «quedó en vuelo»."""
+
+    class Corte(Reloj):
+        def esperar(self, segundos: float) -> None:
+            if 0 < segundos <= SEGUNDOS_ENTRE_ENVIOS:
+                raise KeyboardInterrupt
+            super().esperar(segundos)
+
+    reloj = Corte()
+    abrir = Abrir(reloj)
+    carpeta = tmp_path / "corrida"
+    with pytest.raises(KeyboardInterrupt):
+        _correr(carpeta, abrir, reloj)
+    eventos = [
+        json.loads(x)["evento"]
+        for x in (carpeta / "uno_por_uno.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    assert eventos.count("enviando") == len(abrir.pedidos) == 1
+    assert not (carpeta / "corrida.lock").exists()
+    capsys.readouterr()
+    otro = Reloj(reloj.ahora + 600)
+    segunda = Abrir(otro)
+    assert _correr(carpeta, segunda, otro) == 0
+    assert len(segunda.pedidos) == len(RUTAS) - 1
+    assert "vuelo" not in capsys.readouterr().out
