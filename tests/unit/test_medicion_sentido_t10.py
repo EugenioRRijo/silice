@@ -1,6 +1,6 @@
 """T10 de la capacidad B: la medición con el adaptador de Gemini, sin red y sin clave
-(especificación de B, §7, T10: «primero, con el guionado: el manifiesto, la cota y la negativa a correr si pasa el
-tope»; protocolo §3.6 y §4.5; diseño de la corrida, §4 a §6).
+(especificación de B, §7, T10: «primero, con el guionado: el manifiesto, la cota y la negativa a
+correr si pasa el tope»; protocolo §3.6 y §4.5; diseño de la corrida, §4 a §6).
 
 - **De punta a punta con lo que se usará en el peldaño:** `ronda_de_sentido` con `peticion_gemini`
   y `turno_de_llamadas`, `Corrida` con `ClienteUnoPorUno` y la clave de la capa gratuita, y un
@@ -112,13 +112,16 @@ def test_el_manifiesto_de_b_lleva_cada_huella_y_su_sello(banco):
 def test_cambiar_un_libro_cambia_el_sello(banco, tmp_path):
     construido, carpeta, manifiesto = banco
     otra = tmp_path / "otra"
-    otro = generar_banco(otra, libros=2, por_tipo=1)
-    assert [lib.datos for lib in otro.libros] == [lib.datos for lib in construido.libros]
+    generar_banco(otra, libros=2, por_tipo=1)
+    igual = manifiesto_de_b(
+        otra, None, modelo=MODELO, razonamiento=RAZONAMIENTO, temperatura=TEMPERATURA
+    )
     (otra / "LIB-01.xlsx").write_bytes(b"otro libro")
     cambiado = manifiesto_de_b(
         otra, None, modelo=MODELO, razonamiento=RAZONAMIENTO, temperatura=TEMPERATURA
     )
-    assert cambiado["sha256"] != manifiesto["sha256"]
+    assert cambiado["sha256"] != igual["sha256"]
+    assert cambiado["casos"]["LIB-02.xlsx"] == igual["casos"]["LIB-02.xlsx"]
 
 
 # --- de punta a punta: la ronda, el cliente uno por uno y un transporte falso ------------------

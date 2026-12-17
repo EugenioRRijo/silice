@@ -5,8 +5,11 @@ reanudación y lo gastado); aquí solo está lo propio de B.
 - **Solo casos construidos** (D2 = «No»): cada libro es un `CasoConstruido`, que solo se carga de
   las carpetas de las fixtures o de un `BancoSellado`. Se salta solo la disponibilidad (D2 y el
   permiso de la empresa), como A salta solo D2.
-- **La misma vista que el producto** (H13): `preparar_vista`, la lectura y la `vista_saneada` del
-  servicio de B. Lo que se mide es lo que se entrega.
+- **La misma vista que el producto** (H13): `preparar_sentido_de_caso`, que arma la vista con
+  `preparar_vista` (la lectura y la `vista_saneada` del servicio de B). Lo que se mide es lo que se
+  entrega.
+- **Cada petición va atada a su caso** (T10): es una `PeticionDeSentido` con el `SentidoDeCaso` de
+  su libro, para que `ClienteUnoPorUno` rehaga el cuerpo entero con D2 = «No».
 - **Las dos rondas** (§6): `ronda_de_sentido` reproduce cada revisión (libro y repetición r) con el
   `RevisorIA` del producto sobre el `ProveedorGrabado`. Lo que el revisor pide y no está grabado es
   la ronda siguiente: en la primera, los turnos 1; en la segunda, solo los turnos 2 que pidió el
@@ -29,7 +32,12 @@ from typing import Final
 
 from sqlalchemy import create_engine
 
-from asistente.cotizaciones.casos_construidos import CasoConstruido
+from asistente.cotizaciones.casos_construidos import (
+    CasoConstruido,
+    PeticionDeSentido,
+    SentidoDeCaso,
+    preparar_sentido_de_caso,
+)
 from asistente.cotizaciones.envio import NombresConocidos
 from asistente.proveedores.base import (
     Disponibilidad,
@@ -39,7 +47,7 @@ from asistente.proveedores.base import (
     Turno,
 )
 from asistente.registro import RegistroIA, crear_esquema_ia
-from asistente.sentido.contrato import Aviso, PartidaVista
+from asistente.sentido.contrato import Aviso
 from asistente.sentido.revisor import (
     TEXTO_DE_RESULTADOS,
     ResultadoRevision,
@@ -51,7 +59,6 @@ from asistente.sentido.servicio import (
     CostoDelLibro,
     RevisionNegada,
     costo_por_libro,
-    preparar_vista,
     proyecto_del_libro,
 )
 from scripts.medicion_ia.corrida import (
@@ -64,7 +71,7 @@ from scripts.medicion_ia.corrida import (
     ResultadoDeCorrida,
     SinGrabacion,
 )
-from scripts.medicion_ia.grabaciones import Grabacion, Peticion
+from scripts.medicion_ia.grabaciones import Grabacion
 
 __all__ = ["TEXTO_DE_RECHAZOS", "RondaDeSentido", "correr_ronda", "ronda_de_sentido"]
 
@@ -94,8 +101,10 @@ class _ProveedorDeLaRonda:
         self.modelo = grabado.modelo
         self.envia_fuera_del_equipo = grabado.envia_fuera_del_equipo
         self.admite_adjuntos = grabado.admite_adjuntos
-        self.pedidas: list[tuple[Peticion, int]] = []
-        self.faltan: list[Peticion] = []
+        self.pedidas: list[tuple[PeticionDeSentido, int]] = []
+        self.faltan: list[PeticionDeSentido] = []
+        #: El caso que se revisa ahora: cada petición va atada a él.
+        self.sentido: SentidoDeCaso | None = None
         self._grabado = grabado
         self._constructor = constructor
         self._r = r
@@ -113,9 +122,13 @@ class _ProveedorDeLaRonda:
     ) -> Turno:
         numero = 1 + sum(1 for m in mensajes if m.rol == "asistente")
         anterior = self._anterior if numero > 1 else None
-        peticion = Peticion.de(
+        if self.sentido is None:
+            raise RuntimeError("la ronda revisa un caso a la vez: falta su sentido")
+        peticion = PeticionDeSentido.de(
             self._constructor(sistema, mensajes, herramientas),
             self._r,
+            sentido=self.sentido,
+            mensajes=mensajes,
             fichas=fichas_de_entrada(mensajes, anterior),
             tope_salida=self._tope_salida,
         )
@@ -139,7 +152,7 @@ class RondaDeSentido:
     - `revisiones`: el resultado de cada (libro, r), o por qué no se revisó.
     - `costos`: el informe de costo por libro (RF-242) de lo ya grabado."""
 
-    peticiones: tuple[Peticion, ...]
+    peticiones: tuple[PeticionDeSentido, ...]
     por_venir: tuple[PorVenir, ...]
     de_quien: Mapping[str, tuple[str, int, int]]
     revisiones: Mapping[tuple[str, int], ResultadoRevision | RevisionNegada]
@@ -160,18 +173,15 @@ class RondaDeSentido:
         }
 
 
-def _vistas(
+def _sentidos(
     libros: Mapping[str, CasoConstruido], topes: TopesDeRevision, nombres: NombresConocidos
-) -> dict[str, tuple[PartidaVista, ...] | RevisionNegada]:
-    vistas: dict[str, tuple[PartidaVista, ...] | RevisionNegada] = {}
-    for libro, caso in libros.items():
-        if type(caso) is not CasoConstruido:
-            raise TypeError(
-                "la medición de B solo revisa casos construidos (D2 = «No»): cargue cada libro "
-                "con CasoConstruido.cargar"
-            )
-        vistas[libro] = preparar_vista(caso.datos, caso.ruta.name, topes, nombres)
-    return vistas
+) -> dict[str, SentidoDeCaso | RevisionNegada]:
+    """El sentido de cada libro (o por qué no se revisa); `TypeError` si uno no es un caso
+    construido, antes de enviar nada."""
+    return {
+        libro: preparar_sentido_de_caso(caso, nombres=nombres, topes=topes)
+        for libro, caso in libros.items()
+    }
 
 
 def ronda_de_sentido(  # noqa: PLR0913 (lo que inyecta la corrida)
@@ -187,9 +197,9 @@ def ronda_de_sentido(  # noqa: PLR0913 (lo que inyecta la corrida)
 ) -> RondaDeSentido:
     """Reproduce las `k` revisiones de cada libro con las `respuestas` grabadas (por clave) y dice
     qué falta. Sin red: es el ensayo en seco de la ronda y, completa, la medición."""
-    vistas = _vistas(libros, topes, nombres or NombresConocidos())
+    sentidos = _sentidos(libros, topes, nombres or NombresConocidos())
     de_libro = {proyecto_del_libro(caso.datos): libro for libro, caso in libros.items()}
-    faltan: list[Peticion] = []
+    faltan: list[PeticionDeSentido] = []
     por_venir: list[PorVenir] = []
     de_quien: dict[str, tuple[str, int, int]] = {}
     revisiones: dict[tuple[str, int], ResultadoRevision | RevisionNegada] = {}
@@ -201,10 +211,11 @@ def ronda_de_sentido(  # noqa: PLR0913 (lo que inyecta la corrida)
             for r in range(1, k + 1):
                 grabado = ProveedorGrabado(respuestas, constructor=constructor, lector=lector, r=r)
                 proveedor = _ProveedorDeLaRonda(grabado, constructor, r=r, tope_salida=topes.salida)
-                for libro, vista in vistas.items():
-                    if isinstance(vista, RevisionNegada):
-                        revisiones[(libro, r)] = vista
+                for libro, sentido in sentidos.items():
+                    if isinstance(sentido, RevisionNegada):
+                        revisiones[(libro, r)] = sentido
                         continue
+                    proveedor.sentido = sentido
                     antes = len(proveedor.pedidas)
                     revisor = RevisorIA(
                         proveedor,
@@ -213,7 +224,7 @@ def ronda_de_sentido(  # noqa: PLR0913 (lo que inyecta la corrida)
                         proyecto=proyecto_del_libro(libros[libro].datos),
                         topes=topes,
                     )
-                    revisiones[(libro, r)] = revisor.revisar_con_detalle(vista)
+                    revisiones[(libro, r)] = revisor.revisar_con_detalle(sentido.vista)
                     for peticion, turno in proveedor.pedidas[antes:]:
                         de_quien[peticion.clave] = (libro, r, turno)
                 for peticion in proveedor.faltan:
@@ -226,7 +237,7 @@ def ronda_de_sentido(  # noqa: PLR0913 (lo que inyecta la corrida)
     return RondaDeSentido(tuple(faltan), tuple(por_venir), de_quien, revisiones, costos)
 
 
-def _turnos_por_venir(turno_1: Peticion, topes: TopesDeRevision) -> list[PorVenir]:
+def _turnos_por_venir(turno_1: PeticionDeSentido, topes: TopesDeRevision) -> list[PorVenir]:
     """Los turnos de corrección de un turno 1 que todavía no se envió (§5): cada uno lleva lo de
     antes, su salida y los rechazos."""
     return [

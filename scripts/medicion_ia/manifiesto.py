@@ -1,5 +1,5 @@
-"""El manifiesto de la medición de la capacidad A: la lista única del diseño de la corrida (§4;
-protocolo §3.6; RF-232; T11).
+"""El manifiesto de la medición de las capacidades A y B: la lista única del diseño de la corrida
+(§4; protocolo §3.6 y §4.6; RF-232 y RF-233; T11 de A y T10 de B).
 
 Lleva, cada uno con su SHA-256 (el mismo en Windows y Linux: `huella_lf` en los archivos de texto
 del repositorio y `huella_de_caso` en las cotizaciones del banco, la misma huella que comprueba
@@ -19,6 +19,12 @@ El `sha256` global es el de todo lo anterior en forma canónica (`huella_del_man
 cualquier cosa, cambia. Es el sello que `BancoSellado.abrir` recibe de fuera del banco (T12).
 No consulta el reloj: mismas entradas, mismo diccionario. Un archivo del índice que no está en el
 disco (el banco de desarrollo no versiona los PDF ni las PNG) se nombra en `archivos_que_faltan`.
+
+**El de B** (`manifiesto_de_b`) lleva lo mismo con lo propio de B: los libros `LIB-nn.xlsx` del
+banco de sentido (`banco_sentido.generar_banco`; el índice nombra sus vistas y el libro va al lado,
+con su huella en `casos`), la clave (`clave.json`), la línea base `linea_base_sentido.py`, las
+instrucciones (el texto de `asistente.sentido.revisor.INSTRUCCIONES`, que no vive en un archivo
+propio) y el validador `asistente/sentido/validacion.py` con `aplicacion/cifras.py`, que lo lee.
 """
 
 from __future__ import annotations
@@ -29,12 +35,14 @@ from pathlib import Path
 from typing import Final
 
 from asistente.cotizaciones.huella import huella_de_caso, huella_del_manifiesto
+from asistente.sentido.revisor import INSTRUCCIONES as INSTRUCCIONES_DE_SENTIDO
 from scripts.medicion_ia import huella_lf, leer_json
 
-__all__ = ["manifiesto_de_a"]
+__all__ = ["manifiesto_de_a", "manifiesto_de_b"]
 
 RAIZ: Final = Path(__file__).resolve().parents[2]
 _VALIDADOR: Final = ("asistente/cotizaciones/validacion.py", "aplicacion/cifras.py")
+_VALIDADOR_DE_B: Final = ("asistente/sentido/validacion.py", "aplicacion/cifras.py")
 
 
 def _de_la_lista(huellas: Mapping[str, str]) -> str:
@@ -84,5 +92,55 @@ def manifiesto_de_a(
         ),
         "sha256_precios": huella_lf(raiz / "asistente/precios_ia.json"),
     }
-    # El sello: el que exige `BancoSellado.abrir` (una sola regla, `huella_del_manifiesto`).
+    return _sellado(contenido)
+
+
+def _sellado(contenido: dict[str, object]) -> dict[str, object]:
+    """El manifiesto con su sello: el que exige `BancoSellado.abrir` (una sola regla,
+    `huella_del_manifiesto`)."""
     return {**contenido, "sha256": huella_del_manifiesto(contenido)}
+
+
+def manifiesto_de_b(
+    banco: Path,
+    grabaciones: Path | None,
+    *,
+    modelo: str,
+    razonamiento: str,
+    temperatura: float | int | str,
+    raiz: Path = RAIZ,
+) -> dict[str, object]:
+    """El manifiesto de la medición de B sobre `banco` (el de sentido, con sus `.xlsx`), con las
+    `grabaciones` de la corrida."""
+    indice = Path(banco) / "indice.json"
+    datos = leer_json(indice)
+    del_banco: dict[str, str] = {}
+    faltan: list[str] = []
+    for entrada in datos.get("libros", []):
+        nombre = f"{entrada['id']}.xlsx"
+        archivo = Path(banco) / nombre
+        if archivo.is_file():
+            del_banco[nombre] = huella_de_caso(archivo.read_bytes(), archivo.suffix)
+        else:
+            faltan.append(nombre)
+    contenido: dict[str, object] = {
+        "capacidad": "B",
+        "modelo": modelo,
+        "razonamiento": razonamiento,
+        "temperatura": temperatura,
+        "sha256_indice": huella_lf(indice),
+        "sha256_banco": _de_la_lista(del_banco),
+        "sha256_clave": huella_lf(Path(banco) / str(datos.get("clave", "clave.json"))),
+        "casos": dict(sorted(del_banco.items())),
+        "archivos_que_faltan": sorted(faltan),
+        "sha256_linea_base": huella_lf(raiz / "scripts/medicion_ia/linea_base_sentido.py"),
+        "sha256_instrucciones": hashlib.sha256(
+            INSTRUCCIONES_DE_SENTIDO.encode("utf-8")
+        ).hexdigest(),
+        "sha256_validador": {ruta: huella_lf(raiz / ruta) for ruta in _VALIDADOR_DE_B},
+        "sha256_grabaciones": (
+            huella_lf(grabaciones) if grabaciones is not None and grabaciones.is_file() else None
+        ),
+        "sha256_precios": huella_lf(raiz / "asistente/precios_ia.json"),
+    }
+    return _sellado(contenido)

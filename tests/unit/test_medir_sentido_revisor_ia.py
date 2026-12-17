@@ -81,4 +81,5 @@ def test_un_guion_vacio_no_detecta_nada(banco) -> None:
 
 
 def test_el_guionado_no_entra_en_los_revisores_del_producto() -> None:
-    assert set(REVISORES) == {"palabras_clave"}
+    """Desde T10, «ia» (el `RevisorIA` sobre las grabaciones) está; el guionado, nunca."""
+    assert set(REVISORES) == {"palabras_clave", "ia"}
