@@ -213,7 +213,8 @@ class MotivoDeNegativa(StrEnum):
 
 _NEGATIVAS: Final = {
     MotivoDeNegativa.TOPE_MENSUAL: (
-        "Se alcanzó el tope mensual de gasto en IA de la instalación; teclee la observación."
+        "Se alcanzó el tope mensual de gasto en lectura automática de la instalación; "
+        "teclee la observación."
     ),
     MotivoDeNegativa.DOCUMENTO_GRANDE: "El archivo pasa de 10 MB; teclee la observación.",
     MotivoDeNegativa.DEMASIADAS_PAGINAS: "El PDF pasa de 5 páginas; teclee la observación.",
@@ -222,7 +223,7 @@ _NEGATIVAS: Final = {
     ),
     MotivoDeNegativa.DOCUMENTO_VACIO: "La cotización está vacía.",
     MotivoDeNegativa.COSTO_ESTIMADO: (
-        "La cotización es demasiado larga para leerla con IA; tecléela."
+        "La cotización es demasiado larga para la lectura automática; tecléela."
     ),
 }
 
@@ -255,11 +256,11 @@ _FINES: Final[Mapping[MotivoFin, tuple[EstadoLectura, str]]] = {
     ),
     MotivoFin.REHUSADO: (
         EstadoLectura.FALLIDA,
-        "El proveedor de IA rechazó el pedido; teclee la cotización.",
+        "La lectura automática rechazó el pedido; teclee la cotización.",
     ),
     MotivoFin.ERROR_DE_PROVEEDOR: (
         EstadoLectura.FALLIDA,
-        "El proveedor de IA no respondió; teclee la cotización.",
+        "La lectura automática no respondió; teclee la cotización.",
     ),
     MotivoFin.TOPE_DE_TIEMPO: (
         EstadoLectura.FALLIDA,

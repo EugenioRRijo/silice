@@ -97,11 +97,12 @@ class NombresConocidos:
 _MENSAJES: Final = {
     MotivoDeNoEnvio.SECRETO: "La cotización trae algo que parece una clave; no se envía. Tecléela.",
     MotivoDeNoEnvio.DESTINO_NO_AUTORIZADO: (
-        "La empresa no autorizó que esta cotización salga del equipo; léala con el modelo local "
-        "o tecléela."
+        "La empresa no autorizó que esta cotización salga del equipo; léala con la lectura "
+        "automática de este equipo o tecléela."
     ),
     MotivoDeNoEnvio.PROVEEDOR_SIN_ADJUNTOS: (
-        "Este proveedor de IA solo lee texto; pegue el texto de la cotización o tecléela."
+        "La lectura automática configurada solo lee texto; pegue el texto de la cotización o "
+        "tecléela."
     ),
 }
 
