@@ -215,6 +215,14 @@ describe("«Revisión de sentido» en el panel del visor", () => {
       expect(screen.getByText(/Corre en este equipo: el libro no sale de él/)).toBeVisible();
     });
 
+    test("RF-236: no revisa nada hasta que la persona lo pide: ni al abrir ni mientras mira el apartado", async () => {
+      montar();
+      await screen.findByRole("button", { name: "Revisar el sentido" });
+      await new Promise((r) => setTimeout(r, 30)); // lo que una revisión automática tardaría en salir
+      expect(llamadas("POST", /\/v1\/libros\/sentido(\/vista-previa)?$/)).toHaveLength(0);
+      expect(screen.queryByRole("group", { name: "Resultado de la revisión" })).toBeNull();
+    });
+
     test("dice cuando el texto va a otro servicio, fuera del equipo", async () => {
       responder("GET", /\/disponible$/, () => json(FUERA_DEL_EQUIPO));
       montar();

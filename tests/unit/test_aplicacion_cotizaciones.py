@@ -498,6 +498,22 @@ def test_el_aviso_de_la_tasa_sale_por_encima_de_la_tolerancia(s, declarada, avis
     assert aviso_de_tasa(s, declarada, DIA_DE_LA_TASA) == aviso
 
 
+@pytest.mark.parametrize(
+    ("declarada", "hay_aviso"),
+    [
+        ("36,135", False),  # |36,135 − 36,50| / 36,50 = 0,365 / 36,50 = 1 % exacto: no pasa
+        ("36,13", True),  # 0,37 / 36,50 = 1,0137 %: pasa
+    ],
+)
+def test_la_tolerancia_del_1_por_ciento_vale_tambien_por_debajo_de_la_tasa_del_bcv(
+    s, declarada, hay_aviso
+):
+    """P5 de A (RF-228): el 1 % es relativo a la tasa del BCV y simétrico; el borde de arriba
+    (36,865 y 36,87) ya lo fija `test_el_aviso_de_la_tasa_sale_por_encima_de_la_tolerancia`."""
+    registrar_tasa_en(s, DIA_DE_LA_TASA, "36.50")
+    assert (aviso_de_tasa(s, declarada, DIA_DE_LA_TASA) is not None) is hay_aviso
+
+
 def test_sin_tasa_del_bcv_de_ese_dia_el_aviso_lo_dice(s):
     registrar_tasa_en(s, date(2026, 10, 19), "36.40")
     assert aviso_de_tasa(s, "36,50", DIA_DE_LA_TASA) == (

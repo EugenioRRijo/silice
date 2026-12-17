@@ -141,6 +141,34 @@ def test_el_anexo_solo_incluye_sesiones_guardadas_aceptadas_del_proyecto_y_hasta
     assert len(json.loads(anexo_ia(conexion, "OF", "003"))["sesiones"]) == 1
 
 
+def test_las_sesiones_de_cotizaciones_y_de_sentido_no_entran_en_el_anexo_del_paquete(conexion):
+    """RF-231: las lecturas de A (`proyecto=""`) y las revisiones de B (`proyecto="libro:<sha>"`)
+    se deciden pero no se guardan en ninguna versión, y `anexos/ia.json` no las trae aunque se
+    pida su propio proyecto y una versión muy posterior; la de «armar» del mismo registro sí."""
+    registro = RegistroIA(conexion, ahora=lambda: AHORA)
+    for capacidad, proyecto, propuesta, tipo in (
+        (CapacidadIA.COTIZACIONES, "", "P1", "observacion_de_precio"),
+        (CapacidadIA.SENTIDO, "libro:0123456789abcdef", "S:5:componente_faltante", "sentido"),
+    ):
+        sesion = registro.iniciar(
+            capacidad=capacidad,
+            proyecto=proyecto,
+            version_partida="",
+            proveedor="guionado",
+            modelo="guion-1",
+            pedido="ficticio",
+            topes={"turnos": 1},
+        )
+        registro.propuesta(sesion, propuesta, tipo, "pendiente", [["precio", "10,00"]], [], [])
+        registro.cerrar(sesion, "terminar")
+        registro.decidir(sesion, propuesta, "aceptada", "ana")
+    assert anexo_ia(conexion, "", "999") is None
+    assert anexo_ia(conexion, "libro:0123456789abcdef", "999") is None
+    sesion_completa(conexion)  # `OF`, de «armar», aceptada y guardada en la 002
+    sesiones = json.loads(anexo_ia(conexion, "OF", "999"))["sesiones"]
+    assert [(s["proveedor"], s["version_guardada"]) for s in sesiones] == [("claude", "002")]
+
+
 def test_el_volcado_de_la_base_no_contiene_la_clave_de_ia(conexion):
     sesion_completa(conexion)
     volcado_completo = json.dumps(volcado(conexion), default=str)

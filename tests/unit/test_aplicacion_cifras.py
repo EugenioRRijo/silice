@@ -194,6 +194,21 @@ def test_la_capacidad_a_no_acepta_el_punto_de_maquina():
     assert PUNTO_DECIMAL_EN_COTIZACIONES is False
 
 
+def test_a_y_b_leen_las_cifras_citadas_con_la_misma_funcion_y_cada_una_con_su_via_del_punto():
+    """RF-227 y RNF-36: `cifras_en` es la regla única de las cifras citadas; B «no escribe otro
+    lector». Los dos validadores usan el objeto de `aplicacion.cifras`, no una copia, y solo se
+    separan en la constante del punto: con la de A, «7.5» no da ningún número (RF-227) y con la de
+    B es 7,5 (RNF-36)."""
+    from asistente.cotizaciones import validacion as de_a
+    from asistente.sentido import validacion as de_b
+
+    assert de_a.cifras_en is cifras_en
+    assert de_b.cifras_en is cifras_en
+    assert (PUNTO_DECIMAL_EN_COTIZACIONES, de_b.PUNTO_DECIMAL_EN_SENTIDO) == (False, True)
+    assert cifras_en("7.5 sacos", con_punto_decimal=False) == ()
+    assert cifras_en("7.5 sacos", con_punto_decimal=True) == (Decimal("7.5"),)
+
+
 def test_cifra_citada_exige_declarar_la_via_del_punto():
     with pytest.raises(TypeError):
         cifra_citada("7.5")  # type: ignore[call-arg]

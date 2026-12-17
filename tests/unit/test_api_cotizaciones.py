@@ -458,6 +458,25 @@ def test_un_pdf_con_capa_de_texto_se_lee_en_el_equipo(ana) -> None:
     assert "Cemento gris: USD 10,00 el saco" in mensaje.texto and mensaje.adjuntos == ()
 
 
+def test_el_modelo_no_ve_el_catalogo_ni_la_obra_de_la_carpeta(ana) -> None:
+    """RF-226: la carpeta tiene a «Cemento gris» (MAT-001), «Arena lavada» (MAT-002) y la obra
+    OBRA-01; lo único que viaja al proveedor es el documento entre sus marcas (el insumo lo elige
+    la persona después, a mano)."""
+    texto = "Piedra picada: USD 10,00 el m3"
+    linea = _linea(
+        insumo="Piedra picada", unidad="m3", cita={"fragmento": texto, "fragmento_moneda": None,
+                                                    "fragmento_tasa": None}
+    )  # fmt: skip
+    proveedor = _con([_turno([linea])])
+    respuesta = _leer(ana, texto=texto)
+    assert respuesta.status_code == 201, respuesta.text
+    ((sistema, mensajes, herramientas),) = proveedor.recibidos
+    enviado = json.dumps([sistema, [m.texto for m in mensajes], [h.esquema for h in herramientas]])
+    for dato in ("MAT-001", "MAT-002", "Cemento gris", "Arena lavada", "OBRA-01", "Vivienda"):
+        assert dato not in enviado, dato
+    assert [m.texto.count(texto) for m in mensajes] == [1]
+
+
 def test_un_pdf_de_mas_de_cinco_paginas_es_422(ana) -> None:
     proveedor = _con([])
     respuesta = _leer(ana, archivo=_pdf("Cemento gris: USD 10,00 el saco", paginas=6))
@@ -717,6 +736,36 @@ def test_la_lectura_anota_quien_la_pidio_en_su_pedido(ana, caso: Path) -> None:
     # Dentro del `pedido` JSON de la sesión (sin columna nueva). El GET de la lectura no se filtra
     # por usuario: el estudio de mercado es compartido por el caso.
     assert json.loads(pedido)["pedida_por"] == "Ana <ana>"
+
+
+def _observaciones_del_estudio(caso: Path) -> int:
+    motor = crear_motor(f"sqlite:///{caso.as_posix()}")
+    try:
+        with motor.connect() as conexion:
+            return conexion.exec_driver_sql("SELECT count(*) FROM mp_observacion").scalar_one()
+    finally:
+        motor.dispose()
+
+
+def test_ni_leer_ni_rechazar_escriben_en_el_estudio_y_aceptar_escribe_una_sola_fila(
+    ana, caso: Path
+) -> None:
+    """RF-226 y RF-229: las cinco propuestas de la lectura quedan pendientes y el estudio de
+    mercado sigue vacío; rechazar tampoco escribe; aceptar una deja una fila y solo esa."""
+    sesion_id = _leida(ana)
+    assert set(_estados(ana, sesion_id).values()) == {"pendiente"}
+    assert _observaciones_del_estudio(caso) == 0
+    assert _rechazar(ana, sesion_id, "P1").status_code == 200
+    assert _observaciones_del_estudio(caso) == 0
+    assert _aceptar(ana, sesion_id, "P5").status_code == 201
+    assert _observaciones_del_estudio(caso) == 1
+    assert _estados(ana, sesion_id) == {
+        "P1": "rechazada",
+        "P2": "pendiente",
+        "P3": "pendiente",
+        "P4": "pendiente",
+        "P5": "aceptada",
+    }
 
 
 def test_aceptar_tal_cual_registra_la_observacion_y_marca_aceptada(ana) -> None:

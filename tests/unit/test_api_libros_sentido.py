@@ -18,6 +18,7 @@ ninguna API. Los libros son los construidos de `tests/fixtures/libros_empresa.py
 from __future__ import annotations
 
 import asyncio
+import io
 from collections.abc import Iterator
 from datetime import datetime
 from decimal import Decimal
@@ -25,7 +26,8 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import insert, select
+from openpyxl import load_workbook
+from sqlalchemy import func, insert, select
 
 from adapters.hoja_empresa.lector import leer_libro
 from api.main import app
@@ -53,6 +55,7 @@ from asistente.sentido.revisor import (
 )
 from asistente.sentido.servicio import NO_CONECTADA, Revisora
 from asistente.sentido.vista import vista_saneada
+from fusion.historial_modelo import AuditoriaLibro
 from operacion.instalacion import sesion_de_instalacion
 from seguridad.modelo import EmpresaPropia
 from tests.fixtures.claves_api import ANFITRION, CABECERA, IP_LOCAL, crear_clave_de_prueba
@@ -261,6 +264,46 @@ def test_sin_disponibilidad_es_409_y_no_envia_nada(http, libro) -> None:
     assert _subir(http, RUTA, libro).status_code == 409
 
 
+def test_sin_disponibilidad_el_409_dice_siempre_el_mismo_motivo_en_palabras_de_la_persona(
+    http, libro
+) -> None:
+    """RF-241: sin revisora (de fábrica) o con el asistente apagado, revisar y ver lo que se
+    enviaría responden 409 con el texto fijo que ya dio «disponible», sin «IA» ni «modelo»."""
+    app.dependency_overrides.clear()  # sin inyección: la de fábrica, sin revisora
+    for ruta in (RUTA, f"{RUTA}/vista-previa"):
+        r = _subir(http, ruta, libro)
+        assert (r.status_code, r.json()) == (409, {"detalle": NO_CONECTADA}), ruta
+    _con([_turno(TERMINAR)], configuracion=ConfiguracionIA())  # apagado
+    for ruta in (RUTA, f"{RUTA}/vista-previa"):
+        r = _subir(http, ruta, libro)
+        assert (r.status_code, r.json()) == (409, {"detalle": APAGADO}), ruta
+        assert http.get(f"{RUTA}/disponible").json()["motivo"] == APAGADO
+
+
+def test_si_el_proveedor_cae_a_medias_llegan_los_avisos_validos_y_el_motivo_del_fin(
+    http, libro
+) -> None:
+    """RF-241: un turno con un aviso válido y otro rechazado pide el turno de corrección; si ese
+    falla (sin conexión), la respuesta es 201 con el aviso que sí llegó, la cuenta de rechazados y
+    el motivo `error_de_proveedor`, y la auditoría queda intacta."""
+    bueno = _aviso_s1(libro)
+    malo = {**bueno, "fila": 99_999}  # una fila que no está en la vista
+    antes = _auditoria(http, libro)
+    _con(
+        [
+            _turno(("avisar_sentido", bueno), ("avisar_sentido", malo)),
+            ErrorDeProveedor("sin_conexion", "sin red"),
+        ]
+    )
+    r = _subir(http, RUTA, libro)
+    assert r.status_code == 201, r.text
+    datos = r.json()
+    assert datos["motivo_fin"] == "error_de_proveedor"
+    assert [a["fila"] for a in datos["avisos"]] == [bueno["fila"]]
+    assert (datos["rechazados"], datos["repetidos"], datos["descartados"]) == (1, 0, 0)
+    assert _auditoria(http, libro) == antes
+
+
 def test_con_mas_partidas_que_el_tope_es_422_con_el_numero(http, libro) -> None:
     proveedor = _con([], topes=TopesDeRevision(partidas=2))
     r = _subir(http, RUTA, libro)
@@ -344,6 +387,55 @@ def test_la_auditoria_es_la_misma_antes_y_despues_de_revisar_el_sentido(http, li
     antes = _auditoria(http, libro)
     _revisado(http, libro)
     assert _auditoria(http, libro) == antes
+
+
+def _auditoria_entera(http: TestClient, datos: bytes) -> dict:
+    """Toda la respuesta de la auditoría, no solo los cinco campos del dictamen."""
+    r = http.post(
+        "/v1/libros/auditoria",
+        files={"libro": ("libro.xlsx", datos)},
+        data={"fecha_devolucion": "2026-10-13"},
+    )
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _libro_devuelto(http: TestClient, datos: bytes) -> dict[str, list[list[object]]]:
+    """El `.xlsx` de `/v1/libros/devolucion`, hoja por hoja y con el valor de cada celda."""
+    r = http.post(
+        "/v1/libros/devolucion",
+        files={"libro": ("libro.xlsx", datos)},
+        data={"fecha_devolucion": "2026-10-13"},
+    )
+    assert r.status_code == 200, r.text
+    libro = load_workbook(io.BytesIO(r.content), data_only=False)
+    return {h.title: [[c.value for c in fila] for fila in h.iter_rows()] for h in libro.worksheets}
+
+
+def _filas_del_historial() -> int:
+    with sesion_de_instalacion() as s:
+        return s.execute(select(func.count()).select_from(AuditoriaLibro)).scalar_one()
+
+
+def test_la_revision_no_toca_la_auditoria_entera_ni_el_historial_ni_el_libro_devuelto(
+    http, libro
+) -> None:
+    """RF-238: ni la respuesta completa de la auditoría, ni la fila nueva del historial, ni el
+    `.xlsx` que se devuelve cambian por haber revisado el sentido; los avisos «S» no entran en
+    ninguna hoja. El historial crece una fila por auditoría y ninguna por revisión."""
+    antes = _auditoria_entera(http, libro)
+    hojas_antes = _libro_devuelto(http, libro)
+    assert _filas_del_historial() == 1
+    revision = _revisado(http, libro)
+    assert revision["avisos"], "la revisión de prueba trae un aviso"
+    assert _filas_del_historial() == 1  # revisar no escribe en el historial
+    assert _auditoria_entera(http, libro) == antes
+    assert _filas_del_historial() == 2  # y la auditoría sí: una fila, como siempre
+    hojas_despues = _libro_devuelto(http, libro)
+    assert hojas_despues == hojas_antes
+    evidencia = revision["avisos"][0]["evidencia"]
+    assert evidencia not in str(hojas_despues)
+    assert not any("SENTIDO" in nombre.upper() for nombre in hojas_despues)
 
 
 # --- tercera pasada de seguridad: H17, H18 y H19 -------------------------------------------------
