@@ -298,6 +298,28 @@ def test_el_informe_dice_que_es_la_ia_y_trae_el_manifiesto_del_banco(
     assert "Banco de desarrollo: es una referencia" in resumen
 
 
+def test_el_informe_no_trae_veredicto_porque_la_7_1_del_protocolo_aun_no_esta_firmada(
+    corrida_grabada, tmp_path: Path
+):
+    """RF-232: «hasta entonces no hay veredicto». La medición da cifras y un banco de desarrollo
+    (cota optimista); ninguna clave del informe, a cualquier profundidad, dice «veredicto»,
+    «cumple», «aprobado» ni «supera»."""
+    informe, resumen = _medir(corrida_grabada, tmp_path, "uno")
+
+    def claves(valor):
+        if isinstance(valor, dict):
+            for clave, interior in valor.items():
+                yield clave
+                yield from claves(interior)
+        elif isinstance(valor, list):
+            for interior in valor:
+                yield from claves(interior)
+
+    prohibidas = ("veredicto", "cumple", "aprobad", "supera")
+    assert [c for c in claves(informe) if any(p in c.lower() for p in prohibidas)] == []
+    assert "veredicto" not in resumen.lower()
+
+
 # --- el extractor, una cotización ---------------------------------------------------------------
 
 

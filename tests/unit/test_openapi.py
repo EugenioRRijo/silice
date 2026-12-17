@@ -172,3 +172,77 @@ def test_el_contrato_de_las_cotizaciones():
         }
     )
     assert "costo" not in planos
+
+
+SENTIDO = "/v1/libros/sentido"
+#: Capacidad B, §3.8 (ADR 18): las cuatro rutas de «Revisar el sentido» y los estados que cada una
+#: tiene que documentar como mínimo (oráculo a mano: el 201/200 de lo que devuelve, el 422 de la
+#: entrada y el 503 del tope mensual de RNF-32; la decisión, el 404 y el 409 de RF-239).
+ESTADOS_MINIMOS_DEL_SENTIDO = {
+    (f"{SENTIDO}/disponible", "get"): {"200"},
+    (f"{SENTIDO}/vista-previa", "post"): {"200", "422", "503"},
+    (SENTIDO, "post"): {"201", "422", "503"},
+    (f"{SENTIDO}/{{sesion}}/avisos/{{aviso}}/decision", "post"): {"200", "404", "409", "422"},
+}
+
+
+def test_el_contrato_del_sentido():
+    """T7 de la capacidad B (RF-236; ADR 18): las cuatro rutas y nada más (en particular, ninguna
+    para el libro con un APU por hoja, que queda fuera del primer corte), sus estados, los campos
+    de cada respuesta y los dos estados que una persona puede dar a un aviso."""
+    esquema = json.loads(RUTA.read_text(encoding="utf-8"))
+    rutas, componentes = esquema["paths"], esquema["components"]["schemas"]
+    assert sorted(r for r in rutas if r.startswith(SENTIDO)) == sorted(
+        r for r, _ in ESTADOS_MINIMOS_DEL_SENTIDO
+    )
+    for (ruta, metodo), minimos in ESTADOS_MINIMOS_DEL_SENTIDO.items():
+        assert list(rutas[ruta]) == [metodo], ruta
+        assert minimos <= set(rutas[ruta][metodo]["responses"]), (ruta, metodo)
+    for ruta in (f"{SENTIDO}/vista-previa", SENTIDO):
+        no_disponible = rutas[ruta]["post"]["responses"]["503"]
+        assert no_disponible["content"]["application/json"]["schema"] == {
+            "$ref": "#/components/schemas/SentidoNoDisponible"
+        }
+    campos = {
+        "SentidoDisponible": {"disponible", "motivo", "envia_fuera_del_equipo", "permiso_empresa"},
+        "SentidoNoDisponible": {"detalle", "categoria"},
+        "VistaPreviaDeSentido": {"destino", "texto", "partidas", "costo_estimado"},
+        "RevisionDeSentido": {
+            "sesion",
+            "revisor",
+            "motivo_fin",
+            "avisos",
+            "rechazados",
+            "repetidos",
+            "descartados",
+        },
+        "AvisoDeSentido": {
+            "id",
+            "codigo",
+            "tipo",
+            "tipo_texto",
+            "fila",
+            "evidencia",
+            "celdas",
+            "estado",
+        },
+        "CeldaCitadaDeSentido": {"ref", "contenido"},
+        "DecisionDeSentido": {"estado"},
+        "DecisionDeSentidoRespuesta": {"id", "estado"},
+    }
+    for nombre, esperados in campos.items():
+        assert set(componentes[nombre]["properties"]) == esperados, nombre
+        assert set(componentes[nombre]["required"]) == esperados, nombre
+    # B no ofrece «editada» (RF-239): la persona decide «aceptada» o «rechazada» y nada más
+    assert componentes["DecisionDeSentido"]["properties"]["estado"]["enum"] == [
+        "aceptada",
+        "rechazada",
+    ]
+    assert componentes["AvisoDeSentido"]["properties"]["estado"]["enum"] == [
+        "pendiente",
+        "aceptada",
+        "rechazada",
+    ]
+    # ninguna respuesta de B lleva lo gastado ni la tarifa (la vista previa sí da la cota previa)
+    planos = json.dumps({n: componentes[n] for n in campos if n != "VistaPreviaDeSentido"})
+    assert "costo" not in planos and "tarifa" not in planos

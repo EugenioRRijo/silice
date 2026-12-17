@@ -206,6 +206,132 @@ def test_cot_001_con_su_guion_bueno_pasa_entero_y_coincide_con_la_verdad():
         assert cifra_escrita(leida.precio) == cifra_escrita(esperada["precio"])
 
 
+# --- RF-227: las capas van en orden y el primer rechazo da la causa -----------------------------
+
+PORTLAND_Y_TASA = "- Cemento Portland tipo I: USD 10,22 el saco\nTasa BCV 36,50 Bs por USD\n"
+SIN_CITA_DE_TASA = {"tasa_declarada": "99,00"}  # el texto no trae 99,00 ni cita para la tasa
+
+
+def _causas_de(texto: str, *lineas: dict[str, Any]) -> list[Causa | None]:
+    llamada = LlamadaHerramienta(
+        "c1", "leer_cotizacion", {"transcripcion": None, "lineas": list(lineas), "ilegibles": []}
+    )
+    lectura = validar_lectura(texto, (llamada,))
+    assert isinstance(lectura, LecturaValidada), lectura
+    return _causas(lectura)
+
+
+@pytest.mark.parametrize(
+    ("linea", "causa"),
+    [
+        # el esquema primero: precio 0 y además una cita que no está en el texto
+        (_linea("renglon que no esta en el texto: USD 0", "0"), Causa.PRECIO_NO_POSITIVO),
+        # la cita literal antes que la cifra y la moneda: 99,99 y «Bs» tampoco están en el texto
+        (
+            _linea("- Cemento Portland tipo I: USD 99,99 el saco", "99,99", moneda="Bs"),
+            Causa.CITA_NO_LITERAL,
+        ),
+        # la cifra antes que la moneda: la cita es literal, 11,00 no está en ella y «Bs» no es USD
+        (_linea(PORTLAND, "11,00", moneda="Bs"), Causa.NUMERO_AUSENTE_DE_LA_CITA),
+        # la moneda antes que la tasa: el precio está, «Bs» contradice la marca USD y la tasa 99,00
+        # no tiene cita
+        (_linea(PORTLAND, moneda="Bs", **SIN_CITA_DE_TASA), Causa.MONEDA_CONTRADICE_LA_CITA),
+        # solo la tasa: la línea es de USD y 99,00 no tiene cita
+        (_linea(PORTLAND, **SIN_CITA_DE_TASA), Causa.SIN_CITA_NI_SUPUESTO),
+    ],
+    ids=["esquema", "cita", "cifra", "moneda", "tasa"],
+)
+def test_el_primer_rechazo_manda_las_capas_van_en_orden(linea, causa):
+    assert _causas_de(PORTLAND_Y_TASA, linea) == [causa]
+
+
+def test_la_tasa_se_juzga_antes_que_la_repeticion_y_la_repeticion_va_al_final():
+    """La clave de una línea repetida es (insumo, precio, moneda, fragmento): una segunda línea con
+    la misma clave y una tasa sin cita se rechaza por la tasa; una tercera, igual a la primera,
+    por repetida."""
+    buena = _linea(PORTLAND)
+    con_tasa_sin_cita = _linea(PORTLAND, **SIN_CITA_DE_TASA)
+    assert _causas_de(PORTLAND_Y_TASA, buena, con_tasa_sin_cita, buena) == [
+        N,
+        Causa.SIN_CITA_NI_SUPUESTO,
+        Causa.LINEA_REPETIDA,
+    ]
+
+
+def test_el_catalogo_de_causas_sigue_cerrado_y_suma_las_cuatro_de_las_cotizaciones():
+    """RF-227: las 13 causas de «armar con IA» y, nuevas, `precio_no_positivo`, `moneda_sin_cita`,
+    `moneda_contradice_la_cita` y `linea_repetida`: 17, ni una más. Escrito a mano del ERS."""
+    assert sorted(causa.value for causa in Causa) == sorted(
+        [
+            "campo_extra",
+            "campo_faltante",
+            "tipo_invalido",
+            "numero_invalido",
+            "id_repetido",
+            "referencia_inexistente",
+            "partida_inexistente",
+            "unidad_no_equivalente",
+            "sin_cita_ni_supuesto",
+            "cita_no_literal",
+            "numero_ausente_de_la_cita",
+            "fila_no_construible",
+            "notas_con_montos",
+            "precio_no_positivo",
+            "moneda_sin_cita",
+            "moneda_contradice_la_cita",
+            "linea_repetida",
+        ]  # fmt: skip
+    )
+
+
+# --- RF-227/RF-228: «$ … a BCV del día» es USD, sin tasa declarada y con esa condición ----------
+
+#: `COT-003` («Base granular m³: $23,74», «Se cancela a BCV del día»): la cotización no trae
+#: ninguna tasa, solo la condición.
+BASE_GRANULAR = "Base granular m³: $23,74"
+A_BCV_DEL_DIA = "Se cancela a BCV del día"
+
+
+def test_un_dolar_a_bcv_del_dia_es_usd_sin_tasa_declarada_y_con_la_condicion():
+    texto = _texto("COT-003")
+    assert BASE_GRANULAR in texto and A_BCV_DEL_DIA in texto
+    leida = _una(
+        texto,
+        _linea(BASE_GRANULAR, "23,74", insumo="Base granular", unidad="m3",
+               condiciones="a BCV del día"),
+    )  # fmt: skip
+    assert isinstance(leida, LineaAceptada)
+    assert (leida.linea.moneda, leida.linea.tasa_declarada, leida.linea.condiciones) == (
+        "USD",
+        None,
+        "a BCV del día",
+    )
+
+
+@pytest.mark.parametrize(
+    ("cambios", "causa"),
+    [
+        ({"moneda": "Bs"}, Causa.MONEDA_CONTRADICE_LA_CITA),  # «$» es dólar, no bolívar
+        ({"tasa_declarada": "36,50"}, Causa.SIN_CITA_NI_SUPUESTO),  # la tasa no está en el texto
+        (
+            {
+                "tasa_declarada": "36,50",
+                "cita": {
+                    "fragmento": BASE_GRANULAR,
+                    "fragmento_moneda": None,
+                    "fragmento_tasa": A_BCV_DEL_DIA,
+                },
+            },  # fmt: skip
+            Causa.NUMERO_AUSENTE_DE_LA_CITA,  # citar «a BCV del día» no inventa la cifra
+        ),
+    ],
+    ids=["moneda", "tasa_inventada", "tasa_con_la_cita_de_la_condicion"],
+)
+def test_un_dolar_a_bcv_del_dia_no_admite_ni_bolivares_ni_una_tasa_inventada(cambios, causa):
+    base = _linea(BASE_GRANULAR, "23,74", insumo="Base granular", unidad="m3")
+    assert _causas_de(_texto("COT-003"), {**base, **cambios}) == [causa]
+
+
 # --- capa 2: la cita es literal, después de juntar los blancos, y no corta una cifra ------------
 
 

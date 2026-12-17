@@ -670,6 +670,30 @@ describe("Visor", () => {
       expect(((revision?.[1]?.body as FormData).get("libro") as File).name).toBe("libro_minimo.xlsx");
     });
 
+    test("RF-238: con avisos «S» en pantalla, «Descargar PDF» pide el informe solo con el libro y la fecha: ningún aviso viaja", async () => {
+      const usuario = await abrirLibro();
+      await usuario.click(await screen.findByRole("button", { name: "Revisar el sentido" }));
+      await screen.findByRole("group", { name: "Resultado de la revisión" });
+      Object.defineProperty(URL, "createObjectURL", { value: vi.fn(() => "blob:falso"), configurable: true });
+      Object.defineProperty(URL, "revokeObjectURL", { value: vi.fn(), configurable: true });
+      vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+      const base = fetchFalso.getMockImplementation();
+      fetchFalso.mockImplementation(async (entrada, init) => {
+        if (String(entrada).endsWith("/v1/libros/auditoria/pdf")) {
+          return new Response("%PDF-1.4", { status: 200, headers: { "Content-Disposition": 'attachment; filename="hallazgos.pdf"' } });
+        }
+        return base ? base(entrada, init) : json({ detalle: "ruta inesperada" }, 404);
+      });
+      await usuario.click(screen.getByRole("button", { name: "Descargar PDF" }));
+      await waitFor(() => expect(fetchFalso.mock.calls.filter((c) => String(c[0]).endsWith("/v1/libros/auditoria/pdf"))).toHaveLength(1));
+      const pedido = fetchFalso.mock.calls.find((c) => String(c[0]).endsWith("/v1/libros/auditoria/pdf"));
+      const cuerpo = pedido?.[1]?.body as FormData;
+      expect([...cuerpo.keys()].sort()).toEqual(["fecha_devolucion", "libro"]);
+      const textos = [...cuerpo.values()].filter((v): v is string => typeof v === "string").join(" ");
+      expect(textos).not.toContain("desproporcionado");
+      expect(textos).not.toContain("Friso liso");
+    });
+
     test("elegir un aviso lleva la hoja a su celda con el mismo irA que usa la lista de hallazgos", async () => {
       const usuario = await abrirLibro();
       await usuario.click(await screen.findByRole("button", { name: "Revisar el sentido" }));

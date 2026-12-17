@@ -103,6 +103,20 @@ def test_preparar_se_niega_por_encima_del_tope_y_deja_pasar_el_tope_justo(tmp_pa
         _corrida(tmp_path, cliente, tope=Decimal("4.3847")).preparar(peticiones)  # un poco menos
 
 
+def test_sin_decirlo_el_tope_de_la_corrida_es_de_20_usd_para_a_y_b_juntas(tmp_path: Path):
+    """RNF-32 (Eugenio, 2026-12-02: «apruebo ese tope de 20»). Con una tarifa de 1 USD por millón
+    de fichas, de entrada y de salida, una petición de 19.999.000 de entrada y 1.000 de salida
+    cuesta (19.999.000 + 1.000) / 10⁶ = 20 USD: pasa; con una ficha más son 20,000001 y se niega.
+    No se pasa `tope`: lo que se prueba es el de fábrica."""
+    uno = Tarifa(Decimal(1), Decimal(1))
+    cliente = ClienteDeLotesDeMentira()
+    corrida = _corrida(tmp_path, cliente, tarifas={NORMAL: uno, LOTES: uno})
+    assert corrida.preparar(_peticiones(1, fichas=19_999_000, tope=1_000)).cota == Decimal(20)
+    with pytest.raises(TopeExcedido, match="20"):
+        corrida.preparar(_peticiones(1, fichas=19_999_001, tope=1_000))
+    assert cliente.llamadas == {}
+
+
 def test_lo_gastado_cuenta_para_el_tope_antes_de_preparar(tmp_path: Path):
     # Gastado: 1.333.334 fichas de entrada a 0,75 por millón = 1.000.000,5 / 10⁶ = 1,0000005 USD,
     # de una grabación con la clave del proyecto con facturación; más la cota de la petición.

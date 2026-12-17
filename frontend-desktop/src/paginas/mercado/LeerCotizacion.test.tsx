@@ -1065,6 +1065,18 @@ describe("Leer cotización", () => {
       expect(screen.queryAllByRole("button").filter((b) => b.className.includes("cds--btn--primary"))).toHaveLength(0);
     });
 
+    test("RF-229: cada línea se decide sola: ni «Aceptar todas» ni nada que decida varias a la vez", async () => {
+      const u = userEvent.setup();
+      montar();
+      await pegarYLeer(u);
+      await screen.findByRole("heading", { level: 3, name: "Líneas leídas" });
+      // Dos líneas pendientes: cada una con su «Aceptar», «Editar» y «Rechazar»; ningún botón habla de «todas».
+      expect(screen.getAllByRole("listitem", { name: /^Línea \d+:/ })).toHaveLength(2);
+      expect(screen.getAllByRole("button", { name: /^Aceptar/ })).toHaveLength(2);
+      expect(screen.getAllByRole("button", { name: /^Rechazar/ })).toHaveLength(2);
+      expect(screen.queryByRole("button", { name: /todas|todos/i })).toBeNull();
+    });
+
     test("un 401 al leer avisa a la sesión", async () => {
       responder("POST", /^\/v1\/cotizaciones\/lecturas$/, () => json({ detail: "Sesión vencida" }, 401));
       const u = userEvent.setup();
