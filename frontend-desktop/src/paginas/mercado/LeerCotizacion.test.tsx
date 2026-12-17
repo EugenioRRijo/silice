@@ -886,7 +886,7 @@ describe("Leer cotización", () => {
           lectura({
             estado: "fallida",
             motivo: "rehusado",
-            mensaje: "El proveedor de IA rechazó el pedido; teclee la cotización.",
+            mensaje: "La lectura automática rechazó el pedido; teclee la cotización.",
             propuestas: [],
             rechazos: [],
             ilegibles: [],
@@ -897,7 +897,7 @@ describe("Leer cotización", () => {
       const u = userEvent.setup();
       const { alTeclear } = montar();
       await pegarYLeer(u, "Texto ficticio de la cotización");
-      expect(await screen.findByRole("alert")).toHaveTextContent("El proveedor de IA rechazó el pedido; teclee la cotización.");
+      expect(await screen.findByRole("alert")).toHaveTextContent("La lectura automática rechazó el pedido; teclee la cotización.");
       expect(screen.queryByRole("heading", { name: "Líneas leídas" })).toBeNull();
       await u.click(screen.getByRole("button", { name: "Teclear la observación" }));
       expect(alTeclear).toHaveBeenCalledTimes(1);

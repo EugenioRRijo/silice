@@ -321,7 +321,10 @@ def test_con_el_tope_mensual_alcanzado_la_lectura_no_esta_disponible_y_responde_
     _gastar(caso, "5")
     proveedor = _con([])
     disponible = ana[0].get(f"{RUTA}/lectura/disponible").json()
-    mensaje = "Se alcanzó el tope mensual de gasto en IA de la instalación; teclee la observación."
+    mensaje = (
+        "Se alcanzó el tope mensual de gasto en lectura automática de la instalación; "
+        "teclee la observación."
+    )
     assert (disponible["disponible"], disponible["categoria"], disponible["motivo"]) == (
         False,
         "tope_mensual",
@@ -493,8 +496,8 @@ def test_una_imagen_o_un_pdf_sin_capa_no_va_a_un_proveedor_que_solo_lee_texto(
     respuesta = _leer(ana, archivo=archivo)
     assert respuesta.status_code == 422, respuesta.text
     assert respuesta.json() == {
-        "detalle": "Este proveedor de IA solo lee texto; pegue el texto de la cotización o "
-        "tecléela."
+        "detalle": "La lectura automática configurada solo lee texto; pegue el texto de la "
+        "cotización o tecléela."
     }
     assert proveedor.recibidos == []
 
@@ -559,7 +562,7 @@ def test_si_la_cota_de_costo_pasa_el_tope_de_la_lectura_no_se_envia(ana) -> None
     respuesta = _leer(ana, texto=COT_001)
     assert respuesta.status_code == 422, respuesta.text
     assert respuesta.json() == {
-        "detalle": "La cotización es demasiado larga para leerla con IA; tecléela."
+        "detalle": "La cotización es demasiado larga para la lectura automática; tecléela."
     }
     assert proveedor.recibidos == []
 
@@ -572,7 +575,7 @@ def test_si_el_proveedor_falla_responde_503_con_su_categoria_y_queda_fallida(
     respuesta = _leer(ana, texto=COT_001)
     assert respuesta.status_code == 503, respuesta.text
     assert respuesta.json() == {
-        "detalle": "El proveedor de IA no respondió; teclee la cotización.",
+        "detalle": "La lectura automática no respondió; teclee la cotización.",
         "categoria": categoria,
     }
     registrada = ana[0].get(f"{RUTA}/lecturas/1").json()
@@ -598,7 +601,7 @@ def test_un_rechazo_del_proveedor_es_una_lectura_fallida_sin_propuestas(ana) -> 
     assert respuesta.status_code == 201, respuesta.text
     cuerpo = respuesta.json()
     assert (cuerpo["estado"], cuerpo["motivo"], cuerpo["propuestas"]) == ("fallida", "rehusado", [])
-    assert cuerpo["mensaje"] == "El proveedor de IA rechazó el pedido; teclee la cotización."
+    assert cuerpo["mensaje"] == "La lectura automática rechazó el pedido; teclee la cotización."
 
 
 def test_una_respuesta_fuera_del_esquema_dice_por_que_y_no_propone_nada(ana) -> None:

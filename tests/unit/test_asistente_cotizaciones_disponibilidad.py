@@ -111,7 +111,8 @@ def test_el_tope_mensual_se_cumple_al_llegar(gastado: Decimal, queda: bool):
     else:
         assert elegida == SinLectora(
             CategoriaSinLectura.TOPE_MENSUAL,
-            "Se alcanzó el tope mensual de gasto en IA de la instalación; teclee la observación.",
+            "Se alcanzó el tope mensual de gasto en lectura automática de la instalación; "
+            "teclee la observación.",
         )
 
 
