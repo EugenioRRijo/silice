@@ -291,12 +291,18 @@ def test_sin_disponibilidad_es_409_y_no_envia_nada(http, libro) -> None:
 def test_sin_disponibilidad_el_409_dice_siempre_el_mismo_motivo_en_palabras_de_la_persona(
     http, libro
 ) -> None:
-    """RF-241: sin revisora (de fábrica) o con el asistente apagado, revisar y ver lo que se
-    enviaría responden 409 con el texto fijo que ya dio «disponible», sin «IA» ni «modelo»."""
-    app.dependency_overrides.clear()  # sin inyección: la de fábrica, sin revisora
+    """RF-241: sin revisora, con el asistente apagado o con la instalación de fábrica (T10:
+    apagada), revisar y ver lo que se enviaría responden 409 con el texto fijo que ya dio
+    «disponible», sin «IA» ni «modelo»."""
+    sin_revisora = Revisora(None, Tarifa(Decimal(0), Decimal(0)), ConfiguracionIA())
+    app.dependency_overrides[rutas.revisora_de_la_instalacion] = lambda: sin_revisora
     for ruta in (RUTA, f"{RUTA}/vista-previa"):
         r = _subir(http, ruta, libro)
         assert (r.status_code, r.json()) == (409, {"detalle": NO_CONECTADA}), ruta
+    app.dependency_overrides.clear()  # sin inyección: la de la instalación, apagada de fábrica
+    for ruta in (RUTA, f"{RUTA}/vista-previa"):
+        r = _subir(http, ruta, libro)
+        assert (r.status_code, r.json()) == (409, {"detalle": APAGADO}), ruta
     _con([_turno(TERMINAR)], configuracion=ConfiguracionIA())  # apagado
     for ruta in (RUTA, f"{RUTA}/vista-previa"):
         r = _subir(http, ruta, libro)

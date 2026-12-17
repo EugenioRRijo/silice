@@ -180,8 +180,9 @@ SENTIDO = "/v1/libros/sentido"
 #: entrada y el 503 del tope mensual de RNF-32; la decisión, el 404 y el 409 de RF-239).
 ESTADOS_MINIMOS_DEL_SENTIDO = {
     (f"{SENTIDO}/disponible", "get"): {"200"},
-    (f"{SENTIDO}/vista-previa", "post"): {"200", "422", "503"},
-    (SENTIDO, "post"): {"201", "422", "503"},
+    # 409 sin disponibilidad; 413 y 415, la entrada del libro (ADR 18; trazabilidad, 2026-12-17)
+    (f"{SENTIDO}/vista-previa", "post"): {"200", "409", "413", "415", "422", "503"},
+    (SENTIDO, "post"): {"201", "409", "413", "415", "422", "503"},
     (f"{SENTIDO}/{{sesion}}/avisos/{{aviso}}/decision", "post"): {"200", "404", "409", "422"},
 }
 
@@ -222,6 +223,7 @@ def test_el_contrato_del_sentido():
             "tipo",
             "tipo_texto",
             "fila",
+            "hoja",  # T10, D8 de la ficha: la hoja de la fila (la del presupuesto)
             "evidencia",
             "celdas",
             "estado",
