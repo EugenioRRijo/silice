@@ -278,12 +278,14 @@ describe("«Nueva obra › Componer la obra» (secciones, controles y validacion
     expect(servidor.de("POST", "/v1/proyectos")).toEqual([]);
 
     await u.clear(campoFecha);
-    await u.type(campoFecha, "15/12/2026");
+    // La fecha tiene que ser futura el día que corra la prueba: el año que viene, no uno fijo que caduca.
+    const anio = new Date().getFullYear() + 1;
+    await u.type(campoFecha, `15/12/${anio}`);
     await u.click(within(caja).getByRole("button", { name: "Crear la obra" }));
     await waitFor(() => expect(servidor.de("POST", "/v1/proyectos")).toHaveLength(1));
     await waitFor(() =>
       expect(servidor.de("PUT", "/v1/obras/10/entrega").map((l) => l.cuerpo)).toEqual([
-        { fecha_entrega: "2026-12-15" },
+        { fecha_entrega: `${anio}-12-15` },
       ]),
     );
   });
