@@ -843,8 +843,13 @@ class ClienteUnoPorUno:
         nombre = f"uno_por_uno/{display_name}"
         eventos = self._eventos()
         recibidas = respuestas_de_un_cliente(eventos)
-        listas: dict[str, tuple[str, Mapping[str, Any], int]] = {}
+        # Una sola vuelta sobre lo que llega (C4) y una sola vez cada clave (G10: en la capa
+        # gratuita cada envío gasta cuota diaria; una repetida no se paga dos veces).
+        unicas: dict[str, PeticionDeEnvio] = {}
         for peticion in peticiones:
+            unicas.setdefault(peticion.clave, peticion)
+        listas: dict[str, tuple[str, Mapping[str, Any], int]] = {}
+        for peticion in unicas.values():
             listas[peticion.clave] = self._lista_para_enviar(peticion, recibidas)
             fichas = listas[peticion.clave][2]
             if fichas > self._fichas_por_minuto:
@@ -857,7 +862,7 @@ class ClienteUnoPorUno:
         del_trabajo = [e for e in eventos if e.get("trabajo") == nombre]
         hechas = {e["clave"] for e in del_trabajo if e["evento"] in ("respuesta", "falla")}
         en_vuelo = {e["clave"] for e in del_trabajo if e["evento"] == "enviando"} - hechas
-        for peticion in peticiones:
+        for peticion in unicas.values():
             if peticion.clave in hechas:
                 continue
             if peticion.clave in en_vuelo:

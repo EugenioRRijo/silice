@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import json
 import re
+import weakref
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -65,6 +66,7 @@ __all__ = [
     "es_peticion_de_caso",
     "es_peticion_de_sentido",
     "es_sentido_de_caso",
+    "huella_comprobada",
     "preparar_envio_de_caso",
     "preparar_sentido_de_caso",
 ]
@@ -185,7 +187,7 @@ class CasoConstruido(_Congelado):
     """Un archivo del banco ficticio, leído de una carpeta permitida y con su huella comprobada.
     No se deja cambiar (G1)."""
 
-    __slots__ = ("datos", "ruta", "sha256")
+    __slots__ = ("__weakref__", "datos", "ruta", "sha256")
 
     ruta: Path
     datos: bytes
@@ -216,7 +218,9 @@ class CasoConstruido(_Congelado):
                 raise CasoInvalido(f"«{relativa}» no tiene su huella en el manifiesto sellado")
             if banco.huellas[relativa] != huella:
                 raise CasoInvalido(f"«{relativa}» tiene otra huella que la del manifiesto")
-        return cls(archivo, datos, huella, _llave=_LLAVE)
+        caso = cls(archivo, datos, huella, _llave=_LLAVE)
+        _HUELLAS[caso] = (huella, archivo.suffix)
+        return caso
 
     def documento(self) -> Documento:
         """El documento que lee la medición: texto en UTF-8 (`.txt`) o un adjunto (PDF o imagen)."""
@@ -236,6 +240,21 @@ class CasoConstruido(_Congelado):
         if sufijo not in _ADJUNTOS:
             return ()
         return (Adjunto(_ADJUNTOS[sufijo][1], self.datos),)  # type: ignore[arg-type]
+
+
+#: La huella que `cargar` comprobó de cada caso contra el banco sellado o las fixtures, con el
+#: sufijo con que se calculó (revisión de seguridad de T10, G7). Vive aquí y no en el objeto: si
+#: alguien cambia por debajo los `datos` y la `sha256` de un caso, la guarda compara contra esta.
+_HUELLAS: Final[weakref.WeakKeyDictionary[CasoConstruido, tuple[str, str]]] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def huella_comprobada(caso: object) -> tuple[str, str] | None:
+    """(huella, sufijo) que `cargar` comprobó para `caso`; `None` si no lo cargó `cargar`."""
+    if type(caso) is not CasoConstruido:
+        return None
+    return _HUELLAS.get(caso)
 
 
 @dataclass(frozen=True, slots=True)

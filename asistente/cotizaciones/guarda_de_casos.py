@@ -29,6 +29,7 @@ from asistente.cotizaciones.casos_construidos import (
     SentidoDeCaso,
     es_mensaje_de_caso,
     es_sentido_de_caso,
+    huella_comprobada,
 )
 from asistente.cotizaciones.huella import huella_de_caso
 from asistente.cotizaciones.servicio import HERRAMIENTA_DE_LECTURA, INSTRUCCIONES
@@ -96,9 +97,10 @@ def revision_rehecha(
 ) -> Autorizada | None:
     """La revisión de sentido de un caso construido (B, T10), REHECHA; o `None`.
 
-    - El caso tiene que ser un `CasoConstruido` cuyos bytes den su huella; la vista se rehace de
-      esos bytes (`preparar_vista`, con los nombres y los topes del sentido): ni la vista ni el
-      texto del `SentidoDeCaso` se usan (G1).
+    - El caso tiene que ser un `CasoConstruido` cuyos bytes den la huella que `cargar` comprobó
+      contra el banco sellado (`huella_comprobada`, G7: no la que trae el objeto). La vista se
+      rehace de esos bytes (`preparar_vista`, con los nombres y los topes del sentido): ni la
+      vista ni el texto del `SentidoDeCaso` se usan (G1).
     - Los mensajes son `Mensaje` de tipo exacto. El turno 1 es la vista rehecha. El turno 2 lleva
       una respuesta que Google ya dio (`recibida`), normalizada, y los resultados que da el
       revisor (`historial_de_correccion`); lo que pide quien llama tiene que ser eso mismo. `leer`
@@ -108,10 +110,12 @@ def revision_rehecha(
     if not es_sentido_de_caso(sentido) or not isinstance(sentido, SentidoDeCaso):
         return None
     caso = sentido.caso
+    comprobada = huella_comprobada(caso)
     if (
         type(caso) is not CasoConstruido
+        or comprobada is None
         or not isinstance(caso.datos, bytes)
-        or huella_de_caso(caso.datos, caso.ruta.suffix) != caso.sha256
+        or huella_de_caso(caso.datos, comprobada[1]) != comprobada[0]
     ):
         return None
     if sistema != INSTRUCCIONES_DE_SENTIDO or tuple(herramientas) != HERRAMIENTAS_DE_SENTIDO:
@@ -151,9 +155,9 @@ def revision_rehecha(
 def respuestas_de_un_cliente(eventos: Sequence[Mapping[str, Any]]) -> set[str]:
     """Las respuestas (en `a_json`) que este cliente recibió de Google: una «respuesta» cuenta solo
     si antes, en el mismo archivo, este cliente anotó su trabajo («uno_por_uno/…») y el «enviando»
-    de la misma clave en ese trabajo (revisión de seguridad de T10, G3). Una línea escrita a mano
-    sola no abre el turno 2; quien escribe en la carpeta de la corrida ya está dentro del equipo
-    (el límite queda anotado en la bitácora)."""
+    de la misma clave en ese trabajo (revisión de seguridad de T10, G3). Solo evita que una línea
+    suelta copiada por descuido abra el turno 2: quien escribe en la carpeta de la corrida puede
+    forjar las tres líneas (G8; sin HMAC, anotado en la bitácora)."""
     trabajos: set[str] = set()
     enviadas: set[tuple[str, str]] = set()
     recibidas: set[str] = set()

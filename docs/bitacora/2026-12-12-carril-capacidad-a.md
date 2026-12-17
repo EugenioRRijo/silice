@@ -1897,8 +1897,9 @@ fuente de confianza (el `CasoConstruido`, con su huella, y la respuesta que Goog
   - El cliente fija al crear el cuerpo rehecho de cada clave: comprueba que la clave de la petición es la de ese cuerpo, y
     `_enviar` envía ese. Así cerraron A3, A6 y B1, y la lectura de A va igual.
 - **G3.** Una «respuesta» del archivo del cliente abre el turno 2 solo si antes están su trabajo «uno_por_uno/…» y su
-  «enviando» de la misma clave. **Límite, anotado:** quien escribe en la carpeta de la corrida puede escribir las tres líneas;
-  ya está dentro del equipo.
+  «enviando» de la misma clave. **Límite (precisado en G8):** esto solo evita que una línea suelta copiada por descuido abra
+  el turno 2. Quien escribe en la carpeta de la corrida puede forjar las tres líneas (C2 de la segunda pasada) y ya está
+  dentro del equipo; no se agrega HMAC.
 - **G4.** `fichas_de_entrada` suma lo que se reenvía del turno del modelo, firma incluida (B2: la cota pasa de 11.955 a
   212.316 fichas, frente a los 212.139 bytes enviados). El cliente usa la cota rehecha si es mayor que la de la petición.
   **Archivo congelado tocado:** `asistente/proveedores/base.py`. Cambia solo el docstring de `fichas_de_entrada_cota` (ya no
@@ -1920,3 +1921,19 @@ fuente de confianza (el `CasoConstruido`, con su huella, y la respuesta que Goog
 **Los guiones del revisor.** `ataques.py` se corta ahora en A1, porque asignar ya lanza `AttributeError`. `ataques2.py` se corta
 en B3, porque la revisora ya no trae proveedor. Las copias `ataques_adaptado.py` y `ataques2_adaptado.py`, en el mismo scratchpad,
 siguen después del corte y dan FUGA=no en A1 a A7 y en B1, cero envíos en B3 y Gemini de fábrica no disponible.
+
+### T10 de B: la segunda pasada de seguridad (G7 a G10) (2026-12-17)
+
+La segunda pasada aprobó G1 a G6. Quedaban cuatro ajustes, que van en la rama `feature/capacidad-b-t10-g7`, salida del carril en
+`f2b30821`. Rojo `89a2e966` y verde en el commit que sigue; los ataques son `ataques3.py` y `ataques4.py`.
+- **G7 (C1 y C1b).** Con `object.__setattr__` sobre `datos` y `sha256` a la vez, salía la vista de un libro de fuera del banco
+  sellado, porque la guarda comparaba la huella con la que trae el propio objeto. Ahora `cargar` anota en un registro privado
+  de `casos_construidos` (`_HUELLAS`, un `WeakKeyDictionary`) la huella que comprobó contra el banco sellado o las fixtures,
+  con su sufijo, y la guarda compara contra ese registro (`huella_comprobada`).
+- **G8.** La nota de G3 dice ahora su alcance real, en la bitácora y en el docstring de `respuestas_de_un_cliente`: solo evita
+  la línea suelta copiada por descuido. Sin HMAC.
+- **G9.** `sha256_adaptador` es ahora un mapa con la huella de `gemini.py`, de `guarda_de_casos.py` y de `revisor.py`.
+  `ManifiestoQueNoCuadra` no cambia.
+- **G10 (C3) y C4.** `crear` recorre una sola vez lo que recibe y envía cada clave una sola vez. Antes, la misma clave dos
+  veces en un mismo `crear` se enviaba dos veces y gastaba cuota diaria del peldaño 1. Una secuencia que cambia entre dos
+  vueltas ya no cambia lo que sale.

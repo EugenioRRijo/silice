@@ -26,7 +26,9 @@ con su huella en `casos`), la clave (`clave.json`), la línea base `linea_base_s
 instrucciones (el texto de `asistente.sentido.revisor.INSTRUCCIONES`, que no vive en un archivo
 propio) y el validador `asistente/sentido/validacion.py` con `aplicacion/cifras.py`, que lo lee;
 y, desde la revisión de seguridad de T10 (G6), los esquemas de sus dos herramientas (lo que el
-modelo recibe como funciones) y el adaptador `asistente/proveedores/gemini.py`, que arma el cuerpo.
+modelo recibe como funciones) y lo que arma el cuerpo que sale: el adaptador
+`asistente/proveedores/gemini.py`, la guarda `asistente/cotizaciones/guarda_de_casos.py` y el
+revisor `asistente/sentido/revisor.py` (G9).
 """
 
 from __future__ import annotations
@@ -47,6 +49,12 @@ __all__ = ["manifiesto_de_a", "manifiesto_de_b"]
 RAIZ: Final = Path(__file__).resolve().parents[2]
 _VALIDADOR: Final = ("asistente/cotizaciones/validacion.py", "aplicacion/cifras.py")
 _VALIDADOR_DE_B: Final = ("asistente/sentido/validacion.py", "aplicacion/cifras.py")
+#: Lo que arma y guarda el cuerpo que sale (G9): el adaptador, la guarda de D2 y el revisor.
+_ADAPTADOR_DE_B: Final = (
+    "asistente/proveedores/gemini.py",
+    "asistente/cotizaciones/guarda_de_casos.py",
+    "asistente/sentido/revisor.py",
+)
 
 
 def _de_la_lista(huellas: Mapping[str, str]) -> str:
@@ -154,6 +162,6 @@ def manifiesto_de_b(
                 ]
             ).encode("utf-8")
         ).hexdigest(),
-        "sha256_adaptador": huella_lf(raiz / "asistente/proveedores/gemini.py"),
+        "sha256_adaptador": {ruta: huella_lf(raiz / ruta) for ruta in _ADAPTADOR_DE_B},
     }
     return _sellado(contenido)
