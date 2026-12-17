@@ -481,3 +481,50 @@ def test_la_clave_no_sale_en_una_corrida_completa(tmp_path: Path, capsys):
     _sin_la_clave(salida.out + salida.err)
     _sin_la_clave(_archivos(carpeta))
     assert all(CLAVE not in p.full_url for p in abrir.pedidos)  # solo en la cabecera
+
+
+# --- revisión de seguridad del peldaño 1 (2026-12-17) ---------------------------------------------
+
+#: Una clave ficticia con el formato nuevo de Google; la cola «QZXW» delata una fuga.
+CLAVE_AQ = "AQ.Ab8RN6FICTICIAzzzzzzzzzzzzQZXW"
+
+
+def test_p2_una_clave_aq_pegada_a_una_palabra_no_sale_en_la_traza(tmp_path: Path, capsys):
+    """Ataque S6 del revisor: «claveAQ.…» en el mensaje de una falla inesperada."""
+    almacen = Almacen()
+    almacen.set_password("silice-ia", "tesis-gemini-gratis", CLAVE_AQ)
+    reloj = Reloj()
+    abrir = Abrir(reloj, {1: RuntimeError(f"clave{CLAVE_AQ} y bytes {CLAVE.encode()!r}")})
+    carpeta = tmp_path / "corrida"
+    assert _correr(carpeta, abrir, reloj, almacen=almacen) != 0
+    salida = capsys.readouterr()
+    assert CLAVE_AQ not in salida.out + salida.err
+    _sin_la_clave(salida.out + salida.err)
+    _sin_la_clave(_archivos(carpeta))
+
+
+def test_p2_google_repite_la_clave_en_varios_campos_y_no_sale(tmp_path: Path, capsys):
+    """Ataque S4 del revisor: la clave en el mensaje, en la cabecera, pegada a una palabra y en
+    una cuota; ninguna sale, y la cabecera no queda con «tapada] tapada]»."""
+    cuerpo = {
+        "error": {
+            "code": 400,
+            "status": "INVALID_ARGUMENT",
+            "message": (
+                f"Invalid value {CLAVE} / x-goog-api-key: {CLAVE} / {CLAVE_AQ} / "
+                "keyAQ.Ab8RN6FICTICIAyyyyyyyyyyyyQZXW"
+            ),
+            "details": [
+                {"violations": [{"quotaId": f"q-{CLAVE}"}]},
+                {"retryDelay": "5s"},
+                {"fieldViolations": [{"description": CLAVE}]},
+            ],
+        }
+    }
+    reloj = Reloj()
+    carpeta = tmp_path / "corrida"
+    assert _correr(carpeta, Abrir(reloj, {1: _http(400, cuerpo)}), reloj) != 0
+    salida = capsys.readouterr()
+    _sin_la_clave(salida.out + salida.err)
+    _sin_la_clave(_archivos(carpeta))
+    assert "tapada] tapada]" not in _archivos(carpeta)

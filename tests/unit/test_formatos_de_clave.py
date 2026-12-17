@@ -87,3 +87,33 @@ def test_ningun_otro_modulo_de_produccion_compila_su_propio_formato_de_clave() -
         )
     )
     assert ajenos == [], "formatos de clave fuera de seguridad/formatos_de_clave.py: " + str(ajenos)
+
+
+# --- revisión de seguridad del peldaño 1 (2026-12-17): P2 y el cosmético de P8 ------------------
+
+
+@pytest.mark.parametrize("antes", ["clave", "x9", "_", "key="])
+def test_tapar_tapa_una_clave_aq_pegada_a_una_letra_o_cifra(antes: str) -> None:
+    """P2: la detección exige un borde antes de `AQ.` (no confunde «XAQ.» en un texto), pero tapar
+    no puede dejar en claro una clave pegada a otra palabra («claveAQ.…» en una traza)."""
+    tapado = formatos_de_clave.tapar(f"{antes}{GOOGLE_AQ} fin", lambda _f, _v: "#")
+    assert tapado == f"{antes}# fin"
+
+
+def test_la_deteccion_de_aq_conserva_su_borde() -> None:
+    assert not formatos_de_clave.contiene("XAQ." + "Ab8PRUEBA-inventada_" + "x" * 30)
+    assert not formatos_de_clave.es_clave_de_google("X" + GOOGLE_AQ)
+    assert formatos_de_clave.es_clave_de_google(GOOGLE_AQ)
+
+
+def test_tapar_no_vuelve_a_tapar_lo_ya_tapado() -> None:
+    """P8: la cabecera con una clave de Google adentro se tapa una sola vez («[tapada] tapada]»
+    salía porque el patrón de la cabecera volvía a pasar sobre lo ya sustituido)."""
+    texto = f"x-goog-api-key: {GEMINI} y {GOOGLE_AQ}"
+    tapado = formatos_de_clave.tapar(texto, lambda _f, _v: "[clave tapada]")
+    assert tapado == "x-goog-api-key: [clave tapada] y [clave tapada]"
+
+
+def test_enmascarar_la_cabecera_con_una_clave_de_google_deja_su_formato() -> None:
+    tapado = formatos_de_clave.tapar(f"x-goog-api-key: {GEMINI}", formatos_de_clave.enmascarar)
+    assert tapado == "x-goog-api-key: AIza…9876"
