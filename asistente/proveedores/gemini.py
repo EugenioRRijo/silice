@@ -84,6 +84,7 @@ __all__ = [
     "ProveedorGemini",
     "Transporte",
     "TransporteHTTP",
+    "abrir_sin_redirecciones",
     "peticion_gemini",
     "turno_de_respuesta",
     "uso_de_respuesta",
@@ -318,7 +319,7 @@ class _SinRedirecciones(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _abrir_sin_redirecciones(pedido: urllib.request.Request, *, timeout: float) -> IO[bytes]:
+def abrir_sin_redirecciones(pedido: urllib.request.Request, *, timeout: float) -> IO[bytes]:
     respuesta: IO[bytes] = urllib.request.build_opener(_SinRedirecciones).open(
         pedido, timeout=timeout
     )
@@ -346,7 +347,7 @@ class TransporteHTTP:
         clave: str,
         *,
         segundos: float = TOPES.segundos,
-        abrir: Callable[..., IO[bytes]] = _abrir_sin_redirecciones,
+        abrir: Callable[..., IO[bytes]] = abrir_sin_redirecciones,
     ) -> None:
         if not formatos_de_clave.es_clave_de_google(clave):
             # El mensaje nunca lleva el valor: un salto de línea en la cabecera lo sacaba entero

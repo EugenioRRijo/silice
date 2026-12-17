@@ -84,6 +84,7 @@ files = [
     "asistente/jsonl.py",
     # peldaño 1 de la medición (2026-12-17): el único guion que maneja la clave de Google
     "scripts/medicion_ia/peldano_1.py",
+    "scripts/destinos.py",
 ]
 
 # Excepciones de `api` (lote 12). Cada una dice por qué y hasta cuándo; la lista solo se achica

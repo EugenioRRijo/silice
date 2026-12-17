@@ -14,6 +14,15 @@ archivo `README.md`). Copie cada orden tal cual.
 
 ---
 
+## Paso 0. Preparar el equipo (una sola vez)
+
+```powershell
+uv sync --extra ia
+```
+
+Instala el componente que guarda la clave en el Administrador de credenciales de Windows. Si más
+adelante una orden dice «Falta el componente que guarda la clave», repita esta.
+
 ## Paso 1. Crear la clave en Google AI Studio
 
 1. Entre a <https://aistudio.google.com> con su cuenta de Google.
@@ -22,7 +31,7 @@ archivo `README.md`). Copie cada orden tal cual.
    `silice-tesis-gratis`. **No le active la facturación** ni le asocie una tarjeta.
 4. En la lista de claves, la de ese proyecto debe decir **«Free»** (gratis) en el plan o nivel. Si
    dice otra cosa («Paid», «Tier 1»), no la use: avise a Claude.
-5. Copie la clave (empieza por `AIza`).
+5. Copie la clave. Empieza por `AIza` o por `AQ.`: las dos sirven.
 
 > **La clave es como una contraseña.** No la pegue en un chat, un correo, un documento ni se la
 > mande a Claude. Solo va en el paso 2.
@@ -42,6 +51,13 @@ uv run python -m scripts.medicion_ia.peldano_1 guardar-clave
   «tesis-gemini-gratis»».
 - Si dice que «no tiene la forma de una clave de Google», cópiela otra vez desde AI Studio y repita
   la orden.
+- Después copie cualquier otra cosa (una palabra de este documento, por ejemplo), para que la
+  clave no se quede en el portapapeles.
+- **Si la pegó por error fuera de la pregunta** (por ejemplo, directamente en PowerShell, que la
+  guarda en su historial), no la use: bórrela en AI Studio (paso 6), cree otra y vuelva a empezar
+  este paso.
+- Si dice que el almacén de claves «no es el Administrador de credenciales de Windows», la clave no
+  se guardó: avise a Claude.
 
 La clave queda guardada en Windows (no en un archivo). Sílice nunca la muestra.
 
@@ -75,7 +91,9 @@ Al repetirla **no se reenvía** lo que ya contestó Google. Si aparece un aviso 
 |---|---|
 | «La corrida se detuvo» | No la repita. Avise a Claude: el informe dice qué rechazó Google. |
 | «No hay una clave guardada» | Haga el paso 2. |
-| «Hay otra corrida en …» (`corrida.lock`) | Cierre las otras ventanas de PowerShell. Si no hay ninguna corriendo, borre el archivo `C:\SiliceCorridas\peldano-1\corrida.lock` y repita la orden. |
+| «Hay otra corrida abierta en esta carpeta (corrida.lock)» | Cierre las otras ventanas de PowerShell. Si no hay ninguna corriendo, borre el archivo `C:\SiliceCorridas\peldano-1\corrida.lock` y repita la orden. |
+| «ya tiene archivos que no son de esta prueba» | Elija otra carpeta, nueva o vacía (por ejemplo `C:\SiliceCorridas\peldano-1b`). |
+| «Falta el componente que guarda la clave» | Haga el paso 0 y repita la orden. |
 | «Falla inesperada» | Copie todo el texto de la pantalla y páseselo a Claude (la clave sale tapada). |
 
 ## Paso 5. Avisar a Claude

@@ -54,6 +54,7 @@ from asistente.clave import (
 )
 from asistente.cotizaciones.casos_construidos import MARCA_DE_EVALUACION, CasoInvalido
 from asistente.cotizaciones.esquema import LecturaDeCotizacion, LineaDeCotizacion
+from asistente.cotizaciones.huella import huella_de_caso
 from asistente.cotizaciones.servicio import HERRAMIENTA_DE_LECTURA, TOPES
 from asistente.jsonl import anexar_linea, lineas_del_archivo
 from asistente.proveedores.base import a_json
@@ -65,7 +66,7 @@ from asistente.proveedores.gemini import (
     ClienteUnoPorUno,
     Transporte,
     TransporteHTTP,
-    _abrir_sin_redirecciones,
+    abrir_sin_redirecciones,
     peticion_gemini,
     turno_de_respuesta,
 )
@@ -73,7 +74,13 @@ from asistente.proveedores.trabajos import ErrorDeTransporte, clave_de_peticion
 from asistente.tarifas import tarifa_de
 from scripts.destinos import DentroDelRepositorio, destino_fuera_del_repo
 from scripts.medicion_ia import BancoInvalido, Formato, leer_json
-from scripts.medicion_ia.corrida import Corrida, CorridaDetenida, EstadoDeCorrida
+from scripts.medicion_ia.corrida import (
+    CERROJO,
+    Corrida,
+    CorridaDetenida,
+    CorridaEnCurso,
+    EstadoDeCorrida,
+)
 from scripts.medicion_ia.extractor_ia import PeticionesDelBanco, peticiones_del_banco
 from scripts.medicion_ia.grabaciones import GRATIS, Peticion, leer_grabaciones
 from seguridad import formatos_de_clave, secretos
@@ -96,6 +103,13 @@ RAIZ: Final = Path(__file__).resolve().parents[2]
 BANCO_DE_DESARROLLO: Final = RAIZ / "tests" / "fixtures" / "cotizaciones"
 #: Los casos del peldaño: tres cotizaciones de texto del banco de desarrollo.
 RUTAS: Final = tuple(BANCO_DE_DESARROLLO / f"COT-00{n}.txt" for n in (1, 2, 3))
+#: La huella de cada caso (`huella_de_caso`: SHA-256 con finales LF), fijada el 2026-12-17 (P5 de
+#: la revisión de seguridad): un caso cambiado no se envía aunque siga en el banco.
+HUELLAS: Final = {
+    "COT-001.txt": "97e47b6f3bf815e3d1790a6a4b9d036c4e6615375db32be6d4da8932507596f8",
+    "COT-002.txt": "87a07982045e8d9f0b95ceab7962ab5eae15f4720f1d3826e76b534c428cd6e4",
+    "COT-003.txt": "225a4b2e814df0bca2acd403d78beda8173e32df9c02339352c102637009f2fe",
+}
 #: Lo más que sale en una vez (el peldaño es una prueba de contrato, no la corrida).
 MAXIMO_DE_ENVIOS: Final = 3
 #: La capa gratuita da 5 por minuto (una cada 12 s); 13 s deja margen.
@@ -128,6 +142,10 @@ Abrir = Callable[..., IO[bytes]]
 
 class CarpetaNoPermitida(ValueError):  # noqa: N818 (nombre de dominio)
     """La carpeta de la corrida cae dentro de un repositorio."""
+
+
+class AlmacenNoSeguro(Exception):  # noqa: N818 (nombre de dominio)
+    """En Windows, el almacén de claves no es el Administrador de credenciales: no se guarda."""
 
 
 class CasoNoPermitido(ValueError):  # noqa: N818 (nombre de dominio)
@@ -181,6 +199,32 @@ def borrar_clave(almacen: Any, salida: Salida) -> int:
     _clave_de_ia(almacen).olvidar(GRATIS)
     salida(f"Clave «{GRATIS}» borrada del Administrador de credenciales de Windows.")
     return 0
+
+
+#: El almacén de `keyring` que guarda en el Administrador de credenciales de Windows.
+_BOVEDA_DE_WINDOWS: Final = "WinVaultKeyring"
+FALTA_KEYRING: Final = (
+    "Falta el componente que guarda la clave en Windows (keyring). Corra primero:\n"
+    "    uv sync --extra ia\n"
+    "y repita la orden."
+)
+
+
+def almacen_del_equipo(
+    plataforma: str | None = None, *, traer: Callable[[], Any] = almacen_del_sistema
+) -> Any:
+    """El almacén de claves del sistema (`keyring`). En Windows exige que guarde en el
+    Administrador de credenciales (`WinVaultKeyring`): otro (un archivo en claro de
+    `keyrings.alt`, por ejemplo) da `AlmacenNoSeguro` y la clave no se guarda (P7)."""
+    almacen = traer()
+    if (plataforma or sys.platform) == "win32":
+        nombre = type(almacen.get_keyring()).__name__
+        if nombre != _BOVEDA_DE_WINDOWS:
+            raise AlmacenNoSeguro(
+                f"El almacén de claves de este equipo es «{nombre}», no el Administrador de "
+                "credenciales de Windows: la clave no se guardó. Avise a Claude."
+            )
+    return almacen
 
 
 def _clave_guardada(almacen: Any) -> str | None:
@@ -240,6 +284,10 @@ def peticiones_del_peldano(rutas: Sequence[Path]) -> PeticionesDelBanco:
             raise CasoNoPermitido(
                 f"«{archivo.name}» no es un caso del banco de desarrollo de cotizaciones"
             )
+        if huella_de_caso(archivo.read_bytes(), archivo.suffix) != HUELLAS.get(archivo.name):
+            raise CasoNoPermitido(
+                f"«{archivo.name}» no tiene la huella fijada para el peldaño 1: no se envía"
+            )
         casos.append((archivo.stem, archivo, Formato(str(formatos[archivo.name]))))
     return peticiones_del_banco(casos, constructor=peticion_gemini, tarifa=tarifa_de(MODELO), k=1)
 
@@ -264,6 +312,8 @@ class _CuerpoDelError:
                 self.ultimo = error.read(_MAXIMO_DE_ERROR)
             except Exception:  # noqa: BLE001 (un cuerpo ilegible solo deja el error sin detalle)
                 self.ultimo = b""
+            finally:
+                error.close()  # P8: la respuesta original no queda abierta
             copia = urllib.error.HTTPError(
                 pedido.full_url, error.code, "error de Google", error.headers,
                 io.BytesIO(self.ultimo),
@@ -524,7 +574,7 @@ def correr(  # noqa: PLR0913 (las piezas inyectadas: ninguna prueba abre la red)
     *,
     clave: str,
     rutas: Sequence[Path] = RUTAS,
-    abrir: Abrir = _abrir_sin_redirecciones,
+    abrir: Abrir = abrir_sin_redirecciones,
     reloj: Callable[[], float] = time.time,
     esperar: Callable[[float], None] = time.sleep,
     salida: Salida = print,
@@ -567,6 +617,9 @@ def correr(  # noqa: PLR0913 (las piezas inyectadas: ninguna prueba abre la red)
         ) as corrida:  # fmt: skip
             # `PeticionDeCaso` tiene los campos que la corrida lee de una `Peticion`.
             estado = corrida.correr(cast("list[Peticion]", list(lote.peticiones))).estado
+    except CorridaEnCurso:
+        salida(otra_corrida_abierta(destino))
+        return 1
     except CorridaDetenida as error:
         detenida = _tapar(str(error))
     nombre = {
@@ -590,6 +643,15 @@ def correr(  # noqa: PLR0913 (las piezas inyectadas: ninguna prueba abre la red)
         salida("Listo: avise a Claude.")
     salida(f"El informe completo está en {destino / INFORME}")
     return 0 if detenida is None and estado is EstadoDeCorrida.COMPLETA else 1
+
+
+def otra_corrida_abierta(destino: Path) -> str:
+    """Lo que se hace con otra corrida abierta en la carpeta: lo mismo que dice la guía."""
+    return (
+        f"Hay otra corrida abierta en esta carpeta ({CERROJO}); no se envió nada. Cierre las "
+        "otras ventanas de PowerShell. Si no hay ninguna corriendo, borre el archivo "
+        f"«{destino / CERROJO}» y repita la orden."
+    )
 
 
 def _enviadas_en_24_horas(archivo: Path, reloj: Callable[[], float]) -> int:
@@ -623,13 +685,27 @@ def main(  # noqa: PLR0913 (las piezas inyectadas: ninguna prueba abre la red)
     *,
     leer_clave: Callable[[str], str] = getpass.getpass,
     almacen: Any = None,
-    abrir: Abrir = _abrir_sin_redirecciones,
+    abrir: Abrir = abrir_sin_redirecciones,
     reloj: Callable[[], float] = time.time,
     esperar: Callable[[float], None] = time.sleep,
 ) -> int:
     argumentos = _analizador().parse_args(argv)
     try:
-        almacen = almacen if almacen is not None else almacen_del_sistema()
+        if almacen is None:
+            try:
+                almacen = (
+                    almacen_del_equipo(traer=almacen_del_sistema)
+                    if argumentos.orden == "guardar-clave"
+                    else almacen_del_sistema()
+                )
+            except ModuleNotFoundError as error:
+                if error.name != "keyring":
+                    raise
+                print(FALTA_KEYRING)
+                return 2
+            except AlmacenNoSeguro as error:
+                print(error)
+                return 2
         if argumentos.orden == "guardar-clave":
             return guardar_clave(leer_clave, almacen, print)
         if argumentos.orden == "borrar-clave":
