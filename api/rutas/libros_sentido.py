@@ -41,6 +41,7 @@ from api.dependencias import MAYOR_ID, ConexionDeInstalacionDep, responsable_de
 from api.errores import rechazo
 from api.presentacion import exacto
 from api.rutas.libros import ACCESO_LIBROS, ERRORES_DEL_USUARIO, _exigir_extension, _leer, _nombre
+from api.rutas.sesion import Detalle
 from api.sesion_web import ahora
 from api.sin_cache import RutaSinCache
 from asistente import instalacion
@@ -146,6 +147,14 @@ class DecisionDeSentidoRespuesta(BaseModel):
 _TOPE_MENSUAL: dict[int | str, dict[str, object]] = {
     503: {"model": SentidoNoDisponible, "description": "Se alcanzó el tope mensual"}
 }
+#: Lo que responden las rutas que reciben el libro, además de su éxito (ADR 18): sin
+#: disponibilidad, la entrada del libro (la de `entrada_del_libro`) y el tope mensual.
+_CON_EL_LIBRO: dict[int | str, dict[str, object]] = {
+    409: {"model": Detalle, "description": "No hay revisión de sentido disponible (el motivo)"},
+    413: {"model": Detalle, "description": "El cuerpo pasa de 20 MiB"},
+    415: {"model": Detalle, "description": "El archivo no es un .xlsx"},
+    **_TOPE_MENSUAL,
+}
 
 
 # --- traducción ----------------------------------------------------------------------------------
@@ -214,7 +223,7 @@ def disponible(revisora: RevisoraDep) -> SentidoDisponible:
     )
 
 
-@router.post("/vista-previa", response_model=VistaPreviaDeSentido, responses=_TOPE_MENSUAL)
+@router.post("/vista-previa", response_model=VistaPreviaDeSentido, responses=_CON_EL_LIBRO)
 async def previa(
     revisora: RevisoraDep,
     conexion: ConexionDeInstalacionDep,
@@ -255,7 +264,7 @@ async def previa(
     "",
     response_model=RevisionDeSentido,
     status_code=status.HTTP_201_CREATED,
-    responses=_TOPE_MENSUAL,
+    responses=_CON_EL_LIBRO,
 )
 async def revisar(
     revisora: RevisoraDep,

@@ -1843,6 +1843,36 @@
               }
             }
           },
+          "409": {
+            "description": "No hay revisión de sentido disponible (el motivo)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "El cuerpo pasa de 20 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "El archivo no es un .xlsx",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Se alcanzó el tope mensual",
             "content": {
@@ -1891,6 +1921,36 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RevisionDeSentido"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No hay revisión de sentido disponible (el motivo)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "El cuerpo pasa de 20 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "El archivo no es un .xlsx",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
                 }
               }
             }
