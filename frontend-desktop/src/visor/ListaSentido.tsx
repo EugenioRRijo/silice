@@ -1,15 +1,26 @@
 import { CheckmarkOutline, Document, InformationFilled, MachineLearning } from "@carbon/icons-react";
+import { Button } from "@carbon/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { ErrorDeApi } from "../api/cliente";
-import { decidirAviso, disponibilidadDeSentido, revisarSentido } from "../api/sentido";
-import type { AvisoDeSentido, DecisionDeAviso, RevisionDeSentido, SentidoDisponible } from "../api/sentido";
+import { decidirAviso, disponibilidadDeSentido, revisarSentido, vistaPreviaDeSentido } from "../api/sentido";
+import type { AvisoDeSentido, DecisionDeAviso, RevisionDeSentido, SentidoDisponible, VistaPreviaDeSentido } from "../api/sentido";
 import { AvisoError } from "../comun/AvisoError";
 import { BotonOcupado } from "../comun/BotonOcupado";
 import { FranjaDelPaso } from "../comun/FranjaDelPaso";
 import { QueEsEsto } from "../comun/QueEsEsto";
+import { formatoEsVe } from "../indicadores/formatoEsVe";
 import { parsearCelda } from "./celdas";
 import type { CeldaRef } from "./hojaVisor";
-import { celdaDelAviso, deAvisos, descartadosEnPalabras, finDeLaRevision, motivoParaLaPersona, resumenDeDecisiones } from "./logicaSentido";
+import {
+  celdaDelAviso,
+  cotaEnCentesimas,
+  deAvisos,
+  descartadosEnPalabras,
+  filaEnPalabras,
+  finDeLaRevision,
+  motivoParaLaPersona,
+  resumenDeDecisiones,
+} from "./logicaSentido";
 
 interface Props {
   // El libro abierto en el visor: la revisión lo envía tal cual, sin pedir otro.
@@ -178,6 +189,7 @@ function Revisora({ datos, archivo, irACelda, alExpirar }: PropsDeRevisora) {
             </BotonOcupado>
           </div>
           <AvisoError error={error} titulo="No se pudo revisar el sentido" className="lista-sentido__aviso-error" />
+          <LoQueSeEnviaria archivo={archivo} alExpirar={alExpirar} />
         </>
       )}
       {revision !== null && (
@@ -245,6 +257,95 @@ function Revisora({ datos, archivo, irACelda, alExpirar }: PropsDeRevisora) {
         </>
       )}
     </>
+  );
+}
+
+interface PropsDePrevia {
+  archivo: File;
+  alExpirar?: () => void;
+}
+
+// RF-240 (S3 de la ficha, en T10): antes de enviar nada, la persona puede ver el texto EXACTO que saldría, a dónde iría y la cota
+// de su costo. Pide la vista previa a la API (que no envía nada) y la muestra como texto, tal cual, en una caja que desplaza. No es
+// el paso siguiente: «Revisar el sentido» sigue siendo el principal.
+function LoQueSeEnviaria({ archivo, alExpirar }: PropsDePrevia) {
+  const [pidiendo, setPidiendo] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [previa, setPrevia] = useState<VistaPreviaDeSentido | null>(null);
+  const region = useRef<HTMLDivElement>(null);
+  const boton = useRef<HTMLButtonElement>(null);
+  const idTexto = useId();
+
+  // Al mostrarla, el foco va a la vista previa; al ocultarla, vuelve al botón que la abrió (que entonces ya está en pantalla).
+  const volverAlBoton = useRef(false);
+  useEffect(() => {
+    if (previa !== null) region.current?.focus();
+    else if (volverAlBoton.current) {
+      volverAlBoton.current = false;
+      boton.current?.focus();
+    }
+  }, [previa]);
+
+  async function ver() {
+    setError(null);
+    setPidiendo(true);
+    try {
+      setPrevia(await vistaPreviaDeSentido(archivo));
+    } catch (e) {
+      if (e instanceof ErrorDeApi && e.estado === 401) alExpirar?.();
+      setPrevia(null);
+      setError(e);
+    } finally {
+      setPidiendo(false);
+    }
+  }
+
+  function ocultar() {
+    volverAlBoton.current = true;
+    setPrevia(null);
+  }
+
+  return (
+    <>
+      {previa === null && (
+        <div className="lista-sentido__botones">
+          <BotonOcupado ref={boton} kind="ghost" size="sm" ocupado={pidiendo} onClick={() => void ver()}>
+            Ver qué se enviaría
+          </BotonOcupado>
+        </div>
+      )}
+      <AvisoError error={error} titulo="No se pudo armar lo que se enviaría" className="lista-sentido__aviso-error" />
+      {previa !== null && (
+        <div ref={region} tabIndex={-1} role="region" aria-label="Lo que se enviaría" className="lista-sentido__previa">
+          <p className="cds--type-body-compact-01">{destinoEnPalabras(previa)}</p>
+          <p className="cds--type-body-compact-01">{costoEnPalabras(previa.costo_estimado)}</p>
+          <pre id={idTexto} tabIndex={0} aria-label="Texto que se enviaría, tal cual" className="lista-sentido__previa-texto">
+            {previa.texto}
+          </pre>
+          <div className="lista-sentido__botones">
+            <Button kind="ghost" size="sm" aria-label="Ocultar lo que se enviaría" onClick={ocultar}>
+              Ocultar
+            </Button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function destinoEnPalabras(previa: VistaPreviaDeSentido): string {
+  const partidas = `${previa.partidas} ${previa.partidas === 1 ? "partida" : "partidas"}`;
+  return previa.destino === "este equipo"
+    ? `Esto es exactamente lo que se revisaría en este equipo, sin salir de él: ${partidas}.`
+    : `Esto es exactamente lo que se enviaría a ${previa.destino}: ${partidas}.`;
+}
+
+function costoEnPalabras(exacto: string): string {
+  const cota = cotaEnCentesimas(exacto);
+  if (/^0*\.00$/.test(cota) && !/[1-9]/.test(exacto)) return "No tiene costo.";
+  return (
+    `Costo estimado de la primera lectura: hasta ${formatoEsVe(cota)} USD (exacto: ${formatoEsVe(exacto)} USD). ` +
+    "Si hace falta una corrección, puede costar algo más, sin pasar del tope por revisión."
   );
 }
 
@@ -321,7 +422,7 @@ function AvisoItem({ aviso, sesion, decision, elegido, alElegir, alDecidir, alEx
           </button>
         )}
       </h3>
-      <p className="lista-sentido__fila cds--type-helper-text-01">Fila {aviso.fila}</p>
+      <p className="lista-sentido__fila cds--type-helper-text-01">{filaEnPalabras(aviso)}</p>
 
       <div role="group" aria-labelledby={idIa} className="lista-sentido__caja lista-sentido__caja--ia">
         <p id={idIa} className="lista-sentido__rotulo cds--type-label-01">

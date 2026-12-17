@@ -42,6 +42,7 @@ export interface AvisoDeSentido {
   tipo: string;
   tipo_texto: string;
   fila: number;
+  hoja: string | null; // la hoja de la fila (la del presupuesto), no la de la celda citada
   evidencia: string; // texto de la IA, no del libro
   celdas: CeldaCitada[];
   estado: EstadoDeAviso;
@@ -89,6 +90,7 @@ const leerRevision = objeto<RevisionDeSentido>({
       tipo: texto,
       tipo_texto: texto,
       fila: entero,
+      hoja: nulable(texto),
       evidencia: texto,
       celdas: lista(objeto<CeldaCitada>({ ref: texto, contenido: texto })),
       estado: uno("pendiente", "aceptada", "rechazada"),

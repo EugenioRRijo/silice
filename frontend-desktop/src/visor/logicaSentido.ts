@@ -1,6 +1,7 @@
 // Lo puro de «Revisión de sentido» (capacidad B, T8; ficha: docs/planes/2026-12-14-ficha-revisar-sentido.md): qué se le dice a la
 // persona cuando no hay revisión o cuando terminó antes de tiempo, y a qué celda lleva un aviso. Sin red ni pantalla.
 import type { AvisoDeSentido } from "../api/sentido";
+import { DECIMAL } from "../indicadores/formatoEsVe";
 import { parsearCelda } from "./celdas";
 import type { CeldaRef } from "./hojaVisor";
 
@@ -68,4 +69,23 @@ export function celdaDelAviso(aviso: AvisoDeSentido): CeldaRef | null {
     if (destino) return destino;
   }
   return null;
+}
+
+// «Fila 12 de la hoja PRESUPUESTO» (D8): la fila del aviso es la del presupuesto y la hoja la trae la API. Sin hoja no se adivina
+// de la celda citada, que puede ser de la hoja de su APU: se dice solo «Fila 12».
+export function filaEnPalabras(aviso: AvisoDeSentido): string {
+  const hoja = aviso.hoja?.trim() ?? "";
+  return hoja === "" ? `Fila ${aviso.fila}` : `Fila ${aviso.fila} de la hoja ${hoja}`;
+}
+
+// La cota del costo («0.0125», con punto) en centésimas redondeadas HACIA ARRIBA («0.02»): es un máximo y no puede decir menos
+// de lo que puede costar. Solo texto y BigInt, nunca float. Lo que no es un decimal se devuelve tal cual.
+export function cotaEnCentesimas(exacto: string): string {
+  const m = DECIMAL.exec(exacto.trim());
+  if (!m || m[1] === "-") return exacto;
+  const [, , entera, fraccion = ""] = m;
+  const resto = fraccion.slice(2);
+  const centesimas = BigInt(entera + (fraccion + "00").slice(0, 2)) + (/[1-9]/.test(resto) ? 1n : 0n);
+  const texto = centesimas.toString().padStart(3, "0");
+  return `${texto.slice(0, -2)}.${texto.slice(-2)}`;
 }

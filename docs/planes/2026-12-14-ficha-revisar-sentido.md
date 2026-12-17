@@ -149,3 +149,14 @@ Un error nunca borra la lista ni las decisiones ya tomadas.
 | D8 | La hoja en «Fila N»: el aviso dice la fila pero no a qué hoja pertenece; la hoja sale de la primera celda citada | Va con el rediseño del aviso al conectar la revisora |
 | — | «Ver qué se enviaría» (S3, RF-240): la vista previa con su lector ya probado | No hay nada que previsualizar sin revisora |
 | — | Atar las peticiones de B a `CasoConstruido` en `_exigir_caso` (API) | Es del carril de Python; sin revisora conectada no hay petición que atar |
+
+**Hechos en T10 (2026-12-17, rama `feature/capacidad-b-t10`).**
+- «Ver qué se enviaría» (RF-240, S3): botón secundario («ghost») junto al principal «Revisar el sentido», antes de revisar. Muestra
+  a dónde iría el texto, cuántas partidas, la cota del costo de la primera lectura redondeada **hacia arriba** a centésimas con
+  el exacto al lado («hasta 0,02 USD (exacto: 0,0125 USD)») y el texto tal cual en una caja que desplaza también con el teclado.
+  «Ocultar» devuelve el foco al botón. Sin «IA», «modelo» ni «D2» en lo que ve la persona.
+- D7: la cabecera del apartado queda fija (`position: sticky`, opaca) al desplazar los avisos. El alto (la mitad del panel) no
+  cambia: se mide con una revisora real.
+- D8: «Fila 12 de la hoja PRESUPUESTO». La hoja la trae la API (`hoja` del aviso, la de la celda de la descripción de la
+  partida), porque la celda citada puede ser de la hoja del APU; sin hoja, solo «Fila 12».
+- Atar las peticiones de B a `CasoConstruido`: hecho en Python (`SentidoDeCaso`, `PeticionDeSentido`).

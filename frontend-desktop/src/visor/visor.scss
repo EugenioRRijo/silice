@@ -634,7 +634,13 @@ body {
   border-block-start: 1px solid var(--silice-divisor);
 }
 
+// D7: con muchos avisos el apartado desplaza en su mitad del panel; su cabecera (el título y «¿Qué es esto?») queda fija arriba,
+// opaca, para que siempre se sepa qué lista es.
 .lista-sentido__cabecera {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--cds-background);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -799,6 +805,38 @@ body {
 }
 
 // El texto del libro es de quien hizo el libro: se aísla de la dirección del texto de alrededor (`bdi`) y se parte donde haga falta.
+// RF-240: lo que se enviaría, tal cual. Desplaza en su caja (también con el teclado) y no ensancha el panel.
+.lista-sentido__previa {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0 0.75rem 0.75rem;
+
+  &:focus {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: -2px;
+  }
+}
+
+.lista-sentido__previa-texto {
+  margin: 0;
+  max-block-size: 16rem;
+  overflow: auto;
+  padding: 0.5rem;
+  border: 1px solid var(--silice-divisor);
+  background: var(--silice-hoja);
+  color: var(--silice-texto);
+  font-family: var(--cds-code-01-font-family, monospace);
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+
+  &:focus {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: -2px;
+  }
+}
+
 .lista-sentido__celda-texto {
   display: block;
   color: var(--silice-texto);
