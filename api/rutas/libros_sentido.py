@@ -20,8 +20,9 @@ parece una clave o cuya cota pasa el tope de costo; 503 `{detalle, categoria: "t
 que no es de la persona pasa por `api.errores.rechazo` (500 con un mensaje fijo). El registro va
 por una conexión propia a `instalacion.db` que confirma cada escritura. Ninguna respuesta lleva el
 costo gastado (queda en el registro); `costo_estimado` es la cota de la vista previa, un decimal con
-punto. `Cache-Control: no-store` en toda respuesta. `revisora_de_la_instalacion` devuelve «no
-conectada» hasta T10: las pruebas la reemplazan por el guionado y ninguna llama a una API.
+punto. `Cache-Control: no-store` en toda respuesta. `revisora_de_la_instalacion` es la de la
+fábrica (T10, `asistente.instalacion.revisora_de_sentido`): con D2 = «No» ningún proveedor de nube
+revisa un libro de la empresa. Las pruebas la reemplazan por el guionado y ninguna llama a una API.
 """
 
 from __future__ import annotations
@@ -42,11 +43,11 @@ from api.presentacion import exacto
 from api.rutas.libros import ACCESO_LIBROS, ERRORES_DEL_USUARIO, _exigir_extension, _leer, _nombre
 from api.sesion_web import ahora
 from api.sin_cache import RutaSinCache
-from asistente.configuracion import ConfiguracionIA
+from asistente import instalacion
 from asistente.cotizaciones.servicio import nombres_de_la_instalacion
 from asistente.gasto import gasto_del_mes
 from asistente.orquestador import MotivoFin
-from asistente.proveedores.base import ProveedorIA, Tarifa
+from asistente.proveedores.base import ProveedorIA
 from asistente.registro import RegistroIA
 from asistente.sentido.contrato import CODIGO_DE, TEXTO_DE
 from asistente.sentido.servicio import (
@@ -76,9 +77,9 @@ AvisoId = Annotated[str, Path(min_length=1, max_length=_LARGO_AVISO)]
 
 
 def revisora_de_la_instalacion() -> Revisora:
-    """Quién revisa el sentido en esta instalación. Hasta T10 no hay ninguna: la de fábrica dice
-    que no está conectada. Las pruebas la reemplazan por el guionado (`dependency_overrides`)."""
-    return Revisora(None, Tarifa(Decimal(0), Decimal(0)), ConfiguracionIA())
+    """Quién revisa el sentido en esta instalación: la de la fábrica (T10). Las pruebas la
+    reemplazan por el guionado (`dependency_overrides`)."""
+    return instalacion.revisora_de_sentido()
 
 
 RevisoraDep = Annotated[Revisora, Depends(revisora_de_la_instalacion)]
@@ -117,6 +118,7 @@ class AvisoDeSentido(BaseModel):
     tipo: str
     tipo_texto: str
     fila: int
+    hoja: str | None = Field(description="La hoja de la fila (la del presupuesto)")
     evidencia: str = Field(description="Texto de la IA, no del libro")
     celdas: list[CeldaCitadaDeSentido]
     estado: Literal["pendiente", "aceptada", "rechazada"]
@@ -300,6 +302,7 @@ async def revisar(
                 tipo=registrado.aviso.tipo.value,
                 tipo_texto=TEXTO_DE[registrado.aviso.tipo],
                 fila=registrado.aviso.fila,
+                hoja=registrado.hoja,
                 evidencia=registrado.aviso.evidencia,
                 celdas=[
                     CeldaCitadaDeSentido(ref=ref, contenido=texto)

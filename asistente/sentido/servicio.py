@@ -16,8 +16,9 @@ y §3.7).
 
 Todo lo que se niega antes de la revisión devuelve `RevisionNegada` y no deja registro.
 
-Para las rutas (T7, §3.8): `Revisora` es quién revisa en la instalación (la dependencia
-`revisora_de_la_instalacion`, que T10 une a la fábrica); `disponibilidad` suma el tope mensual;
+Para las rutas (T7, §3.8): `Revisora` es quién revisa en la instalación; `elegir_revisora` la
+elige entre las ofertas de la fábrica (T10; `asistente.instalacion.revisora_de_sentido`, la
+dependencia `revisora_de_la_instalacion`); `disponibilidad` suma el tope mensual;
 `vista_previa` arma exactamente lo que se enviaría, con su cota, sin llamar a nadie; y
 `decidir_aviso` pasa un aviso de `pendiente` a `aceptada` o `rechazada` una sola vez, con el
 `decidir_con_conteo` de A.
@@ -30,24 +31,24 @@ medición con casos construidos (T9), que salta solo la disponibilidad, como A s
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
-from enum import StrEnum
 from typing import Final, Literal
 
 from sqlalchemy import select
 from sqlalchemy.engine import Connection, Row
 
-from adapters.hoja_empresa.lector import leer_libro
 from asistente.configuracion import ConfiguracionIA
 from asistente.cotizaciones.envio import NombresConocidos
 from asistente.cotizaciones.servicio import tope_mensual_alcanzado
+from asistente.fabrica import Oferta
 from asistente.proveedores.base import Disponibilidad, Mensaje, ProveedorIA, Tarifa
 from asistente.registro import CapacidadIA, RegistroIA, ia_propuestas, ia_sesiones, ia_turnos
 from asistente.sentido.contrato import PartidaVista
 from asistente.sentido.disponibilidad import disponibilidad_de_sentido
+from asistente.sentido.preparacion import MotivoDeNegativa, RevisionNegada, preparar_vista
 from asistente.sentido.revisor import (
     ResultadoRevision,
     RevisorIA,
@@ -56,7 +57,6 @@ from asistente.sentido.revisor import (
     mensaje_de_la_vista,
     quien_anotado,
 )
-from asistente.sentido.vista import LibroConSecreto, vista_saneada
 
 __all__ = [
     "NO_CONECTADA",
@@ -71,13 +71,14 @@ __all__ = [
     "costo_por_libro",
     "decidir_aviso",
     "disponibilidad",
+    "elegir_revisora",
     "preparar_vista",
     "proyecto_del_libro",
     "revisar_libro",
     "vista_previa",
 ]
 
-#: Lo que ve la persona sin revisora (T7; T10 une la fábrica). Sin «IA» ni «modelo» (como A).
+#: Lo que ve la persona sin ninguna oferta de la fábrica. Sin «IA» ni «modelo» (como A).
 NO_CONECTADA: Final = (
     "La revisión de sentido todavía no está conectada en esta instalación: la auditoría por reglas "
     "es la de siempre."
@@ -110,21 +111,32 @@ def disponibilidad(revisora: Revisora, gastado: Decimal) -> Disponibilidad:
     return propia
 
 
-class MotivoDeNegativa(StrEnum):
-    NO_DISPONIBLE = "no_disponible"
-    DEMASIADAS_PARTIDAS = "demasiadas_partidas"
-    SECRETO = "secreto"
-
-
-_SECRETO: Final = "El libro trae algo que parece una clave; no se envía nada."
-
-
-@dataclass(frozen=True, slots=True)
-class RevisionNegada:
-    """Por qué no se revisa el libro, y el texto que ve la persona."""
-
-    motivo: MotivoDeNegativa
-    detalle: str
+def elegir_revisora(
+    ofertas: Mapping[str, Oferta],
+    *,
+    configuracion: ConfiguracionIA,
+    preferido: str,
+    tarifa_de: Callable[[ProveedorIA], Tarifa],
+) -> Revisora:
+    """Quién revisa entre las ofertas de la fábrica para «sentido» (T10), como `elegir_lectora` de
+    A: el preferido del administrador primero y después los demás, sin cambiar en silencio (la
+    disponibilidad dice a dónde va el texto). El primero que B ofrece (`disponibilidad_de_sentido`:
+    el permiso de la empresa y D2; con D2 = «No», ninguno de nube); si ninguno, el primero que hay,
+    para que la pantalla diga por qué no; sin ninguno, el motivo de la oferta del preferido. El tope
+    por revisión es el del administrador (`tope_usd`)."""
+    topes = TopesDeRevision(costo=configuracion.tope_usd)
+    orden = [preferido, *(nombre for nombre in ofertas if nombre != preferido)]
+    hay = [p for nombre in orden if nombre in ofertas and (p := ofertas[nombre][0]) is not None]
+    elegido = next(
+        (p for p in hay if disponibilidad_de_sentido(configuracion, p).disponible),
+        hay[0] if hay else None,
+    )
+    if elegido is not None:
+        return Revisora(elegido, tarifa_de(elegido), configuracion, topes)
+    motivo = ofertas[preferido][1] if preferido in ofertas else ""
+    return Revisora(
+        None, Tarifa(Decimal(0), Decimal(0)), configuracion, topes, motivo or NO_CONECTADA
+    )
 
 
 def proyecto_del_libro(datos: bytes) -> str:
@@ -155,24 +167,6 @@ def _preparar(
     if not propia.disponible:
         return RevisionNegada(MotivoDeNegativa.NO_DISPONIBLE, propia.motivo)
     return preparar_vista(datos, nombre, topes, nombres)
-
-
-def preparar_vista(
-    datos: bytes, nombre: str, topes: TopesDeRevision, nombres: NombresConocidos
-) -> tuple[PartidaVista, ...] | RevisionNegada:
-    """Los pasos 2 y 3 del módulo: la lectura (con el tope de partidas) y la vista saneada, la que
-    recibe el modelo. Sin la disponibilidad: quien llame decide si se puede enviar."""
-    leido = leer_libro(datos, nombre)
-    if len(leido.partidas) > topes.partidas:
-        return RevisionNegada(
-            MotivoDeNegativa.DEMASIADAS_PARTIDAS,
-            f"El libro tiene {len(leido.partidas)} partidas y la revisión llega a "
-            f"{topes.partidas}.",
-        )
-    try:
-        return vista_saneada(leido, nombres)
-    except LibroConSecreto:
-        return RevisionNegada(MotivoDeNegativa.SECRETO, _SECRETO)
 
 
 def vista_previa(

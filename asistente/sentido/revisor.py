@@ -188,6 +188,9 @@ class AvisoRegistrado:
     aviso: Aviso
     #: Cada celda citada con el texto que vio el modelo (para mostrarlo junto a la evidencia).
     citado: tuple[tuple[str, str], ...] = ()
+    #: La hoja de la fila del aviso (la del presupuesto; D8 de la ficha), de la celda de su
+    #: descripción: no de la celda citada, que puede ser de la hoja del APU.
+    hoja: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -321,7 +324,9 @@ class _Revision:
             return ResultadoHerramienta(llamada.id, "descartado: se llego al tope de avisos")
         id_ = f"P{len(self.avisos) + 1}"
         self.claves.add((aviso.fila, aviso.tipo))
-        self.avisos.append(AvisoRegistrado(id_, aviso, textos_citados(aviso, self.vista)))
+        self.avisos.append(
+            AvisoRegistrado(id_, aviso, textos_citados(aviso, self.vista), self._hoja(aviso.fila))
+        )
         if self.registro is not None and self.sesion is not None:
             self.registro.propuesta(
                 self.sesion,
@@ -334,6 +339,11 @@ class _Revision:
             )
         self._llamada(turno, llamada, "propuesta", "valida", id_)
         return ResultadoHerramienta(llamada.id, f"aviso {id_} registrado")
+
+    def _hoja(self, fila: int) -> str | None:
+        partida = next((p for p in self.vista if p.fila == fila), None)
+        hoja = partida.celdas["descripcion"].rpartition("!")[0] if partida is not None else ""
+        return hoja or None
 
     def terminar(self, turno: int, llamada: LlamadaHerramienta) -> ResultadoHerramienta:
         self._llamada(turno, llamada, "terminar", "terminar", None)

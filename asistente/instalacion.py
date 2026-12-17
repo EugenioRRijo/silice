@@ -26,6 +26,7 @@ from asistente.fabrica import Oferta, proveedores
 from asistente.proveedores.base import FALTA_EL_COMPONENTE, ProveedorIA, Tarifa
 from asistente.proveedores.ollama_local import version_a_tupla
 from asistente.registro import CapacidadIA
+from asistente.sentido.servicio import Revisora, elegir_revisora
 from asistente.tarifas import tarifa_de
 
 if TYPE_CHECKING:
@@ -133,5 +134,18 @@ def lectora_de_cotizaciones() -> Lectora | SinLectora:
         proveedores_de_la_instalacion(capacidad=CapacidadIA.COTIZACIONES),
         preferido=configuracion.proveedor,
         activo=configuracion.activo,
+        tarifa_de=_tarifa,
+    )
+
+
+def revisora_de_sentido() -> Revisora:
+    """Quién revisa el sentido en ESTA instalación (capacidad B, T10): las ofertas de la fábrica
+    para «sentido», con el proveedor que eligió el administrador primero. Con D2 = «No» ninguno de
+    nube revisa (`disponibilidad_de_sentido`); apagado, no se toca la clave."""
+    configuracion = leer(ruta_de_configuracion())
+    return elegir_revisora(
+        proveedores_de_la_instalacion(capacidad=CapacidadIA.SENTIDO),
+        configuracion=configuracion,
+        preferido=configuracion.proveedor,
         tarifa_de=_tarifa,
     )

@@ -16057,6 +16057,18 @@
             "type": "integer",
             "title": "Fila"
           },
+          "hoja": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hoja",
+            "description": "La hoja de la fila (la del presupuesto)"
+          },
           "evidencia": {
             "type": "string",
             "title": "Evidencia",
@@ -16086,6 +16098,7 @@
           "tipo",
           "tipo_texto",
           "fila",
+          "hoja",
           "evidencia",
           "celdas",
           "estado"

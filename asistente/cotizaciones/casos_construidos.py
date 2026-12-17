@@ -40,7 +40,7 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import Final
 
 from asistente.cotizaciones.envio import D2, EnvioNegado, NombresConocidos, _preparar_envio
 from asistente.cotizaciones.huella import huella_de_caso, huella_de_texto, huella_del_manifiesto
@@ -48,10 +48,8 @@ from asistente.cotizaciones.servicio import Documento, Formato
 from asistente.proveedores.base import Adjunto, Mensaje, ProveedorIA
 from asistente.proveedores.trabajos import clave_de_peticion
 from asistente.sentido.contrato import PartidaVista
+from asistente.sentido.preparacion import RevisionNegada, preparar_vista
 from asistente.sentido.revisor import TopesDeRevision, mensaje_de_la_vista
-
-if TYPE_CHECKING:
-    from asistente.sentido.servicio import RevisionNegada
 
 __all__ = [
     "CARPETAS_DE_FIXTURES",
@@ -398,10 +396,6 @@ def preparar_sentido_de_caso(
             "la medición de B solo revisa casos construidos (D2 = «No»): cargue cada libro con "
             "CasoConstruido.cargar"
         )
-    # Diferida: el servicio importa la disponibilidad, que importa la fábrica, que importa el
-    # adaptador de Gemini, que importa este módulo.
-    from asistente.sentido.servicio import RevisionNegada, preparar_vista
-
     topes = topes or TopesDeRevision()
     vista = preparar_vista(caso.datos, caso.ruta.name, topes, nombres or NombresConocidos())
     if isinstance(vista, RevisionNegada):
