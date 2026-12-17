@@ -111,19 +111,22 @@ def _http(codigo: int, cuerpo: Mapping[str, Any]) -> urllib.error.HTTPError:
 
 
 def _cuota(por_dia: bool) -> dict[str, Any]:
-    cuota = "GenerateRequestsPerDayPerProjectPerModel-FreeTier" if por_dia else (
-        "GenerateRequestsPerMinutePerProjectPerModel-FreeTier"
+    cuota = (
+        "GenerateRequestsPerDayPerProjectPerModel-FreeTier"
+        if por_dia
+        else ("GenerateRequestsPerMinutePerProjectPerModel-FreeTier")
     )
     return {
         "error": {
             "code": 429,
             "status": "RESOURCE_EXHAUSTED",
-            "message": "You exceeded your current quota, please check your plan and billing details.",
+            "message": "You exceeded your current quota, please check your plan and billing.",
             "details": [
                 {
                     "@type": "type.googleapis.com/google.rpc.QuotaFailure",
-                    "violations": [{"quotaMetric": "generate_content_free_tier_requests",
-                                    "quotaId": cuota}],
+                    "violations": [
+                        {"quotaMetric": "generate_content_free_tier_requests", "quotaId": cuota}
+                    ],
                 },
                 {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "41s"},
             ],
@@ -196,7 +199,7 @@ def _sin_la_clave(texto: str) -> None:
     assert "QZXW" not in texto  # ni su parte final
 
 
-# --- guardar-clave ---------------------------------------------------------------------------------
+# --- guardar-clave --------------------------------------------------------------------------------
 
 
 def test_guardar_clave_la_guarda_con_el_identificador_gratis_y_no_la_imprime(capsys):
@@ -216,7 +219,7 @@ def test_guardar_clave_la_guarda_con_el_identificador_gratis_y_no_la_imprime(cap
 
 @pytest.mark.parametrize(
     "mala",
-    ["", "sk-ant-api03-ficticia-QZXW", "AIzaCORTA-QZXW", f"{CLAVE}\notra", "clave QZXW con blancos"],
+    ["", "sk-ant-api03-ficticia-QZXW", "AIzaCORTA-QZXW", f"{CLAVE}\notra", "clave QZXW blancos"],
 )
 def test_guardar_clave_rechaza_un_formato_invalido_y_no_guarda_nada(capsys, mala: str):
     almacen = Almacen()
@@ -286,9 +289,9 @@ def test_lo_que_sale_es_el_texto_de_esos_casos(tmp_path: Path):
     assert _correr(tmp_path / "corrida", abrir, reloj) == 0
     textos = abrir.textos()
     assert len(textos) == len(RUTAS)
-    for ruta, texto in zip(RUTAS, textos, strict=True):
-        primera = ruta.read_text(encoding="utf-8").splitlines()[0]
-        assert primera.split(" - ", 1)[1][:20] in texto
+    for ruta in RUTAS:  # la corrida los envía en orden de clave, no en el de RUTAS
+        renglones = ruta.read_text(encoding="utf-8").splitlines()
+        assert sum(all(r in texto for r in renglones) for texto in textos) == 1
 
 
 @pytest.mark.parametrize("donde", ["temporal", "otra_fixture", "evaluacion"])
@@ -405,8 +408,8 @@ def test_el_informe_dice_por_caso_si_respondio_el_motivo_el_esquema_y_el_uso(
     for ruta in RUTAS:
         assert ruta.stem in informe
     assert "STOP" in informe
-    assert informe.count("pasa el esquema estricto") == 2
-    assert informe.count("no pasa el esquema estricto") == 1
+    assert informe.count("Esquema estricto de A: pasa") == 2
+    assert informe.count("Esquema estricto de A: no pasa") == 1
     for campo in ("promptTokenCount", "candidatesTokenCount", "thoughtsTokenCount"):
         assert campo in informe
     assert "1.500" in informe  # punto de miles
@@ -422,7 +425,7 @@ def test_el_informe_muestra_el_parametro_que_google_rechazo_y_su_mensaje(tmp_pat
             "code": 400,
             "status": "INVALID_ARGUMENT",
             "message": (
-                "Invalid JSON payload received. Unknown name \"thinkingLevel\" at "
+                'Invalid JSON payload received. Unknown name "thinkingLevel" at '
                 "'generation_config.thinking_config': Cannot find field."
             ),
         }
@@ -433,7 +436,7 @@ def test_el_informe_muestra_el_parametro_que_google_rechazo_y_su_mensaje(tmp_pat
     assert _correr(carpeta, abrir, reloj) != 0
     assert len(abrir.pedidos) == 1  # un 400 no se arregla reenviando
     informe = (carpeta / "informe.md").read_text(encoding="utf-8")
-    assert "Unknown name \"thinkingLevel\"" in informe
+    assert 'Unknown name "thinkingLevel"' in informe
     assert "INVALID_ARGUMENT" in informe
     assert "thinkingLevel" in capsys.readouterr().out
 
@@ -442,8 +445,13 @@ def test_el_informe_muestra_el_parametro_que_google_rechazo_y_su_mensaje(tmp_pat
 
 
 def test_la_clave_no_sale_aunque_google_la_repita_en_su_error(tmp_path: Path, capsys):
-    eco = {"error": {"code": 400, "status": "INVALID_ARGUMENT",
-                     "message": f"API key not valid: {CLAVE}. x-goog-api-key: {CLAVE}"}}
+    eco = {
+        "error": {
+            "code": 400,
+            "status": "INVALID_ARGUMENT",
+            "message": f"API key not valid: {CLAVE}. x-goog-api-key: {CLAVE}",
+        }
+    }
     reloj = Reloj()
     carpeta = tmp_path / "corrida"
     assert _correr(carpeta, Abrir(reloj, {1: _http(400, eco)}), reloj) != 0
