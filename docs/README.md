@@ -33,6 +33,7 @@ palabra; las cifras y los estados de los requisitos no se repiten: viven en su f
 | [auditoria/2026-09-inventario.md](auditoria/2026-09-inventario.md) — inventario de hallazgos del cierre (una fila por hallazgo, con fase y estado) | vivo | C0 del cierre; se actualiza por fase |
 | [protocolo_indicador3.md](protocolo_indicador3.md) — medición del indicador 3 (tiempo frente al método manual) | listo para Med | C4 del cierre |
 | [protocolo_rnf04.md](protocolo_rnf04.md) — juicio de expertos sobre el informe de auditoría (RNF‑04) | listo para Med | C4 del cierre |
+| [guias/peldano-1.md](guias/peldano-1.md) — guía para Eugenio: el peldaño 1 de la medición de IA (Gemini en la capa gratuita, tres cotizaciones ficticias) | lista para correr | corrida de la API, peldaño 1 |
 | [bitacora/](bitacora/) — una entrada por sprint, con decisiones y compuertas | en curso | cada sesión |
 
 ## Tesis
