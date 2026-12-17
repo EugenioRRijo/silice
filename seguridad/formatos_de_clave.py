@@ -8,6 +8,11 @@ biblioteca estandar.
 
 Cada patron marca con el grupo `valor` la parte secreta; sin ese grupo, el secreto es todo lo que
 coincide. Asi una cabecera conserva su nombre y solo se tapa lo que lleva.
+
+`tapar` busca todos los formatos sobre el texto ORIGINAL y sustituye en una sola pasada: lo ya
+sustituido no se vuelve a examinar («[clave tapada] tapada]», revision de seguridad del peldaño 1,
+P8). Un formato puede tener un patron mas amplio para tapar que para detectar (`patron_al_tapar`):
+detectar exige un borde antes de `AQ.`, tapar no (P2: «claveAQ.…» salia en claro en una traza).
 """
 
 from __future__ import annotations
@@ -15,7 +20,6 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from functools import partial
 
 #: Inicio de un bloque PEM; `operacion.registro.copiar_salida` lo busca linea a linea.
 INICIO_PEM = "-----BEGIN"
@@ -33,6 +37,12 @@ class FormatoDeClave:
     prefijo: str
     #: Si al enmascarar se dejan ver los ultimos 4 caracteres (no en un bloque PEM).
     muestra_final: bool = True
+    #: El patron con que se tapa, si es mas amplio que el de detectar; si no, `patron`.
+    patron_al_tapar: re.Pattern[str] | None = None
+
+    @property
+    def para_tapar(self) -> re.Pattern[str]:
+        return self.patron_al_tapar or self.patron
 
 
 FORMATOS: tuple[FormatoDeClave, ...] = (
@@ -49,8 +59,12 @@ FORMATOS: tuple[FormatoDeClave, ...] = (
     FormatoDeClave("clave de Google", re.compile(r"AIza[0-9A-Za-z_\-]{35,}"), "AIza"),
     #: El formato nuevo de las claves de Google (`AQ.` y el valor); no una «AQ.» suelta en un texto
     #: (revision de seguridad de T6, H3).
+    #: Al tapar no se exige el borde: una clave pegada a otra palabra tambien es una clave.
     FormatoDeClave(
-        "clave de Google (AQ.)", re.compile(r"(?<![A-Za-z0-9])AQ\.[A-Za-z0-9_\-]{20,}"), "AQ."
+        "clave de Google (AQ.)",
+        re.compile(r"(?<![A-Za-z0-9])AQ\.[A-Za-z0-9_\-]{20,}"),
+        "AQ.",
+        patron_al_tapar=re.compile(r"AQ\.[A-Za-z0-9_\-]{20,}"),
     ),
     FormatoDeClave(
         "cabecera de Google",
@@ -82,28 +96,33 @@ def contiene(texto: str) -> bool:
     return any(formato.patron.search(texto) for formato in FORMATOS)
 
 
+def _secretos(texto: str) -> list[tuple[int, int, int, FormatoDeClave]]:
+    """Los tramos secretos de `texto` de todos los formatos: `(inicio, -fin, orden, formato)`. El
+    tramo es el grupo `valor` si el patron lo tiene; si no, toda la coincidencia."""
+    tramos = []
+    for orden, formato in enumerate(FORMATOS):
+        patron = formato.para_tapar
+        grupo = "valor" if "valor" in patron.groupindex else 0
+        for coincidencia in patron.finditer(texto):
+            inicio, fin = coincidencia.span(grupo)
+            tramos.append((inicio, -fin, orden, formato))
+    return sorted(tramos, key=lambda t: t[:3])
+
+
 def tapar(texto: str, sustituto: Callable[[FormatoDeClave, str], str]) -> str:
-    """`texto` con cada secreto reemplazado por `sustituto(formato, valor)`, formato por formato."""
-    for formato in FORMATOS:
-        texto = formato.patron.sub(partial(_sustituir, formato=formato, sustituto=sustituto), texto)
-    return texto
+    """`texto` con cada secreto reemplazado por `sustituto(formato, valor)`, en una sola pasada.
 
-
-def _sustituir(
-    coincidencia: re.Match[str],
-    formato: FormatoDeClave,
-    sustituto: Callable[[FormatoDeClave, str], str],
-) -> str:
-    if "valor" not in formato.patron.groupindex:
-        return sustituto(formato, coincidencia.group(0))
-    inicio, fin = coincidencia.span("valor")
-    base = coincidencia.start()
-    entero = coincidencia.group(0)
-    return (
-        entero[: inicio - base]
-        + sustituto(formato, coincidencia.group("valor"))
-        + entero[fin - base :]
-    )
+    Los tramos se buscan en el texto original. Si dos se solapan gana el que empieza antes, y a
+    igual inicio el mas largo y despues el formato que va primero en `FORMATOS` (la clave de
+    Google antes que la cabecera que la lleva)."""
+    partes: list[str] = []
+    hasta = 0
+    for inicio, menos_fin, _orden, formato in _secretos(texto):
+        if inicio < hasta:
+            continue  # se solapa con uno ya tapado
+        partes += [texto[hasta:inicio], sustituto(formato, texto[inicio:-menos_fin])]
+        hasta = -menos_fin
+    return "".join(partes) + texto[hasta:]
 
 
 def enmascarar(formato: FormatoDeClave, valor: str) -> str:
