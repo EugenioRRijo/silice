@@ -36,6 +36,7 @@ from scripts.medicion_ia.peldano_1 import (
 
 RAIZ = Path(__file__).resolve().parents[2]
 BANCO = RAIZ / "tests" / "fixtures" / "cotizaciones"
+GUIA = RAIZ / "docs" / "guias" / "peldano-1.md"
 #: Ficticia, con la forma de una clave de Google (AIza y 35 caracteres o más). La cola «QZXW» no
 #: aparece en ningún otro texto de la prueba: si sale, salió la clave (o su parte final).
 CLAVE = "AIzaFICTICIA-de-prueba_0123456789abcdeQZXW"
@@ -591,3 +592,128 @@ def test_p3_un_ctrl_c_en_la_espera_no_deja_un_envio_fantasma(tmp_path: Path, cap
     assert _correr(carpeta, segunda, otro) == 0
     assert len(segunda.pedidos) == len(RUTAS) - 1
     assert "vuelo" not in capsys.readouterr().out
+
+
+def test_p4_otra_corrida_abierta_no_escribe_el_informe_y_dice_que_hacer(tmp_path: Path, capsys):
+    carpeta = tmp_path / "corrida"
+    reloj = Reloj()
+    assert _correr(carpeta, Abrir(reloj, {1: _http(429, _cuota(por_dia=False))}), reloj) != 0
+    (carpeta / "informe.md").unlink()
+    (carpeta / "corrida.lock").write_text('{"pid": 1}', encoding="utf-8")
+    capsys.readouterr()
+    abrir = Abrir(reloj)
+    assert _correr(carpeta, abrir, reloj) != 0
+    assert abrir.pedidos == []
+    assert not (carpeta / "informe.md").exists()
+    assert (carpeta / "corrida.lock").exists()  # el cerrojo ajeno no se quita solo
+    salida = capsys.readouterr().out
+    assert "corrida.lock" in salida
+    assert "Cierre las otras ventanas de PowerShell" in salida
+    assert "Cierre las otras ventanas de PowerShell" in GUIA.read_text(encoding="utf-8")
+
+
+def test_p5_los_tres_casos_van_fijados_por_su_huella():
+    from asistente.cotizaciones.huella import huella_de_caso
+
+    assert set(peldano_1.HUELLAS) == {r.name for r in RUTAS}
+    for ruta in RUTAS:
+        assert peldano_1.HUELLAS[ruta.name] == huella_de_caso(ruta.read_bytes(), ruta.suffix)
+
+
+def test_p5_un_caso_con_otra_huella_no_se_envia(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setitem(peldano_1.HUELLAS, "COT-002.txt", "0" * 64)
+    with pytest.raises(CasoNoPermitido, match="huella"):
+        peticiones_del_peldano(RUTAS)
+
+
+def test_p6_el_peldano_no_importa_nombres_privados_de_otros_modulos():
+    import ast
+
+    arbol = ast.parse((RAIZ / "scripts" / "medicion_ia" / "peldano_1.py").read_text("utf-8"))
+    privados = [
+        f"{nodo.module}.{alias.name}"
+        for nodo in ast.walk(arbol)
+        if isinstance(nodo, ast.ImportFrom)
+        for alias in nodo.names
+        if alias.name.startswith("_") and alias.name != "annotations"
+    ]
+    assert privados == []
+
+
+class _Keyring:
+    """Un módulo `keyring` de mentira con el almacén `backend`."""
+
+    def __init__(self, backend: object) -> None:
+        self._backend = backend
+        self.datos = Almacen()
+
+    def get_keyring(self) -> object:
+        return self._backend
+
+    def get_password(self, servicio: str, usuario: str) -> str | None:
+        return self.datos.get_password(servicio, usuario)
+
+    def set_password(self, servicio: str, usuario: str, clave: str) -> None:
+        self.datos.set_password(servicio, usuario, clave)
+
+    def delete_password(self, servicio: str, usuario: str) -> None:
+        self.datos.delete_password(servicio, usuario)
+
+
+class WinVaultKeyring:
+    pass
+
+
+class PlaintextKeyring:
+    pass
+
+
+def test_p7a_sin_keyring_dice_que_se_instale_con_uv_sync(monkeypatch, capsys):
+    def sin_keyring() -> object:
+        raise ModuleNotFoundError("No module named 'keyring'", name="keyring")
+
+    monkeypatch.setattr(peldano_1, "almacen_del_sistema", sin_keyring)
+    assert main(["guardar-clave"], leer_clave=lambda _: CLAVE) == 2
+    salida = capsys.readouterr()
+    assert "uv sync --extra ia" in salida.out
+    assert "Traceback" not in salida.out + salida.err
+    assert "uv sync --extra ia" in GUIA.read_text(encoding="utf-8")
+
+
+def test_p7b_en_windows_solo_se_guarda_en_el_administrador_de_credenciales(monkeypatch, capsys):
+    llano = _Keyring(PlaintextKeyring())
+    monkeypatch.setattr(peldano_1, "almacen_del_sistema", lambda: llano)
+    monkeypatch.setattr(peldano_1.sys, "platform", "win32")
+    assert main(["guardar-clave"], leer_clave=lambda _: CLAVE) == 2
+    assert llano.datos.datos == {}
+    salida = capsys.readouterr().out
+    assert "PlaintextKeyring" in salida
+    _sin_la_clave(salida)
+
+    boveda = _Keyring(WinVaultKeyring())
+    monkeypatch.setattr(peldano_1, "almacen_del_sistema", lambda: boveda)
+    assert main(["guardar-clave"], leer_clave=lambda _: CLAVE) == 0
+    assert boveda.datos.datos == {("silice-ia", "tesis-gemini-gratis"): CLAVE}
+
+
+def test_p7b_fuera_de_windows_no_se_exige_ese_almacen():
+    llano = _Keyring(PlaintextKeyring())
+    assert peldano_1.almacen_del_equipo("linux", traer=lambda: llano) is llano
+    with pytest.raises(peldano_1.AlmacenNoSeguro):
+        peldano_1.almacen_del_equipo("win32", traer=lambda: llano)
+
+
+def test_p7c_la_guia_dice_los_dos_formatos_y_que_hacer_si_se_pego_fuera():
+    guia = GUIA.read_text(encoding="utf-8")
+    assert "AIza" in guia
+    assert "AQ." in guia
+    assert "historial" in guia.lower()
+    assert "portapapeles" in guia.lower()
+
+
+def test_p8_el_error_http_original_se_cierra(tmp_path: Path):
+    cuerpo = io.BytesIO(json.dumps({"error": {"status": "INVALID_ARGUMENT"}}).encode())
+    error = urllib.error.HTTPError("https://x.invalido/", 400, "error", None, cuerpo)  # type: ignore[arg-type]
+    reloj = Reloj()
+    assert _correr(tmp_path / "corrida", Abrir(reloj, {1: error}), reloj) != 0
+    assert cuerpo.closed
