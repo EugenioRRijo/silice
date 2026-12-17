@@ -306,36 +306,30 @@ def _detalle_de_google(cuerpo: bytes) -> dict[str, object]:
 
 
 class _Envio:
-    """El transporte del peldaño: espera `SEGUNDOS_ENTRE_ENVIOS` entre una petición y otra, y
-    anota cada error de Google (tapado) en `errores_de_google.jsonl` antes de dejarlo seguir."""
+    """El transporte del peldaño: anota cada error de Google (tapado) en
+    `errores_de_google.jsonl` antes de dejarlo seguir. La espera entre envíos no va aquí sino en
+    `ClienteUnoPorUno` (`separacion`), antes de anotar el envío (P3)."""
 
-    def __init__(  # noqa: PLR0913 (las piezas inyectadas)
+    def __init__(
         self,
         transporte: Transporte,
         cuerpos: _CuerpoDelError,
         errores: Path,
         reloj: Callable[[], float],
-        esperar: Callable[[float], None],
     ) -> None:
         self._transporte = transporte
         self._cuerpos = cuerpos
         self._errores = errores
         self._reloj = reloj
-        self._esperar = esperar
-        self._ultimo: float | None = None
 
     def __call__(self, modelo: str, cuerpo: Mapping[str, Any]) -> Mapping[str, Any]:
-        if self._ultimo is not None:
-            falta = self._ultimo + SEGUNDOS_ENTRE_ENVIOS - self._reloj()
-            if falta > 0:
-                self._esperar(falta)
-        self._ultimo = self._reloj()
+        cuando = self._reloj()
         try:
             return self._transporte(modelo, cuerpo)
         except ErrorDeTransporte as error:
             registro = {
                 "clave": clave_de_peticion({"modelo": modelo, "cuerpo": dict(cuerpo)}, 1),
-                "cuando": self._ultimo,
+                "cuando": cuando,
                 "codigo": error.codigo,
                 "aviso": _tapar(str(error))[:_MENSAJE_MAXIMO],
                 **_detalle_de_google(self._cuerpos.ultimo),
@@ -556,12 +550,12 @@ def correr(  # noqa: PLR0913 (las piezas inyectadas: ninguna prueba abre la red)
             "Carpeta de una corrida del peldaño 1 de la medición de IA de Sílice.\n",
             encoding="utf-8",
         )
-    transporte = _Envio(http, cuerpos, destino / ERRORES, reloj, esperar)
+    transporte = _Envio(http, cuerpos, destino / ERRORES, reloj)
     archivo = destino / ENVIOS
     previas = _enviadas_en_24_horas(archivo, reloj)
     cliente = ClienteUnoPorUno(
         transporte, archivo=archivo, limite_diario=min(LIMITE_DIARIO, previas + MAXIMO_DE_ENVIOS),
-        reloj=reloj, esperar=esperar, avisar=salida,
+        separacion=SEGUNDOS_ENTRE_ENVIOS, reloj=reloj, esperar=esperar, avisar=salida,
     )  # fmt: skip
     inicio = reloj()
     detenida: str | None = None

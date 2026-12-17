@@ -543,6 +543,7 @@ class ClienteUnoPorUno:
         limite_diario: int = LIMITE_DIARIO,
         por_minuto: int = PETICIONES_POR_MINUTO,
         fichas_por_minuto: int = FICHAS_POR_MINUTO,
+        separacion: float = 0.0,
         reloj: Callable[[], float] = time.time,
         esperar: Callable[[float], None] = time.sleep,
         avisar: Callable[[str], None] = _REGISTRO.warning,
@@ -553,6 +554,9 @@ class ClienteUnoPorUno:
         self._limite_diario = limite_diario
         self._por_minuto = por_minuto
         self._fichas_por_minuto = fichas_por_minuto
+        if not 0 <= separacion <= _MINUTO:
+            raise ValueError(f"la separación va de 0 a {_MINUTO:.0f} segundos, no {separacion!r}")
+        self._separacion = separacion
         self._reloj = reloj
         self._esperar = esperar
 
@@ -602,14 +606,19 @@ class ClienteUnoPorUno:
         return self.enviadas_en_24_horas() < self._limite_diario
 
     def _esperar_turno(self, fichas: int) -> None:
-        """Espera hasta que en el último minuto quepan una petición más y sus fichas."""
+        """Espera hasta que en el último minuto quepan una petición más y sus fichas, y hasta que
+        hayan pasado `separacion` segundos desde la última (0 por omisión: sin separación). Va
+        ANTES de anotar `enviando`: un corte en la espera no deja un envío que no salió (P3 de la
+        revisión de seguridad del peldaño 1)."""
         while True:
             ahora = self._reloj()
             recientes = self._enviadas(ahora - _MINUTO)
             usadas = sum(f for _, f in recientes)
-            if len(recientes) < self._por_minuto and usadas + fichas <= self._fichas_por_minuto:
+            cabe = len(recientes) < self._por_minuto and usadas + fichas <= self._fichas_por_minuto
+            separada = recientes[-1][0] + self._separacion - ahora if recientes else 0.0
+            if cabe and separada <= 0:
                 return
-            self._esperar(recientes[0][0] + _MINUTO - ahora)
+            self._esperar(separada if cabe else max(separada, recientes[0][0] + _MINUTO - ahora))
 
     # --- el Protocol ClienteDeLotes ---
 
