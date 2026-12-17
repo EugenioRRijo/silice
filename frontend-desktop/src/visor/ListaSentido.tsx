@@ -15,6 +15,8 @@ import {
   celdaDelAviso,
   cotaEnCentesimas,
   deAvisos,
+  decisionDeEnviar,
+  destinoEnPalabras,
   descartadosEnPalabras,
   filaEnPalabras,
   finDeLaRevision,
@@ -119,6 +121,8 @@ function Revisora({ datos, archivo, irACelda, alExpirar }: PropsDeRevisora) {
   const [elegido, setElegido] = useState<string | null>(null);
   // Lo que se dice en la región viva: cada estado y cada aviso decidido, una vez.
   const [anuncio, setAnuncio] = useState("");
+  // Con «Lo que se enviaría» abierto, su «Revisar el sentido» es el único principal a la vista (E2).
+  const [previaAbierta, setPreviaAbierta] = useState(false);
   const resultado = useRef<HTMLDivElement>(null);
   // Una revisión en vuelo no se repite: el botón de la franja no sabe de `revisando`, y un doble clic enviaría el libro dos veces.
   const enCurso = useRef(false);
@@ -183,13 +187,22 @@ function Revisora({ datos, archivo, irACelda, alExpirar }: PropsDeRevisora) {
                 : "Corre en este equipo: el libro no sale de él."}
             </p>
           )}
-          <div className="lista-sentido__botones">
-            <BotonOcupado kind="primary" size="md" ocupado={revisando} onClick={() => void revisar()}>
-              {revisando ? "Revisando…" : "Revisar el sentido"}
-            </BotonOcupado>
-          </div>
+          {!previaAbierta && (
+            <div className="lista-sentido__botones">
+              <BotonOcupado kind="primary" size="md" ocupado={revisando} onClick={() => void revisar()}>
+                {revisando ? "Revisando…" : "Revisar el sentido"}
+              </BotonOcupado>
+            </div>
+          )}
+          <LoQueSeEnviaria
+            archivo={archivo}
+            fueraDelEquipo={datos.envia_fuera_del_equipo === true}
+            revisando={revisando}
+            alRevisar={() => void revisar()}
+            alAbrirOCerrar={setPreviaAbierta}
+            alExpirar={alExpirar}
+          />
           <AvisoError error={error} titulo="No se pudo revisar el sentido" className="lista-sentido__aviso-error" />
-          <LoQueSeEnviaria archivo={archivo} alExpirar={alExpirar} />
         </>
       )}
       {revision !== null && (
@@ -262,19 +275,25 @@ function Revisora({ datos, archivo, irACelda, alExpirar }: PropsDeRevisora) {
 
 interface PropsDePrevia {
   archivo: File;
+  // Si el texto saldría del equipo (lo dice la disponibilidad): cambia el destino y la decisión (E2, E9).
+  fueraDelEquipo: boolean;
+  revisando: boolean;
+  alRevisar: () => void;
+  alAbrirOCerrar: (abierta: boolean) => void;
   alExpirar?: () => void;
 }
 
-// RF-240 (S3 de la ficha, en T10): antes de enviar nada, la persona puede ver el texto EXACTO que saldría, a dónde iría y la cota
-// de su costo. Pide la vista previa a la API (que no envía nada) y la muestra como texto, tal cual, en una caja que desplaza. No es
-// el paso siguiente: «Revisar el sentido» sigue siendo el principal.
-function LoQueSeEnviaria({ archivo, alExpirar }: PropsDePrevia) {
+// RF-240 (S3 de la ficha, en T10): antes de enviar nada, la persona puede ver el texto EXACTO que saldría, a dónde iría y cuánto
+// puede costar. Pide la vista previa a la API (que no envía nada) y la muestra como texto, tal cual, en una caja que desplaza.
+// Abierta, dice qué decidir y ofrece ahí mismo «Revisar el sentido» (el único principal a la vista) junto a «Ocultar» (E2).
+function LoQueSeEnviaria({ archivo, fueraDelEquipo, revisando, alRevisar, alAbrirOCerrar, alExpirar }: PropsDePrevia) {
   const [pidiendo, setPidiendo] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [previa, setPrevia] = useState<VistaPreviaDeSentido | null>(null);
   const region = useRef<HTMLDivElement>(null);
   const boton = useRef<HTMLButtonElement>(null);
-  const idTexto = useId();
+  const id = useId();
+  const [idTitulo, idDestino, idCosto, idRotulo] = [`${id}-titulo`, `${id}-destino`, `${id}-costo`, `${id}-rotulo`];
 
   // Al mostrarla, el foco va a la vista previa; al ocultarla, vuelve al botón que la abrió (que entonces ya está en pantalla).
   const volverAlBoton = useRef(false);
@@ -286,14 +305,19 @@ function LoQueSeEnviaria({ archivo, alExpirar }: PropsDePrevia) {
     }
   }, [previa]);
 
+  function mostrar(nueva: VistaPreviaDeSentido | null) {
+    setPrevia(nueva);
+    alAbrirOCerrar(nueva !== null);
+  }
+
   async function ver() {
     setError(null);
     setPidiendo(true);
     try {
-      setPrevia(await vistaPreviaDeSentido(archivo));
+      mostrar(await vistaPreviaDeSentido(archivo));
     } catch (e) {
       if (e instanceof ErrorDeApi && e.estado === 401) alExpirar?.();
-      setPrevia(null);
+      mostrar(null);
       setError(e);
     } finally {
       setPidiendo(false);
@@ -302,27 +326,46 @@ function LoQueSeEnviaria({ archivo, alExpirar }: PropsDePrevia) {
 
   function ocultar() {
     volverAlBoton.current = true;
-    setPrevia(null);
+    mostrar(null);
   }
 
   return (
     <>
       {previa === null && (
         <div className="lista-sentido__botones">
-          <BotonOcupado ref={boton} kind="ghost" size="sm" ocupado={pidiendo} onClick={() => void ver()}>
-            Ver qué se enviaría
+          <BotonOcupado ref={boton} kind="secondary" size="sm" ocupado={pidiendo} onClick={() => void ver()}>
+            {pidiendo ? "Preparando…" : "Ver qué se enviaría"}
           </BotonOcupado>
         </div>
       )}
       <AvisoError error={error} titulo="No se pudo armar lo que se enviaría" className="lista-sentido__aviso-error" />
       {previa !== null && (
-        <div ref={region} tabIndex={-1} role="region" aria-label="Lo que se enviaría" className="lista-sentido__previa">
-          <p className="cds--type-body-compact-01">{destinoEnPalabras(previa)}</p>
-          <p className="cds--type-body-compact-01">{costoEnPalabras(previa.costo_estimado)}</p>
-          <pre id={idTexto} tabIndex={0} aria-label="Texto que se enviaría, tal cual" className="lista-sentido__previa-texto">
+        <div
+          ref={region}
+          tabIndex={-1}
+          role="region"
+          aria-labelledby={idTitulo}
+          aria-describedby={`${idDestino} ${idCosto}`}
+          className="lista-sentido__previa"
+        >
+          <h3 id={idTitulo} className="lista-sentido__previa-titulo cds--type-heading-compact-01">
+            Lo que se enviaría
+          </h3>
+          <p id={idDestino} className="cds--type-body-compact-01">
+            {destinoEnPalabras(previa.destino, previa.partidas, fueraDelEquipo)}
+          </p>
+          <CostoDeLaPrevia id={idCosto} costo={previa.costo_estimado} tope={previa.tope_revision} />
+          <p className="cds--type-body-compact-01">{decisionDeEnviar(fueraDelEquipo)}</p>
+          <p id={idRotulo} className="lista-sentido__previa-rotulo cds--type-label-01">
+            Texto exacto que se enviaría
+          </p>
+          <pre role="region" aria-labelledby={idRotulo} tabIndex={0} className="lista-sentido__previa-texto">
             {previa.texto}
           </pre>
           <div className="lista-sentido__botones">
+            <BotonOcupado kind="primary" size="sm" ocupado={revisando} onClick={alRevisar}>
+              {revisando ? "Revisando…" : "Revisar el sentido"}
+            </BotonOcupado>
             <Button kind="ghost" size="sm" aria-label="Ocultar lo que se enviaría" onClick={ocultar}>
               Ocultar
             </Button>
@@ -333,19 +376,25 @@ function LoQueSeEnviaria({ archivo, alExpirar }: PropsDePrevia) {
   );
 }
 
-function destinoEnPalabras(previa: VistaPreviaDeSentido): string {
-  const partidas = `${previa.partidas} ${previa.partidas === 1 ? "partida" : "partidas"}`;
-  return previa.destino === "este equipo"
-    ? `Esto es exactamente lo que se revisaría en este equipo, sin salir de él: ${partidas}.`
-    : `Esto es exactamente lo que se enviaría a ${previa.destino}: ${partidas}.`;
-}
-
-function costoEnPalabras(exacto: string): string {
-  const cota = cotaEnCentesimas(exacto);
-  if (/^0*\.00$/.test(cota) && !/[1-9]/.test(exacto)) return "No tiene costo.";
+// E1: una sola cifra principal (la de la primera lectura, en centésimas hacia arriba, con el exacto en el `title`) y el tope total
+// de la revisión en dinero. Sin costo, una frase.
+function CostoDeLaPrevia({ id, costo, tope }: { id: string; costo: string; tope: string }) {
+  if (!/[1-9]/.test(costo)) {
+    return (
+      <p id={id} className="cds--type-body-compact-01">
+        No tiene costo.
+      </p>
+    );
+  }
   return (
-    `Costo estimado de la primera lectura: hasta ${formatoEsVe(cota)} USD (exacto: ${formatoEsVe(exacto)} USD). ` +
-    "Si hace falta una corrección, puede costar algo más, sin pasar del tope por revisión."
+    <>
+      <p id={id} className="cds--type-body-compact-01" title={`Valor exacto: ${formatoEsVe(costo)} USD`}>
+        {`Costo de la primera lectura: hasta ${formatoEsVe(cotaEnCentesimas(costo))} USD.`}
+      </p>
+      <p className="cds--type-body-compact-01">
+        {`Si hace falta corregir, el total de la revisión no pasará de ${formatoEsVe(cotaEnCentesimas(tope))} USD.`}
+      </p>
+    </>
   );
 }
 

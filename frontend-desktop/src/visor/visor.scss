@@ -631,6 +631,8 @@ body {
   max-block-size: 50%;
   overflow-x: hidden;
   overflow-y: auto;
+  // E4 (WCAG 2.4.11): lo que recibe el foco al desplazar no queda debajo de la cabecera fija (D7).
+  scroll-padding-block-start: 3.5rem;
   border-block-start: 1px solid var(--silice-divisor);
 }
 
@@ -815,6 +817,15 @@ body {
     outline: 2px solid var(--cds-focus);
     outline-offset: -2px;
   }
+}
+
+.lista-sentido__previa-titulo,
+.lista-sentido__previa-rotulo {
+  margin: 0;
+}
+
+.lista-sentido__previa-rotulo {
+  color: var(--silice-texto-secundario);
 }
 
 .lista-sentido__previa-texto {

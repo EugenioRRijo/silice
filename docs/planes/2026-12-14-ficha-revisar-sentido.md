@@ -160,3 +160,11 @@ Un error nunca borra la lista ni las decisiones ya tomadas.
 - D8: «Fila 12 de la hoja PRESUPUESTO». La hoja la trae la API (`hoja` del aviso, la de la celda de la descripción de la
   partida), porque la celda citada puede ser de la hoja del APU; sin hoja, solo «Fila 12».
 - Atar las peticiones de B a `CasoConstruido`: hecho en Python (`SentidoDeCaso`, `PeticionDeSentido`).
+
+**Revisión de diseño de T10 (2026-12-17, E1 a E9).** «Ver qué se enviaría» es secundario y dice «Preparando…» mientras pide.
+Abierta, la región «Lo que se enviaría» (con su título visible y descrita por el destino y el costo) dice a dónde iría el texto
+(en lenguaje llano, por el dato de la disponibilidad), una sola cifra («Costo de la primera lectura: hasta 0,02 USD.», con el
+exacto en el `title`), el tope total de la revisión en dinero («Si hace falta corregir, el total de la revisión no pasará de
+2,00 USD.», que trae la API) y la decisión («Si está de acuerdo, pulse «Revisar el sentido»; si no, no pulse nada: el libro no
+sale del equipo.»), con «Revisar el sentido» y «Ocultar» ahí mismo: mientras está abierta, ese es el único principal. El texto
+exacto va en una región nombrada por su rótulo visible. La cabecera fija deja sitio al foco (`scroll-padding-block-start`).

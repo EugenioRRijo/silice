@@ -28,6 +28,7 @@ export interface VistaPreviaDeSentido {
   texto: string;
   partidas: number;
   costo_estimado: string; // decimal con punto
+  tope_revision: string; // lo más que puede costar la revisión entera, decimal con punto
 }
 
 // Una celda que el aviso cita, con el texto que vio el revisor: es contenido del LIBRO, no de la IA.
@@ -77,6 +78,7 @@ const leerVistaPrevia = objeto<VistaPreviaDeSentido>({
   texto,
   partidas: entero,
   costo_estimado: decimal,
+  tope_revision: decimal,
 });
 
 const leerRevision = objeto<RevisionDeSentido>({

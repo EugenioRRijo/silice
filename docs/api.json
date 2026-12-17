@@ -34838,6 +34838,11 @@
             "type": "string",
             "title": "Costo Estimado",
             "description": "La cota del costo del primer turno, decimal con punto"
+          },
+          "tope_revision": {
+            "type": "string",
+            "title": "Tope Revision",
+            "description": "Lo más que puede costar la revisión entera (el tope por revisión), con punto"
           }
         },
         "type": "object",
@@ -34845,7 +34850,8 @@
           "destino",
           "texto",
           "partidas",
-          "costo_estimado"
+          "costo_estimado",
+          "tope_revision"
         ],
         "title": "VistaPreviaDeSentido"
       },

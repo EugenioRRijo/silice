@@ -121,7 +121,8 @@ describe("las llamadas de la revisión de sentido", () => {
     expect(causaDe(await rechazo(vistaPreviaDeSentido(libro())))).toContain("partidas");
     responder({ ...VISTA_PREVIA, tope_revision: "2,00" });
     expect(causaDe(await rechazo(vistaPreviaDeSentido(libro())))).toContain("tope_revision");
-    const { tope_revision: _, ...sinTope } = VISTA_PREVIA;
+    const sinTope: Record<string, unknown> = { ...VISTA_PREVIA };
+    delete sinTope.tope_revision;
     responder(sinTope);
     expect(causaDe(await rechazo(vistaPreviaDeSentido(libro())))).toContain("tope_revision");
   });

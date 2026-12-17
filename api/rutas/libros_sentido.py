@@ -106,6 +106,9 @@ class VistaPreviaDeSentido(BaseModel):
     texto: str = Field(description="Exactamente lo que se enviaría")
     partidas: int
     costo_estimado: str = Field(description="La cota del costo del primer turno, decimal con punto")
+    tope_revision: str = Field(
+        description="Lo más que puede costar la revisión entera (el tope por revisión), con punto"
+    )
 
 
 class CeldaCitadaDeSentido(BaseModel):
@@ -261,6 +264,7 @@ async def previa(
         texto=resultado.texto,
         partidas=resultado.partidas,
         costo_estimado=exacto(resultado.costo_estimado),
+        tope_revision=exacto(revisora.topes.costo),
     )
 
 

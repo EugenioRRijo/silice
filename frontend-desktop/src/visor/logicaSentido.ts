@@ -89,3 +89,23 @@ export function cotaEnCentesimas(exacto: string): string {
   const texto = centesimas.toString().padStart(3, "0");
   return `${texto.slice(0, -2)}.${texto.slice(-2)}`;
 }
+
+const FUERA_DEL_EQUIPO = "otro servicio, fuera del equipo";
+
+// A dónde iría el texto y cuántas partidas (E9). Si va fuera del equipo lo dice la disponibilidad (`fueraDelEquipo`), no una
+// comparación con el texto del servidor; el destino del servidor se usa si es llano y, si trae jerga o viene vacío, se dice
+// «otro servicio, fuera del equipo» (la misma regla que `motivoParaLaPersona`).
+export function destinoEnPalabras(destino: string, partidas: number, fueraDelEquipo: boolean): string {
+  const cuantas = `${partidas} ${partidas === 1 ? "partida" : "partidas"}`;
+  if (!fueraDelEquipo) return `Esto es exactamente lo que se revisaría en este equipo, sin salir de él: ${cuantas}.`;
+  const limpio = destino.trim();
+  const llano = limpio === "" || JERGA.test(limpio) ? FUERA_DEL_EQUIPO : limpio;
+  return `Esto es exactamente lo que se enviaría a ${llano}: ${cuantas}.`;
+}
+
+// La decisión que se le pide a la persona al ver lo que se enviaría (E2), y qué pasa si no hace nada.
+export function decisionDeEnviar(fueraDelEquipo: boolean): string {
+  return `Si está de acuerdo, pulse «Revisar el sentido»; si no, no pulse nada: ${
+    fueraDelEquipo ? "el libro no sale del equipo" : "no se revisa nada"
+  }.`;
+}
