@@ -115,7 +115,15 @@ def test_el_manifiesto_de_b_lleva_cada_huella_y_su_sello(banco):
                 separators=(",", ":"),
             ).encode("utf-8")
         ),
-        "sha256_adaptador": _lf(RAIZ / "asistente/proveedores/gemini.py"),
+        # G9: el adaptador, la guarda de D2 y el revisor, cada uno con su huella
+        "sha256_adaptador": {
+            ruta: _lf(RAIZ / ruta)
+            for ruta in (
+                "asistente/proveedores/gemini.py",
+                "asistente/cotizaciones/guarda_de_casos.py",
+                "asistente/sentido/revisor.py",
+            )
+        },
     }
     canonico = json.dumps(contenido, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     assert manifiesto["sha256"] == _sha(canonico.encode("utf-8"))

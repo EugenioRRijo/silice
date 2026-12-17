@@ -45,6 +45,7 @@ from asistente.cotizaciones.casos_construidos import (
     preparar_sentido_de_caso,
 )
 from asistente.cotizaciones.envio import NombresConocidos
+from asistente.cotizaciones.huella import huella_de_caso
 from asistente.cotizaciones.servicio import HERRAMIENTA_DE_LECTURA
 from asistente.cotizaciones.servicio import INSTRUCCIONES as INSTRUCCIONES_DE_A
 from asistente.proveedores.base import Disponibilidad, ErrorDeProveedor, Mensaje, Tarifa, a_json
@@ -429,3 +430,65 @@ def test_g5_b3_con_d2_no_la_revisora_no_lleva_el_proveedor_de_nube():
     assert revisora.proveedor is None
     assert revisora.envia_fuera_del_equipo is True  # /disponible sigue diciendo a dónde iría
     assert disponibilidad(revisora, Decimal(0)) == Disponibilidad(False, SIN_PERMISO_D2)
+
+
+# --- segunda pasada (G7 y G10; `ataques3.py` y `ataques4.py`) ---------------------
+
+
+def test_g7_c1b_un_caso_con_los_bytes_y_la_huella_de_otro_libro_no_sale(
+    caso: CasoConstruido, tmp_path: Path
+):
+    """C1b: con `object.__setattr__` sobre `datos` y `sha256` a la vez, la huella que trae el objeto
+    cuadra con sus bytes; la guarda compara con la que comprobó `cargar` contra el banco sellado."""
+    preparado = preparar_sentido_de_caso(caso)
+    assert isinstance(preparado, SentidoDeCaso)
+    ajeno = construir_banco(libros=2, por_tipo=1).libros[1].datos  # un libro fuera del banco
+    datos, huella = caso.datos, caso.sha256
+    object.__setattr__(caso, "datos", ajeno)
+    object.__setattr__(caso, "sha256", huella_de_caso(ajeno, ".xlsx"))
+    try:
+        otro = preparar_sentido_de_caso(caso)  # la vista del libro ajeno
+        assert isinstance(otro, SentidoDeCaso) and otro.texto != preparado.texto
+        transporte = Transporte(_respuesta(TERMINAR))
+        with pytest.raises(ErrorDeProveedor, match="casos construidos"):
+            ProveedorGemini(None, transporte=transporte, sentido=preparado).turno(
+                INSTRUCCIONES, (Mensaje("usuario", texto=otro.texto),), HERRAMIENTAS
+            )
+        assert transporte.enviados == []
+    finally:
+        object.__setattr__(caso, "datos", datos)
+        object.__setattr__(caso, "sha256", huella)
+
+
+def test_g10_c3_la_misma_clave_dos_veces_en_un_crear_sale_una_sola_vez(
+    sentido: SentidoDeCaso, tmp_path: Path
+):
+    """En el peldaño 1 cada envío gasta cuota diaria: una petición repetida no se paga dos veces."""
+    vista = (Mensaje("usuario", texto=sentido.texto),)
+    peticion = _de_sentido(sentido, vista)
+    transporte = Transporte(_respuesta(TERMINAR), _respuesta(TERMINAR))
+    cliente = _cliente(tmp_path, transporte)
+    cliente.crear("r", [peticion, peticion])
+    assert len(transporte.enviados) == 1
+    assert cliente.enviadas_en_24_horas() == 1
+
+
+class Cambiante(list):  # type: ignore[type-arg]
+    """Una secuencia que da otra cosa la segunda vez que se recorre (C4)."""
+
+    def __init__(self, *args: object) -> None:
+        super().__init__(*args)
+        self.vueltas = 0
+
+    def __iter__(self):  # type: ignore[override]
+        self.vueltas += 1
+        return super().__iter__() if self.vueltas == 1 else iter([object()])
+
+
+def test_c4_una_secuencia_que_cambia_entre_las_dos_vueltas_no_cambia_lo_enviado(
+    sentido: SentidoDeCaso, tmp_path: Path
+):
+    vista = (Mensaje("usuario", texto=sentido.texto),)
+    transporte = Transporte(_respuesta(TERMINAR))
+    _cliente(tmp_path, transporte).crear("r", Cambiante([_de_sentido(sentido, vista)]))
+    assert len(transporte.enviados) == 1 and not transporte.fuga
