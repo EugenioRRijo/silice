@@ -70,7 +70,12 @@ def test_con_d2_no_la_nube_no_revisa_libros_de_la_empresa(configuracion, motivo)
     revisora = elegir_revisora(
         ofertas, configuracion=configuracion, preferido="claude", tarifa_de=_tarifa
     )
-    assert revisora.proveedor is nube  # la pantalla dice a dónde iría y por qué no
+    # G5 (revisión de seguridad de T10): no lleva el proveedor que no se puede usar; la pantalla
+    # sigue diciendo a dónde iría y por qué no.
+    assert (revisora.proveedor, revisora.envia_fuera_del_equipo) == (
+        None,
+        nube.envia_fuera_del_equipo,
+    )
     assert disponibilidad(revisora, Decimal(0)) == Disponibilidad(False, motivo)
 
 

@@ -45,7 +45,7 @@ from asistente.proveedores.gemini import (
     turno_de_llamadas,
 )
 from asistente.sentido.contrato import Aviso, TipoSentido
-from asistente.sentido.revisor import INSTRUCCIONES
+from asistente.sentido.revisor import HERRAMIENTAS, INSTRUCCIONES
 from scripts import medir_sentido
 from scripts.medicion_ia.banco_sentido import Banco, cargar_banco, generar_banco
 from scripts.medicion_ia.corrida import Corrida, EstadoDeCorrida
@@ -103,6 +103,19 @@ def test_el_manifiesto_de_b_lleva_cada_huella_y_su_sello(banco):
         },
         "sha256_grabaciones": None,
         "sha256_precios": _lf(RAIZ / "asistente/precios_ia.json"),
+        # G6 (revisión de seguridad de T10): los esquemas de las herramientas y el adaptador
+        "sha256_herramientas": _sha(
+            json.dumps(
+                [
+                    {"descripcion": h.descripcion, "esquema": dict(h.esquema), "nombre": h.nombre}
+                    for h in HERRAMIENTAS
+                ],
+                sort_keys=True,
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ),
+        "sha256_adaptador": _lf(RAIZ / "asistente/proveedores/gemini.py"),
     }
     canonico = json.dumps(contenido, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     assert manifiesto["sha256"] == _sha(canonico.encode("utf-8"))
@@ -328,6 +341,14 @@ def test_ejecutar_ia_mide_las_k_corridas_con_el_manifiesto(medicion, banco, tmp_
         + (1500 * TARIFA.entrada + 300 * TARIFA.salida) / 1_000_000
     )
     assert "pass^k" in resumen and "," in resumen.split("pass^k")[1]  # coma decimal
+
+
+def test_g6_un_manifiesto_que_pisa_una_huella_del_banco_no_se_mide(medicion, banco, tmp_path):
+    _, carpeta, _, rondas, _ = medicion
+    _, _, manifiesto = banco
+    otro = {**manifiesto, "sha256_indice": "0" * 64}
+    with pytest.raises(medir_sentido.ManifiestoQueNoCuadra, match="sha256_indice"):
+        medir_sentido.ejecutar_ia(carpeta, tmp_path / "salida", ronda=rondas[2], manifiesto=otro)
 
 
 def test_una_ronda_incompleta_no_se_mide(medicion, banco, tmp_path):
