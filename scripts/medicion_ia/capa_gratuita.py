@@ -55,6 +55,8 @@ __all__ = [
     "CarpetaNoPermitida",
     "CuerpoDelError",
     "Envio",
+    "FaltaKeyring",
+    "almacen_de_la_orden",
     "almacen_del_equipo",
     "borrar_clave",
     "carpeta_de_la_corrida",
@@ -102,6 +104,10 @@ class CarpetaNoPermitida(ValueError):  # noqa: N818 (nombre de dominio)
 
 class AlmacenNoSeguro(Exception):  # noqa: N818 (nombre de dominio)
     """En Windows, el almacén de claves no es el Administrador de credenciales: no se guarda."""
+
+
+class FaltaKeyring(Exception):  # noqa: N818 (nombre de dominio)
+    """Falta `keyring` (`uv sync --extra ia`): el mensaje dice cómo instalarlo."""
 
 
 # --- la clave -------------------------------------------------------------------------------------
@@ -168,6 +174,18 @@ def almacen_del_equipo(
                 "credenciales de Windows: la clave no se guardó. Avise a Claude."
             )
     return almacen
+
+
+def almacen_de_la_orden(guardar: bool, traer: Callable[[], Any]) -> Any:
+    """El almacén de claves para una orden: para guardar la clave, solo el Administrador de
+    credenciales en Windows (`almacen_del_equipo`); para leerla o borrarla, el del sistema.
+    `FaltaKeyring` si no está instalado `keyring`."""
+    try:
+        return almacen_del_equipo(traer=traer) if guardar else traer()
+    except ModuleNotFoundError as error:
+        if error.name != "keyring":
+            raise
+        raise FaltaKeyring(FALTA_KEYRING) from None
 
 
 def clave_guardada(almacen: Any) -> str | None:

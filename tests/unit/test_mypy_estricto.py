@@ -33,6 +33,7 @@ MYPY_ESTRICTO_MINIMO = {
     # peldaño 3 (2026-12-18): la capa gratuita compartida con el peldaño 1
     "scripts/medicion_ia/capa_gratuita.py",
     "scripts/medicion_ia/tanda.py",
+    "scripts/medicion_ia/peldano_3.py",
 }
 
 #: Los pares (módulo, clave) de los `[[tool.mypy.overrides]]`, cada uno con su porqué y su fin en

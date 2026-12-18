@@ -266,7 +266,7 @@ def sellar_tanda(  # noqa: PLR0913 (las dos carpetas y las dos listas de Nicolaz
             capacidad, de_nicolaz, huellas_crudas(banco), "no tiene la huella que dio Nicolaz"
         )
     if problemas:
-        raise TandaNegada("No se selló: " + " | ".join(problemas))
+        raise TandaNegada("lo que no cuadra: " + " | ".join(problemas))
     tanda = tanda_actual(banco_a, banco_b, git.commit, raiz=raiz)
     for (_, capacidad), manifiesto in zip(
         _CAPACIDADES, (tanda.manifiesto_a, tanda.manifiesto_b), strict=True
@@ -279,7 +279,7 @@ def sellar_tanda(  # noqa: PLR0913 (las dos carpetas y las dos listas de Nicolaz
     if git.cambios:
         problemas.append(f"Sílice tiene cambios sin commit: {'; '.join(git.cambios[:5])}")
     if problemas:
-        raise TandaNegada("No se selló: " + " | ".join(problemas))
+        raise TandaNegada("lo que no cuadra: " + " | ".join(problemas))
     _escribir(Path(carpeta), tanda)
     return tanda  # sus huellas del disco son, ya comprobadas, las de Nicolaz
 

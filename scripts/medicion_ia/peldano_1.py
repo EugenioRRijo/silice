@@ -62,13 +62,14 @@ from scripts.medicion_ia import BancoInvalido, Formato, leer_json
 from scripts.medicion_ia.capa_gratuita import (
     ENVIOS,
     ERRORES,
-    FALTA_KEYRING,
     SEGUNDOS_ENTRE_ENVIOS,
     Abrir,
     AlmacenNoSeguro,
     CarpetaNoPermitida,
     CuerpoDelError,
     Envio,
+    FaltaKeyring,
+    almacen_de_la_orden,
     almacen_del_equipo,
     borrar_clave,
     clave_guardada,
@@ -445,17 +446,10 @@ def main(  # noqa: PLR0913 (las piezas inyectadas: ninguna prueba abre la red)
     try:
         if almacen is None:
             try:
-                almacen = (
-                    almacen_del_equipo(traer=almacen_del_sistema)
-                    if argumentos.orden == "guardar-clave"
-                    else almacen_del_sistema()
+                almacen = almacen_de_la_orden(
+                    argumentos.orden == "guardar-clave", almacen_del_sistema
                 )
-            except ModuleNotFoundError as error:
-                if error.name != "keyring":
-                    raise
-                print(FALTA_KEYRING)
-                return 2
-            except AlmacenNoSeguro as error:
+            except (FaltaKeyring, AlmacenNoSeguro) as error:
                 print(error)
                 return 2
         if argumentos.orden == "guardar-clave":

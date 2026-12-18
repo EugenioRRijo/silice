@@ -84,6 +84,7 @@ files = [
     # peldaño 3, la corrida oficial (2026-12-18): lo que comparte con el peldaño 1
     "scripts/medicion_ia/capa_gratuita.py",
     "scripts/medicion_ia/tanda.py",
+    "scripts/medicion_ia/peldano_3.py",
     "scripts/destinos.py",
 ]
 
