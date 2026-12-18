@@ -85,6 +85,7 @@ files = [
     "scripts/medicion_ia/capa_gratuita.py",
     "scripts/medicion_ia/tanda.py",
     "scripts/medicion_ia/peldano_3.py",
+    "scripts/medicion_ia/corrida.py",
     "scripts/destinos.py",
 ]
 

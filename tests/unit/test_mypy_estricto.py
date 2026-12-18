@@ -34,6 +34,7 @@ MYPY_ESTRICTO_MINIMO = {
     "scripts/medicion_ia/capa_gratuita.py",
     "scripts/medicion_ia/tanda.py",
     "scripts/medicion_ia/peldano_3.py",
+    "scripts/medicion_ia/corrida.py",
 }
 
 #: Los pares (módulo, clave) de los `[[tool.mypy.overrides]]`, cada uno con su porqué y su fin en

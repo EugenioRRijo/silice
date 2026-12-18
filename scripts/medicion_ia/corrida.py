@@ -414,12 +414,13 @@ class Corrida:
         except ErrorDeTransporte as error:
             if not error.pasajera:
                 raise _detener("crear el trabajo", error) from error
-            nombre = self._buscar(display)
-            if nombre is None:
+            encontrado = self._buscar(display)
+            if encontrado is None:
                 raise CorridaDetenida(
                     f"No se pudo crear el trabajo {display[:12]}…: {error}. "
                     "Reanudar lo vuelve a buscar por su nombre antes de crear otro."
                 ) from error
+            nombre = encontrado
         self.diario.anotar("creado", display_name=display, nombre=nombre)
 
     def _buscar(self, display: str) -> str | None:
@@ -500,7 +501,11 @@ class Corrida:
     # --- reanudar ---
 
     def correr(
-        self, peticiones: Iterable[Peticion], *, consultas: int = CONSULTAS
+        self,
+        peticiones: Iterable[Peticion],
+        *,
+        consultas: int = CONSULTAS,
+        conocidas: Iterable[Peticion] = (),
     ) -> ResultadoDeCorrida:
         """Lleva `peticiones` hasta tener respuesta de cada una, sin pagar dos veces.
 
@@ -509,16 +514,21 @@ class Corrida:
         `COMPLETA`; `EN_ESPERA` si un trabajo sigue vivo tras `consultas` consultas; `EN_PAUSA` si
         una ronda no trajo nada (el límite diario de la capa gratuita). Se detiene con
         `CorridaDetenida` ante un error de clave o si una clave falla 2 rondas. Toma el cerrojo al
-        entrar, antes de leer el diario o de consultar a Google."""
+        entrar, antes de leer el diario o de consultar a Google.
+
+        `conocidas` son peticiones de otro plan que comparte la carpeta (las de B mientras corre
+        A, S3 del peldaño 3): solo sirven para reconciliar un trabajo suyo que un corte dejó vivo;
+        no se envían ni cuentan para el resultado."""
         self._tomar_cerrojo()
         plan = {p.clave: p for p in _sin_repetir(peticiones)}
+        reconocibles = {**{p.clave: p for p in conocidas}, **plan}
         creados = 0
         restantes = consultas
         lineas_antes_de_enviar: int | None = None
         self._se_detuvo_el_limite = False
         while True:
             while True:
-                self._reconciliar(plan)
+                self._reconciliar(reconocibles)
                 if not self.diario.vivos():
                     break
                 if restantes == 0:
