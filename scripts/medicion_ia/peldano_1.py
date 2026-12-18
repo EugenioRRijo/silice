@@ -337,8 +337,16 @@ def _detalle_de_google(cuerpo: bytes) -> dict[str, object]:
     mensaje = error.get("message")
     if isinstance(mensaje, str):
         detalle["mensaje"] = _tapar(mensaje)[:_MENSAJE_MAXIMO]
+    cuotas = _de_los_detalles(error.get("details"), detalle)
+    if cuotas:
+        detalle["cuotas"] = cuotas[:5]
+    return detalle
+
+
+def _de_los_detalles(partes: object, detalle: dict[str, object]) -> list[str]:
+    """Recorre los `details` del error: anota en `detalle` cuánto esperar y devuelve las cuotas
+    que se pasaron, tapadas y con tope."""
     cuotas: list[str] = []
-    partes = error.get("details")
     for parte in partes if isinstance(partes, list) else []:
         if not isinstance(parte, dict):
             continue
@@ -350,9 +358,7 @@ def _detalle_de_google(cuerpo: bytes) -> dict[str, object]:
             cuota = violacion.get("quotaId") if isinstance(violacion, dict) else None
             if isinstance(cuota, str):
                 cuotas.append(_tapar(cuota)[:100])
-    if cuotas:
-        detalle["cuotas"] = cuotas[:5]
-    return detalle
+    return cuotas
 
 
 class _Envio:
