@@ -119,8 +119,6 @@ module = [
 ]
 ignore_errors = true
 
-# openpyxl no trae tipos y `types-openpyxl` no está entre las dependencias: se importa sin tipos
-# (en `api` solo `InvalidFileException`). Se quita al añadir `types-openpyxl` al grupo `dev`.
 # `asistente/` CONGELADO por el experimento (`archivos_del_auditor`) con errores: no se edita.
 # Sus errores (36 en `comparador`, 23 en `metricas`, que además está SELLADO, 12 en `ejecucion`,
 # 4 en `mutaciones`, 4 en `orquestador`, 3 en `validacion`, 2 en `congelado`, 1 en `modelo`, 1 en
@@ -143,6 +141,8 @@ module = [
 ]
 ignore_errors = true
 
+# openpyxl no trae tipos y `types-openpyxl` no está entre las dependencias: se importa sin tipos
+# (en `api` solo `InvalidFileException`). Se quita al añadir `types-openpyxl` al grupo `dev`.
 [[tool.mypy.overrides]]
 module = ["openpyxl", "openpyxl.*"]
 ignore_missing_imports = true

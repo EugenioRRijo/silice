@@ -127,8 +127,7 @@ def _mutar(
     try:
         if c is None:
             # `campo` nombra un campo Decimal (los candidatos salen de _valor); mypy no lo sabe.
-            cambio = cast("dict[str, Any]", {campo: nuevo})
-            tramo_nuevo = replace(tramo, **cambio)
+            tramo_nuevo = replace(tramo, **cast("dict[str, Any]", {campo: nuevo}))
             lugar = f"tramo {tramo.id}"
         else:
             capa = replace(tramo.capas[c], **cast("dict[str, Any]", {campo: nuevo}))
