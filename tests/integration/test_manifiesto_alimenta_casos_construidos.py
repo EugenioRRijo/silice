@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 from asistente.cotizaciones.casos_construidos import BancoSellado, CasoConstruido, CasoInvalido
-from scripts.medicion_ia.manifiesto import manifiesto_de_a
+from scripts.medicion_ia.manifiesto import ARCHIVOS_DE_A, manifiesto_de_a
 
 
 def _trozo(tipo: bytes, datos: bytes) -> bytes:
@@ -59,14 +59,11 @@ def banco(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def raiz(tmp_path: Path) -> Path:
+    """Un repositorio de mentira con cada archivo que sella el manifiesto de A: la lista sale del
+    propio manifiesto (`ARCHIVOS_DE_A`), para que no vuelva a quedarse atrás (F2 del peldaño 3
+    sumó el adaptador)."""
     carpeta = tmp_path / "repo"
-    for relativa in (
-        "scripts/medicion_ia/linea_base_cotizaciones.py",
-        "asistente/cotizaciones/instrucciones.txt",
-        "asistente/cotizaciones/validacion.py",
-        "aplicacion/cifras.py",
-        "asistente/precios_ia.json",
-    ):
+    for relativa in ARCHIVOS_DE_A:
         destino = carpeta / relativa
         destino.parent.mkdir(parents=True, exist_ok=True)
         destino.write_bytes(b"x\n")
