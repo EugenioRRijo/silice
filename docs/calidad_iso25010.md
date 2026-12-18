@@ -353,7 +353,7 @@ es la entrada tabular.
 | Fiabilidad | evaluada con evidencia | 16.351 pruebas pasadas y 0 omitidas en la CI; guardia de red (`tests/conftest.py:219`); reconstrucción a fecha (`tests/integration/test_persistencia.py:61`). **2026-12-18, en la rama (§12.2):** RNF-31 (A funciona sin IA); sexto re-congelado del experimento, aprobado por el árbitro |
 | Eficiencia de desempeño | evaluada con evidencia | medido hoy: RNF-03 de 2,16 a 2,65 s (< 5 s), RNF-11 0,074 s y RNF-15 0,685 y 0,288 s (≤ 2 s); instalador básico 107,2 MB de 150 MB. **2026-12-18, en la rama (§12.3):** los topes de costo, fichas y tiempo de RNF-32 y RNF-34, probados con el proveedor guionado; el gasto real se mide en la corrida |
 | Usabilidad | se evalúa en abril con personas | SUS y prueba de comprensión sobre `medicion-v1`, abril de 2027 (plan maestro, línea 14); hoy solo hay pruebas automáticas de RNF-29 y de la ayuda. **2026-12-18 (§12.4):** RNF-37 también se mide con personas, con el criterio G1 a G5 aún sin firmar |
-| Mantenibilidad | evaluada con evidencia; **en la rama, en parte (2026-12-18)** | complejidad 40, módulos grandes 0, rutas al núcleo profundo 0, mypy estricto sin errores en 271 archivos, mutación 98,6 % (PR #192), cobertura de `core/` 98 %. **2026-12-18, en la rama (§12.5):** mypy estricto sin errores en 331 archivos, con `asistente/` entero salvo 11 módulos congelados; módulos grandes 0; el trinquete de complejidad **falla** (dos funciones nuevas con 11) |
+| Mantenibilidad | evaluada con evidencia | complejidad 40, módulos grandes 0, rutas al núcleo profundo 0, mypy estricto sin errores en 271 archivos, mutación 98,6 % (PR #192), cobertura de `core/` 98 %. **2026-12-18, en la rama (§12.5):** mypy estricto sin errores en 331 archivos, con `asistente/` entero salvo 11 módulos congelados; módulos grandes 0; complejidad 40 (las dos funciones nuevas con 11 se bajaron en `52d09348`) |
 | Portabilidad | evaluada con evidencia (perfil básico); el completo, en parte | suite en Ubuntu y Windows en cada PR; humo del instalador con «Fallos: 0» y salud en 12,13 s |
 | Seguridad | evaluada con evidencia, con riesgos residuales | `tests/unit/test_api_proteccion.py`, `tests/unit/test_api_acceso_por_ruta.py:524`, `tests/unit/test_secretos.py`, `tests/unit/test_hoja_empresa_guardia.py`, `tests/integration/test_clave_ia_nunca_aparece.py:112`. **2026-12-18, en la rama (§12.6):** D2 = «No» (`asistente/cotizaciones/envio.py:70`); la guarda que rehace lo enviado (`tests/unit/test_t10_revision_de_seguridad.py`); RNF-33 y RNF-35; un riesgo residual más (C2) |
 | Compatibilidad | evaluada en parte | IFC exacto contra un modelo programático (`tests/unit/test_adapter_civil_ifc.py:15`); faltan los IFC de dos modeladores. **2026-12-18, en la rama (§12.7):** las rutas de A y B en `docs/api.json`; Gemini como tercera implementación del puerto `ProveedorIA` |
@@ -364,8 +364,9 @@ seguridad. Portabilidad lo está para el instalador básico. Dos quedan en parte
 funcional y la compatibilidad. La usabilidad espera a las personas de abril de 2027. Ninguna brecha queda sin
 declarar: cada una tiene su causa y su fecha, o dice que no la tiene.
 
-En la rama del 2026-12-18 (§12) cambia un estado: la mantenibilidad pasa a *evaluada en parte* mientras el trinquete
-de complejidad falle. La adecuación funcional sigue en parte, pero solo por RF-16 y RF-20.
+En la rama del 2026-12-18 (§12) no cambia ningún estado: la mantenibilidad sigue *evaluada con evidencia* (el
+trinquete de complejidad, que falló en `baef0ff4`, pasa desde `52d09348`), y la adecuación funcional sigue en parte,
+pero solo por RF-16 y RF-20.
 
 ## 10. Lo corregido respecto de la versión F.2
 
@@ -403,8 +404,6 @@ de complejidad falle. La adecuación funcional sigue en parte, pero solo por RF-
   Eugenio ([ERS.md:1998](ERS.md)).
 - *(2026-12-18)* La suite completa y la CI de la rama: este informe solo corrió pruebas puntuales (§12). Según
   [ESTADO.md §3](ESTADO.md), en el carril fallan dos pruebas de arranque de servidor real bajo carga y pasan solas.
-- *(2026-12-18)* El trinquete de complejidad en `baef0ff4`: hay que bajar las dos funciones nuevas a 10 o menos,
-  porque la línea base solo baja (`scripts/trinquete_complejidad.py`, docstring) (§12.5).
 
 **Desactualizado en otros documentos** (se anota aquí; este cambio no los toca):
 - [plan_pruebas.md §8](plan_pruebas.md): el resumen dice «de los 42 RF, 40 en verde», pero RF-36 a RF-43 figuran como
@@ -547,10 +546,14 @@ personas.
 | RF sin fila de prueba | **0** de 221 | §12.1 | `tests/unit/test_arquitectura.py:2216` |
 | Estilo | 0 avisos | `uv run ruff check .` → «All checks passed!» | CI |
 
-**Lo que falta:** bajar `revision_rehecha` y `_detalle_de_google` a 10 o menos, para que la CI pase el trinquete;
-mypy en `core/`, con expediente; y quitar las 11 excepciones de `asistente/` al descongelar el experimento.
+**Corregido el mismo día:** en `52d09348` las dos funciones bajan a 10 o menos (se extraen `_caso_comprobado`,
+`_correccion_rehecha` y `_de_los_detalles`, con las mismas condiciones); `uv run python scripts/trinquete_complejidad.py`
+→ «trinquete de complejidad: OK, 40 funciones por encima de 10».
 
-**Veredicto en la rama: evaluada en parte** mientras el trinquete falle.
+**Lo que falta:** mypy en `core/`, con expediente; y quitar las 11 excepciones de `asistente/` al descongelar el
+experimento.
+
+**Veredicto en la rama: evaluada con evidencia.**
 
 ### 12.6 Seguridad
 
@@ -565,8 +568,8 @@ mypy en `core/`, con expediente; y quitar las 11 excepciones de `asistente/` al 
   (`tests/unit/test_peldano_1.py::test_un_caso_fuera_del_banco_de_desarrollo_no_se_envia`, línea 299).
 
 **La guarda rehace lo enviado.** `asistente/cotizaciones/guarda_de_casos.py` no compara lo que trae quien llama:
-rehace el envío desde el caso construido, con su huella comprobada, y envía solo lo rehecho (`lectura_rehecha`, línea
-67; `revision_rehecha`, línea 90). Cada ataque de la revisión es una prueba de
+rehace el envío desde el caso construido, con su huella comprobada, y envía solo lo rehecho (`lectura_rehecha` y
+`revision_rehecha`). Cada ataque de la revisión es una prueba de
 `tests/unit/test_t10_revision_de_seguridad.py`. Por ejemplo:
 - `::test_g1_a1_un_sentido_cambiado_por_debajo_no_envia_lo_cambiado` (línea 174);
 - `::test_g2_a3_un_cuerpo_con_igualdad_trucada_no_sale` (236);
