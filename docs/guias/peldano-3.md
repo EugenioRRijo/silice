@@ -1,0 +1,133 @@
+# Peldaño 3: la corrida oficial con Gemini
+
+**Para qué sirve.** Es la medición que va a la tesis. Sílice envía a Gemini las cotizaciones y los
+libros **inventados** que armó Nicolaz (el banco de evaluación), guarda cada respuesta y, al final,
+calcula las cifras. Ningún documento de la empresa sale del equipo.
+
+**No cuesta nada**: se usa la misma clave **gratuita** del peldaño 1. Google deja enviar 20
+peticiones por día, así que la corrida se reparte en varios días: **del 9 al 23 de enero**, una
+orden por día.
+
+**Tiempo:** unos 10 minutos el día del sello y unos 5 minutos cada día de la corrida.
+
+Todas las órdenes se escriben en **PowerShell**, abierto en la carpeta de Sílice (la que tiene el
+archivo `README.md`). Copie cada orden tal cual, en **una sola línea**.
+
+---
+
+## Paso 0. Preparar el equipo (una sola vez)
+
+```powershell
+uv sync --extra ia
+```
+
+La clave del peldaño 1 sigue guardada y sirve. Si la borró, guárdela otra vez (como en el paso 2
+del peldaño 1):
+
+```powershell
+uv run python -m scripts.medicion_ia.peldano_3 guardar-clave
+```
+
+## Paso 1. Poner los bancos de Nicolaz en su sitio
+
+Nicolaz le entrega **dos carpetas** (las cotizaciones y los libros de sentido) y **dos listas de
+huellas** (un archivo de texto por carpeta, con una línea por archivo). Cópielas así:
+
+- `C:\SiliceCorridas\bancos\cotizaciones` (la carpeta de cotizaciones, tal cual);
+- `C:\SiliceCorridas\bancos\sentido` (la carpeta de los libros, tal cual);
+- `C:\SiliceCorridas\bancos\huellas-cotizaciones.txt` y `C:\SiliceCorridas\bancos\huellas-sentido.txt`.
+
+> **No abra los libros (`.xlsx`) con Excel** ni cambie nada dentro de esas carpetas. Excel deja un
+> archivo escondido (`~$…`) y Sílice lo tomaría como un archivo de más. Las carpetas tampoco van
+> dentro de la carpeta de la tesis ni de OneDrive.
+
+## Paso 2. Sellar la tanda (una sola vez, antes del primer envío)
+
+```powershell
+uv run python -m scripts.medicion_ia.peldano_3 sellar --carpeta C:\SiliceCorridas\peldano-3 --banco-a C:\SiliceCorridas\bancos\cotizaciones --banco-b C:\SiliceCorridas\bancos\sentido --huellas-a C:\SiliceCorridas\bancos\huellas-cotizaciones.txt --huellas-b C:\SiliceCorridas\bancos\huellas-sentido.txt
+```
+
+- No envía nada a Google. Comprueba que cada archivo sea el que entregó Nicolaz y fija todo lo que
+  la corrida usará (los bancos, las instrucciones al modelo, el programa).
+- Debe decir «Tanda sellada…» y tres líneas: dos sellos (letras y números) y el commit. **Copie esas
+  tres líneas y páseselas a Claude**: van al acta del sello.
+- La carpeta `C:\SiliceCorridas\peldano-3` se crea sola. Tiene que estar **fuera** de la carpeta de
+  la tesis y **fuera de OneDrive** (OneDrive sube sus archivos a internet).
+- El sello se hace **una sola vez**: si lo repite, dice que «ya está sellada» y no cambia nada.
+
+## Paso 3. Ensayo sin enviar nada
+
+```powershell
+uv run python -m scripts.medicion_ia.peldano_3 estado --carpeta C:\SiliceCorridas\peldano-3
+```
+
+Muestra cuántas peticiones hay, cuántas faltan, cuántas salieron en las últimas 24 horas y cuántos
+días quedan hasta el 23 de enero. No muestra el contenido de ningún caso. Puede usarla cuando
+quiera.
+
+## Paso 4. Correr (una vez por día, del 9 al 23 de enero)
+
+```powershell
+uv run python -m scripts.medicion_ia.peldano_3 correr --carpeta C:\SiliceCorridas\peldano-3
+```
+
+- Entre un envío y otro espera 13 segundos: con 20 peticiones tarda unos 5 minutos.
+- Primero van las cotizaciones; cuando están todas, empiezan los libros de sentido.
+- Al terminar escribe `progreso.md` en la carpeta y lo muestra en pantalla.
+
+**Lo normal es que diga «EN PAUSA».** No es un error: ya salieron las 20 peticiones del día. La
+pantalla dice **desde qué día y hora** puede volver a correr **la misma orden**. Al repetirla no se
+reenvía nada de lo que ya contestó Google.
+
+Si una petición tuvo una falla de Google (por ejemplo, «sobrecargado»), Sílice la repite sola **al
+día siguiente**; no hace falta hacer nada.
+
+Cuando diga «la corrida está completa», siga con el paso 5.
+
+## Paso 5. Medir (al final, una vez)
+
+```powershell
+uv run python -m scripts.medicion_ia.peldano_3 medir --carpeta C:\SiliceCorridas\peldano-3
+```
+
+No envía nada a Google: calcula las cifras con las respuestas guardadas. Escribe los resultados en
+`C:\SiliceCorridas\peldano-3\salida\medicion-…` (cuatro archivos `.json` y un `informe.md`). Escriba
+a Claude:
+
+> Terminé el peldaño 3. La carpeta es `C:\SiliceCorridas\peldano-3`.
+
+**No le mande la clave.**
+
+## Paso 6. Borrar la clave (solo cuando Claude lo diga)
+
+```powershell
+uv run python -m scripts.medicion_ia.peldano_3 borrar-clave
+```
+
+Después, en AI Studio, borre también la clave (el ícono de la papelera o «Delete»).
+
+---
+
+## Si dice…
+
+| Si dice… | Qué hacer |
+|---|---|
+| «EN PAUSA» y «Vuelva a correr la misma orden desde el …» | Espere a ese día y hora y repita la orden del paso 4. |
+| «Google pidió esperar un minuto» | Espere 2 minutos y repita la orden del paso 4. |
+| «Google dice que se acabó el cupo del día» | Repita la orden mañana, después de las 4:00 a. m. |
+| «… se repiten solas desde el …» | Nada: esas peticiones salen solas ese día, con la orden del paso 4. |
+| «algo cambió desde el sello» | No siga. Avise a Claude con el mensaje completo (dice qué cambió). |
+| «respuestas que no son de esta tanda» | No siga. Avise a Claude. |
+| «pasan del tope de … fichas por minuto» | No siga. Avise a Claude: hay un caso demasiado grande para la capa gratuita. |
+| «la corrida se detuvo» | No la repita. Avise a Claude con el archivo `progreso.md`. |
+| «no tiene la huella que dio Nicolaz», «sobra» o «falta» (al sellar) | Copie otra vez las carpetas de Nicolaz sin abrirlas (paso 1) y repita el paso 2. Si sigue, avise a Claude. |
+| «no trae la marca del banco de evaluación» | Avise a Claude: el banco no es el de evaluación. |
+| «cambios sin commit» (al sellar) | Avise a Claude: el programa tiene cambios sin guardar. |
+| «está dentro de OneDrive» o «está dentro del repositorio» | Use `C:\SiliceCorridas\peldano-3`, como en las órdenes de arriba. |
+| «ya tiene archivos que no son de esta prueba» | Use una carpeta nueva o vacía (por ejemplo `C:\SiliceCorridas\peldano-3b`) y selle otra vez. |
+| «no hay una tanda sellada» | Haga el paso 2. |
+| «la corrida no está completa» (al medir) | Siga con el paso 4 cada día hasta que diga «completa». |
+| «Hay otra corrida abierta en esta carpeta (corrida.lock)» | Cierre las otras ventanas de PowerShell. Si no hay ninguna corriendo, borre `C:\SiliceCorridas\peldano-3\corrida.lock` y repita la orden. |
+| «No hay una clave guardada» | Haga el paso 0 (guardar la clave). |
+| «Falta el componente que guarda la clave» | Corra `uv sync --extra ia` y repita la orden. |
+| «Falla inesperada» | Copie todo el texto de la pantalla y páseselo a Claude (la clave sale tapada). |
