@@ -49,7 +49,7 @@ from asistente.sentido.revisor import HERRAMIENTAS as HERRAMIENTAS_DE_SENTIDO
 from asistente.sentido.revisor import INSTRUCCIONES as INSTRUCCIONES_DE_SENTIDO
 from scripts.medicion_ia import huella_lf, leer_json
 
-__all__ = ["manifiesto_de_a", "manifiesto_de_b"]
+__all__ = ["ARCHIVOS_DE_A", "manifiesto_de_a", "manifiesto_de_b"]
 
 RAIZ: Final = Path(__file__).resolve().parents[2]
 _VALIDADOR: Final = ("asistente/cotizaciones/validacion.py", "aplicacion/cifras.py")
@@ -61,6 +61,14 @@ _ADAPTADOR_DE_A: Final = (
     "asistente/cotizaciones/guarda_de_casos.py",
     "asistente/cotizaciones/servicio.py",
 )
+_LINEA_BASE_DE_A: Final = "scripts/medicion_ia/linea_base_cotizaciones.py"
+_INSTRUCCIONES_DE_A: Final = "asistente/cotizaciones/instrucciones.txt"
+_PRECIOS: Final = "asistente/precios_ia.json"
+#: Cada archivo del repositorio que sella el manifiesto de A (una sola lista: la usan también las
+#: pruebas que arman un repositorio de mentira).
+ARCHIVOS_DE_A: Final = (
+    _LINEA_BASE_DE_A, _INSTRUCCIONES_DE_A, *_VALIDADOR, _PRECIOS, *_ADAPTADOR_DE_A,
+)  # fmt: skip
 #: Lo que arma y guarda el cuerpo que sale (G9): el adaptador, la guarda de D2 y el revisor.
 _ADAPTADOR_DE_B: Final = (
     "asistente/proveedores/gemini.py",
@@ -117,13 +125,13 @@ def manifiesto_de_a(
         "sha256_clave": _de_la_lista(de_la_clave),
         "casos": dict(sorted(del_banco.items())),
         "archivos_que_faltan": sorted(faltan),
-        "sha256_linea_base": huella_lf(raiz / "scripts/medicion_ia/linea_base_cotizaciones.py"),
-        "sha256_instrucciones": huella_lf(raiz / "asistente/cotizaciones/instrucciones.txt"),
+        "sha256_linea_base": huella_lf(raiz / _LINEA_BASE_DE_A),
+        "sha256_instrucciones": huella_lf(raiz / _INSTRUCCIONES_DE_A),
         "sha256_validador": {ruta: huella_lf(raiz / ruta) for ruta in _VALIDADOR},
         "sha256_grabaciones": (
             huella_lf(grabaciones) if grabaciones is not None and grabaciones.is_file() else None
         ),
-        "sha256_precios": huella_lf(raiz / "asistente/precios_ia.json"),
+        "sha256_precios": huella_lf(raiz / _PRECIOS),
         "sha256_herramientas": _de_las_herramientas((HERRAMIENTA_DE_LECTURA,)),
         "sha256_adaptador": {ruta: huella_lf(raiz / ruta) for ruta in _ADAPTADOR_DE_A},
     }
@@ -176,7 +184,7 @@ def manifiesto_de_b(
         "sha256_grabaciones": (
             huella_lf(grabaciones) if grabaciones is not None and grabaciones.is_file() else None
         ),
-        "sha256_precios": huella_lf(raiz / "asistente/precios_ia.json"),
+        "sha256_precios": huella_lf(raiz / _PRECIOS),
         "sha256_herramientas": _de_las_herramientas(HERRAMIENTAS_DE_SENTIDO),
         "sha256_adaptador": {ruta: huella_lf(raiz / ruta) for ruta in _ADAPTADOR_DE_B},
     }

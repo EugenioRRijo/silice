@@ -680,7 +680,7 @@ def _vista_del_libro(carpeta: Path, libro_id: str) -> tuple[PartidaVista, ...]:
     return _sin_filas_repetidas(vista, libro_id)
 
 
-def _vista(carpeta: Path, entrada: object) -> tuple[str, tuple[PartidaVista, ...]]:
+def _libro_del_indice(carpeta: Path, entrada: object) -> tuple[str, tuple[PartidaVista, ...]]:
     """El libro de una entrada del índice con su vista: la que nombra, o la derivada del libro."""
     if not isinstance(entrada, dict):
         raise BancoInvalido("indice.json: un libro no es un objeto")
@@ -763,7 +763,7 @@ def cargar_banco(carpeta: Path) -> BancoCargado:
     entradas = indice.get("libros")
     if not isinstance(entradas, list) or not entradas:
         raise BancoInvalido("indice.json no lista ningún libro")
-    libros = dict(_vista(carpeta, entrada) for entrada in entradas)
+    libros = dict(_libro_del_indice(carpeta, entrada) for entrada in entradas)
     ruta_clave = dentro_del_banco(carpeta, indice.get("clave"), "indice.json")
     clave = _clave(ruta_clave, libros)
     marca = indice.get("banco")
