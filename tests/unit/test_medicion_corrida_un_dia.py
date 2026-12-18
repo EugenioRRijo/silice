@@ -27,7 +27,13 @@ from asistente.proveedores.gemini import MODELO
 from asistente.proveedores.trabajos import EstadoDeTrabajo, ResultadoDeLinea, TrabajoListado
 from scripts.medicion_ia.corrida import Corrida, CorridaDetenida, EstadoDeCorrida
 from scripts.medicion_ia.diario import Diario
-from scripts.medicion_ia.grabaciones import GRATIS, Grabacion, Peticion, anexar_grabacion
+from scripts.medicion_ia.grabaciones import (
+    GRATIS,
+    Grabacion,
+    Peticion,
+    anexar_grabacion,
+    leer_grabaciones,
+)
 
 DIA = 24 * 60 * 60.0
 TARIFAS = {MODELO: Tarifa(Decimal("1.5"), Decimal("7.5"), Decimal("0.075"))}
@@ -166,3 +172,100 @@ def test_el_recogido_anota_la_hora_y_las_claves_que_fallaron(tmp_path: Path):
         e for e in Diario(tmp_path / "diario.jsonl").eventos() if e["evento"] == "recogido"
     ]
     assert [(e["cuando"], e["fallas"]) for e in recogidos] == [(INICIO, [peticiones[1].clave])]
+
+
+# --- T1: las fronteras de 24 horas ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("despues", "sale"), [(DIA - 1, False), (DIA, True)])
+def test_la_clave_que_fallo_sale_justo_a_las_24_horas(tmp_path: Path, despues: float, sale: bool):
+    (peticion,) = _peticiones(1)
+    intentos = {"n": 0}
+
+    def responder(_p: Peticion) -> str | None:
+        intentos["n"] += 1
+        return "503" if intentos["n"] == 1 else None
+
+    cliente = ClienteDeMentira(responder)
+    reloj = Reloj()
+    assert _correr(tmp_path, cliente, reloj, [peticion]).estado is EstadoDeCorrida.EN_PAUSA
+    reloj.ahora = INICIO + despues
+    estado = _correr(tmp_path, cliente, reloj, [peticion]).estado
+    assert estado is (EstadoDeCorrida.COMPLETA if sale else EstadoDeCorrida.EN_PAUSA)
+    assert len(cliente.creados) == (2 if sale else 1)
+
+
+def _dos_fallas(carpeta: Path, peticion: Peticion, separadas: float) -> None:
+    diario = Diario(carpeta / "diario.jsonl")
+    for n, cuando in enumerate((INICIO, INICIO + separadas)):
+        display = f"trabajo-{n}"
+        diario.anotar(
+            "por_crear", display_name=display, claves=[peticion.clave], cota="0",
+            tarifa=MODELO, clave_de_google=GRATIS, peldano_1=False,
+        )  # fmt: skip
+        diario.anotar("creado", display_name=display, nombre=f"uno_por_uno/{display}")
+        diario.anotar(
+            "recogido", display_name=display, lineas=1, cuando=cuando, fallas=[peticion.clave]
+        )
+        anexar_grabacion(
+            carpeta / "grabaciones.jsonl",
+            Grabacion(peticion.clave, 1, Uso(), MODELO, GRATIS, falla_tecnica="503"),
+            omitir_repetida=False,
+        )
+
+
+def test_dos_fallas_separadas_por_un_dia_menos_un_segundo_cuentan_una(tmp_path: Path):
+    (peticion,) = _peticiones(1)
+    _dos_fallas(tmp_path, peticion, DIA - 1)
+    cliente = ClienteDeMentira(lambda _p: None)
+    reloj = Reloj()
+    reloj.ahora = INICIO + 2 * DIA
+    assert _correr(tmp_path, cliente, reloj, [peticion]).estado is EstadoDeCorrida.COMPLETA
+
+
+def test_dos_fallas_separadas_por_un_dia_justo_cuentan_dos(tmp_path: Path):
+    (peticion,) = _peticiones(1)
+    _dos_fallas(tmp_path, peticion, DIA)
+    cliente = ClienteDeMentira(lambda _p: None)
+    reloj = Reloj()
+    reloj.ahora = INICIO + 3 * DIA
+    with pytest.raises(CorridaDetenida, match="2 rondas"):
+        _correr(tmp_path, cliente, reloj, [peticion])
+    assert cliente.creados == []
+
+
+# --- S3: un corte a mitad de otro plan (B) se reanuda sin detener la corrida ----------------------
+
+
+def _corte_en_b(carpeta: Path, b: list[Peticion]) -> None:
+    """Lo que deja un corte entre `por_crear` y `creado` de un envío de B."""
+    Diario(carpeta / "diario.jsonl").anotar(
+        "por_crear", display_name="lote-b-1", claves=[p.clave for p in b], cota="0",
+        tarifa=MODELO, clave_de_google=GRATIS, peldano_1=False,
+    )  # fmt: skip
+
+
+def test_un_corte_en_b_se_reconcilia_con_las_conocidas_y_no_detiene_la_corrida(tmp_path: Path):
+    peticiones = _peticiones(4)
+    a, b = peticiones[:2], peticiones[2:]
+    cliente = ClienteDeMentira(lambda _p: None)
+    reloj = Reloj()
+    _corte_en_b(tmp_path, b)
+    with Corrida(
+        tmp_path, cliente, clave_de_google=GRATIS, tarifas=TARIFAS, esperar=lambda _: None,
+        reloj=reloj, una_falla_por_dia=True,
+    ) as corrida:  # fmt: skip
+        resultado = corrida.correr(a, conocidas=b)
+    assert resultado.estado is EstadoDeCorrida.COMPLETA
+    assert resultado.pendientes == 0
+    assert cliente.creados[0] == tuple(p.clave for p in b)  # se terminó de crear el de B
+    grabadas = {g.clave for g in leer_grabaciones(tmp_path / "grabaciones.jsonl")}
+    assert grabadas == {p.clave for p in peticiones}
+
+
+def test_sin_las_conocidas_el_corte_en_b_detiene_la_corrida(tmp_path: Path):
+    peticiones = _peticiones(4)
+    a, b = peticiones[:2], peticiones[2:]
+    _corte_en_b(tmp_path, b)
+    with pytest.raises(CorridaDetenida, match="desconocida"):
+        _correr(tmp_path, ClienteDeMentira(lambda _p: None), Reloj(), a)
