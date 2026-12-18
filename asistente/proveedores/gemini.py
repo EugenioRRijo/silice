@@ -710,6 +710,17 @@ def _con_miles(numero: int) -> str:
     return f"{numero:,}".replace(",", ".")
 
 
+def _eventos_del_archivo(archivo: Path) -> list[dict[str, Any]]:
+    """Los eventos del archivo de un `ClienteUnoPorUno` (ninguno si no existe)."""
+    eventos = []
+    for numero, texto in lineas_del_archivo(archivo):
+        evento = json.loads(texto)
+        if not isinstance(evento, dict) or "evento" not in evento:
+            raise ValueError(f"{archivo.name}, línea {numero}: no es un evento")
+        eventos.append(evento)
+    return eventos
+
+
 class ClienteUnoPorUno:
     """Envía cada petición en modo normal, una por una, con el ritmo y el límite de la capa
     gratuita. Cumple `ClienteDeLotes` (`scripts/medicion_ia/corrida.py`) con `uno_por_uno = True`.
@@ -747,10 +758,14 @@ class ClienteUnoPorUno:
         reloj: Callable[[], float] = time.time,
         esperar: Callable[[float], None] = time.sleep,
         avisar: Callable[[str], None] = _REGISTRO.warning,
+        otros: Sequence[Path] = (),
     ) -> None:
         self._transporte = transporte
         self._avisar = avisar
         self._archivo = archivo
+        #: Los archivos de otras carpetas que enviaron con la misma clave: sus `enviando` cuentan
+        #: para el ritmo y el límite diario, que son de la clave y no de la carpeta (S4).
+        self._otros = tuple(otros)
         self._limite_diario = limite_diario
         self._por_minuto = por_minuto
         self._fichas_por_minuto = fichas_por_minuto
@@ -766,13 +781,7 @@ class ClienteUnoPorUno:
     # --- el archivo ---
 
     def _eventos(self) -> list[dict[str, Any]]:
-        eventos = []
-        for numero, texto in lineas_del_archivo(self._archivo):
-            evento = json.loads(texto)
-            if not isinstance(evento, dict) or "evento" not in evento:
-                raise ValueError(f"{self._archivo.name}, línea {numero}: no es un evento")
-            eventos.append(evento)
-        return eventos
+        return _eventos_del_archivo(self._archivo)
 
     def _anotar(self, evento: str, **datos: object) -> None:
         anexar_linea(self._archivo, a_json({"evento": evento, **datos}))
@@ -782,7 +791,8 @@ class ClienteUnoPorUno:
         cortadas en vuelo, que Google pudo recibir."""
         return sorted(
             (float(e["enviada"]), int(e["fichas"]))
-            for e in self._eventos()
+            for archivo in (self._archivo, *self._otros)
+            for e in _eventos_del_archivo(archivo)
             if e["evento"] == "enviando" and float(e["enviada"]) > desde
         )
 

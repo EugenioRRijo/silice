@@ -6,9 +6,14 @@ sobre los bancos de EVALUACIÓN que arma Nicolaz. Seis órdenes:
 
     uv run python -m scripts.medicion_ia.peldano_3 sellar --carpeta C:\\SiliceCorridas\\peldano-3
         --banco-a <cotizaciones> --banco-b <sentido> --huellas-a <lista> --huellas-b <lista>
-    uv run python -m scripts.medicion_ia.peldano_3 estado --carpeta C:\\SiliceCorridas\\peldano-3
-    uv run python -m scripts.medicion_ia.peldano_3 correr --carpeta C:\\SiliceCorridas\\peldano-3
-    uv run python -m scripts.medicion_ia.peldano_3 medir --carpeta C:\\SiliceCorridas\\peldano-3
+    uv run python -m scripts.medicion_ia.peldano_3 estado --carpeta <c> --sello-a <A> --sello-b <B>
+    uv run python -m scripts.medicion_ia.peldano_3 correr --carpeta <c> --sello-a <A> --sello-b <B>
+    uv run python -m scripts.medicion_ia.peldano_3 medir --carpeta <c> --sello-a <A> --sello-b <B>
+
+`--sello-a` y `--sello-b` son los sellos del acta (al menos 16 caracteres; los imprime `sellar`):
+una tanda reescrita en la carpeta no se corre (S1). Toda orden sale con 2 si Sílice tiene cambios
+sin commit (S2). El cupo de 20 por día es de la clave: un registro en `%LOCALAPPDATA%` suma lo que
+salió de cada carpeta que la usó (S4).
     uv run python -m scripts.medicion_ia.peldano_3 guardar-clave | borrar-clave
 
 - `sellar` (sin red): sella la tanda (`tanda.py`: los dos manifiestos, el commit, los bancos y las
@@ -42,7 +47,7 @@ import sys
 import time
 import traceback
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -89,10 +94,12 @@ from scripts.medicion_ia.capa_gratuita import (
     carpetas_de_onedrive,
     clave_guardada,
     cuando_reintentar,
+    envios_de_la_clave,
     errores_de_google,
     guardar_clave,
     hora,
     otra_corrida_abierta,
+    registro_de_envios,
     tapar,
 )
 from scripts.medicion_ia.corrida import (
@@ -124,6 +131,8 @@ from scripts.medicion_ia.tanda import (
     claves_ajenas,
     diferencias,
     estado_de_git,
+    exigir_carpeta_aparte,
+    exigir_sellos,
     leer_huellas,
     leer_tanda,
     sellar_tanda,
@@ -132,6 +141,7 @@ from scripts.medicion_ia.tanda import (
 
 __all__ = [
     "FIN_DE_LA_CORRIDA",
+    "Contexto",
     "MARCA",
     "PROGRESO",
     "borrar_clave",
@@ -142,6 +152,8 @@ __all__ = [
     "main",
     "medir",
     "otra_corrida_abierta",
+    "plan_de_la_tanda",
+    "que_pasan_el_tope",
     "sellar",
 ]
 
@@ -168,6 +180,26 @@ class _ConFichas(Protocol):
 
 class CotaQuePasa(ValueError):  # noqa: N818 (nombre de dominio)
     """Una petición pasa del tope de fichas por minuto de la capa gratuita: no se envía (F8)."""
+
+
+@dataclass(frozen=True)
+class Contexto:
+    """Lo que toda orden sobre la carpeta recibe: la carpeta, los sellos del acta (S1) y lo
+    inyectado (ninguna prueba abre la red ni lee el reloj, git o el registro del equipo)."""
+
+    carpeta: Path
+    sellos: tuple[str, str] = ("", "")
+    salida: Salida = print
+    reloj: Callable[[], float] = time.time
+    esperar: Callable[[float], None] = time.sleep
+    git: Git = estado_de_git
+    raiz_repo: Path = RAIZ
+    entorno: Mapping[str, str] = field(default_factory=lambda: dict(os.environ))
+    #: El registro de las carpetas que enviaron con la clave (S4); `None`: el del equipo.
+    registro: Path | None = None
+
+    def registro_de_envios(self) -> Path:
+        return self.registro or registro_de_envios(self.entorno)
 
 
 # --- el plan de la tanda -------------------------------------------------------------------------
@@ -233,25 +265,38 @@ def _respuestas(carpeta: Path) -> dict[str, Grabacion]:
     return respuestas_por_clave(leer_grabaciones(carpeta / "grabaciones.jsonl"))
 
 
-def _tanda_sin_cambios(
-    carpeta: Path, *, git: Git, raiz_repo: Path, entorno: Mapping[str, str]
-) -> tuple[Path, Tanda]:
-    """La carpeta y su tanda, si nada cambió desde el sello; si no, `TandaNegada` con lo que
-    cambió."""
-    destino = carpeta_de_la_corrida(carpeta, MARCA, raiz_repo, nubes=carpetas_de_onedrive(entorno))
+def _tanda_sin_cambios(contexto: Contexto) -> tuple[Path, Tanda]:
+    """La carpeta y su tanda, si es la del acta (los sellos que copia Eugenio, S1), Sílice no
+    tiene cambios sin commit (S2) y nada cambió desde el sello; si no, `TandaNegada`."""
+    destino = carpeta_de_la_corrida(
+        contexto.carpeta, MARCA, contexto.raiz_repo, nubes=carpetas_de_onedrive(contexto.entorno)
+    )
     tanda = leer_tanda(destino)
-    ahora = tanda_actual(Path(tanda.banco_a), Path(tanda.banco_b), git().commit, raiz=raiz_repo)
+    exigir_sellos(tanda, *contexto.sellos)
+    repositorio = contexto.git()
+    if repositorio.cambios:
+        raise TandaNegada(
+            f"Sílice tiene cambios sin commit: {'; '.join(repositorio.cambios[:5])}. No siga y "
+            "avise a Claude."
+        )
+    ahora = tanda_actual(
+        Path(tanda.banco_a), Path(tanda.banco_b), repositorio.commit, raiz=contexto.raiz_repo
+    )
     if cambios := diferencias(tanda, ahora):
         raise TandaNegada("algo cambió desde el sello: " + "; ".join(cambios) + ". Avise a Claude.")
     return destino, tanda
 
 
+def que_pasan_el_tope[P: _ConFichas](peticiones: Iterable[P]) -> list[P]:
+    """Las peticiones cuya cota de fichas pasa el tope por minuto de la capa gratuita (F8): la
+    que llega justo al tope cabe."""
+    return [p for p in peticiones if p.fichas > FICHAS_POR_MINUTO]
+
+
 def _que_pasan(plan: Plan, ronda: RondaDeSentido, peticiones: Sequence[_ConFichas]) -> list[str]:
-    """Las peticiones cuya cota de fichas pasa el tope por minuto de la capa gratuita (F8)."""
     return [
         f"{plan.nombre_de(p.clave, ronda)} ({entero_con_miles(p.fichas)} fichas)"
-        for p in peticiones
-        if p.fichas > FICHAS_POR_MINUTO
+        for p in que_pasan_el_tope(peticiones)
     ]
 
 
@@ -296,7 +341,7 @@ class Cuenta:
     hoy: date
 
 
-def _cuenta(plan: Plan, carpeta: Path, reloj: Callable[[], float]) -> Cuenta:
+def _cuenta(plan: Plan, carpeta: Path, contexto: Contexto) -> Cuenta:
     respuestas = _respuestas(carpeta)
     ronda = plan.ronda(respuestas)
     turnos: dict[int, tuple[int, int]] = {}
@@ -306,6 +351,7 @@ def _cuenta(plan: Plan, carpeta: Path, reloj: Callable[[], float]) -> Cuenta:
     negadas = Counter((plan.formatos[caso].value, motivo) for caso, motivo in plan.a.negadas)
     fichas = [p.fichas for p in plan.a.peticiones] + [p.fichas for p in ronda.peticiones]
     fallidas = {g.clave for g in leer_grabaciones(carpeta / "grabaciones.jsonl") if g.falla_tecnica}
+    contador = _cliente_que_cuenta(carpeta, contexto.reloj, _otros(contexto, carpeta, anotar=False))
     return Cuenta(
         cotizaciones=len(plan.formatos),
         a_total=len(plan.a.peticiones),
@@ -316,15 +362,23 @@ def _cuenta(plan: Plan, carpeta: Path, reloj: Callable[[], float]) -> Cuenta:
         b_por_venir=len(ronda.por_venir),
         fichas_maximas=max(fichas, default=0),
         fichas_por_venir=max((p.fichas for p in ronda.por_venir), default=0),
-        enviadas=_cliente_que_cuenta(carpeta, reloj).enviadas_en_24_horas(),
+        enviadas=contador.enviadas_en_24_horas(),
         repetidas=len(fallidas),
-        hoy=datetime.fromtimestamp(reloj()).date(),
+        hoy=datetime.fromtimestamp(contexto.reloj()).date(),
     )
 
 
-def _cliente_que_cuenta(carpeta: Path, reloj: Callable[[], float]) -> ClienteUnoPorUno:
-    """Un cliente que solo cuenta lo enviado desde la carpeta (nunca envía)."""
-    return ClienteUnoPorUno(_sin_envio, archivo=carpeta / ENVIOS, reloj=reloj)
+def _otros(contexto: Contexto, carpeta: Path, *, anotar: bool) -> list[Path]:
+    """Los archivos de envíos de las demás carpetas que usaron la clave (S4); `correr` anota el
+    de esta carpeta, `estado` solo lee."""
+    return envios_de_la_clave(contexto.registro_de_envios(), carpeta / ENVIOS, anotar=anotar)
+
+
+def _cliente_que_cuenta(
+    carpeta: Path, reloj: Callable[[], float], otros: Sequence[Path]
+) -> ClienteUnoPorUno:
+    """Un cliente que solo cuenta lo enviado con la clave (nunca envía)."""
+    return ClienteUnoPorUno(_sin_envio, archivo=carpeta / ENVIOS, reloj=reloj, otros=otros)
 
 
 def _sin_envio(_modelo: str, _cuerpo: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -356,6 +410,11 @@ def _lineas(c: Cuenta) -> list[str]:
 
 def _dias(c: Cuenta) -> str:
     faltan = (FIN_DE_LA_CORRIDA - c.hoy).days
+    if faltan < 0:
+        return (
+            f"- El {FIN_DE_LA_CORRIDA:%d/%m/%Y}, último día de la corrida, ya pasó (hace "
+            f"{-faltan} días). Avise a Claude."
+        )
     quedan = c.a_total - c.a_respondidas + c.b_por_enviar
     fin = f"- Faltan {faltan} días para el {FIN_DE_LA_CORRIDA:%d/%m/%Y}"
     if quedan == 0 and c.b_por_venir == 0:
@@ -375,14 +434,12 @@ def _sellos(tanda: Tanda) -> list[str]:
     ]
 
 
-def _escribir_progreso(
-    plan: Plan, carpeta: Path, situacion: str, reloj: Callable[[], float]
-) -> list[str]:
-    lineas = _lineas(_cuenta(plan, carpeta, reloj))
+def _escribir_progreso(plan: Plan, carpeta: Path, situacion: str, contexto: Contexto) -> list[str]:
+    lineas = _lineas(_cuenta(plan, carpeta, contexto))
     texto = [
         "# Peldaño 3: progreso de la corrida oficial",
         "",
-        f"- Fecha: {hora(reloj())}",
+        f"- Fecha: {hora(contexto.reloj())}",
         f"- Estado: {situacion}",
         *_sellos(plan.tanda),
         *lineas,
@@ -404,77 +461,55 @@ def _marcar(carpeta: Path) -> None:
         )
 
 
-def sellar(  # noqa: PLR0913 (las dos carpetas, las dos listas y lo inyectado)
-    carpeta: Path,
-    *,
-    bancos: tuple[Path, Path],
-    huellas: tuple[Path, Path],
-    salida: Salida = print,
-    git: Git = estado_de_git,
-    raiz_repo: Path = RAIZ,
-    entorno: Mapping[str, str] = os.environ,
-) -> int:
-    """Sella la tanda (sin red) e imprime los dos sellos y el commit."""
+def sellar(contexto: Contexto, *, bancos: tuple[Path, Path], huellas: tuple[Path, Path]) -> int:
+    """Sella la tanda (sin red) e imprime los dos sellos y el commit. Antes de escribir hace el
+    ensayo completo del plan (S5): lo que `correr` rechazaría no se sella."""
+    salida = contexto.salida
     try:
+        exigir_carpeta_aparte(contexto.carpeta, bancos)
         destino = carpeta_de_la_corrida(
-            carpeta, MARCA, raiz_repo, nubes=carpetas_de_onedrive(entorno)
-        )
+            contexto.carpeta, MARCA, contexto.raiz_repo,
+            nubes=carpetas_de_onedrive(contexto.entorno),
+        )  # fmt: skip
         tanda = sellar_tanda(
             destino, bancos[0], bancos[1], leer_huellas(huellas[0]), leer_huellas(huellas[1]),
-            git=git(), raiz=raiz_repo,
+            git=contexto.git(), raiz=contexto.raiz_repo, ensayo=plan_de_la_tanda,
         )  # fmt: skip
-    except (CarpetaNoPermitida, TandaNegada) as error:
+    except (CarpetaNoPermitida, TandaNegada, CasoInvalido, BancoInvalido, ValueError) as error:
         salida(f"No se selló nada: {error}")
         return 2
     _marcar(destino)
     salida(f"Tanda sellada en {destino / TANDA}.")
     salida("\n".join(_sellos(tanda)))
-    salida("Copie estas tres líneas y páseselas a Claude.")
+    salida("Copie estas tres líneas y páseselas a Claude: van al acta del sello.")
     return 0
 
 
-def estado(  # noqa: PLR0913 (lo inyectado: ninguna prueba abre la red)
-    carpeta: Path,
-    *,
-    salida: Salida = print,
-    reloj: Callable[[], float] = time.time,
-    git: Git = estado_de_git,
-    raiz_repo: Path = RAIZ,
-    entorno: Mapping[str, str] = os.environ,
-) -> int:
+def estado(contexto: Contexto) -> int:
     """El ensayo en seco: conteos, huellas, la cota máxima, el cupo y los días que faltan. Sale
-    con 2 si algo cambió desde el sello o una petición pasa del tope por minuto."""
+    con 2 si la tanda no es la del acta, si algo cambió desde el sello o si una petición pasa del
+    tope por minuto."""
     try:
-        destino, tanda = _tanda_sin_cambios(carpeta, git=git, raiz_repo=raiz_repo, entorno=entorno)
+        destino, tanda = _tanda_sin_cambios(contexto)
         plan = plan_de_la_tanda(tanda)
     except (CarpetaNoPermitida, TandaNegada, CasoInvalido, BancoInvalido) as error:
-        salida(f"Peldaño 3: {tapar(str(error))}")
+        contexto.salida(f"Peldaño 3: {tapar(str(error))}")
         return 2
-    cuenta = _cuenta(plan, destino, reloj)
-    salida("Peldaño 3: estado de la corrida oficial (no se envió nada).")
-    salida("\n".join([*_sellos(tanda), *_lineas(cuenta)]))
+    cuenta = _cuenta(plan, destino, contexto)
+    contexto.salida("Peldaño 3: estado de la corrida oficial (no se envió nada).")
+    contexto.salida("\n".join([*_sellos(tanda), *_lineas(cuenta)]))
     return 2 if cuenta.fichas_maximas > FICHAS_POR_MINUTO else 0
 
 
 # --- correr ---------------------------------------------------------------------------------------
 
 
-def correr(  # noqa: PLR0913 (las piezas inyectadas: ninguna prueba abre la red)
-    carpeta: Path,
-    *,
-    clave: str,
-    abrir: Abrir = abrir_sin_redirecciones,
-    reloj: Callable[[], float] = time.time,
-    esperar: Callable[[float], None] = time.sleep,
-    salida: Salida = print,
-    git: Git = estado_de_git,
-    raiz_repo: Path = RAIZ,
-    entorno: Mapping[str, str] = os.environ,
-) -> int:
+def correr(contexto: Contexto, *, clave: str, abrir: Abrir = abrir_sin_redirecciones) -> int:
     """Lo de un día de la corrida oficial: A y, con A completa y cupo, B. Devuelve 0 si la tanda
     está completa, 1 si quedó en pausa o se detuvo y 2 si no se envió nada."""
+    salida, reloj = contexto.salida, contexto.reloj
     try:
-        destino, tanda = _tanda_sin_cambios(carpeta, git=git, raiz_repo=raiz_repo, entorno=entorno)
+        destino, tanda = _tanda_sin_cambios(contexto)
         plan = plan_de_la_tanda(tanda)
         _exigir_plan(plan, destino)
         cuerpos = CuerpoDelError(abrir)
@@ -486,34 +521,37 @@ def correr(  # noqa: PLR0913 (las piezas inyectadas: ninguna prueba abre la red)
     cliente = ClienteUnoPorUno(
         Envio(http, cuerpos, destino / ERRORES, reloj), archivo=destino / ENVIOS,
         limite_diario=LIMITE_DIARIO, fichas_por_minuto=FICHAS_POR_MINUTO,
-        separacion=SEGUNDOS_ENTRE_ENVIOS, reloj=reloj, esperar=esperar, avisar=salida,
+        separacion=SEGUNDOS_ENTRE_ENVIOS, reloj=reloj, esperar=contexto.esperar, avisar=salida,
+        otros=_otros(contexto, destino, anotar=True),
     )  # fmt: skip
     inicio = reloj()
     try:
         with Corrida(
             destino, cliente, clave_de_google=GRATIS, tarifas={MODELO: tarifa_de(MODELO)},
-            esperar=esperar, reloj=reloj, una_falla_por_dia=True,
+            esperar=contexto.esperar, reloj=reloj, una_falla_por_dia=True,
         ) as corrida:  # fmt: skip
             completa = _correr_a_y_b(corrida, plan, destino, cliente)
     except CorridaEnCurso:
         salida(otra_corrida_abierta(destino))
         return 1
     except CorridaDetenida as error:
-        _escribir_progreso(plan, destino, "detenida", reloj)
+        _escribir_progreso(plan, destino, "detenida", contexto)
         salida(f"Peldaño 3: la corrida se detuvo: {tapar(str(error))}")
         salida("Esto no se arregla esperando. Avise a Claude con el archivo progreso.md.")
         return 1
     except CotaQuePasa as error:
         salida(f"No se envió nada más: {tapar(str(error))}")
         return 2
-    return _cerrar_el_dia(plan, destino, cliente, completa, inicio, reloj, salida)
+    return _cerrar_el_dia(plan, destino, cliente, completa, inicio, contexto)
 
 
 def _correr_a_y_b(corrida: Corrida, plan: Plan, carpeta: Path, cliente: ClienteUnoPorUno) -> bool:
     """A primero; con A completa y cupo, las vueltas de B hasta que la ronda esté completa, quede
-    en pausa o no avance. `True` si la tanda quedó completa."""
-    # `PeticionDeCaso` tiene los campos que la corrida lee de una `Peticion`.
-    a = corrida.correr(cast("list[Peticion]", list(plan.a.peticiones)))
+    en pausa o no avance. `True` si la tanda quedó completa. A se corre conociendo las peticiones
+    de B que faltan: un corte a mitad de B se reconcilia con ellas al día siguiente (S3)."""
+    # `PeticionDeCaso` y `PeticionDeSentido` tienen los campos que la corrida lee de una `Peticion`.
+    pendientes_de_b = cast("list[Peticion]", list(plan.ronda(_respuestas(carpeta)).peticiones))
+    a = corrida.correr(cast("list[Peticion]", list(plan.a.peticiones)), conocidas=pendientes_de_b)
     if a.estado is not EstadoDeCorrida.COMPLETA:
         return False
     anteriores: frozenset[str] | None = None
@@ -537,10 +575,10 @@ def _cerrar_el_dia(  # noqa: PLR0913 (lo que dice cómo quedó el día)
     cliente: ClienteUnoPorUno,
     completa: bool,
     inicio: float,
-    reloj: Callable[[], float],
-    salida: Salida,
+    contexto: Contexto,
 ) -> int:
-    lineas = _escribir_progreso(plan, carpeta, "completa" if completa else "en pausa", reloj)
+    salida = contexto.salida
+    lineas = _escribir_progreso(plan, carpeta, "completa" if completa else "en pausa", contexto)
     salida(f"Peldaño 3: {'la corrida está completa' if completa else 'EN PAUSA'}.")
     salida("\n".join(lineas))
     if completa:
@@ -549,7 +587,7 @@ def _cerrar_el_dia(  # noqa: PLR0913 (lo que dice cómo quedó el día)
     recientes = [e for e in errores_de_google(carpeta) if float(e.get("cuando", 0)) >= inicio]
     enviadas = cliente.enviadas_en_24_horas()
     salida(cuando_reintentar(recientes, enviadas, proxima=cliente.cabe_otra_desde()))
-    if repetir := _fallas_de_hoy(carpeta, reloj()):
+    if repetir := _fallas_de_hoy(carpeta, contexto.reloj()):
         salida(
             f"{len(repetir)} peticiones tuvieron una falla de Google y se repiten solas desde el "
             f"{hora(min(repetir) + DIA)} (24 horas después)."
@@ -567,18 +605,11 @@ def _fallas_de_hoy(carpeta: Path, ahora: float) -> list[float]:
 # --- medir ----------------------------------------------------------------------------------------
 
 
-def medir(  # noqa: PLR0913 (lo inyectado: ninguna prueba abre la red)
-    carpeta: Path,
-    *,
-    salida: Salida = print,
-    reloj: Callable[[], float] = time.time,
-    git: Git = estado_de_git,
-    raiz_repo: Path = RAIZ,
-    entorno: Mapping[str, str] = os.environ,
-) -> int:
+def medir(contexto: Contexto) -> int:
     """Con A y B completas, mide sin red: los JSON y `informe.md` en `salida/medicion-…`."""
+    salida = contexto.salida
     try:
-        destino, tanda = _tanda_sin_cambios(carpeta, git=git, raiz_repo=raiz_repo, entorno=entorno)
+        destino, tanda = _tanda_sin_cambios(contexto)
         plan = plan_de_la_tanda(tanda)
     except (CarpetaNoPermitida, TandaNegada, CasoInvalido, BancoInvalido) as error:
         salida(f"No se midió nada: {tapar(str(error))}")
@@ -592,14 +623,14 @@ def medir(  # noqa: PLR0913 (lo inyectado: ninguna prueba abre la red)
             "«correr» cada día hasta que diga que está completa."
         )
         return 2
-    sello = datetime.fromtimestamp(reloj()).strftime("%Y%m%d-%H%M")
+    sello = datetime.fromtimestamp(contexto.reloj()).strftime("%Y%m%d-%H%M")
     medicion = destino / "salida" / f"medicion-{sello}"
     try:
-        resumenes = _medir_todo(plan, ronda, respuestas, destino, medicion, raiz_repo)
+        resumenes = _medir_todo(plan, ronda, respuestas, destino, medicion, contexto.raiz_repo)
     except DestinoInvalido as error:
         salida(f"No se midió nada: {error} Espere un minuto y repita la orden.")
         return 2
-    texto = _informe(plan, ronda, destino, resumenes, reloj())
+    texto = _informe(plan, ronda, destino, resumenes, contexto.reloj())
     with (medicion / INFORME).open("x", encoding="utf-8") as archivo:
         archivo.write(tapar(texto))
     salida("Peldaño 3: medición escrita (sin red).")
@@ -746,7 +777,10 @@ def _analizador() -> argparse.ArgumentParser:
         ("correr", "envía lo de hoy y escribe progreso.md"),
         ("medir", "mide lo grabado, sin red"),
     ):
-        ordenes.add_parser(orden, help=ayuda).add_argument("--carpeta", type=Path, required=True)
+        sub = ordenes.add_parser(orden, help=ayuda)
+        sub.add_argument("--carpeta", type=Path, required=True)
+        sub.add_argument("--sello-a", required=True, help="el sello de la lectura, del acta")
+        sub.add_argument("--sello-b", required=True, help="el sello de la revisión, del acta")
     return analizador
 
 
@@ -760,21 +794,26 @@ def main(  # noqa: PLR0913 (las piezas inyectadas: ninguna prueba abre la red)
     esperar: Callable[[float], None] = time.sleep,
     git: Git = estado_de_git,
     entorno: Mapping[str, str] | None = None,
+    raiz_repo: Path = RAIZ,
+    registro: Path | None = None,
 ) -> int:
     argumentos = _analizador().parse_args(argv)
-    entorno = os.environ if entorno is None else entorno
+    contexto = Contexto(
+        carpeta=getattr(argumentos, "carpeta", Path()),
+        sellos=(getattr(argumentos, "sello_a", ""), getattr(argumentos, "sello_b", "")),
+        reloj=reloj, esperar=esperar, git=git, raiz_repo=raiz_repo,
+        entorno=os.environ if entorno is None else entorno, registro=registro,
+    )  # fmt: skip
     try:
         if argumentos.orden in ("sellar", "estado", "medir"):
-            return _sin_clave(argumentos, reloj=reloj, git=git, entorno=entorno)
+            return _sin_clave(argumentos, contexto)
         if almacen is None:
             almacen = almacen_de_la_orden(argumentos.orden == "guardar-clave", almacen_del_sistema)
         if argumentos.orden == "guardar-clave":
             return guardar_clave(leer_clave, almacen, print)
         if argumentos.orden == "borrar-clave":
             return borrar_clave(almacen, print)
-        return _correr_con_la_clave(
-            argumentos.carpeta, almacen, abrir, reloj, esperar, git, entorno
-        )
+        return _correr_con_la_clave(contexto, almacen, abrir)
     except (FaltaKeyring, AlmacenNoSeguro) as error:
         print(error)
         return 2
@@ -787,31 +826,17 @@ def main(  # noqa: PLR0913 (las piezas inyectadas: ninguna prueba abre la red)
         return 3
 
 
-def _sin_clave(
-    argumentos: argparse.Namespace,
-    *,
-    reloj: Callable[[], float],
-    git: Git,
-    entorno: Mapping[str, str],
-) -> int:
+def _sin_clave(argumentos: argparse.Namespace, contexto: Contexto) -> int:
     if argumentos.orden == "sellar":
         return sellar(
-            argumentos.carpeta, bancos=(argumentos.banco_a, argumentos.banco_b),
-            huellas=(argumentos.huellas_a, argumentos.huellas_b), git=git, entorno=entorno,
-        )  # fmt: skip
-    orden = estado if argumentos.orden == "estado" else medir
-    return orden(argumentos.carpeta, reloj=reloj, git=git, entorno=entorno)
+            contexto,
+            bancos=(argumentos.banco_a, argumentos.banco_b),
+            huellas=(argumentos.huellas_a, argumentos.huellas_b),
+        )
+    return (estado if argumentos.orden == "estado" else medir)(contexto)
 
 
-def _correr_con_la_clave(  # noqa: PLR0913 (lo inyectado en `main`)
-    carpeta: Path,
-    almacen: Any,
-    abrir: Abrir,
-    reloj: Callable[[], float],
-    esperar: Callable[[float], None],
-    git: Git,
-    entorno: Mapping[str, str],
-) -> int:
+def _correr_con_la_clave(contexto: Contexto, almacen: Any, abrir: Abrir) -> int:
     clave = clave_guardada(almacen)
     if clave is None:
         print(
@@ -819,10 +844,7 @@ def _correr_con_la_clave(  # noqa: PLR0913 (lo inyectado en `main`)
             "uv run python -m scripts.medicion_ia.peldano_3 guardar-clave"
         )
         return 2
-    return correr(
-        carpeta, clave=clave, abrir=abrir, reloj=reloj, esperar=esperar, git=git,
-        entorno=entorno,
-    )  # fmt: skip
+    return correr(contexto, clave=clave, abrir=abrir)
 
 
 if __name__ == "__main__":

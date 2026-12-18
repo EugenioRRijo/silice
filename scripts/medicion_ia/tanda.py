@@ -22,7 +22,7 @@ import hashlib
 import json
 import re
 import subprocess
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Final
@@ -44,6 +44,8 @@ __all__ = [
     "claves_ajenas",
     "diferencias",
     "estado_de_git",
+    "exigir_carpeta_aparte",
+    "exigir_sellos",
     "huellas_crudas",
     "leer_huellas",
     "leer_tanda",
@@ -56,6 +58,10 @@ RAIZ: Final = Path(__file__).resolve().parents[2]
 K: Final = 3
 TANDA: Final = "tanda.json"
 _HUELLA: Final = re.compile(r"^([0-9A-Fa-f]{64})\s+\*?(\S.*?)\s*$")
+#: Un sello copiado del acta: al menos los 16 primeros caracteres del SHA-256 (S1).
+_SELLO: Final = re.compile(r"[0-9A-Fa-f]{16,64}")
+#: Lo que deja una carpeta que ya envió: no se vuelve a sellar (S1).
+_RASTROS: Final = ("grabaciones.jsonl", "uno_por_uno.jsonl", "diario.jsonl")
 _CAMPOS: Final = frozenset(
     {"commit", "banco_a", "banco_b", "huellas_a", "huellas_b", "manifiesto_a", "manifiesto_b"}
 )
@@ -253,10 +259,13 @@ def sellar_tanda(  # noqa: PLR0913 (las dos carpetas y las dos listas de Nicolaz
     *,
     git: EstadoDeGit,
     raiz: Path = RAIZ,
+    ensayo: Callable[[Tanda], object] | None = None,
 ) -> Tanda:
-    """Sella la tanda en `carpeta/tanda.json` o la niega (`TandaNegada`) sin escribir nada."""
-    if (Path(carpeta) / TANDA).exists():
-        raise TandaNegada(f"La tanda de «{carpeta}» ya está sellada: no se sobrescribe.")
+    """Sella la tanda en `carpeta/tanda.json` o la niega (`TandaNegada`) sin escribir nada.
+    `ensayo` recibe la tanda antes de escribirla (S5: el peldaño 3 arma con ella todo el plan, y
+    lo que `correr` rechazaría no se sella)."""
+    _exigir_carpeta_nueva(Path(carpeta))
+    exigir_carpeta_aparte(Path(carpeta), (banco_a, banco_b))
     _exigir_bancos(banco_a, banco_b, raiz)
     problemas: list[str] = []
     for (_, capacidad), banco, de_nicolaz in zip(
@@ -268,6 +277,44 @@ def sellar_tanda(  # noqa: PLR0913 (las dos carpetas y las dos listas de Nicolaz
     if problemas:
         raise TandaNegada("lo que no cuadra: " + " | ".join(problemas))
     tanda = tanda_actual(banco_a, banco_b, git.commit, raiz=raiz)
+    problemas = _los_que_faltan(tanda)
+    if git.cambios:
+        problemas.append(f"Sílice tiene cambios sin commit: {'; '.join(git.cambios[:5])}")
+    if problemas:
+        raise TandaNegada("lo que no cuadra: " + " | ".join(problemas))
+    if ensayo is not None:
+        ensayo(tanda)
+    _escribir(Path(carpeta), tanda)
+    return tanda  # sus huellas del disco son, ya comprobadas, las de Nicolaz
+
+
+def _exigir_carpeta_nueva(carpeta: Path) -> None:
+    """Una carpeta ya sellada, o que ya envió algo, no se vuelve a sellar (S1)."""
+    if (carpeta / TANDA).exists():
+        raise TandaNegada(f"La tanda de «{carpeta}» ya está sellada: no se sobrescribe.")
+    if rastros := [n for n in _RASTROS if (carpeta / n).exists()]:
+        raise TandaNegada(
+            f"«{carpeta}» ya envió peticiones ({', '.join(rastros)}): no se vuelve a sellar. "
+            "Use una carpeta nueva y avise a Claude."
+        )
+
+
+def exigir_carpeta_aparte(carpeta: Path, bancos: Iterable[Path]) -> None:
+    """La carpeta de la corrida y cada banco, uno fuera del otro (S5): lo que escribe la corrida
+    cambiaría el banco, o el banco cambiaría la carpeta."""
+    lugar = Path(carpeta).resolve()
+    for banco in bancos:
+        otro = Path(banco).resolve()
+        if lugar.is_relative_to(otro) or otro.is_relative_to(lugar):
+            raise TandaNegada(
+                f"la carpeta de la corrida «{lugar}» y el banco «{otro}» están uno dentro del "
+                "otro: elija para la corrida una carpeta aparte."
+            )
+
+
+def _los_que_faltan(tanda: Tanda) -> list[str]:
+    """Los archivos que el índice de cada banco nombra y no están en el disco."""
+    problemas = []
     for (_, capacidad), manifiesto in zip(
         _CAPACIDADES, (tanda.manifiesto_a, tanda.manifiesto_b), strict=True
     ):
@@ -276,12 +323,27 @@ def sellar_tanda(  # noqa: PLR0913 (las dos carpetas y las dos listas de Nicolaz
             f"{capacidad}: el índice nombra «{n}» y no está"
             for n in (faltan if isinstance(faltan, list) else [])
         ]
-    if git.cambios:
-        problemas.append(f"Sílice tiene cambios sin commit: {'; '.join(git.cambios[:5])}")
-    if problemas:
-        raise TandaNegada("lo que no cuadra: " + " | ".join(problemas))
-    _escribir(Path(carpeta), tanda)
-    return tanda  # sus huellas del disco son, ya comprobadas, las de Nicolaz
+    return problemas
+
+
+def exigir_sellos(tanda: Tanda, sello_a: str, sello_b: str) -> None:
+    """Los sellos que Eugenio copia del acta (S1): cada uno, el principio (16 caracteres o más)
+    del `sha256` de su manifiesto. Así una tanda reescrita en la carpeta, aunque sea coherente,
+    no se corre."""
+    for nombre, manifiesto, sello in (
+        ("lectura de cotizaciones", tanda.manifiesto_a, sello_a),
+        ("revisión de sentido", tanda.manifiesto_b, sello_b),
+    ):
+        if not _SELLO.fullmatch(sello):
+            raise TandaNegada(
+                f"el sello de la {nombre} no tiene la forma de un sello: copie del acta al menos "
+                "16 letras y números."
+            )
+        if not str(manifiesto.get("sha256")).startswith(sello.lower()):
+            raise TandaNegada(
+                f"el sello de la {nombre} no es el del acta: esta carpeta no tiene la tanda "
+                "sellada. No siga y avise a Claude."
+            )
 
 
 def _escribir(carpeta: Path, tanda: Tanda) -> None:

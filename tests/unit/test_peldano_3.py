@@ -540,8 +540,8 @@ def test_un_turno_2_por_encima_del_tope_sale_con_2_sin_anotarlo(
 # --- T4 y T5: medir con k corridas distintas, y con B incompleta ----------------------------------
 
 
-#: Una línea cuyo fragmento no está en la cotización: el validador del producto la rechaza.
-LECTURA_RECHAZADA = {
+#: Una lectura con una línea (pasa el validador del producto): solo la trae una de las k corridas.
+LECTURA_CON_UNA_LINEA = {
     **LECTURA,
     "lineas": [
         {
@@ -563,7 +563,7 @@ def test_medir_cuenta_cada_corrida_y_sus_totales(tmp_path: Path, generado: Path)
              "evidencia": "error de sentido sembrado en esta partida"}  # fmt: skip
     reloj = Reloj()
     plan = {
-        1: respuesta_a(LECTURA_RECHAZADA),  # solo una de las 3 corridas de A trae una línea
+        1: respuesta_a(LECTURA_CON_UNA_LINEA),  # solo una de las 3 corridas de A trae una línea
         5: respuesta_b(("avisar_sentido", aviso), ("terminar_revision", {})),  # y una de B
     }
     google = Google(reloj, plan)
@@ -572,8 +572,8 @@ def test_medir_cuenta_cada_corrida_y_sus_totales(tmp_path: Path, generado: Path)
     (salida,) = (carpeta / "salida").iterdir()
     a = json.loads((salida / "medicion_cotizaciones_ia.json").read_text(encoding="utf-8"))
     assert a["k"] == 3
-    assert sorted(a["rechazadas_por_la_validacion"]["por_corrida"]) == [0, 0, 1]
-    assert a["rechazadas_por_la_validacion"]["total"] == 1
+    assert sorted(c["lineas_propuestas"] for c in a["corridas"]) == [0, 0, 1]
+    assert a["rechazadas_por_la_validacion"] == {"por_corrida": [0, 0, 0], "total": 0}
     b = json.loads((salida / "medicion_sentido_ia.json").read_text(encoding="utf-8"))
     assert b["k"] == 3
     assert sorted(c["deteccion"]["total"]["aciertos"] for c in b["corridas"]) == [0, 0, 1]

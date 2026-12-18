@@ -51,14 +51,19 @@ uv run python -m scripts.medicion_ia.peldano_3 sellar --carpeta C:\SiliceCorrida
   la corrida usará (los bancos, las instrucciones al modelo, el programa).
 - Debe decir «Tanda sellada…» y tres líneas: dos sellos (letras y números) y el commit. **Copie esas
   tres líneas y páseselas a Claude**: van al acta del sello.
+- Claude le devuelve, del acta, los **dos sellos** (el de la lectura de cotizaciones y el de la
+  revisión de sentido). Desde aquí, cada orden los lleva: en las órdenes de abajo, cambie
+  `SELLO-A` y `SELLO-B` por ellos (bastan los primeros 16 caracteres de cada uno). Así Sílice
+  comprueba que la carpeta tiene la tanda sellada y no otra.
 - La carpeta `C:\SiliceCorridas\peldano-3` se crea sola. Tiene que estar **fuera** de la carpeta de
   la tesis y **fuera de OneDrive** (OneDrive sube sus archivos a internet).
-- El sello se hace **una sola vez**: si lo repite, dice que «ya está sellada» y no cambia nada.
+- El sello se hace **una sola vez**: si lo repite, dice que «ya está sellada» y no cambia nada. Una
+  carpeta que ya envió algo no se vuelve a sellar nunca.
 
 ## Paso 3. Ensayo sin enviar nada
 
 ```powershell
-uv run python -m scripts.medicion_ia.peldano_3 estado --carpeta C:\SiliceCorridas\peldano-3
+uv run python -m scripts.medicion_ia.peldano_3 estado --carpeta C:\SiliceCorridas\peldano-3 --sello-a SELLO-A --sello-b SELLO-B
 ```
 
 Muestra cuántas peticiones hay, cuántas faltan, cuántas salieron en las últimas 24 horas y cuántos
@@ -68,7 +73,7 @@ quiera.
 ## Paso 4. Correr (una vez por día, del 9 al 23 de enero)
 
 ```powershell
-uv run python -m scripts.medicion_ia.peldano_3 correr --carpeta C:\SiliceCorridas\peldano-3
+uv run python -m scripts.medicion_ia.peldano_3 correr --carpeta C:\SiliceCorridas\peldano-3 --sello-a SELLO-A --sello-b SELLO-B
 ```
 
 - Entre un envío y otro espera 13 segundos: con 20 peticiones tarda unos 5 minutos.
@@ -82,12 +87,16 @@ reenvía nada de lo que ya contestó Google.
 Si una petición tuvo una falla de Google (por ejemplo, «sobrecargado»), Sílice la repite sola **al
 día siguiente**; no hace falta hacer nada.
 
+**Use siempre la misma carpeta.** Las 20 peticiones por día son de la clave, no de la carpeta:
+Sílice anota en el equipo cada carpeta que usó la clave y suma lo que salió de todas, así que otra
+carpeta no da más cupo.
+
 Cuando diga «la corrida está completa», siga con el paso 5.
 
 ## Paso 5. Medir (al final, una vez)
 
 ```powershell
-uv run python -m scripts.medicion_ia.peldano_3 medir --carpeta C:\SiliceCorridas\peldano-3
+uv run python -m scripts.medicion_ia.peldano_3 medir --carpeta C:\SiliceCorridas\peldano-3 --sello-a SELLO-A --sello-b SELLO-B
 ```
 
 No envía nada a Google: calcula las cifras con las respuestas guardadas. Escribe los resultados en
@@ -117,13 +126,16 @@ Después, en AI Studio, borre también la clave (el ícono de la papelera o «De
 | «Google dice que se acabó el cupo del día» | Repita la orden mañana, después de las 4:00 a. m. |
 | «… se repiten solas desde el …» | Nada: esas peticiones salen solas ese día, con la orden del paso 4. |
 | «algo cambió desde el sello» | No siga. Avise a Claude con el mensaje completo (dice qué cambió). |
+| «el sello de la … no es el del acta» o «no tiene la forma de un sello» | Revise que copió bien los dos sellos del acta. Si están bien, no siga y avise a Claude. |
+| «Sílice tiene cambios sin commit» | No siga. Avise a Claude: el programa tiene cambios sin guardar. |
+| «ya envió peticiones» (al sellar) | Esa carpeta ya se usó. Avise a Claude antes de sellar otra. |
+| «están uno dentro del otro» (al sellar) | La carpeta de la corrida y las de Nicolaz van por separado: use `C:\SiliceCorridas\peldano-3`. |
 | «respuestas que no son de esta tanda» | No siga. Avise a Claude. |
 | «pasan del tope de … fichas por minuto» | No siga. Avise a Claude: hay un caso demasiado grande para la capa gratuita. |
 | «la corrida se detuvo» | No la repita. Avise a Claude con el archivo `progreso.md`. |
 | «no tiene la huella que dio Nicolaz», «sobra» o «falta» (al sellar) | Copie otra vez las carpetas de Nicolaz sin abrirlas (paso 1) y repita el paso 2. Si sigue, avise a Claude. |
 | «no trae la marca del banco de evaluación» | Avise a Claude: el banco no es el de evaluación. |
-| «cambios sin commit» (al sellar) | Avise a Claude: el programa tiene cambios sin guardar. |
-| «está dentro de OneDrive» o «está dentro del repositorio» | Use `C:\SiliceCorridas\peldano-3`, como en las órdenes de arriba. |
+| «está dentro de OneDrive u otra nube» o «está dentro del repositorio» | Use `C:\SiliceCorridas\peldano-3`, como en las órdenes de arriba. |
 | «ya tiene archivos que no son de esta prueba» | Use una carpeta nueva o vacía (por ejemplo `C:\SiliceCorridas\peldano-3b`) y selle otra vez. |
 | «no hay una tanda sellada» | Haga el paso 2. |
 | «la corrida no está completa» (al medir) | Siga con el paso 4 cada día hasta que diga «completa». |

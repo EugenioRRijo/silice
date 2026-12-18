@@ -65,10 +65,12 @@ __all__ = [
     "cuando_reintentar",
     "detalle_de_google",
     "enviadas_en_24_horas",
+    "envios_de_la_clave",
     "errores_de_google",
     "guardar_clave",
     "hora",
     "otra_corrida_abierta",
+    "registro_de_envios",
     "tapar",
 ]
 
@@ -81,6 +83,9 @@ ENVIOS: Final = "uno_por_uno.jsonl"
 RESPALDO: Final = Path.home() / ".silice-medicion" / f"{GRATIS}.cifrada"
 #: Las variables de Windows que nombran las carpetas de OneDrive del equipo.
 VARIABLES_DE_ONEDRIVE: Final = ("OneDrive", "OneDriveCommercial", "OneDriveConsumer")
+#: Los nombres de carpeta que sincronizan con una nube aunque ninguna variable los nombre (S6):
+#: los que empiezan por «OneDrive» y los de Google Drive.
+_NOMBRES_DE_NUBE: Final = frozenset({"my drive", "mi unidad", "googledrive", "google drive"})
 FALTA_KEYRING: Final = (
     "Falta el componente que guarda la clave en Windows (keyring). Corra primero:\n"
     "    uv sync --extra ia\n"
@@ -205,21 +210,31 @@ def carpetas_de_onedrive(entorno: Mapping[str, str]) -> list[Path]:
     return [Path(entorno[v]) for v in VARIABLES_DE_ONEDRIVE if entorno.get(v)]
 
 
+def _en_la_nube(destino: Path, nubes: Sequence[Path]) -> bool:
+    """Si `destino` cae en una carpeta de `nubes` o en una que, por su nombre, sincroniza con una
+    nube (S6)."""
+    if any(destino.is_relative_to(Path(nube).resolve()) for nube in nubes):
+        return True
+    nombres = [parte.casefold() for parte in destino.parts]
+    return any(n.startswith("onedrive") or n in _NOMBRES_DE_NUBE for n in nombres)
+
+
 def carpeta_de_la_corrida(
-    carpeta: Path, marca: str, raiz_repo: Path, *, nubes: Sequence[Path] = ()
+    carpeta: Path, marca: str, raiz_repo: Path, *, nubes: Sequence[Path] | None = None
 ) -> Path:
     """`carpeta` resuelta si cae fuera de todo repositorio (`destino_fuera_del_repo`: también
-    fuera del checkout principal, la carpeta TESIS) y de las carpetas `nubes`, y, si ya existe,
-    está vacía o es una corrida del mismo peldaño (tiene `marca`). Una carpeta con archivos de otra
-    cosa no se toca (P1)."""
+    fuera del checkout principal, la carpeta TESIS) y, si ya existe, está vacía o es una corrida
+    del mismo peldaño (tiene `marca`). Una carpeta con archivos de otra cosa no se toca (P1).
+    Con `nubes` (el peldaño 3), además fuera de esas carpetas y de toda carpeta con nombre de nube
+    (OneDrive, Google Drive); sin él (el peldaño 1), la nube no se mira."""
     try:
         destino = destino_fuera_del_repo(Path(carpeta), raiz_repo)
     except DentroDelRepositorio as error:
         raise CarpetaNoPermitida(str(error)) from None
-    if any(destino.is_relative_to(Path(nube).resolve()) for nube in nubes):
+    if nubes is not None and _en_la_nube(destino, nubes):
         raise CarpetaNoPermitida(
-            f"«{destino}» está dentro de OneDrive, que sube sus archivos a internet. Elija una "
-            "carpeta fuera de OneDrive, por ejemplo C:\\SiliceCorridas\\peldano-3."
+            f"«{destino}» está dentro de OneDrive u otra nube, que sube sus archivos a internet. "
+            "Elija una carpeta fuera de la nube, por ejemplo C:\\SiliceCorridas\\peldano-3."
         )
     if destino.exists():
         if not destino.is_dir():
@@ -396,6 +411,26 @@ def _lo_que_pidio_google(ultimo_429: Mapping[str, Any]) -> str:
         f"Google pidió esperar un minuto{pidio}. Vuelva a correr la misma orden dentro de "
         "2 minutos."
     )
+
+
+def registro_de_envios(entorno: Mapping[str, str]) -> Path:
+    """El registro de las carpetas que enviaron con la clave gratuita (S4): en la carpeta local de
+    Windows (`%LOCALAPPDATA%`, fuera de OneDrive), o junto al respaldo de la clave si no hay."""
+    local = entorno.get("LOCALAPPDATA")
+    base = Path(local) if local else RESPALDO.parent.parent
+    return base / "silice-medicion" / f"envios-{GRATIS}.txt"
+
+
+def envios_de_la_clave(registro: Path, propio: Path, *, anotar: bool = True) -> list[Path]:
+    """Los archivos de envíos de las demás carpetas que enviaron con la misma clave: el cupo es de
+    la clave, no de la carpeta (S4). Con `anotar`, anota antes en `registro` el `propio` (si no
+    estaba)."""
+    propio = Path(propio).resolve()
+    anotados = [Path(t) for _, t in lineas_del_archivo(registro)]
+    if anotar and propio not in anotados:
+        registro.parent.mkdir(parents=True, exist_ok=True)
+        anexar_linea(registro, str(propio))
+    return [a for a in anotados if a != propio]
 
 
 def enviadas_en_24_horas(archivo: Path, reloj: Callable[[], float]) -> int:
