@@ -28,6 +28,7 @@ MYPY_ESTRICTO_MINIMO = {
     "asistente/proveedores/gemini.py",
     "asistente/proveedores/trabajos.py",
     "asistente/jsonl.py",
+    "asistente",  # validación antes del sello (2026-12-18): asistente/ entero
 }
 
 #: Los pares (módulo, clave) de los `[[tool.mypy.overrides]]`, cada uno con su porqué y su fin en
@@ -54,6 +55,20 @@ EXCEPCIONES_PERMITIDAS = frozenset(
         ("pandas.*", "ignore_missing_imports"),
         ("reportlab", "ignore_missing_imports"),  # sin tipos; hasta que entre types-reportlab
         ("reportlab.*", "ignore_missing_imports"),
+        # asistente/ congelado por el experimento (archivos_del_auditor) con errores; hasta descongelar
+        # el experimento, después de la corrida oficial (2027-01-23). Decisión del 2026-12-18: el sexto
+        # re-congelado ya se hizo y Eugenio pidió uno solo («Uno solo al final», 2026-12-12).
+        ("asistente.experimento.comparador", "ignore_errors"),
+        ("asistente.experimento.metricas", "ignore_errors"),  # además, sellado (SELLOS)
+        ("asistente.experimento.ejecucion", "ignore_errors"),
+        ("asistente.experimento.mutaciones", "ignore_errors"),
+        ("asistente.experimento.congelado", "ignore_errors"),
+        ("asistente.experimento.modelo", "ignore_errors"),
+        ("asistente.experimento.banco", "ignore_errors"),
+        ("asistente.orquestador", "ignore_errors"),
+        ("asistente.validacion", "ignore_errors"),
+        ("asistente.proveedores.ollama_local", "ignore_errors"),
+        ("asistente.proveedores.claude", "ignore_errors"),
     }
 )
 
