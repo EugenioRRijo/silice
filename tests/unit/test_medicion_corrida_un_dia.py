@@ -162,5 +162,7 @@ def test_el_recogido_anota_la_hora_y_las_claves_que_fallaron(tmp_path: Path):
     cliente = ClienteDeMentira(lambda p: "503" if p.clave == peticiones[1].clave else None)
     reloj = Reloj()
     _correr(tmp_path, cliente, reloj, peticiones)
-    recogidos = [e for e in Diario(tmp_path / "diario.jsonl").eventos() if e["evento"] == "recogido"]
+    recogidos = [
+        e for e in Diario(tmp_path / "diario.jsonl").eventos() if e["evento"] == "recogido"
+    ]
     assert [(e["cuando"], e["fallas"]) for e in recogidos] == [(INICIO, [peticiones[1].clave])]
