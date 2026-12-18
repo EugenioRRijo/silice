@@ -97,8 +97,10 @@ def _instantanea(ruta: Path, *, crear_con_modelo: bool = False) -> dict:
 def test_la_cabeza_de_la_instalacion_cuelga_de_la_anterior() -> None:
     from operacion.base_datos import _guion
 
-    assert revision_head(Destino.INSTALACION) == REVISION
     assert _guion(Destino.INSTALACION).get_revision(REVISION).down_revision == ANTERIOR
+    # de ella cuelga la del registro de IA de la capacidad B, que es la cabeza
+    assert _guion(Destino.INSTALACION).get_revision("ins_0020_ia").down_revision == REVISION
+    assert revision_head(Destino.INSTALACION) == "ins_0020_ia"
 
 
 def test_subir_crea_los_tres_indices_y_deja_las_filas(tmp_path: Path) -> None:

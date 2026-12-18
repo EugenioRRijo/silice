@@ -8,6 +8,8 @@ sesion (RS4-5): cambiar de proveedor abre otra sesion.
 
 from __future__ import annotations
 
+import base64
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -48,6 +50,20 @@ class Tarifa:
         )
         return total / Decimal(1_000_000)
 
+    def cota(self, fichas_entrada: int, tope_salida: int) -> Decimal:
+        """El costo maximo de una peticion, ANTES de enviarla (diseno de la corrida, §5): cada
+        ficha de entrada a lo mas caro entre la entrada y la escritura de cache (un bloque con
+        `cache_control` se cobra como escritura), y la salida hasta su tope."""
+        if fichas_entrada < 0 or tope_salida < 0:
+            raise ValueError("la cota no admite fichas negativas")
+        por_entrada = max(self.entrada, self.cache_escritura)
+        return (fichas_entrada * por_entrada + tope_salida * self.salida) / Decimal(1_000_000)
+
+
+def a_json(datos: object) -> str:
+    """El JSON unico del asistente: claves ordenadas, sin espacios y sin escapar las tildes."""
+    return json.dumps(datos, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+
 
 @dataclass(frozen=True, slots=True)
 class LlamadaHerramienta:
@@ -64,12 +80,19 @@ class ResultadoHerramienta:
 
 
 @dataclass(frozen=True, slots=True)
+class Adjunto:
+    tipo: Literal["application/pdf", "image/png", "image/jpeg"]
+    datos: bytes
+
+
+@dataclass(frozen=True, slots=True)
 class Mensaje:
     rol: Literal["usuario", "asistente"]
     texto: str = ""
     llamadas: tuple[LlamadaHerramienta, ...] = ()
     resultados: tuple[ResultadoHerramienta, ...] = ()
     crudo: object | None = None
+    adjuntos: tuple[Adjunto, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,6 +135,7 @@ class ProveedorIA(Protocol):
     nombre: str
     modelo: str
     envia_fuera_del_equipo: bool
+    admite_adjuntos: bool
 
     def disponible(self) -> Disponibilidad: ...
 
@@ -121,3 +145,43 @@ class ProveedorIA(Protocol):
         mensajes: Sequence[Mensaje],
         herramientas: Sequence[EsquemaHerramienta],
     ) -> Turno: ...
+
+
+def _mensaje_plano(mensaje: Mensaje) -> dict[str, object]:
+    return {
+        "rol": mensaje.rol,
+        "texto": mensaje.texto,
+        "llamadas": [
+            {"id": c.id, "nombre": c.nombre, "argumentos": dict(c.argumentos)}
+            for c in mensaje.llamadas
+        ],
+        "resultados": [
+            {"llamada_id": r.llamada_id, "contenido": r.contenido, "es_error": r.es_error}
+            for r in mensaje.resultados
+        ],
+    }
+
+
+def fichas_de_entrada_cota(
+    sistema: str,
+    mensajes: Sequence[Mensaje],
+    herramientas: Sequence[EsquemaHerramienta],
+    esquema_salida: Mapping[str, object] | None = None,
+) -> int:
+    """Una cota de las fichas de entrada, sin red y neutral (diseno de la corrida, §5): los bytes
+    UTF-8 de `a_json` de todo lo que se envia (ninguna ficha ocupa menos de un byte), mas los bytes
+    en base64 de cada adjunto. `crudo` no cuenta aqui: quien lo reenvia y usa la cota lo suma
+    aparte (la revision de sentido, `asistente.sentido.revisor.fichas_de_entrada`; G4 de T10).
+    La cuenta fija por imagen o pagina que publique el proveedor la agrega T12 [verificar].
+    """
+    enviado = {
+        "sistema": sistema,
+        "mensajes": [_mensaje_plano(m) for m in mensajes],
+        "herramientas": [
+            {"nombre": h.nombre, "descripcion": h.descripcion, "esquema": dict(h.esquema)}
+            for h in herramientas
+        ],
+        "esquema_salida": None if esquema_salida is None else dict(esquema_salida),
+    }
+    adjuntos = sum(len(base64.b64encode(a.datos)) for m in mensajes for a in m.adjuntos)
+    return len(a_json(enviado).encode("utf-8")) + adjuntos

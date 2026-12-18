@@ -21,9 +21,13 @@ from asistente.clave import (
     es_bucle_local,
 )
 from asistente.configuracion import NOMBRE_DEL_ARCHIVO, PROVEEDORES, leer
+from asistente.cotizaciones.disponibilidad import Lectora, SinLectora, elegir_lectora
 from asistente.fabrica import Oferta, proveedores
-from asistente.proveedores.base import FALTA_EL_COMPONENTE
+from asistente.proveedores.base import FALTA_EL_COMPONENTE, ProveedorIA, Tarifa
 from asistente.proveedores.ollama_local import version_a_tupla
+from asistente.registro import CapacidadIA
+from asistente.sentido.servicio import Revisora, elegir_revisora
+from asistente.tarifas import tarifa_de
 
 if TYPE_CHECKING:
     from asistente.orquestador import Topes
@@ -99,18 +103,49 @@ def proveedor_por_defecto() -> str:
     return leer(ruta_de_configuracion()).proveedor
 
 
-def proveedores_de_la_instalacion() -> dict[str, Oferta]:
+def proveedores_de_la_instalacion(*, capacidad: CapacidadIA) -> dict[str, Oferta]:
     """Apagado (de fabrica): sin tocar la clave, `seguridad` ni `keyring`; la pantalla no cambia.
 
     Sin el extra `ia` (keyring, anthropic u ollama) ningun proveedor esta disponible y el motivo
-    dice como instalarlo: la hoja no se cae.
+    dice como instalarlo: la hoja no se cae. La capacidad es obligatoria, como en la fabrica: con
+    «cotizaciones» la fabrica aplica D2 (RNF-33).
     """
     configuracion = leer(ruta_de_configuracion())
     if not configuracion.activo:
-        return proveedores(configuracion, None, (0,))
+        return proveedores(configuracion, None, (0,), capacidad=capacidad)
     try:
         clave = clave_de_la_instalacion()
         cargar_clave_guardada(clave)
-        return proveedores(configuracion, clave, version_minima_ollama())
+        return proveedores(configuracion, clave, version_minima_ollama(), capacidad=capacidad)
     except ImportError:
         return {n: (None, FALTA_EL_COMPONENTE) for n in PROVEEDORES}
+
+
+def _tarifa(proveedor: ProveedorIA) -> Tarifa:
+    return tarifa_de(proveedor.modelo, local=not proveedor.envia_fuera_del_equipo)
+
+
+def lectora_de_cotizaciones() -> Lectora | SinLectora:
+    """Quien lee las cotizaciones en ESTA instalacion, o por que nadie (capacidad A, T9): las
+    ofertas de la fabrica para «cotizaciones», con el proveedor que eligio el administrador
+    primero. El tope mensual no se mira aqui: lo aplica quien sabe lo gastado (RNF-32)."""
+    configuracion = leer(ruta_de_configuracion())
+    return elegir_lectora(
+        proveedores_de_la_instalacion(capacidad=CapacidadIA.COTIZACIONES),
+        preferido=configuracion.proveedor,
+        activo=configuracion.activo,
+        tarifa_de=_tarifa,
+    )
+
+
+def revisora_de_sentido() -> Revisora:
+    """Quién revisa el sentido en ESTA instalación (capacidad B, T10): las ofertas de la fábrica
+    para «sentido», con el proveedor que eligió el administrador primero. Con D2 = «No» ninguno de
+    nube revisa (`disponibilidad_de_sentido`); apagado, no se toca la clave."""
+    configuracion = leer(ruta_de_configuracion())
+    return elegir_revisora(
+        proveedores_de_la_instalacion(capacidad=CapacidadIA.SENTIDO),
+        configuracion=configuracion,
+        preferido=configuracion.proveedor,
+        tarifa_de=_tarifa,
+    )

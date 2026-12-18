@@ -1,0 +1,75 @@
+{
+  "origen": "SINTETICA (2026-12-14, T12): construida a mano con la forma documentada de GenerateContentResponse en https://aistudio.google.com/api-reference/generate-content (candidates, finishReason, usageMetadata, modelVersion, responseId, promptFeedback). No es una respuesta real de Google; las grabadas del peldano 1 se suman a esta carpeta.",
+  "herramienta": "leer_cotizacion",
+  "respuesta": {
+    "candidates": [
+      {
+        "content": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Reviso la cotizacion linea por linea.",
+              "thought": true
+            },
+            {
+              "text": "{\"transcripcion\": null, \"lineas\": [{\"insumo\": \"Cemento gris tipo I\", \"unidad\": \"saco\", \"precio\": \"1.250,00\", \"moneda\": \"Bs\", \"tasa_declarada\": null, \"fecha\": null, \"validez_dias\": null, \"proveedor\": null, \"iva_incluido\": null, \"flete_aparte\": null, \"condiciones\": null, \"cita\": {\"fragmento\": \"Cemento gris tipo I, saco: Bs 1.250,00\", \"fragmento_moneda\": null, \"fragmento_tasa\": null}}], \"ilegibles\": []}",
+              "thoughtSignature": "c2ludGV0aWNh"
+            }
+          ]
+        },
+        "finishReason": "STOP",
+        "index": 0
+      }
+    ],
+    "usageMetadata": {
+      "promptTokenCount": 1200,
+      "cachedContentTokenCount": 200,
+      "candidatesTokenCount": 150,
+      "thoughtsTokenCount": 90,
+      "totalTokenCount": 1440
+    },
+    "modelVersion": "gemini-4-hydrogen",
+    "responseId": "sintetica-1"
+  },
+  "esperado": {
+    "fin": "herramientas",
+    "llamadas": [
+      {
+        "id": "sintetica-1",
+        "nombre": "leer_cotizacion",
+        "argumentos": {
+          "transcripcion": null,
+          "lineas": [
+            {
+              "insumo": "Cemento gris tipo I",
+              "unidad": "saco",
+              "precio": "1.250,00",
+              "moneda": "Bs",
+              "tasa_declarada": null,
+              "fecha": null,
+              "validez_dias": null,
+              "proveedor": null,
+              "iva_incluido": null,
+              "flete_aparte": null,
+              "condiciones": null,
+              "cita": {
+                "fragmento": "Cemento gris tipo I, saco: Bs 1.250,00",
+                "fragmento_moneda": null,
+                "fragmento_tasa": null
+              }
+            }
+          ],
+          "ilegibles": []
+        }
+      }
+    ],
+    "uso": {
+      "entrada": 1000,
+      "salida": 240,
+      "cache_lectura": 200,
+      "cache_escritura": 0
+    },
+    "modelo": "gemini-4-hydrogen",
+    "motivo": ""
+  }
+}

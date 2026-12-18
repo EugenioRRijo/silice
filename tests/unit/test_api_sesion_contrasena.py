@@ -16,6 +16,7 @@ Oráculos a mano: las acciones de cada rol (spec S3 §5.1, en el orden de la mat
 
 from __future__ import annotations
 
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -27,7 +28,7 @@ from api.main import app
 from operacion import config
 from operacion.base_datos import preparar_base
 from operacion.instalacion import sesion_de_instalacion
-from seguridad import sesiones
+from seguridad import limites, sesiones
 from seguridad.modelo import EventoAcceso, Sesion, Usuario
 from tests.fixtures.sesion_web import (
     CUENTAS,
@@ -320,3 +321,54 @@ def test_sin_sesion_da_401_y_sin_csrf_u_origen_da_403() -> None:
     )
     assert (sin_csrf.status_code, ajeno.status_code) == (403, 403)
     assert navegador.get("/v1/sesion").json()["debe_cambiar_clave"] is True
+
+
+# --- Lote 16, A4: la contraseña actual errada cuenta como fallo, igual que al entrar --------------
+
+MENSAJE_BLOQUEO = (
+    "Demasiados intentos fallidos. Espere 15 minutos o pida al administrador que desbloquee "
+    "la cuenta."
+)
+MENSAJE_FRENO = (
+    "Demasiados intentos fallidos en este equipo. Espere unos segundos y vuelva a probar."
+)
+FALLOS_PARA_BLOQUEAR = 5  # el mismo tope que el acceso (spec S3 §5.4)
+
+
+def _fallos_de(login: str) -> int:
+    with sesion_de_instalacion() as sesion:
+        return len(
+            sesion.scalars(
+                select(EventoAcceso.id).where(
+                    EventoAcceso.login_intentado == login, EventoAcceso.tipo == "fallo"
+                )
+            ).all()
+        )
+
+
+def test_cinco_contrasenas_actuales_erradas_bloquean_la_cuenta_como_al_entrar() -> None:
+    navegador, ficha = _tomas_dentro()
+    codigos = [
+        _cambiar(navegador, ficha, actual=f"no es la temporal {n}").status_code
+        for n in range(FALLOS_PARA_BLOQUEAR)
+    ]
+    assert codigos == [403] * (FALLOS_PARA_BLOQUEAR - 1) + [423]
+    assert _fallos_de("tomas") == FALLOS_PARA_BLOQUEAR
+    # bloqueada: ni la contraseña correcta cambia la clave, ni se puede entrar con ella
+    correcta = _cambiar(navegador, ficha)
+    assert (correcta.status_code, correcta.json()) == (423, {"detalle": MENSAJE_BLOQUEO})
+    assert entrar(cliente(app), "tomas").status_code == 423
+    assert navegador.get("/v1/sesion").json()["debe_cambiar_clave"] is True
+
+
+def test_pasado_el_tope_del_equipo_el_cambio_responde_429_sin_verificar(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(limites, "FALLOS", limites.Limite(2, timedelta(minutes=10)))
+    navegador, ficha = _tomas_dentro()
+    for n in range(2):
+        assert _cambiar(navegador, ficha, actual=f"no es la temporal {n}").status_code == 403
+    frenado = _cambiar(navegador, ficha)
+    assert (frenado.status_code, frenado.json()) == (429, {"detalle": MENSAJE_FRENO})
+    assert int(frenado.headers["retry-after"]) >= 1
+    assert _fallos_de("tomas") == 2  # el intento frenado no paga Argon2 ni cuenta

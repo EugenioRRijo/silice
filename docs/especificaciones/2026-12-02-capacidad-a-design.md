@@ -74,6 +74,18 @@ Todas pasan antes por `disenar-desde-la-tarea` e `interfaz-silice`, con la ficha
 
 No hay «Aceptar todas»: cada línea necesita su insumo de la carpeta.
 
+*Nota del 2026-12-13 para T10 (revisión de T8).* Elegir un insumo con otra unidad que la de la cotización («saco» frente
+a «kg») hoy entra como `aceptada`, sin convertir: `aceptar_propuesta` no compara unidades. La pantalla tiene que mostrar
+la unidad del insumo de la carpeta junto a la de la propuesta, para que la persona lo vea antes de aceptar. Si se
+convierte (y con qué factor) queda como **pregunta abierta** (P11, §5).
+
+*Nota del 2026-12-13 (T10).* La pantalla se construyó como una **pestaña** del estudio de mercado, «Leer cotización», y no como
+un botón que abre un diálogo: es una captura larga con un formulario por línea y su lectura se conserva al ir al estudio de un
+insumo y volver. Con D2 = «No» dice la causa por categoría y su único botón principal es «Teclear la observación». «Editar» y
+«Teclear esta línea» usan el mismo formulario de «Anotar una observación». Una línea sin fecha se anota con la de hoy. Lo que
+decidió T10, con su porqué, está en la [bitácora del carril](../bitacora/2026-12-12-carril-capacidad-a.md) (sección T10) y la
+ficha, en [`docs/planes/2026-12-13-ficha-leer-cotizacion.md`](../planes/2026-12-13-ficha-leer-cotizacion.md).
+
 ### 3.3 Estados y transiciones
 
 **Una lectura** (una fila de `ia_sesiones`, §3.4):
@@ -97,6 +109,9 @@ No hay «Aceptar todas»: cada línea necesita su insumo de la carpeta.
 - `editada`: la persona cambió precio, moneda o fecha. Quedan las dos cosas: lo propuesto en `ia_propuestas.filas` y lo que entró en `mp_observacion`.
 - `rechazada`: la rechazó la persona. **Una línea que rechaza el validador no es una propuesta.** Queda como fila de `ia_llamadas` con `resultado = "rechazo"` y su causa, y el protocolo la cuenta como omitida (protocolo §3.5).
 - La transición se guarda **una sola vez** (§3.8, idempotencia).
+- *Nota del 2026-12-13 (revisión de T8, H4).* Poner fecha a una cotización que no la traía no cuenta como edición
+  (faltaba el dato; la IA no se equivocó), y cambiar la nota tampoco: solo precio, moneda y fecha. Desde la misma
+  revisión (H5), si la persona escribe su nota, la de la cotización se anexa detrás y no se reemplaza.
 
 ### 3.4 Datos: el tipo nuevo y la marca en `ia_*`
 
@@ -105,6 +120,7 @@ No hay «Aceptar todas»: cada línea necesita su insumo de la carpeta.
 **La marca de la capacidad.** El protocolo §5.2 no pide una columna: pide poder distinguir A y B de «armar con IA» en `ia_sesiones` o en `ia_llamadas` (protocolo, líneas 336-338). **Este diseño elige una columna** para que esa comprobación sea posible con una sola consulta: **`ia_sesiones.capacidad`**. Es **un solo diseño del registro**, compartido con B:
 - **Se define una sola vez**, en `asistente/registro.py`, junto a `METADATA_IA` (`registro.py:33`), como enumeración cerrada `CapacidadIA(StrEnum)` con `armar`, `cotizaciones` y `sentido`, y **`armar` por omisión**: `String(20)`, `NOT NULL`, `server_default = "armar"`. Todas las sesiones de antes son de «armar con IA».
 - **La crea la tarea T3 de esta especificación**, con la migración aditiva `caso_0025_ia_capacidad`; la última de hoy es `caso_0024_desperdicio_responsable` (`migraciones/caso/versions/caso_0024_desperdicio_responsable.py:24`). **El único requisito de la columna es RF-231** (§3.14); B no define otro.
+  - *Nota del 2026-12-12:* el nombre real de la migración es **`caso_0030_ia_capacidad`**, que cuelga de `caso_0029_indices_fk_nucleo`. Cuando se construyó T3, `caso_0025` ya era `caso_0025_entrega_de_obra` y la cabeza de `main` era `caso_0029`. Donde este documento o el ERS dicen `caso_0025_ia_capacidad`, léase `caso_0030_ia_capacidad`. Se construyó en el carril `feature/capacidad-a-carril` ([bitácora del carril](../bitacora/2026-12-12-carril-capacidad-a.md)).
 - **B guarda el mismo `METADATA_IA` en `instalacion.db`** con su migración `ins_0013` (la última de hoy es `ins_0012_conteo_anulado`), y trae una prueba de que el esquema `ia_*` de las dos bases es igual. Eso lo escribe la especificación de B; aquí solo se fija que la columna y la enumeración son las mismas.
 - **Las dos capacidades deciden una propuesta con el mismo `decidir_con_conteo`** de la tarea T8 (§3.8).
 - Es `NOT NULL` para que no exista una sesión sin capacidad. La prueba de deriva de RNF-20 compara la migración con `METADATA_IA` (`registro.py:33`).
@@ -194,6 +210,23 @@ Va en `asistente/cotizaciones/validacion.py`. Es una **función pura**: `validar
 **Qué se agrega para validar:**
 - **`cifras_en(texto, *, con_punto_decimal: bool) -> tuple[Decimal, ...]`**, en `aplicacion/cifras.py`. **No es una gramática nueva: una sola regla para cada número.**
   - **El rastreo** solo encuentra los candidatos: cada tramo de cifras con sus puntos y comas internos (`-?[0-9][0-9.,]*[0-9]` o un solo dígito), limitado por algo que no es cifra, punto ni coma. Un punto o una coma final, como el de una frase, no entra.
+    - **Aclaración del 2026-12-12 (revisión de T1):** delante de una cifra, el punto solo se admite pegado a una letra, como el de la abreviatura «Bs.»: «Bs.250» da 250, pero «$.5» y «.5» no se leen y la línea se teclea. Así no pasa un número equivocado: «$.5» es medio dólar, y leerlo como 5 dejaría pasar un precio de 5 por la capa 3.
+    - **Pendiente para T5 (2026-12-12):** un guion hostil de «miles con espacio». Con «1 250,00» en la cita y un precio propuesto de 250 o de 1, la línea debe dar `numero_ausente_de_la_cita` o rechazarse por otra causa. Hoy el rastreo da (1; 250,00), así que la capa 3 aceptaría los dos precios; cómo se cierra se decide en T5.
+    - **Cerrado en T5 (2026-12-12).** `cifras_en` no cambia; la defensa está en el validador (`asistente/cotizaciones/validacion.py`), en dos piezas, y no agrega causas:
+      - Un tramo con la forma de los miles con espacio no aporta ninguna cifra a la cita. La forma es de 1 a 3 cifras y después grupos de 3 separados por un blanco de la misma línea, con decimales o sin ellos: «1 250,00», «2 500,00» con espacio fino, «12 345 678». Si el precio solo aparece dentro de uno de estos tramos, la causa es `numero_ausente_de_la_cita`, y el motivo dice que la cifra está pegada por un blanco a otra.
+      - Una cita no puede empezar ni acabar dentro de una cifra («1.250,00») ni de uno de esos tramos. Si no, la causa es `cita_no_literal`. Así no pasa ni «250,00 Bs el m3», cortado de «1 250,00 Bs el m3», ni «Cemento 1», cortado de «Cemento 1.250,00».
+      - **Por qué así:** es lo más simple que cierra los dos caminos, la cita entera y la cita recortada. Una regla que solo mirara el fragmento no ve el «1 » que queda fuera de una cita recortada.
+      - **Por qué la forma y no cualquier blanco entre cifras:** en el banco de desarrollo, «RC-250 1,41$» (COT-003) y «MC-30 1,22 $» (COT-018) son un código seguido del precio. Rechazar todo blanco entre cifras los habría rechazado sin razón.
+      - **Los saltos de línea no unen grupos.** Una línea que acaba en «90» no se pega a la siguiente, aunque esta empiece con cifras, como la fecha de un chat.
+      - **El costo:** una cita con ese aspecto que sí sea cantidad y precio, como «2 250,00», se rechaza y la línea se teclea. Un separador de miles que no sea un blanco, como el apóstrofo de «1'250», no se cubre: queda como el riesgo R2.
+    - **Correcciones de seguridad de T5 (2026-12-13, revisión de seguridad de T5).** Desde esta fecha, la regla de la cita es esta:
+      - **H1, la cita es un renglón.** Un fragmento vale solo si aparece dentro de un renglón del texto fuente. Si cada aparición cruza un salto de línea, la causa es `cita_no_literal`. La §3.5 dice que el fragmento es «la línea donde está el precio», y una cita que cruza un renglón tomaba la moneda o el precio de la línea siguiente: «Cemento gris Bs 370,00 el saco Total USD» pasaba como USD.
+      - **H2, la cita trae contexto.** El fragmento del precio y el de la tasa traen al menos una palabra de tres letras o más que no sea una marca de moneda de la tabla. «Cemento … USD 10,22» y «tasa 36,5» la traen; «9», «25», «2026», «Bs 370,00» y «USD 8,00» no. Sin esa palabra, la causa es `sin_cita_ni_supuesto`, porque una cifra sola se encuentra en cualquier fecha u hora del documento. A `fragmento_moneda` no se le pide. Ningún guion bueno del banco se cae.
+      - **H3, los invisibles.** Antes de comparar, se quitan de la fuente y de la cita los caracteres de formato, de categoría Unicode `Cf`: U+200B, U+FEFF, U+2060, U+00AD y el U+200E que mete WhatsApp. Así no parten una cifra («1​250,00» se lee 1250) y no rompen una cita legítima.
+      - **H3, el apóstrofo.** El apóstrofo y U+2019 entre cifras cuentan como separador de miles, igual que el blanco: «1'250,00» no aporta ni 1 ni 250. Esto deja sin efecto lo que la nota anterior decía del apóstrofo como riesgo R2.
+      - **H3, los guiones.** Los guiones y signos menos de Unicode (U+2010 a U+2015, U+2212, U+FE63 y U+FF0D) se escriben «-» en la fuente y en la cita. El rastreo de `cifras_en` no los ve, y «Descuento ‐5 Bs» aceptaba un precio de 5; ahora el rastreo lee -5. Además, una cita no puede empezar entre el signo menos y su cifra («5 Bs por pago de contado»). La corrección vive en el validador, no en `cifras_en`.
+      - **H4, los topes.** El texto propio que se valida tiene el mismo tope que la transcripción: `CARACTERES_DEL_DOCUMENTO` = 20.000, una sola constante en `asistente/cotizaciones/esquema.py`, coherente con la tabla de la §3.11. Si se pasa, se rechaza la lectura entera con `tipo_invalido`; el servicio lo comprueba antes, al recibir, y aquí es la defensa. Cada cita se busca como mucho 16 veces (`APARICIONES_REVISADAS`). Un texto de 1 MB se rechaza al instante.
+      - **H5, el motivo.** Cada motivo de rechazo tiene como mucho 200 caracteres. El de la envoltura dice cuántas llamadas llegaron y muestra los tres primeros nombres, cada uno con `repr` truncado a 40 caracteres.
   - **Cada candidato se lee con `cifra_citada`**, la regla única de las cifras citadas que crea la **tarea 20 (A1-f) del plan D-1** en `aplicacion/cifras.py` ([plan](../planes/2026-12-02-plan-deuda-d1.md), líneas 232-247). `cifra_citada` lee primero con `cifra_escrita`; si no cumple, con la forma anglosajona inequívoca (miles con coma **y** decimales con punto, «1,250.00»; P6 b), y solo con `con_punto_decimal=True`, con la vía de máquina (`decimal_de_maquina`, «7.5»).
   - Un candidato que `cifra_citada` no lee se descarta: no aporta número, no da error. «1.250,00», «1250» y, en el texto citado, «1,250.00» son el mismo número (diseño §13, decisión 4; P6 b). «1,250» y «1.250», solas, siguen la regla de la casa, porque son ambiguas.
   - **El parámetro `con_punto_decimal`** pasa sin cambios a `cifra_citada`, donde es obligatorio, con nombre y sin valor por omisión (D-1, tarea 20): cada llamada declara si acepta la vía del punto. Con `False`, valen `cifra_escrita` y la forma anglosajona inequívoca; `asistente/validacion.py` pasa `True` para conservar lo que acepta hoy.
@@ -206,6 +239,15 @@ Va en `asistente/cotizaciones/validacion.py`. Es una **función pura**: `validar
   - Se parece a `_MONTO` (`validacion.py:81-84`), pero esa expresión es la guarda de las notas de «armar» y no se toca aquí.
   - La línea base congelada tiene su propia tabla (`scripts/medicion_ia/linea_base_cotizaciones.py`, `_moneda`). No se unifica, porque su SHA-256 se sella antes de medir (protocolo §3.7).
 - **Las causas se agregan a `Causa`** (`validacion.py:37-50`): `precio_no_positivo`, `moneda_sin_cita`, `moneda_contradice_la_cita` y `linea_repetida`. El catálogo sigue cerrado: cada causa tiene su prueba.
+- **Nota para T5 (2026-12-12, revisión de T4, O1 y O2):** el esquema devuelve `precio` y `tasa_declarada` tal como llegan; `cifra_escrita` tolera blancos (" 1.250,00", "1.250,00\n"), así que T5 guarda la línea normalizada (`strip(BLANCOS)`) y decide si `insumo` hecho solo de blancos se rechaza.
+  - **Decidido en T5 (2026-12-12):** antes del esquema se recortan con `strip(BLANCOS)` `insumo`, `unidad`, `precio`, `tasa_declarada`, `proveedor` y `condiciones`. La propuesta guarda la línea recortada y `ia_llamadas` guarda la línea tal como llegó.
+  - Un texto hecho solo de blancos queda vacío y sale como `tipo_invalido`, igual que un texto vacío. No se crea una causa nueva. Los fragmentos no se recortan, porque la cita es literal: un fragmento de solo blancos da `cita_no_literal`.
+- **Cómo quedó la firma en T5 (2026-12-12):** `validar_lectura(texto_del_documento, llamadas) -> LecturaValidada | Rechazo`.
+  - Recibe **las llamadas del turno**, no una sola llamada, porque la capa 0 tiene que ver si hay otra herramienta o una segunda llamada.
+  - El documento se reduce a su **texto propio**: `None` para una imagen o un PDF sin capa de texto, y entonces cuenta la `transcripcion`. El formato no cambia ninguna regla. Con texto propio, la transcripción del modelo no cuenta.
+  - El `Rechazo` es el de toda la lectura, que T7 cierra como `esquema_invalido`. Una herramienta ajena, dos llamadas o ninguna dan `tipo_invalido`.
+  - La moneda: si el fragmento no marca ninguna y `fragmento_moneda` marca solo la otra, la causa es `moneda_contradice_la_cita`.
+  - Las marcas se buscan sin mayúsculas ni tildes, porque en un chat se escribe «dolares», y con bordes de palabra: «USDT» no es «USD».
 
 **Pruebas de hostilidad (G2).** Cada una es un guion grabado en `tests/fixtures/asistente/grabaciones/cotizaciones/` (la carpeta no existe todavía) sobre una cotización del banco de desarrollo (`tests/fixtures/cotizaciones/COT-*.txt`):
 
@@ -304,6 +346,43 @@ Por eso la guarda de «pendiente» y los estados finales viven en `decidir_con_c
 - El modo local está en pausa (RS-8, `docs/ERS.md:1440`): si D2 es «no», Eugenio tiene que levantar esa pausa para A.
 - La calidad que se informa es la del modelo local (protocolo §3.6).
 
+*Nota del 2026-12-13 (T6): D2 está decidida.* Eugenio la decidió el 2026-12-12: **«No, hasta tener facturación»**. El proyecto de Google solo tiene la capa gratuita, y en ella Google puede usar lo que recibe. Por eso, por omisión, ninguna cotización de la empresa sale a un proveedor que envía fuera del equipo, y Gemini se usa solo con casos construidos, para la medición (fila «No» de la tabla).
+- **Dónde vive.** En una sola constante: `D2_VIGENTE`, en `asistente/cotizaciones/envio.py`, con la enumeración `D2` (`SI`, `SOLO_TEXTO` y `NO`) y el valor de fábrica `D2.NO`. `preparar_envio` la toma como valor por omisión. Las pruebas pasan los otros dos valores de forma explícita.
+- **Cómo se cambia.** Cuando haya proyecto con facturación y la empresa lo autorice, se cambia esa línea a `D2.SOLO_TEXTO`, en un commit con su acta en esta sección.
+- **Por qué no va en `ia_config.json`.** Es una decisión de privacidad con acta, no un ajuste de la pantalla de Administración. Así su historia queda en el repositorio.
+- **La lista blanca** (`privacidad.py`) dice ahora: «solo la cotización del proveedor, solo si D2 lo permite, sin secretos y con los nombres conocidos reemplazados». El punto 4 de arriba decía «con D2 = sí», pero según la tabla el texto sale también con «solo texto».
+- **Los nombres conocidos** se reemplazan por `<empresa>`, `<obra>` y `<usuario>`:
+  - sin distinguir mayúsculas ni tildes;
+  - con cualquier blanco entre sus palabras;
+  - solo como palabra entera;
+  - el más largo primero.
+- **Se sanea antes de buscar.** El texto pierde antes los caracteres invisibles, con `saneado`, la misma función del validador de T5. Así un U+200B no esconde un nombre ni un `sk-ant-`.
+- **El texto que se valida es el enviado.** El texto del `Mensaje` es el que recibe el modelo. T7 tiene que pasar **ese** texto a `validar_lectura`, no el original.
+- **El modo local queda como único destino.** Con D2 = «No», la lectura con IA solo puede ir al modelo local, que sigue en pausa (RS-8). Mientras Eugenio no levante la pausa, A funciona tecleando (RNF-31).
+- **`admite_adjuntos`.** Los adaptadores de hoy, Claude y Ollama, declaran `False`, porque no envían adjuntos. El guionado lo recibe al construirse, y por omisión es `False`.
+
+*Nota del 2026-12-13 (revisión de seguridad de T6, aprobada con observaciones).*
+- **Nadie elige D2 al llamar (H1).** `preparar_envio` ya no recibe `d2`: lee `D2_VIGENTE` cada vez que se llama. Solo las pruebas usan `_preparar_envio`, que la recibe.
+- **La fábrica también aplica D2 (H1).** `asistente/fabrica.py` exige la capacidad (`CapacidadIA`). Con «cotizaciones» no ofrece un proveedor que D2 no autoriza (`puede_leer_cotizaciones`): con D2 = «No», ninguno que envíe fuera del equipo. Es el criterio de RNF-33.
+- **Ningún adaptador de nube se declara local (H1).** Una guardia de arquitectura (`tests/unit/test_arquitectura_asistente.py`) exige que todo adaptador de `asistente/proveedores/`, salvo `guionado` y `ollama_local`, declare `envia_fuera_del_equipo = True` como constante de clase. Así el adaptador de Gemini (T12) no puede decir que es local.
+- **Las tildes descompuestas (H2).** El texto saneado y cada nombre se pasan a NFC antes de reemplazar, y lo que se envía es el texto en NFC. T7 valida ese texto.
+- **Las claves de Google (H3).** `contiene_secreto` delega en la tabla única `seguridad/formatos_de_clave.py`, que trae `AIza`, `AQ.`, `x-goog-api-key`, `sk-ant-` y PEM. También busca en el texto sin blancos, para atrapar una clave partida («sk - ant - …»).
+- **El rebinding de DNS (H5).** El modo local se conecta a la IP de bucle local ya comprobada, y no vuelve a resolver el nombre.
+
+**El reemplazo de nombres nunca es completo, y esa es una razón de fondo de D2 = «No».** El reemplazo solo encuentra los nombres tal como la instalación los conoce, con las variantes de mayúsculas, tildes, blancos e invisibles. La revisión de seguridad comprobó que estas variantes se escapan todavía (guion de ataque del revisor, 2026-12-13):
+- unidos por un guion o un guion bajo: «Ana-Pérez», «Ana_Pérez»;
+- solo el apellido o con la inicial: «Sr. Pérez», «A. Pérez»;
+- la razón social sin la coma, sin «C.A.», con «CA» sin puntos o abreviada: «Const. Ficticia del Llano»;
+- partida por un guion de fin de renglón: «Fic-⏎ticia»;
+- dentro de un correo o de un URL: «ana.perez@…», «ficticia-del-llano.com/obras/galpon-modelo-siete»;
+- con letras de ancho completo («Ａｎａ») o con una letra cirílica que se ve igual («Аna»);
+- pegada a una letra: «…, C.A.Xyz»;
+- solapada con otro nombre: en «Ficticia del Llano Alto», con la obra «Llano Alto», queda «<empresa> Alto».
+
+Tampoco se detectan como secreto una clave con el prefijo en mayúsculas («SK-ANT-») ni una clave de otros proveedores, como `sk-proj-` de OpenAI, porque no están en la tabla.
+
+**Pasar D2 a «Solo texto» o a «Sí» exige cerrar antes estas variantes** (o aceptar por escrito, con la empresa, las que queden), además de tener el proyecto con facturación. Mientras D2 sea «No», nada de esto sale del equipo.
+
 ### 3.11 Los topes de costo y de tiempo
 
 Todos los valores son **propuestas** que fija Eugenio con D3.
@@ -325,6 +404,20 @@ Todos los valores son **propuestas** que fija Eugenio con D3.
 
 - El tope de 2 USD por sesión de «armar» (`asistente/orquestador.py:99-103`; `configuracion.py:26`) no cambia.
 - `precios_ia.json` hoy trae solo `claude-opus-5-5` y `local` (`asistente/precios_ia.json:4-16`). La tarifa de Gemini se agrega en T12, verificada en la página de precios de ese día.
+
+*Nota del 2026-12-13 (T7).* El servicio vive en `asistente/cotizaciones/servicio.py` (`leer_cotizacion`) y el gasto
+del mes en `asistente/gasto.py`. Lo que T7 decidió, con su porqué, está en la
+[bitácora del carril](../bitacora/2026-12-12-carril-capacidad-a.md) (sección T7). En corto:
+- la cotización viaja entre los delimitadores de `privacidad.delimitar` (R1), y las citas se validan contra el texto de
+  dentro, el que devuelve `preparar_envio`;
+- el tope de 20.000 caracteres se comprueba al recibir y otra vez después de reemplazar los nombres, porque el texto
+  crece;
+- el tope de tiempo lo decide el servicio con su reloj, sobre el `ErrorDeProveedor` del adaptador;
+- el tope mensual se cumple al llegar (5 USD o más, 503), con lo gastado que calcula el llamador con `gasto_del_mes`;
+- `ia_llamadas` lleva una fila por línea (`propuesta` o `rechazo`, con la causa en `motivo` y en `respuesta` el id o
+  el detalle) y una por ilegible (`resultado = "ilegible"`);
+- un texto vacío no se envía (`documento_vacio`, 422);
+- en `precios_ia.json`, `cache_escritura` de la nube puede ser cero, escrito a propósito.
 
 ### 3.12 Las rutas de la API y sus pruebas de contrato (ADR 18)
 
@@ -348,6 +441,26 @@ Todos los valores son **propuestas** que fija Eugenio con D3.
 - La observación con moneda (T2) va en `frontend-desktop/src/api/mercado.ts`, que crea la **tarea 14 (A5-b) de D-1** (líneas 381-401).
 - **Los errores pasan por la frontera única** `api/errores.py` (`rechazo`: 422 con el mensaje de la persona para los errores suyos, 500 con mensaje fijo y la traza en el registro para los del programa). La crea la **tarea 6 (A2) de D-1** (líneas 259-288). `ReglaDeMercado`, `CifraInvalida`, `NoExiste` y `CarpetaSinMoneda` son del usuario; `YaDecidida` es 409, y la falta de IA es 503.
 
+*Nota del 2026-12-13 (T9).* Las rutas viven en `api/rutas/cotizaciones.py`; lo que T9 decidió, con su porqué, está en
+la [bitácora del carril](../bitacora/2026-12-12-carril-capacidad-a.md) (sección T9). En corto:
+- **El 503 es `{detalle, categoria}`** con las categorías `apagado`, `no_autorizado` (nueva: ningún proveedor que D2
+  autorice está configurado; es la de hoy con el asistente encendido), `sin_conexion`, `tope_mensual` y, si el proveedor
+  no contesta en plena lectura, `sin_conexion`, `clave_invalida`, `otro` o `tope_de_tiempo`. `sin_clave` no se produce
+  con D2 = «No» (la nube se niega antes de mirar la clave): se agrega cuando D2 cambie.
+- **Una lectura que el proveedor contestó** (`rehusado`, `esquema_invalido`, `limite_de_salida`) es 201 con su estado;
+  solo un proveedor que no contestó (error o tope de tiempo) es 503.
+- **`LecturaRespuesta`** suma `mensaje` (el texto para la persona) y `rechazo_de_la_lectura` (el de toda la lectura fuera
+  del esquema, que no es una línea); `estado` admite `en_curso` (una sesión sin motivo de fin, vista desde el registro);
+  `segundos` es lo que duró la sesión, en segundos enteros. Cada propuesta lleva su `aviso_de_tasa`. Una línea rechazada
+  se muestra con `insumo`, `precio` (tal como lo escribió el modelo) y `fragmento`, solo si llegaron como texto.
+- **Los precios van como decimal con punto** (`api.presentacion.exacto`), como en toda la API y como exige el lector
+  `decimal` del front: la coma la pone el navegador. Esta tabla decía `texto_de_cifra`; se corrige aquí.
+- **`CarpetaSinMoneda` es 409** al aceptar, como en `/v1/mercado`: el mismo error da el mismo código por las dos puertas.
+- **La aceptación responde también `aviso_de_tasa`** (`{observacion_id, estado, aviso_de_tasa}`).
+- La lectura escribe su registro por una conexión propia que confirma cada escritura (`ConexionDelCasoDep`): el
+  bloqueo de escritura no dura lo que tarda el proveedor. Aceptar y rechazar usan la sesión de escritura (`BEGIN
+  IMMEDIATE`): dos aceptaciones a la vez dan 201 y 409 (H2 de la revisión de T8).
+
 ### 3.13 La medición: el adaptador real tiene que poder medirse
 
 - **`ExtractorIA`**, en `scripts/medicion_ia/extractor_ia.py`, cumple el protocolo `Extractor` (`scripts/medicion_ia/__init__.py:107-115`):
@@ -367,6 +480,15 @@ Todos los valores son **propuestas** que fija Eugenio con D3.
   4. La medición **reproduce esas grabaciones con `ProveedorGrabado`** (diseño de la corrida, §4), por clave, por el mismo `ExtractorIA`. Se paga una vez y se puede volver a medir sin costo, y el validador que mide es el mismo del producto.
 - El manifiesto (protocolo §3.6) lleva la lista única del [diseño de la corrida](2026-12-02-corrida-api-design.md) (§4), con el SHA-256 calculado por `huella_lf` (`__init__.py:72-74`).
 - Las instrucciones al modelo viven en un archivo propio y versionado. Se afinan solo en el peldaño 1 del [diseño de la corrida](2026-12-02-corrida-api-design.md) (§3: proyecto sin facturación y banco de desarrollo) y se congelan, con su huella en el manifiesto, antes del peldaño 2.
+
+*Nota del 2026-12-13 (revisión de seguridad de T6, H4): la ruta de la medición con D2 = «No».* Con D2 = «No», `preparar_envio` niega todo envío a la nube, también el de la medición con Gemini. La medición necesita una ruta propia que **solo** acepte casos construidos. Se construye en T11 y T12; T6 no la implementa. El diseño:
+- **`CasoConstruido`**, un tipo que solo se construye con `cargar(ruta)`:
+  - desde `tests/fixtures/medicion_ia/` o desde la carpeta del banco que fije la corrida;
+  - con su SHA-256 en el manifiesto sellado ([diseño de la corrida](2026-12-02-corrida-api-design.md), §4);
+  - un archivo fuera de esa carpeta, o con otra huella, no se carga.
+- **`preparar_envio_de_caso(caso, proveedor, nombres)`** salta **solo** la tabla de D2. Sigue negando un secreto y sigue reemplazando los nombres conocidos. El `Mensaje` que devuelve lleva la marca de caso construido.
+- **El adaptador de Gemini** rechaza en `turno` todo `Mensaje` sin esa marca mientras D2 sea «No». Así una cotización de la empresa no sale aunque alguien llame al adaptador directamente.
+- **Una guardia de arquitectura** comprueba que `api/`, `aplicacion/` y `asistente/servicio*` no importan el módulo de los casos construidos: el producto no puede tomar la ruta de la medición.
 
 ### 3.14 Requisitos nuevos propuestos para el ERS
 
@@ -419,6 +541,7 @@ Hoy los últimos números son **RF-214** y **RNF-30**: lo comprobé con `grep` s
 | P8 | En el ERS: ¿caso de uso nuevo («Leer una cotización») o UC-09 ampliado? | Eugenio, en la enmienda del ERS | La traza de RF-226 a RF-232 |
 | P9 | ¿Hace falta apagar la IA por capacidad (protocolo Q14)? **Hallazgo:** en `api/` el único módulo que importa `asistente` es `api/rutas/admin_asistente.py:33-36`; ninguna ruta usa el orquestador ni `explicar_riesgo`, así que hoy «armar con IA» no se puede usar desde el front de React. A sería la primera IA al alcance del usuario, y la consigna de S+IA quizá baste | Eugenio | La versión medida |
 | P10 | ¿Se acepta JPEG en el producto aunque el banco solo trae PNG (`__init__.py:80-85`)? Las fotos de WhatsApp llegan en JPEG | Eugenio | T5 y T10 |
+| P11 | (2026-12-13, revisión de T8) Si el insumo elegido tiene otra unidad que la de la cotización («saco» frente a «kg»), ¿se convierte el precio al aceptar, y con qué factor? Hoy entra sin convertir y la pantalla de T10 muestra las dos unidades | Eugenio | T10 |
 
 **Detalle de P6:**
 - **(a) La vía de máquina («7.5») de `cifra_citada`:** ¿vale en las cotizaciones? Mientras no se decida, no vale: `PUNTO_DECIMAL_EN_COTIZACIONES = False` (§3.6), en un solo lugar: `aplicacion/cifras.py`.
@@ -447,7 +570,7 @@ Hoy los últimos números son **RF-214** y **RNF-30**: lo comprobé con `grep` s
 | T9 | Las rutas `/v1/cotizaciones/...` y sus contratos (ADR 18, RNF-31) | Cada código de estado de la §3.12 con el guionado inyectado; `test_openapi`; los lectores del front con vitest | `api/rutas/cotizaciones.py`, `api/main.py`, `docs/api.json`, `frontend-desktop/src/api/cotizaciones.ts`; usa `api/errores.rechazo` (D-1, tarea 6) y `src/api/lectores.ts` (D-1, tarea 13) |
 | T10 | La pantalla «Leer cotización», con el flujo de teclear | La ficha de 10 partes primero; vitest: sin IA el botón explica y deja teclear; cada línea pide el insumo; las líneas rechazadas ofrecen teclear | `frontend-desktop/src/paginas/mercado/` |
 | T11 | `ExtractorIA`, la medición extendida y el lote (RF-232), **con grabaciones de prueba**, y la maquinaria de la corrida del [diseño de la corrida](2026-12-02-corrida-api-design.md) (§4 a §7): la clave de cada petición, el contrato de la grabación y `ProveedorGrabado`, el diario de envíos con los estados de un trabajo, el cerrojo, la reanudación, lo gastado y `ClienteDeLotes` inyectable, con uno de mentira | Con una grabación de prueba, la medición da la misma tabla dos veces; `preparar_lote` se niega por encima del tope; las rechazadas cuentan como omitidas; y las pruebas de T11 del [diseño de la corrida](2026-12-02-corrida-api-design.md) §9 (reanudar sin reenviar, el corte entre enviar y recoger, los estados de un trabajo, el cerrojo, `ProveedorGrabado` y los reintentos estrechos del conductor) | `scripts/medicion_ia/extractor_ia.py`, `scripts/medicion_ia/corrida.py` (por crear), `tests/fixtures/medicion_ia/grabacion.schema.json` (por crear), `scripts/medir_cotizaciones.py` |
-| **T12 (ÚLTIMA, la única que gasta)** | El adaptador real según D2 (Gemini, local o los dos; en la nube, Gemini 4 Hydrogen en `low`, con `peticion_gemini` y `turno_de_respuesta` puras y un `turno` que nunca reintenta), los clientes reales `ClienteDeLotesGemini` y `ClienteUnoPorUno` (en `gemini.py`, cada uno con su tarifa declarada, diseño §5 y §6, con su dependencia y su licencia declaradas [verificar]), los valores verificados de sus dos tarifas en `precios_ia.json` (normal y `:lotes`; la forma cambió en T7), las constantes de temperatura y razonamiento, y su entrada en la fábrica; después, los peldaños 1 a 3 del [diseño de la corrida](2026-12-02-corrida-api-design.md): la prueba gratuita, el piloto (solo en el plan B) y **una sola corrida oficial**, por el camino de su §3 | Pruebas de contrato de `peticion_gemini` y `turno_de_respuesta` sobre las respuestas grabadas en el peldaño 1, las mismas que pasa el guionado (como RF-90 a, `docs/ERS.md:1205`); con un 503, la lectura del producto no reintenta; el análisis sin red de una línea del archivo de resultados de un lote. La corrida: manifiesto sellado, cota por debajo del tope de la corrida de RNF-32, k = 3 corridas (propuesta A6 del protocolo) y medición por T11 | `asistente/proveedores/gemini.py` (por crear), `asistente/precios_ia.json`, `asistente/fabrica.py`, `asistente/configuracion.py` (`PROVEEDORES`, `configuracion.py:15`), y `pyproject.toml` y `tests/unit/test_arquitectura_asistente.py` (`PAQUETES_DE_TERCEROS`) si la dependencia es el SDK |
+| **T12 (ÚLTIMA, la única que gasta)** | El adaptador real según D2 (Gemini, local o los dos; en la nube, Gemini 4 Hydrogen en `low`, con `peticion_gemini` y `turno_de_respuesta` puras y un `turno` que nunca reintenta), los clientes reales `ClienteDeLotesGemini` y `ClienteUnoPorUno` (en `gemini.py`, cada uno con su tarifa declarada, diseño §5 y §6, con su dependencia y su licencia declaradas [verificar]), los valores verificados de sus dos tarifas en `precios_ia.json` (normal y `:lotes`; la forma cambió en T7), las constantes de temperatura y razonamiento, y su entrada en la fábrica; después, los peldaños 1 a 3 del [diseño de la corrida](2026-12-02-corrida-api-design.md): la prueba gratuita, el piloto (solo en el plan B) y **una sola corrida oficial**, por el camino de su §3. *Nota del 2026-12-13 (revisión de T7, H3):* el adaptador real aplica como máximo de salida el mismo número que `TOPES.fichas_de_salida` (4.096, `asistente/cotizaciones/servicio.py`), con una prueba de contrato, y el servicio registra si `uso.salida` de un turno lo excede. *Requisitos del 2026-12-13 (revisión de T11, a cumplir en T12):* (1) **`ClienteUnoPorUno`** persiste cada respuesta al recibirla en un archivo local por clave y su `listar` lee de ese archivo; al llegar al límite diario vuelve normalmente con menos líneas, sin lanzar el 429 y sin marcarlas como falla técnica; si `crear` recibe un 429, la corrida queda `EN_PAUSA`, no `CorridaDetenida`. (2) **`CasoConstruido`** compara el SHA del manifiesto con el sellado, que viene de fuera del banco; exige en `indice.json` la `semilla` de un banco generado o la marca del banco de evaluación de Nicolaz; y da una llave a `MensajeDeCaso` para que no se construya a mano. (3) **`peticion_gemini`** fija el tipo de la temperatura (`0` frente a `0.0` cambia la clave) e incluye `maxOutputTokens` = `TOPES.fichas_de_salida` en el cuerpo, y por tanto en la clave. *Decisión del 2026-12-14 (decisión del orquestador, por la capa gratuita):* **`ClienteDeLotesGemini` no se construye.** La clave de Google de la tesis es solo de la capa gratuita (Google no acepta la tarjeta de Eugenio, así que el plan B pagado no existe) y la API por lotes no está a su alcance; la corrida oficial va por el camino principal del [diseño de la corrida](2026-12-02-corrida-api-design.md) (§3), con `ClienteUnoPorUno` y los límites de AI Studio para Hydrogen (5 peticiones y 250.000 fichas de entrada por minuto, 20 por día). Por lo mismo, `precios_ia.json` trae solo la tarifa normal (verificada), sin la de `:lotes`. Lo construido y verificado, en la [bitácora del carril](../bitacora/2026-12-12-carril-capacidad-a.md) (sección «T12 (2026-12-14)») | Pruebas de contrato de `peticion_gemini` y `turno_de_respuesta` sobre las respuestas grabadas en el peldaño 1, las mismas que pasa el guionado (como RF-90 a, `docs/ERS.md:1205`); con un 503, la lectura del producto no reintenta; el análisis sin red de una línea del archivo de resultados de un lote. La corrida: manifiesto sellado, cota por debajo del tope de la corrida de RNF-32, k = 3 corridas (propuesta A6 del protocolo) y medición por T11 | `asistente/proveedores/gemini.py` (por crear), `asistente/precios_ia.json`, `asistente/fabrica.py`, `asistente/configuracion.py` (`PROVEEDORES`, `configuracion.py:15`), y `pyproject.toml` y `tests/unit/test_arquitectura_asistente.py` (`PAQUETES_DE_TERCEROS`) si la dependencia es el SDK |
 
 **Cada rama** pasa por `ecc:code-review`, los revisores `silice-rev-*` (seguridad en T6, T7, T9 y T12) y el árbitro. El PR lo fusiona Eugenio (plan maestro §6).
 

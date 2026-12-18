@@ -190,3 +190,66 @@ def test_una_sin_partida_no_cambia_el_borrador_y_un_id_nuevo_sigue_la_cuenta():
     vacio = Borrador(fecha=FECHA)
     assert aplicar(vacio, pendientes.propuestas, ORIGEN, catalogo()) == vacio
     assert not isinstance(r, Rechazo)
+
+
+def test_la_observacion_de_precio_es_un_tipo_que_no_entra_a_la_hoja():
+    """T3 de la capacidad A (§3.4): cabe en `ia_propuestas.tipo` y no tiene tabla del editor."""
+    from asistente.propuestas import TABLA_DE
+    from asistente.registro import ia_propuestas
+
+    tipo = TipoPropuesta.OBSERVACION_PRECIO
+    assert tipo == "observacion_precio"
+    assert len(tipo) <= ia_propuestas.c.tipo.type.length
+    assert tipo not in TABLA_DE
+
+
+#: Un aviso de sentido de la capacidad B (especificación de B, §3.4): `filas` con la fila del
+#: PRESUPUESTO, el tipo y la evidencia; `citas`, las celdas.
+AVISO_SENTIDO = {"fila": "12", "tipo": "unidad_incorrecta", "evidencia": "una pintura en m3"}
+
+
+def _aviso(propuesta_id: str = "P9") -> Propuesta:
+    return Propuesta(
+        id=propuesta_id,
+        tipo=TipoPropuesta.SENTIDO,
+        filas=(AVISO_SENTIDO,),
+        citas=(("celda", "PRESUPUESTO!E12"),),
+    )
+
+
+def test_el_aviso_de_sentido_es_un_tipo_que_cabe_en_el_registro_y_no_tiene_tabla():
+    from asistente.propuestas import TABLA_DE
+    from asistente.registro import ia_propuestas
+
+    tipo = TipoPropuesta.SENTIDO
+    assert tipo == "sentido"
+    assert len(tipo) <= ia_propuestas.c.tipo.type.length
+    assert tipo not in TABLA_DE
+
+
+def test_la_clave_de_un_aviso_de_sentido_es_su_fila_y_su_tipo():
+    assert _aviso().clave == "S:12:unidad_incorrecta"
+
+
+def test_aplicar_un_aviso_de_sentido_deja_el_borrador_igual():
+    """Un aviso no entra a ningún borrador (§3.4): se trata como `SIN_PARTIDA`."""
+    vacio = Borrador(fecha=FECHA)
+    assert aplicar(vacio, [_aviso()], ORIGEN, catalogo()) == vacio
+    con_filas = aplicar(vacio, _pendientes().propuestas, ORIGEN, catalogo())
+    assert aplicar(con_filas, [_aviso()], ORIGEN, catalogo()) == con_filas
+    mezcla = [_aviso("P0"), *_pendientes().propuestas, _aviso()]
+    assert aplicar(vacio, mezcla, ORIGEN, catalogo()) == con_filas
+
+
+def test_aplicar_una_observacion_de_precio_deja_el_borrador_igual():
+    """Hallazgo de la revisión de B: una `OBSERVACION_PRECIO` de A tampoco entra a la hoja; antes
+    `aplicar` la buscaba en `TABLA_DE` y fallaba con `KeyError`."""
+    observacion = Propuesta(
+        id="P8",
+        tipo=TipoPropuesta.OBSERVACION_PRECIO,
+        filas=({"insumo": "Cemento gris (ficticio)", "precio": "10,22", "moneda": "USD"},),
+    )
+    vacio = Borrador(fecha=FECHA)
+    assert aplicar(vacio, [observacion], ORIGEN, catalogo()) == vacio
+    con_filas = aplicar(vacio, _pendientes().propuestas, ORIGEN, catalogo())
+    assert aplicar(con_filas, [observacion], ORIGEN, catalogo()) == con_filas

@@ -1,8 +1,8 @@
 """La lista explícita de `MetaData` de cada destino (maestro §4.2; RF-96, RNF-20).
 
 `METADATAS_CASO` crece con `paquete` (S3) y `asistente` (S4); `METADATAS_INSTALACION` la llena
-S3-1 con `seguridad.modelo`. Toda `MetaData` con tablas del repositorio está en una de las
-dos: lo comprueba `tests/integration/test_migraciones.py`.
+S3-1 con `seguridad.modelo`. `METADATA_IA` está en las dos (capacidad B). Toda `MetaData` con
+tablas del repositorio está en una de las dos: lo comprueba `tests/integration/test_migraciones.py`.
 """
 
 from __future__ import annotations
@@ -61,4 +61,7 @@ METADATAS_INSTALACION: tuple[MetaData, ...] = (
     METADATA_ELECCION,
     METADATA_INDICE_APROBACION,
     METADATA_MODULOS,
+    # Capacidad B (T2): la revisión de un libro no tiene caso y guarda aquí su registro, con el
+    # MISMO `METADATA_IA` del caso (revisión `ins_0020_ia`; especificación de B, §3.4).
+    METADATA_IA,
 )

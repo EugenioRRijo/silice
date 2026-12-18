@@ -18,9 +18,13 @@ correcto, y sí cuenta como «señalada» en el kappa, que es por partida; `con_
 partidas sembradas que recibieron SOLO avisos de otro tipo (las vio, pero no supo qué tenían); un
 aviso que no cae en ninguna partida del libro se informa aparte y no entra en ninguna cifra.
 
-**No llama a ninguna IA.** El único revisor de hoy es «palabras_clave», la línea base
-(`scripts/medicion_ia/linea_base_sentido.py`). El de IA se registra en `REVISORES` cuando se
-autorice el gasto (D3), con el mismo contrato (`scripts.medicion_ia.Revisor`).
+**No llama a ninguna IA.** «palabras_clave» es la línea base
+(`scripts/medicion_ia/linea_base_sentido.py`). «ia», el `RevisorIA` del producto (T10), está en
+`REVISORES` con el mismo contrato, pero se mide con `ejecutar_ia`: sobre la ronda COMPLETA de la
+corrida (`scripts/medicion_ia/sentido_ia.py`, que reproduce las grabaciones sin red ni costo),
+con sus k corridas, la detección de cada una, su media (pass@1), la estabilidad pass^k (los
+sembrados señalados en LAS k corridas, protocolo §4.5), el costo por libro (RF-242) y el
+manifiesto de la corrida (`manifiesto_de_b`, protocolo §4.6).
 
 Es un banco de DESARROLLO: su cifra es una COTA OPTIMISTA, no la de la tesis (protocolo §4.3).
 Solo los errores de entrada (banco, destino o revisor) devuelven el código 2.
@@ -35,6 +39,7 @@ import json
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -42,6 +47,7 @@ if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
 from asistente.experimento.metricas import wilson  # noqa: E402
+from asistente.sentido.servicio import CostoDelLibro  # noqa: E402
 from scripts.medicion_ia import (  # noqa: E402
     TIPOS_SENTIDO,
     Aviso,
@@ -53,8 +59,13 @@ from scripts.medicion_ia import (  # noqa: E402
     destino_seguro,
     huella_lf,
 )
-from scripts.medicion_ia.banco_sentido import BancoInvalido, cargar_banco  # noqa: E402
+from scripts.medicion_ia.banco_sentido import (  # noqa: E402
+    BancoCargado,
+    BancoInvalido,
+    cargar_banco,
+)
 from scripts.medicion_ia.linea_base_sentido import RevisorPorPalabrasClave  # noqa: E402
+from scripts.medicion_ia.sentido_ia import RondaDeSentido  # noqa: E402
 from scripts.medir_auditoria_libro import (  # noqa: E402
     decimal_coma,
     intervalo_wilson,
@@ -66,9 +77,34 @@ from scripts.medir_partidas import (  # noqa: E402
     kappa_por_partida,
 )
 
+
+class RevisorConGrabaciones(RuntimeError):  # noqa: N818 (nombre de dominio)
+    """El revisor «ia» se mide con las grabaciones de la corrida (`ejecutar_ia`)."""
+
+
+class ManifiestoQueNoCuadra(ValueError):  # noqa: N818 (nombre de dominio)
+    """El manifiesto de la corrida da otra huella que el banco medido para una misma clave."""
+
+
+class MedicionIncompleta(RuntimeError):  # noqa: N818 (nombre de dominio)
+    """La ronda todavía tiene peticiones por enviar: medir ahora daría una cifra parcial."""
+
+
+def _ia_con_grabaciones() -> Revisor:
+    raise RevisorConGrabaciones(
+        "El revisor «ia» se mide con las grabaciones de la corrida: arme la ronda con "
+        "`ronda_de_sentido` (scripts/medicion_ia/sentido_ia.py) y, completa, mídala con "
+        "`ejecutar_ia`. Así no se llama a ninguna IA al medir."
+    )
+
+
 #: Los revisores que se pueden medir, por nombre: cada uno cumple `Revisor`. Ninguno llama a un
-#: modelo de lenguaje; el de IA de la capacidad B se registra aquí cuando se autorice (D3).
-REVISORES: dict[str, Callable[[], Revisor]] = {"palabras_clave": RevisorPorPalabrasClave}
+#: modelo de lenguaje al medir: «ia» (el `RevisorIA` de la capacidad B, T10) reproduce las
+#: grabaciones de la corrida y por eso se mide con `ejecutar_ia`.
+REVISORES: dict[str, Callable[[], Revisor]] = {
+    "palabras_clave": RevisorPorPalabrasClave,
+    "ia": _ia_con_grabaciones,
+}
 
 _LINEA_BASE = RAIZ / "scripts" / "medicion_ia" / "linea_base_sentido.py"
 
@@ -120,6 +156,35 @@ def _emparejados(
     return dados, fuera
 
 
+def _todos_emparejados(
+    libros: Mapping[str, Sequence[PartidaVista]],
+    clave: Sequence[ErrorSembrado],
+    avisos: Mapping[str, Sequence[Aviso]],
+) -> tuple[set[tuple[str, int, str]], int]:
+    """Los avisos de todos los libros emparejados (`_emparejados`) y los que caen fuera."""
+    dados: set[tuple[str, int, str]] = set()
+    fuera = 0
+    for libro, partidas in libros.items():
+        del_libro, f = _emparejados(libro, {p.fila for p in partidas}, clave, avisos.get(libro, ()))
+        dados |= del_libro
+        fuera += f
+    return dados, fuera
+
+
+def estabilidad(
+    libros: Mapping[str, Sequence[PartidaVista]],
+    clave: Sequence[ErrorSembrado],
+    por_corrida: Sequence[Mapping[str, Sequence[Aviso]]],
+) -> tuple[int, int]:
+    """Pass^k (protocolo §4.5): (los errores sembrados señalados en LAS k corridas, los errores
+    sembrados), con el emparejamiento de `medir`."""
+    sembrados = {(e.libro, e.fila, e.tipo) for e in clave}
+    estables = set(sembrados)
+    for avisos in por_corrida:
+        estables &= _todos_emparejados(libros, clave, avisos)[0]
+    return len(estables), len(sembrados)
+
+
 def medir(
     libros: Mapping[str, Sequence[PartidaVista]],
     clave: Sequence[ErrorSembrado],
@@ -127,12 +192,7 @@ def medir(
 ) -> Medicion:
     """Empareja los avisos de cada libro con la clave y mide (ver el docstring del módulo)."""
     sembrados = {(e.libro, e.fila, e.tipo) for e in clave}
-    dados: set[tuple[str, int, str]] = set()
-    fuera = 0
-    for libro, partidas in libros.items():
-        del_libro, f = _emparejados(libro, {p.fila for p in partidas}, clave, avisos.get(libro, ()))
-        dados |= del_libro
-        fuera += f
+    dados, fuera = _todos_emparejados(libros, clave, avisos)
     con_aviso = {(lib, fila) for lib, fila, _ in dados}
     todas = [(lib, p.fila) for lib, partidas in libros.items() for p in partidas]
     con_error = {(e.libro, e.fila) for e in clave}
@@ -178,24 +238,39 @@ def _proporcion(aciertos: int, total: int) -> dict[str, object]:
     }
 
 
+def _manifiesto(cargado: BancoCargado) -> dict[str, object]:
+    return {
+        "semilla_banco": cargado.semilla,
+        "sha256_indice": huella_lf(cargado.ruta_indice),
+        "sha256_clave": huella_lf(cargado.ruta_clave),
+        "sha256_linea_base": huella_lf(_LINEA_BASE),
+        "sha256_metrica": huella_lf(Path(__file__)),
+    }
+
+
+def _banco(cargado: BancoCargado, m: Medicion) -> dict[str, object]:
+    return {
+        "libros": len(cargado.libros),
+        "partidas": m.partidas,
+        "errores": len(cargado.clave),
+        "partidas_con_error": m.con_error,
+    }
+
+
 def _carga(revisor: str, cargado, m: Medicion, avisos: Mapping[str, Sequence[Aviso]]) -> dict:
+    return {
+        "revisor": revisor,
+        "manifiesto": _manifiesto(cargado),
+        "banco": _banco(cargado, m),
+        **_cifras(m, avisos),
+    }
+
+
+def _cifras(m: Medicion, avisos: Mapping[str, Sequence[Aviso]]) -> dict[str, object]:
+    """La detección, los falsos avisos, el kappa y los avisos de UNA corrida."""
     k = m.kappa
     acuerdo = k.ambos_si + k.ambos_no
     return {
-        "revisor": revisor,
-        "manifiesto": {
-            "semilla_banco": cargado.semilla,
-            "sha256_indice": huella_lf(cargado.ruta_indice),
-            "sha256_clave": huella_lf(cargado.ruta_clave),
-            "sha256_linea_base": huella_lf(_LINEA_BASE),
-            "sha256_metrica": huella_lf(Path(__file__)),
-        },
-        "banco": {
-            "libros": len(cargado.libros),
-            "partidas": m.partidas,
-            "errores": len(cargado.clave),
-            "partidas_con_error": m.con_error,
-        },
         "deteccion": {
             "por_tipo": {t: _proporcion(*m.por_tipo[t]) for t in TIPOS_SENTIDO},
             "total": _proporcion(*m.total),
@@ -223,6 +298,102 @@ def _carga(revisor: str, cargado, m: Medicion, avisos: Mapping[str, Sequence[Avi
             for libro, dados in avisos.items()
         },
     }
+
+
+def _costo(costo: CostoDelLibro) -> dict[str, object]:
+    return {
+        "revisiones": costo.revisiones,
+        "turnos": costo.turnos,
+        "fichas_de_entrada": costo.entrada,
+        "fichas_de_salida": costo.salida,
+        "costo_usd": str(costo.costo),
+    }
+
+
+def _carga_ia(cargado: BancoCargado, ronda: RondaDeSentido, manifiesto: Mapping[str, object]):
+    repeticiones = sorted({r for _, r in ronda.revisiones})
+    por_corrida = [ronda.avisos(r) for r in repeticiones]
+    medidas = [medir(cargado.libros, cargado.clave, avisos) for avisos in por_corrida]
+    return {
+        "revisor": "ia",
+        "k": len(repeticiones),
+        "manifiesto": _sin_choques(_manifiesto(cargado), manifiesto),
+        "banco": _banco(cargado, medidas[0]),
+        "corridas": [
+            {"r": r, **_cifras(m, avisos)}
+            for r, m, avisos in zip(repeticiones, medidas, por_corrida, strict=True)
+        ],
+        "deteccion_media_pass_1": _proporcion(
+            sum(m.total[0] for m in medidas), sum(m.total[1] for m in medidas)
+        ),
+        "estabilidad_pass_k": _proporcion(*estabilidad(cargado.libros, cargado.clave, por_corrida)),
+        "costo_por_libro": {libro: _costo(c) for libro, c in sorted(ronda.costos.items())},
+    }
+
+
+def _sin_choques(
+    del_banco: Mapping[str, object], de_la_corrida: Mapping[str, object]
+) -> dict[str, object]:
+    """Los dos manifiestos juntos; `ManifiestoQueNoCuadra` si una clave de los dos trae otra huella
+    (revisión de seguridad de T10, G6: el de la corrida no pisa lo que se midió del banco)."""
+    choques = sorted(
+        clave
+        for clave in set(del_banco) & set(de_la_corrida)
+        if del_banco[clave] != de_la_corrida[clave]
+    )
+    if choques:
+        raise ManifiestoQueNoCuadra(
+            f"El manifiesto de la corrida no es el del banco medido: {', '.join(choques)}."
+        )
+    return {**del_banco, **de_la_corrida}
+
+
+def resumen_ia(carga: Mapping, *, destino: Path) -> str:
+    """Resumen de la medición de la IA en español con coma decimal, solo en caracteres cp1252."""
+    media, estable = carga["deteccion_media_pass_1"], carga["estabilidad_pass_k"]
+    costo = sum(Decimal(c["costo_usd"]) for c in carga["costo_por_libro"].values())
+    lineas = [
+        f"Revisor «ia» sobre {carga['banco']['libros']} libros y {carga['banco']['errores']} "
+        f"errores sembrados, {carga['k']} corridas",
+        *(
+            f"- corrida {c['r']}: detección {c['deteccion']['total']['aciertos']} de "
+            f"{c['deteccion']['total']['total']} ({c['deteccion']['total']['porcentaje']}); "
+            f"falsos avisos {c['falsos_avisos']['falsos']}"
+            for c in carga["corridas"]
+        ),
+        f"Detección media (pass@1): {media['aciertos']} de {media['total']} "
+        f"({media['porcentaje']})",
+        f"Estabilidad (pass^k): {estable['aciertos']} de {estable['total']} "
+        f"({estable['porcentaje']}); Wilson 95 %: "
+        f"{intervalo_wilson(estable['aciertos'], estable['total'])}",
+        f"Costo registrado: {str(costo).replace('.', ',')} USD",
+        f"Informe JSON: {destino}",
+    ]
+    return "\n".join(lineas)
+
+
+def ejecutar_ia(
+    banco: Path,
+    salida: Path,
+    *,
+    ronda: RondaDeSentido,
+    manifiesto: Mapping[str, object],
+    raiz_repo: Path = RAIZ,
+) -> tuple[Path, str]:
+    """Mide la IA sobre la `ronda` COMPLETA de la corrida (las k repeticiones ya grabadas) y escribe
+    el JSON. No abre ninguna red ni cuesta nada. `manifiesto` es el de la corrida
+    (`manifiesto_de_b`). Una ronda con peticiones por enviar es `MedicionIncompleta`."""
+    if not ronda.completa:
+        raise MedicionIncompleta(
+            f"Faltan {len(ronda.peticiones)} peticiones por enviar: corra la ronda siguiente "
+            "antes de medir."
+        )
+    cargado = cargar_banco(Path(banco))
+    destino = destino_seguro(Path(salida) / "medicion_sentido_ia.json", Path(raiz_repo))
+    carga = _carga_ia(cargado, ronda, manifiesto)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text(json.dumps(carga, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return destino, resumen_ia(carga, destino=destino)
 
 
 def resumen_pantalla(carga: Mapping, *, destino: Path) -> str:
@@ -299,7 +470,7 @@ def main(argv: list[str] | None = None) -> int:
             revisor=args.revisor,
             raiz_repo=Path(args.raiz_repo),
         )
-    except (BancoInvalido, DestinoInvalido, RevisorDesconocido) as error:
+    except (BancoInvalido, DestinoInvalido, RevisorDesconocido, RevisorConGrabaciones) as error:
         print(error)  # errores de entrada; un defecto del programa sale con su traza
         return 2
     print(texto)

@@ -1,0 +1,66 @@
+"""El `Documento` de lo que subió la persona (capacidad A, §3.6 L-IMG y §3.11; diferidos de T6 y T7,
+construidos en T9).
+
+`documento_de_archivo` decide el tipo REAL del archivo por sus bytes iniciales, no por su nombre ni
+por el tipo que declara el navegador (que vienen de fuera y se pueden falsear): PDF (`%PDF-`), PNG
+(su firma de 8 bytes) o JPEG (`FF D8 FF`). Cualquier otro es `ArchivoNoAdmitido` (422).
+
+Un archivo de más de 10 MB no se abre: va tal cual y el servicio lo niega por su tamaño
+(`documento_grande`), así que el tope vive en un solo sitio (`TopesDeLectura.bytes`). Un PDF se abre
+con las defensas del lector de PDF de la empresa (`adapters.hoja_empresa.pdf.capa_de_texto`: la
+cabecera, `/Encrypt`, `/JavaScript` y el número de páginas antes de leer ninguna) y su capa de texto
+se extrae EN EL EQUIPO: entonces el texto fuente que se valida es el extraído, no el del modelo
+(§3.6). Si no tiene capa de texto (un escaneo), viaja como adjunto, igual que una imagen (L-IMG).
+Con más de 5 páginas no se lee ninguna y el servicio lo niega (`demasiadas_paginas`). Un PDF
+dañado, cifrado o con JavaScript es `ArchivoNoAdmitido` con un mensaje fijo, sin el texto técnico
+de pdfminer.
+"""
+
+from __future__ import annotations
+
+from typing import Final
+
+from adapters.hoja_empresa.guardia import ArchivoRechazado
+from adapters.hoja_empresa.pdf import capa_de_texto
+from asistente.cotizaciones.servicio import TOPES, Documento, Formato, TopesDeLectura
+
+__all__ = ["MENSAJE_FORMATO", "MENSAJE_PDF", "ArchivoNoAdmitido", "documento_de_archivo"]
+
+MENSAJE_FORMATO: Final = (
+    "El archivo no es un PDF, PNG ni JPEG; pegue el texto de la cotización o tecléela."
+)
+MENSAJE_PDF: Final = (
+    "El PDF no se pudo leer: está dañado, protegido o es demasiado largo. Pegue el texto de la "
+    "cotización o tecléela."
+)
+#: Las firmas de los formatos admitidos (§3.2), al principio del archivo.
+_FIRMAS: Final = (
+    (b"%PDF-", Formato.PDF),
+    (b"\x89PNG\r\n\x1a\n", Formato.PNG),
+    (b"\xff\xd8\xff", Formato.JPEG),
+)
+
+
+class ArchivoNoAdmitido(ValueError):  # noqa: N818 (identificadores en español, NORMAS.md §3)
+    """El archivo no es de un formato admitido o el PDF no se puede leer (422); el mensaje es el
+    que ve la persona."""
+
+
+def _formato(datos: bytes) -> Formato:
+    for firma, formato in _FIRMAS:
+        if datos.startswith(firma):
+            return formato
+    raise ArchivoNoAdmitido(MENSAJE_FORMATO)
+
+
+def documento_de_archivo(datos: bytes, topes: TopesDeLectura = TOPES) -> Documento:
+    """El `Documento` de un archivo subido (ver el módulo)."""
+    formato = _formato(datos)
+    if formato is not Formato.PDF or len(datos) > topes.bytes:
+        return Documento(formato, datos)
+    try:
+        texto, paginas = capa_de_texto(datos, "cotización", paginas_maximas=topes.paginas)
+    except ArchivoRechazado:
+        raise ArchivoNoAdmitido(MENSAJE_PDF) from None
+    propio = texto if texto is not None and texto.strip() else None
+    return Documento(Formato.PDF, datos, propio, paginas)

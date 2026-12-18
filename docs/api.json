@@ -1792,6 +1792,264 @@
         }
       }
     },
+    "/v1/libros/sentido/disponible": {
+      "get": {
+        "tags": [
+          "libros"
+        ],
+        "summary": "Disponible",
+        "description": "Si se puede revisar el sentido; si no, por qué, en palabras de la persona.",
+        "operationId": "disponible_v1_libros_sentido_disponible_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentidoDisponible"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/libros/sentido/vista-previa": {
+      "post": {
+        "tags": [
+          "libros"
+        ],
+        "summary": "Previa",
+        "description": "Exactamente lo que se enviaría y su costo estimado; no envía nada.",
+        "operationId": "previa_v1_libros_sentido_vista_previa_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_previa_v1_libros_sentido_vista_previa_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VistaPreviaDeSentido"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No hay revisión de sentido disponible (el motivo)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "El cuerpo pasa de 20 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "El archivo no es un .xlsx",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Se alcanzó el tope mensual",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentidoNoDisponible"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/libros/sentido": {
+      "post": {
+        "tags": [
+          "libros"
+        ],
+        "summary": "Revisar",
+        "description": "Revisa el sentido del libro y deja cada aviso válido como propuesta pendiente.",
+        "operationId": "revisar_v1_libros_sentido_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_revisar_v1_libros_sentido_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionDeSentido"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No hay revisión de sentido disponible (el motivo)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "El cuerpo pasa de 20 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "El archivo no es un .xlsx",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Se alcanzó el tope mensual",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentidoNoDisponible"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/libros/sentido/{sesion}/avisos/{aviso}/decision": {
+      "post": {
+        "tags": [
+          "libros"
+        ],
+        "summary": "Decidir",
+        "description": "«Es un error» (`aceptada`) o «No lo es» (`rechazada`), una sola vez; queda quién y cuándo.",
+        "operationId": "decidir_v1_libros_sentido__sesion__avisos__aviso__decision_post",
+        "parameters": [
+          {
+            "name": "sesion",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Sesion"
+            }
+          },
+          {
+            "name": "aviso",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "title": "Aviso"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionDeSentido"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionDeSentidoRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El aviso no existe"
+          },
+          "409": {
+            "description": "Ya decidido"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/simulador": {
       "post": {
         "tags": [
@@ -2116,7 +2374,7 @@
           "sesion"
         ],
         "summary": "Cambiar Contrasena",
-        "description": "Cambia la contraseña propia: cierra todas las fichas de la cuenta y deja la cookie de una\nnueva, ya sin restricción (el cambio obligatorio de la temporal, o uno voluntario).",
+        "description": "Cambia la contraseña propia: cierra todas las fichas de la cuenta y deja la cookie de una\nnueva, ya sin restricción (el cambio obligatorio de la temporal, o uno voluntario). La actual\nerrada cuenta como un fallo de acceso, igual que al entrar: 429 si el equipo debe esperar\n(antes de verificar), 403 y, al quinto fallo de la cuenta, 423 (lote 16, A4).",
         "operationId": "cambiar_contrasena_v1_sesion_contrasena_post",
         "requestBody": {
           "content": {
@@ -2161,6 +2419,26 @@
           },
           "422": {
             "description": "La política la rechaza, o cuerpo inválido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Cuenta bloqueada por intentos fallidos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detalle"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Fallos del equipo: reintentar tras `Retry-After`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12920,7 +13198,7 @@
           "mercado"
         ],
         "summary": "Registrar",
-        "description": "Anota un precio visto en el mercado (en la moneda de la carpeta).",
+        "description": "Anota un precio visto en el mercado, en Bs o en USD (sin moneda, la de la carpeta).",
         "operationId": "registrar_v1_mercado_observaciones_post",
         "requestBody": {
           "content": {
@@ -13096,6 +13374,261 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cotizaciones/lectura/disponible": {
+      "get": {
+        "tags": [
+          "cotizaciones"
+        ],
+        "summary": "Disponible",
+        "description": "Si se puede leer con IA, quién lee y a dónde va el documento; si no, por qué.",
+        "operationId": "disponible_v1_cotizaciones_lectura_disponible_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CotizacionDisponible"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cotizaciones/lecturas": {
+      "post": {
+        "tags": [
+          "cotizaciones"
+        ],
+        "summary": "Leer",
+        "description": "Lee la cotización en UN turno y deja sus líneas válidas como propuestas pendientes.",
+        "operationId": "leer_v1_cotizaciones_lecturas_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_leer_v1_cotizaciones_lecturas_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LecturaRespuesta"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "La lectura con IA no está disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LecturaNoDisponible"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cotizaciones/lecturas/{sesion_id}": {
+      "get": {
+        "tags": [
+          "cotizaciones"
+        ],
+        "summary": "Lectura",
+        "description": "La lectura tal como quedó en el registro, con los estados de sus propuestas al día.",
+        "operationId": "lectura_v1_cotizaciones_lecturas__sesion_id__get",
+        "parameters": [
+          {
+            "name": "sesion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Sesion Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LecturaRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La lectura no existe"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cotizaciones/lecturas/{sesion_id}/propuestas/{propuesta_id}/aceptar": {
+      "post": {
+        "tags": [
+          "cotizaciones"
+        ],
+        "summary": "Aceptar",
+        "description": "Registra la observación con el insumo elegido y lo decidido; la propuesta queda `aceptada`\no `editada` (en una sola transacción, §3.8).",
+        "operationId": "aceptar_v1_cotizaciones_lecturas__sesion_id__propuestas__propuesta_id__aceptar_post",
+        "parameters": [
+          {
+            "name": "sesion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Sesion Id"
+            }
+          },
+          {
+            "name": "propuesta_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "title": "Propuesta Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AceptarPropuesta"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropuestaAceptada"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La lectura, la propuesta o el insumo no existen"
+          },
+          "409": {
+            "description": "La propuesta ya está decidida"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cotizaciones/lecturas/{sesion_id}/propuestas/{propuesta_id}/rechazar": {
+      "post": {
+        "tags": [
+          "cotizaciones"
+        ],
+        "summary": "Rechazar",
+        "description": "Marca la propuesta `rechazada`; no escribe en el estudio de mercado.",
+        "operationId": "rechazar_v1_cotizaciones_lecturas__sesion_id__propuestas__propuesta_id__rechazar_post",
+        "parameters": [
+          {
+            "name": "sesion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Sesion Id"
+            }
+          },
+          {
+            "name": "propuesta_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "title": "Propuesta Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropuestaRechazada"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La lectura, la propuesta o el insumo no existen"
+          },
+          "409": {
+            "description": "La propuesta ya está decidida"
           },
           "422": {
             "description": "Validation Error",
@@ -13636,6 +14169,55 @@
           "eventos"
         ],
         "title": "AccesosRespuesta"
+      },
+      "AceptarPropuesta": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Codigo"
+          },
+          "precio": {
+            "type": "string",
+            "maxLength": 60,
+            "title": "Precio"
+          },
+          "moneda": {
+            "type": "string",
+            "enum": [
+              "Bs",
+              "USD"
+            ],
+            "title": "Moneda"
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date",
+            "title": "Fecha"
+          },
+          "nota": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota",
+            "description": "Sin ella, la nota de la cotización"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "precio",
+          "moneda",
+          "fecha"
+        ],
+        "title": "AceptarPropuesta"
       },
       "AcercaRespuesta": {
         "properties": {
@@ -15512,6 +16094,77 @@
         "title": "AvisoAtipicos",
         "description": "Un aviso de la busqueda, con el nivel de la pagina clasica (`info` o `success`)."
       },
+      "AvisoDeSentido": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "codigo": {
+            "type": "string",
+            "title": "Codigo",
+            "description": "S1 a S4"
+          },
+          "tipo": {
+            "type": "string",
+            "title": "Tipo"
+          },
+          "tipo_texto": {
+            "type": "string",
+            "title": "Tipo Texto"
+          },
+          "fila": {
+            "type": "integer",
+            "title": "Fila"
+          },
+          "hoja": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hoja",
+            "description": "La hoja de la fila (la del presupuesto)"
+          },
+          "evidencia": {
+            "type": "string",
+            "title": "Evidencia",
+            "description": "Texto de la IA, no del libro"
+          },
+          "celdas": {
+            "items": {
+              "$ref": "#/components/schemas/CeldaCitadaDeSentido"
+            },
+            "type": "array",
+            "title": "Celdas"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "pendiente",
+              "aceptada",
+              "rechazada"
+            ],
+            "title": "Estado"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "codigo",
+          "tipo",
+          "tipo_texto",
+          "fila",
+          "hoja",
+          "evidencia",
+          "celdas",
+          "estado"
+        ],
+        "title": "AvisoDeSentido"
+      },
       "AvisoFcas": {
         "properties": {
           "id": {
@@ -16302,6 +16955,37 @@
         ],
         "title": "Body_leer_v1_admin_empresas_registradas_leer_post"
       },
+      "Body_leer_v1_cotizaciones_lecturas_post": {
+        "properties": {
+          "texto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texto",
+            "description": "El texto pegado de la cotización"
+          },
+          "archivo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archivo",
+            "description": "PDF, PNG o JPEG"
+          }
+        },
+        "type": "object",
+        "title": "Body_leer_v1_cotizaciones_lecturas_post"
+      },
       "Body_leer_v1_indices_leer_post": {
         "properties": {
           "tipo": {
@@ -16509,6 +17193,21 @@
         ],
         "title": "Body_poner_perfil_de_libro_v1_admin_empresa_perfiles_libros_post"
       },
+      "Body_previa_v1_libros_sentido_vista_previa_post": {
+        "properties": {
+          "libro": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "Libro",
+            "description": "Libro de la empresa (.xlsx sin macros)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "libro"
+        ],
+        "title": "Body_previa_v1_libros_sentido_vista_previa_post"
+      },
       "Body_registrar_v1_admin_empresas_registradas_post": {
         "properties": {
           "archivo": {
@@ -16674,6 +17373,21 @@
           "pdf"
         ],
         "title": "Body_revisar_pdf_v1_libros_pdf_post"
+      },
+      "Body_revisar_v1_libros_sentido_post": {
+        "properties": {
+          "libro": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "Libro",
+            "description": "Libro de la empresa (.xlsx sin macros)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "libro"
+        ],
+        "title": "Body_revisar_v1_libros_sentido_post"
       },
       "Body_revocar_v1_admin_empresas_registradas__empresa_id__revocar_post": {
         "properties": {
@@ -17938,6 +18652,20 @@
         ],
         "title": "CasosRespuesta"
       },
+      "CategoriaSinLectura": {
+        "type": "string",
+        "enum": [
+          "apagado",
+          "no_autorizado",
+          "sin_conexion",
+          "tope_mensual",
+          "clave_invalida",
+          "otro",
+          "tope_de_tiempo"
+        ],
+        "title": "CategoriaSinLectura",
+        "description": "Por qué no hay lectura con IA: la `categoria` del 503 (ver el módulo)."
+      },
       "CausaRaizRespuesta": {
         "properties": {
           "codigo": {
@@ -18048,6 +18776,26 @@
           "causa"
         ],
         "title": "CausaSugeridaRespuesta"
+      },
+      "CeldaCitadaDeSentido": {
+        "properties": {
+          "ref": {
+            "type": "string",
+            "title": "Ref",
+            "description": "HOJA!REF"
+          },
+          "contenido": {
+            "type": "string",
+            "title": "Contenido",
+            "description": "El texto de la celda que vio el modelo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ref",
+          "contenido"
+        ],
+        "title": "CeldaCitadaDeSentido"
       },
       "CeldaVisualRespuesta": {
         "properties": {
@@ -18252,6 +19000,43 @@
         ],
         "title": "CircuitosDelPlano",
         "description": "P4: id del circuito supuesto -> [fase, neutro, tierra, puntos maximos] (texto)."
+      },
+      "CitaLeida": {
+        "properties": {
+          "fragmento": {
+            "type": "string",
+            "title": "Fragmento"
+          },
+          "fragmento_moneda": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fragmento Moneda"
+          },
+          "fragmento_tasa": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fragmento Tasa"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fragmento",
+          "fragmento_moneda",
+          "fragmento_tasa"
+        ],
+        "title": "CitaLeida"
       },
       "ClausulaTextos": {
         "properties": {
@@ -19513,6 +20298,104 @@
         "title": "CostosRespuesta",
         "description": "Los costos incurridos anotados, en el orden en que se anotaron (prueba en vivo\n2026-11-18). Anularlos necesita expediente de `core/` (`aplicacion/control_costos.py`)."
       },
+      "CotizacionDisponible": {
+        "properties": {
+          "disponible": {
+            "type": "boolean",
+            "title": "Disponible"
+          },
+          "categoria": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CategoriaSinLectura"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Por qué no se puede leer con IA"
+          },
+          "motivo": {
+            "type": "string",
+            "title": "Motivo",
+            "description": "Lo que se le dice a la persona; vacío si está disponible"
+          },
+          "proveedor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proveedor"
+          },
+          "modelo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modelo"
+          },
+          "envia_fuera_del_equipo": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Envia Fuera Del Equipo"
+          },
+          "destino": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destino",
+            "description": "«este equipo» o el servicio al que va el documento"
+          },
+          "formatos": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "texto",
+                "pdf",
+                "png",
+                "jpeg"
+              ]
+            },
+            "type": "array",
+            "title": "Formatos"
+          },
+          "topes": {
+            "$ref": "#/components/schemas/TopesDeLectura"
+          }
+        },
+        "type": "object",
+        "required": [
+          "disponible",
+          "categoria",
+          "motivo",
+          "proveedor",
+          "modelo",
+          "envia_fuera_del_equipo",
+          "destino",
+          "formatos",
+          "topes"
+        ],
+        "title": "CotizacionDisponible"
+      },
       "CotizarVersion": {
         "properties": {
           "proyecto": {
@@ -19724,6 +20607,45 @@
           "titulo"
         ],
         "title": "CurvasRespuesta"
+      },
+      "DecisionDeSentido": {
+        "properties": {
+          "estado": {
+            "type": "string",
+            "enum": [
+              "aceptada",
+              "rechazada"
+            ],
+            "title": "Estado"
+          }
+        },
+        "type": "object",
+        "required": [
+          "estado"
+        ],
+        "title": "DecisionDeSentido"
+      },
+      "DecisionDeSentidoRespuesta": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "aceptada",
+              "rechazada"
+            ],
+            "title": "Estado"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "estado"
+        ],
+        "title": "DecisionDeSentidoRespuesta"
       },
       "DeclararLineaBase": {
         "properties": {
@@ -21838,6 +22760,26 @@
         ],
         "title": "EstadoFilaRespuesta"
       },
+      "EstadoLectura": {
+        "type": "string",
+        "enum": [
+          "completa",
+          "incompleta",
+          "fallida",
+          "en_curso"
+        ],
+        "title": "EstadoLectura"
+      },
+      "EstadoPropuesta": {
+        "type": "string",
+        "enum": [
+          "pendiente",
+          "aceptada",
+          "editada",
+          "rechazada"
+        ],
+        "title": "EstadoPropuesta"
+      },
       "EstadoRespuesta": {
         "properties": {
           "bases": {
@@ -23566,6 +24508,24 @@
         "title": "HojasDelLibroRespuesta",
         "description": "Los nombres de las hojas de un libro, en su orden."
       },
+      "IlegibleLeido": {
+        "properties": {
+          "fragmento": {
+            "type": "string",
+            "title": "Fragmento"
+          },
+          "motivo": {
+            "type": "string",
+            "title": "Motivo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fragmento",
+          "motivo"
+        ],
+        "title": "IlegibleLeido"
+      },
       "ImportacionDeObraRespuesta": {
         "properties": {
           "tipo": {
@@ -24388,6 +25348,107 @@
         ],
         "title": "Juego"
       },
+      "LecturaNoDisponible": {
+        "properties": {
+          "detalle": {
+            "type": "string",
+            "title": "Detalle"
+          },
+          "categoria": {
+            "$ref": "#/components/schemas/CategoriaSinLectura"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detalle",
+          "categoria"
+        ],
+        "title": "LecturaNoDisponible"
+      },
+      "LecturaRespuesta": {
+        "properties": {
+          "sesion_id": {
+            "type": "integer",
+            "title": "Sesion Id"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoLectura"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo",
+            "description": "El motivo de fin de la sesión (§3.3)"
+          },
+          "mensaje": {
+            "type": "string",
+            "title": "Mensaje"
+          },
+          "propuestas": {
+            "items": {
+              "$ref": "#/components/schemas/PropuestaLeida"
+            },
+            "type": "array",
+            "title": "Propuestas"
+          },
+          "rechazos": {
+            "items": {
+              "$ref": "#/components/schemas/LineaRechazadaLeida"
+            },
+            "type": "array",
+            "title": "Rechazos",
+            "description": "Las líneas que rechazó el validador"
+          },
+          "ilegibles": {
+            "items": {
+              "$ref": "#/components/schemas/IlegibleLeido"
+            },
+            "type": "array",
+            "title": "Ilegibles"
+          },
+          "rechazo_de_la_lectura": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RechazoDeLaLectura"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Si la respuesta entera no cumplió el esquema"
+          },
+          "segundos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segundos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sesion_id",
+          "estado",
+          "motivo",
+          "mensaje",
+          "propuestas",
+          "rechazos",
+          "ilegibles",
+          "rechazo_de_la_lectura",
+          "segundos"
+        ],
+        "title": "LecturaRespuesta"
+      },
       "LibroApuPorHojaRespuesta": {
         "properties": {
           "libro": {
@@ -24891,6 +25952,62 @@
           "precio"
         ],
         "title": "LineaMaterialRespuesta"
+      },
+      "LineaRechazadaLeida": {
+        "properties": {
+          "insumo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Insumo",
+            "description": "Lo que leyó el modelo, si llegó como texto"
+          },
+          "precio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precio",
+            "description": "Tal como lo escribió el modelo, si llegó como texto"
+          },
+          "fragmento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fragmento"
+          },
+          "causa": {
+            "type": "string",
+            "title": "Causa"
+          },
+          "motivo": {
+            "type": "string",
+            "title": "Motivo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "insumo",
+          "precio",
+          "fragmento",
+          "causa",
+          "motivo"
+        ],
+        "title": "LineaRechazadaLeida"
       },
       "ListaCreadaRespuesta": {
         "properties": {
@@ -26628,6 +27745,22 @@
             "type": "string",
             "maxLength": 60,
             "title": "Precio"
+          },
+          "moneda": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Bs",
+                  "USD"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moneda",
+            "description": "La moneda del precio (RF-230); sin ella, la de la carpeta de trabajo"
           },
           "nota": {
             "type": "string",
@@ -28850,6 +29983,191 @@
         ],
         "title": "ProducidoRespuesta"
       },
+      "PropuestaAceptada": {
+        "properties": {
+          "observacion_id": {
+            "type": "integer",
+            "title": "Observacion Id"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "aceptada",
+              "editada"
+            ],
+            "title": "Estado"
+          },
+          "aviso_de_tasa": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso De Tasa"
+          }
+        },
+        "type": "object",
+        "required": [
+          "observacion_id",
+          "estado",
+          "aviso_de_tasa"
+        ],
+        "title": "PropuestaAceptada"
+      },
+      "PropuestaLeida": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoPropuesta"
+          },
+          "insumo": {
+            "type": "string",
+            "title": "Insumo"
+          },
+          "unidad": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unidad"
+          },
+          "precio": {
+            "type": "string",
+            "title": "Precio",
+            "description": "Decimal con punto, el leído de la cotización"
+          },
+          "moneda": {
+            "type": "string",
+            "enum": [
+              "Bs",
+              "USD"
+            ],
+            "title": "Moneda"
+          },
+          "tasa_declarada": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tasa Declarada",
+            "description": "Bs por USD, decimal con punto; solo un dato"
+          },
+          "fecha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha"
+          },
+          "validez_dias": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validez Dias"
+          },
+          "proveedor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proveedor"
+          },
+          "iva_incluido": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iva Incluido"
+          },
+          "flete_aparte": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flete Aparte"
+          },
+          "condiciones": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Condiciones"
+          },
+          "cita": {
+            "$ref": "#/components/schemas/CitaLeida"
+          },
+          "aviso_de_tasa": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso De Tasa",
+            "description": "Si la tasa declarada no es la del BCV de esa fecha (RF-228); nunca bloquea"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "estado",
+          "insumo",
+          "unidad",
+          "precio",
+          "moneda",
+          "tasa_declarada",
+          "fecha",
+          "validez_dias",
+          "proveedor",
+          "iva_incluido",
+          "flete_aparte",
+          "condiciones",
+          "cita",
+          "aviso_de_tasa"
+        ],
+        "title": "PropuestaLeida"
+      },
       "PropuestaPartidaRespuesta": {
         "properties": {
           "codigo": {
@@ -28873,6 +30191,20 @@
         ],
         "title": "PropuestaPartidaRespuesta",
         "description": "Una partida del catálogo parecida a la de un ítem pendiente (UC‑03, RF‑15).\n\nEl puntaje es una similitud adimensional del coseno, no un monto: viaja como número\n(`ml/normalization/normalizador.py`, la excepción declarada a la regla `Decimal`)."
+      },
+      "PropuestaRechazada": {
+        "properties": {
+          "estado": {
+            "type": "string",
+            "const": "rechazada",
+            "title": "Estado"
+          }
+        },
+        "type": "object",
+        "required": [
+          "estado"
+        ],
+        "title": "PropuestaRechazada"
       },
       "PropuestaRendimientoRespuesta": {
         "properties": {
@@ -29680,6 +31012,24 @@
           "vigente_desde"
         ],
         "title": "RecetaRespuesta"
+      },
+      "RechazoDeLaLectura": {
+        "properties": {
+          "causa": {
+            "type": "string",
+            "title": "Causa"
+          },
+          "motivo": {
+            "type": "string",
+            "title": "Motivo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "causa",
+          "motivo"
+        ],
+        "title": "RechazoDeLaLectura"
       },
       "RechazoRespuesta": {
         "properties": {
@@ -30780,6 +32130,52 @@
         ],
         "title": "RevaloracionRespuesta"
       },
+      "RevisionDeSentido": {
+        "properties": {
+          "sesion": {
+            "type": "integer",
+            "title": "Sesion"
+          },
+          "revisor": {
+            "type": "string",
+            "title": "Revisor"
+          },
+          "motivo_fin": {
+            "type": "string",
+            "title": "Motivo Fin"
+          },
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoDeSentido"
+            },
+            "type": "array",
+            "title": "Avisos"
+          },
+          "rechazados": {
+            "type": "integer",
+            "title": "Rechazados"
+          },
+          "repetidos": {
+            "type": "integer",
+            "title": "Repetidos"
+          },
+          "descartados": {
+            "type": "integer",
+            "title": "Descartados"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sesion",
+          "revisor",
+          "motivo_fin",
+          "avisos",
+          "rechazados",
+          "repetidos",
+          "descartados"
+        ],
+        "title": "RevisionDeSentido"
+      },
       "Rol": {
         "type": "string",
         "enum": [
@@ -30834,6 +32230,62 @@
           "motivo"
         ],
         "title": "SensibleEstado"
+      },
+      "SentidoDisponible": {
+        "properties": {
+          "disponible": {
+            "type": "boolean",
+            "title": "Disponible"
+          },
+          "motivo": {
+            "type": "string",
+            "title": "Motivo",
+            "description": "Lo que se le dice a la persona; vacío si está disponible"
+          },
+          "envia_fuera_del_equipo": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Envia Fuera Del Equipo"
+          },
+          "permiso_empresa": {
+            "type": "boolean",
+            "title": "Permiso Empresa",
+            "description": "Si la empresa dejó que la composición salga"
+          }
+        },
+        "type": "object",
+        "required": [
+          "disponible",
+          "motivo",
+          "envia_fuera_del_equipo",
+          "permiso_empresa"
+        ],
+        "title": "SentidoDisponible"
+      },
+      "SentidoNoDisponible": {
+        "properties": {
+          "detalle": {
+            "type": "string",
+            "title": "Detalle"
+          },
+          "categoria": {
+            "type": "string",
+            "const": "tope_mensual",
+            "title": "Categoria"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detalle",
+          "categoria"
+        ],
+        "title": "SentidoNoDisponible"
       },
       "SerieOrigen": {
         "properties": {
@@ -32062,6 +33514,34 @@
           "rotulo"
         ],
         "title": "TipoRespuesta"
+      },
+      "TopesDeLectura": {
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "title": "Bytes"
+          },
+          "paginas": {
+            "type": "integer",
+            "title": "Paginas"
+          },
+          "caracteres": {
+            "type": "integer",
+            "title": "Caracteres"
+          },
+          "lineas": {
+            "type": "integer",
+            "title": "Lineas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bytes",
+          "paginas",
+          "caracteres",
+          "lineas"
+        ],
+        "title": "TopesDeLectura"
       },
       "TotalDeCostos": {
         "properties": {
@@ -33337,6 +34817,43 @@
           "impuestos"
         ],
         "title": "VistaPresupuestoRespuesta"
+      },
+      "VistaPreviaDeSentido": {
+        "properties": {
+          "destino": {
+            "type": "string",
+            "title": "Destino",
+            "description": "«este equipo» o el servicio al que iría el texto"
+          },
+          "texto": {
+            "type": "string",
+            "title": "Texto",
+            "description": "Exactamente lo que se enviaría"
+          },
+          "partidas": {
+            "type": "integer",
+            "title": "Partidas"
+          },
+          "costo_estimado": {
+            "type": "string",
+            "title": "Costo Estimado",
+            "description": "La cota del costo del primer turno, decimal con punto"
+          },
+          "tope_revision": {
+            "type": "string",
+            "title": "Tope Revision",
+            "description": "Lo más que puede costar la revisión entera (el tope por revisión), con punto"
+          }
+        },
+        "type": "object",
+        "required": [
+          "destino",
+          "texto",
+          "partidas",
+          "costo_estimado",
+          "tope_revision"
+        ],
+        "title": "VistaPreviaDeSentido"
       },
       "VistaPreviaRespuesta": {
         "properties": {
