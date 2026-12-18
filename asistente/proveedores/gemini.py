@@ -716,7 +716,8 @@ class ClienteUnoPorUno:
 
     Su archivo (`archivo`, en la carpeta de la corrida; uno por clave de Google) solo crece, con
     `asistente/jsonl.py`. Cada trabajo deja `trabajo` al empezar; por petición, `enviando` ANTES de
-    llamar a Google y una `respuesta` o una `falla` al recibirla; y `fin` al terminar. Así:
+    llamar a Google y una `respuesta` (con el instante en que llegó, `recibida`) o una `falla` al
+    recibirla; y `fin` al terminar. Así:
     - el ritmo y el límite diario cuentan los `enviando`: una petición cortada en vuelo (Google
       pudo recibirla) cuenta, y al reanudar se avisa antes de reenviarla (H5);
     - con D2 = «No», solo sale una `PeticionDeCaso` con el cuerpo de la lectura de sus mensajes
@@ -903,7 +904,11 @@ class ClienteUnoPorUno:
             falla = str(error)[:_FALLA_MAXIMA] or "falla sin texto"
             self._anotar("falla", **base, fichas=fichas, error=falla)
             return True
-        self._anotar("respuesta", **base, fichas=fichas, respuesta=dict(respuesta))
+        # `recibida` (F10 del peldaño 3): la latencia de Google es `recibida - enviada`.
+        recibida = self._reloj()
+        self._anotar(
+            "respuesta", **base, fichas=fichas, recibida=recibida, respuesta=dict(respuesta)
+        )
         return True
 
     def estado(self, nombre: str) -> EstadoDeTrabajo:

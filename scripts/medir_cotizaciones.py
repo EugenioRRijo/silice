@@ -37,6 +37,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
+from asistente.cotizaciones.casos_construidos import MARCA_DE_EVALUACION  # noqa: E402
 from asistente.experimento.metricas import wilson  # noqa: E402
 from scripts.medicion_ia import (  # noqa: E402
     BancoInvalido,
@@ -73,9 +74,10 @@ class AdaptadorDeIANoDisponible(RuntimeError):  # noqa: N818 (nombre de dominio)
 
 def _ia_sin_adaptador() -> Extractor:
     raise AdaptadorDeIANoDisponible(
-        "La IA se mide con las grabaciones del adaptador real de Gemini (`peticion_gemini` y "
-        "`turno_de_respuesta`, de T12), que todavía no existe. Con grabaciones propias, use "
-        "`ejecutar_ia` con un `ExtractorIA` por repetición."
+        "La IA se mide con las grabaciones de la corrida oficial, que hace el adaptador de Gemini "
+        "de T12: corra «uv run python -m scripts.medicion_ia.peldano_3 medir --carpeta <carpeta "
+        "de la corrida>» (o, con grabaciones propias, `ejecutar_ia` con un `ExtractorIA` por "
+        "repetición)."
     )
 
 
@@ -218,6 +220,7 @@ def _carga(extractor: str, indice: dict, ruta_indice: Path, detalle: list[dict])
         "extractor": extractor,
         "manifiesto": {
             "semilla_banco": indice.get("semilla"),
+            "marca_del_banco": indice.get("banco"),
             "sha256_indice": huella_lf(ruta_indice),
             "sha256_linea_base": huella_lf(_LINEA_BASE),
             "sha256_metrica": huella_lf(Path(__file__)),
@@ -265,9 +268,17 @@ def resumen_pantalla(carga: Mapping, *, destino: Path) -> str:
                 f"- {campo}: {fila['aciertos']} de {fila['total']} ({fila['exactitud']}); "
                 f"Wilson 95 %: {intervalo_wilson(fila['aciertos'], fila['total'])}"
             )
-    lineas.append("Banco de desarrollo: es una referencia, no la cifra de la tesis.")
+    lineas.append(aviso_del_banco(carga["manifiesto"].get("marca_del_banco")))
     lineas.append(f"Informe JSON: {destino}")
     return "\n".join(lineas)
+
+
+def aviso_del_banco(marca: object) -> str:
+    """Lo que vale la cifra según el banco (F6 del peldaño 3): el de desarrollo es una referencia;
+    el de evaluación, el que se sella antes de la corrida."""
+    if marca == MARCA_DE_EVALUACION:
+        return "Banco de evaluación, sellado antes de la corrida."
+    return "Banco de desarrollo: es una referencia, no la cifra de la tesis."
 
 
 def ejecutar(
@@ -424,6 +435,7 @@ def _carga_ia(
         "k": len(motores),
         "manifiesto": {
             "semilla_banco": indice.get("semilla"),
+            "marca_del_banco": indice.get("banco"),
             "sha256_indice": huella_lf(ruta_indice),
             "sha256_linea_base": huella_lf(_LINEA_BASE),
             "sha256_metrica": huella_lf(Path(__file__)),
@@ -471,7 +483,7 @@ def resumen_ia(carga: Mapping, *, destino: Path) -> str:
     costo = str(gasto["costo_usd"]).replace(".", ",")
     segundos = f"{gasto['segundos']:.1f}".replace(".", ",")
     lineas.append(f"Costo registrado: {costo} USD; tiempo: {segundos} s")
-    lineas.append("Banco de desarrollo: es una referencia, no la cifra de la tesis.")
+    lineas.append(aviso_del_banco(carga["manifiesto"].get("marca_del_banco")))
     lineas.append(f"Informe JSON: {destino}")
     return "\n".join(lineas)
 

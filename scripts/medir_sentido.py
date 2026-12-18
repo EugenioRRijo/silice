@@ -46,6 +46,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
+from asistente.cotizaciones.casos_construidos import MARCA_DE_EVALUACION  # noqa: E402
 from asistente.experimento.metricas import wilson  # noqa: E402
 from asistente.sentido.servicio import CostoDelLibro  # noqa: E402
 from scripts.medicion_ia import (  # noqa: E402
@@ -92,9 +93,10 @@ class MedicionIncompleta(RuntimeError):  # noqa: N818 (nombre de dominio)
 
 def _ia_con_grabaciones() -> Revisor:
     raise RevisorConGrabaciones(
-        "El revisor «ia» se mide con las grabaciones de la corrida: arme la ronda con "
-        "`ronda_de_sentido` (scripts/medicion_ia/sentido_ia.py) y, completa, mídala con "
-        "`ejecutar_ia`. Así no se llama a ninguna IA al medir."
+        "El revisor «ia» se mide con las grabaciones de la corrida oficial: corra «uv run python "
+        "-m scripts.medicion_ia.peldano_3 medir --carpeta <carpeta de la corrida>» (o arme la "
+        "ronda con `ronda_de_sentido`, scripts/medicion_ia/sentido_ia.py, y, completa, mídala "
+        "con `ejecutar_ia`). Así no se llama a ninguna IA al medir."
     )
 
 
@@ -241,6 +243,7 @@ def _proporcion(aciertos: int, total: int) -> dict[str, object]:
 def _manifiesto(cargado: BancoCargado) -> dict[str, object]:
     return {
         "semilla_banco": cargado.semilla,
+        "marca_del_banco": cargado.marca,
         "sha256_indice": huella_lf(cargado.ruta_indice),
         "sha256_clave": huella_lf(cargado.ruta_clave),
         "sha256_linea_base": huella_lf(_LINEA_BASE),
@@ -422,11 +425,20 @@ def resumen_pantalla(carga: Mapping, *, destino: Path) -> str:
         f"Avisos fuera de toda partida: {falsos['fuera_de_partida']}",
         f"Kappa por partida contra la clave: {k['kappa'] or 'sin dato'} (prevalencia "
         f"{k['prevalencia']}, acuerdo bruto {k['acuerdo_bruto']})",
-        "Banco de DESARROLLO: su cifra es una COTA OPTIMISTA (el mismo autor escribió la siembra y "
-        "las palabras clave); la cifra de la tesis sale de la siembra a ciegas (protocolo §4.3).",
+        _aviso_del_banco(carga["manifiesto"].get("marca_del_banco")),
         f"Informe JSON: {destino}",
     ]
     return "\n".join(lineas)
+
+
+def _aviso_del_banco(marca: object) -> str:
+    """Lo que vale la cifra según el banco (F6 del peldaño 3)."""
+    if marca == MARCA_DE_EVALUACION:
+        return "Banco de evaluación, sellado antes de la corrida (la siembra a ciegas, §4.3)."
+    return (
+        "Banco de DESARROLLO: su cifra es una COTA OPTIMISTA (el mismo autor escribió la siembra y "
+        "las palabras clave); la cifra de la tesis sale de la siembra a ciegas (protocolo §4.3)."
+    )
 
 
 def ejecutar(

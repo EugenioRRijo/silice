@@ -13,7 +13,11 @@ del repositorio y `huella_de_caso` en las cotizaciones del banco, la misma huell
 - el validador: `asistente/cotizaciones/validacion.py` y `aplicacion/cifras.py`;
 - las grabaciones (`grabaciones.jsonl` de la carpeta de la corrida; nulo si todavía no hay);
 - `asistente/precios_ia.json`;
-- el nombre exacto del modelo, el nivel de razonamiento y la temperatura.
+- el nombre exacto del modelo, el nivel de razonamiento y la temperatura;
+- desde el peldaño 3 (F2), como en B: el esquema de la herramienta de lectura (lo que el modelo
+  recibe) y lo que arma el cuerpo que sale: el adaptador `asistente/proveedores/gemini.py`, la
+  guarda `asistente/cotizaciones/guarda_de_casos.py` y el servicio de lectura
+  `asistente/cotizaciones/servicio.py`.
 
 El `sha256` global es el de todo lo anterior en forma canónica (`huella_del_manifiesto`): si cambia
 cualquier cosa, cambia. Es el sello que `BancoSellado.abrir` recibe de fuera del banco (T12).
@@ -34,12 +38,13 @@ revisor `asistente/sentido/revisor.py` (G9).
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Final
 
 from asistente.cotizaciones.huella import huella_de_caso, huella_del_manifiesto
-from asistente.proveedores.base import a_json
+from asistente.cotizaciones.servicio import HERRAMIENTA_DE_LECTURA
+from asistente.proveedores.base import EsquemaHerramienta, a_json
 from asistente.sentido.revisor import HERRAMIENTAS as HERRAMIENTAS_DE_SENTIDO
 from asistente.sentido.revisor import INSTRUCCIONES as INSTRUCCIONES_DE_SENTIDO
 from scripts.medicion_ia import huella_lf, leer_json
@@ -49,6 +54,13 @@ __all__ = ["manifiesto_de_a", "manifiesto_de_b"]
 RAIZ: Final = Path(__file__).resolve().parents[2]
 _VALIDADOR: Final = ("asistente/cotizaciones/validacion.py", "aplicacion/cifras.py")
 _VALIDADOR_DE_B: Final = ("asistente/sentido/validacion.py", "aplicacion/cifras.py")
+#: Lo que arma y guarda el cuerpo que sale en A (F2 del peldaño 3): el adaptador, la guarda de D2 y
+#: el servicio de lectura, que arma el pedido.
+_ADAPTADOR_DE_A: Final = (
+    "asistente/proveedores/gemini.py",
+    "asistente/cotizaciones/guarda_de_casos.py",
+    "asistente/cotizaciones/servicio.py",
+)
 #: Lo que arma y guarda el cuerpo que sale (G9): el adaptador, la guarda de D2 y el revisor.
 _ADAPTADOR_DE_B: Final = (
     "asistente/proveedores/gemini.py",
@@ -61,6 +73,15 @@ def _de_la_lista(huellas: Mapping[str, str]) -> str:
     """La huella de una lista de archivos: sus líneas `nombre:huella`, ordenadas por nombre."""
     lista = "\n".join(f"{nombre}:{huella}" for nombre, huella in sorted(huellas.items()))
     return hashlib.sha256(lista.encode("utf-8")).hexdigest()
+
+
+def _de_las_herramientas(herramientas: Iterable[EsquemaHerramienta]) -> str:
+    """La huella de los esquemas que recibe el modelo como herramientas (G6)."""
+    esquemas = [
+        {"nombre": h.nombre, "descripcion": h.descripcion, "esquema": dict(h.esquema)}
+        for h in herramientas
+    ]
+    return hashlib.sha256(a_json(esquemas).encode("utf-8")).hexdigest()
 
 
 def manifiesto_de_a(
@@ -103,6 +124,8 @@ def manifiesto_de_a(
             huella_lf(grabaciones) if grabaciones is not None and grabaciones.is_file() else None
         ),
         "sha256_precios": huella_lf(raiz / "asistente/precios_ia.json"),
+        "sha256_herramientas": _de_las_herramientas((HERRAMIENTA_DE_LECTURA,)),
+        "sha256_adaptador": {ruta: huella_lf(raiz / ruta) for ruta in _ADAPTADOR_DE_A},
     }
     return _sellado(contenido)
 
@@ -154,14 +177,7 @@ def manifiesto_de_b(
             huella_lf(grabaciones) if grabaciones is not None and grabaciones.is_file() else None
         ),
         "sha256_precios": huella_lf(raiz / "asistente/precios_ia.json"),
-        "sha256_herramientas": hashlib.sha256(
-            a_json(
-                [
-                    {"nombre": h.nombre, "descripcion": h.descripcion, "esquema": dict(h.esquema)}
-                    for h in HERRAMIENTAS_DE_SENTIDO
-                ]
-            ).encode("utf-8")
-        ).hexdigest(),
+        "sha256_herramientas": _de_las_herramientas(HERRAMIENTAS_DE_SENTIDO),
         "sha256_adaptador": {ruta: huella_lf(raiz / ruta) for ruta in _ADAPTADOR_DE_B},
     }
     return _sellado(contenido)
