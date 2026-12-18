@@ -29,6 +29,9 @@ MYPY_ESTRICTO_MINIMO = {
     "asistente/proveedores/trabajos.py",
     "asistente/jsonl.py",
     "asistente",  # validación antes del sello (2026-12-18): asistente/ entero
+    "scripts/medicion_ia/peldano_1.py",
+    # peldaño 3 (2026-12-18): la capa gratuita compartida con el peldaño 1
+    "scripts/medicion_ia/capa_gratuita.py",
 }
 
 #: Los pares (módulo, clave) de los `[[tool.mypy.overrides]]`, cada uno con su porqué y su fin en

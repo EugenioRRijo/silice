@@ -81,6 +81,8 @@ files = [
     "asistente",
     # peldaño 1 de la medición (2026-12-17): el único guion que maneja la clave de Google
     "scripts/medicion_ia/peldano_1.py",
+    # peldaño 3, la corrida oficial (2026-12-18): lo que comparte con el peldaño 1
+    "scripts/medicion_ia/capa_gratuita.py",
     "scripts/destinos.py",
 ]
 

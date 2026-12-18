@@ -789,6 +789,13 @@ class ClienteUnoPorUno:
         """Las peticiones que cuentan hoy para el límite diario."""
         return len(self._enviadas(self._reloj() - _DIA))
 
+    def cabe_otra_desde(self) -> float | None:
+        """El instante en que el límite diario vuelve a dejar salir una petición (cuando la más
+        vieja que sobra sale de las últimas 24 horas); `None` si ya cabe."""
+        recientes = self._enviadas(self._reloj() - _DIA)
+        sobran = len(recientes) - self._limite_diario
+        return None if sobran < 0 else recientes[sobran][0] + _DIA
+
     def _terminados(self) -> dict[str, str]:
         """`{nombre: display_name}` de los trabajos con `fin`."""
         eventos = self._eventos()

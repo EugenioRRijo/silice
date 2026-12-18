@@ -78,7 +78,7 @@ def test_las_carpetas_de_onedrive_salen_de_las_variables_del_equipo(tmp_path: Pa
     assert capa_gratuita.carpetas_de_onedrive(entorno) == [tmp_path / "a", tmp_path / "b"]
 
 
-# --- el cupo diario: cuándo vuelve a caber una petición --------------------------------------------
+# --- el cupo diario: cuándo vuelve a caber una petición ----------------------------------------
 
 
 def _enviadas(archivo: Path, instantes: list[float]) -> None:
