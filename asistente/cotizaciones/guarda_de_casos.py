@@ -34,6 +34,7 @@ from asistente.cotizaciones.casos_construidos import (
 from asistente.cotizaciones.huella import huella_de_caso
 from asistente.cotizaciones.servicio import HERRAMIENTA_DE_LECTURA, INSTRUCCIONES
 from asistente.proveedores.base import EsquemaHerramienta, Mensaje, Turno, a_json
+from asistente.sentido.contrato import PartidaVista
 from asistente.sentido.preparacion import RevisionNegada, preparar_vista
 from asistente.sentido.revisor import HERRAMIENTAS as HERRAMIENTAS_DE_SENTIDO
 from asistente.sentido.revisor import INSTRUCCIONES as INSTRUCCIONES_DE_SENTIDO
@@ -87,6 +88,20 @@ def crudo_normal(crudo: object) -> dict[str, Any] | None:
     return normal if isinstance(normal, dict) else None
 
 
+def _caso_comprobado(caso: object) -> CasoConstruido | None:
+    """El caso, si es un `CasoConstruido` de tipo exacto cuyos bytes dan la huella que `cargar`
+    comprobó contra el banco sellado (`huella_comprobada`, G7); si no, `None`."""
+    comprobada = huella_comprobada(caso)
+    if (
+        type(caso) is not CasoConstruido
+        or comprobada is None
+        or not isinstance(caso.datos, bytes)
+        or huella_de_caso(caso.datos, comprobada[1]) != comprobada[0]
+    ):
+        return None
+    return caso
+
+
 def revision_rehecha(
     sentido: object,
     sistema: str,
@@ -109,14 +124,8 @@ def revision_rehecha(
       de entrada (`fichas_de_entrada`, que cuenta lo que se reenvía del turno del modelo, G4)."""
     if not es_sentido_de_caso(sentido) or not isinstance(sentido, SentidoDeCaso):
         return None
-    caso = sentido.caso
-    comprobada = huella_comprobada(caso)
-    if (
-        type(caso) is not CasoConstruido
-        or comprobada is None
-        or not isinstance(caso.datos, bytes)
-        or huella_de_caso(caso.datos, comprobada[1]) != comprobada[0]
-    ):
+    caso = _caso_comprobado(sentido.caso)
+    if caso is None or not isinstance(caso.datos, bytes):
         return None
     if sistema != INSTRUCCIONES_DE_SENTIDO or tuple(herramientas) != HERRAMIENTAS_DE_SENTIDO:
         return None
@@ -135,6 +144,19 @@ def revision_rehecha(
             HERRAMIENTAS_DE_SENTIDO,
             fichas_de_entrada([primero]),
         )
+    return _correccion_rehecha(sentido, vista, primero, mensajes, recibida, leer)
+
+
+def _correccion_rehecha(
+    sentido: SentidoDeCaso,
+    vista: Sequence[PartidaVista],
+    primero: Mensaje,
+    mensajes: Sequence[Mensaje],
+    recibida: Callable[[object], bool],
+    leer: Callable[[Mapping[str, Any]], Turno],
+) -> Autorizada | None:
+    """El turno 2 de la revisión, REHECHO: la vista, una respuesta que Google ya dio (`recibida`),
+    normalizada, y los resultados que da el revisor. Lo pedido tiene que ser eso mismo."""
     if len(mensajes) != 3 or mensajes[0] != primero:  # noqa: PLR2004 (vista, modelo, resultados)
         return None
     crudo = crudo_normal(mensajes[1].crudo)
