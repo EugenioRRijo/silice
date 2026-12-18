@@ -126,3 +126,65 @@ def test_sin_hora_el_aviso_del_peldano_1_no_cambia():
 
 def _no_envia(_modelo: str, _cuerpo: object) -> dict[str, object]:
     raise AssertionError("estas pruebas no envían")
+
+
+# --- T1: la frontera de las 24 horas del cupo ---------------------------------------------------
+
+
+@pytest.mark.parametrize(("pasado", "esperado"), [(DIA - 1, 1_000_000.0 + DIA), (DIA, None)])
+def test_cabe_otra_justo_cuando_la_primera_cumple_24_horas(
+    tmp_path: Path, pasado: float, esperado: float | None
+):
+    archivo = tmp_path / "uno_por_uno.jsonl"
+    _enviadas(archivo, [1_000_000.0 + n for n in range(20)])
+    ahora = 1_000_000.0 + pasado
+    cliente = ClienteUnoPorUno(_no_envia, archivo=archivo, limite_diario=20, reloj=lambda: ahora)
+    assert cliente.cabe_otra_desde() == esperado
+
+
+# --- S4: el cupo es de la clave, no de la carpeta -------------------------------------------------
+
+
+def test_lo_enviado_desde_otra_carpeta_cuenta_para_el_cupo(tmp_path: Path):
+    propio, otro = tmp_path / "a" / "uno_por_uno.jsonl", tmp_path / "b" / "uno_por_uno.jsonl"
+    propio.parent.mkdir()
+    otro.parent.mkdir()
+    _enviadas(propio, [1_000_000.0 + n for n in range(5)])
+    _enviadas(otro, [1_000_100.0 + n for n in range(15)])
+    cliente = ClienteUnoPorUno(
+        _no_envia, archivo=propio, limite_diario=20, reloj=lambda: 1_000_200.0, otros=[otro]
+    )
+    assert cliente.enviadas_en_24_horas() == 20
+    assert cliente.cabe_otra_desde() == 1_000_000.0 + DIA
+
+
+def test_el_registro_de_la_clave_anota_la_carpeta_y_da_las_demas(tmp_path: Path):
+    registro = tmp_path / "silice-medicion" / "envios.txt"
+    una, otra = tmp_path / "a" / "uno_por_uno.jsonl", tmp_path / "b" / "uno_por_uno.jsonl"
+    assert capa_gratuita.envios_de_la_clave(registro, una) == []
+    assert capa_gratuita.envios_de_la_clave(registro, otra) == [una.resolve()]
+    assert capa_gratuita.envios_de_la_clave(registro, una) == [otra.resolve()]  # sin repetir
+    assert registro.read_text(encoding="utf-8").splitlines() == [
+        str(una.resolve()),
+        str(otra.resolve()),
+    ]
+
+
+def test_el_registro_de_la_clave_vive_en_la_carpeta_local_de_windows(tmp_path: Path):
+    registro = capa_gratuita.registro_de_envios({"LOCALAPPDATA": str(tmp_path)})
+    assert registro == tmp_path / "silice-medicion" / "envios-tesis-gemini-gratis.txt"
+
+
+# --- S6: la nube también por el nombre de la carpeta ----------------------------------------------
+
+
+@pytest.mark.parametrize("nube", ["OneDrive", "OneDrive - Empresa", "My Drive", "Mi unidad",
+                                  "GoogleDrive"])  # fmt: skip
+def test_una_carpeta_con_nombre_de_nube_se_niega_aunque_no_haya_variable(tmp_path: Path, nube):
+    with pytest.raises(capa_gratuita.CarpetaNoPermitida, match="nube"):
+        capa_gratuita.carpeta_de_la_corrida(tmp_path / nube / "corrida", "x.marca", RAIZ, nubes=[])
+
+
+def test_el_peldano_1_no_mira_la_nube(tmp_path: Path):
+    destino = capa_gratuita.carpeta_de_la_corrida(tmp_path / "OneDrive" / "c", "x.marca", RAIZ)
+    assert destino == (tmp_path / "OneDrive" / "c").resolve()

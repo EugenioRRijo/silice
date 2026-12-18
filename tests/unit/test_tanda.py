@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -27,6 +28,7 @@ from scripts.medicion_ia.tanda import (
     TandaNegada,
     claves_ajenas,
     diferencias,
+    exigir_sellos,
     leer_huellas,
     leer_tanda,
     sellar_tanda,
@@ -189,28 +191,35 @@ def test_diferencias_nombra_las_instrucciones_y_el_adaptador(tmp_path: Path, ban
         manifiesto_a={**tanda.manifiesto_a, "sha256_instrucciones": "0" * 64},
         manifiesto_b={**tanda.manifiesto_b, "sha256_adaptador": adaptador},
     )
-    texto = "\n".join(diferencias(tanda, ahora))
-    assert "instrucciones" in texto
-    assert "gemini.py" in texto
+    assert diferencias(tanda, ahora) == [
+        "Lectura de cotizaciones: las instrucciones al modelo",
+        "Revisión de sentido: el adaptador (asistente/proveedores/gemini.py)",
+    ]
 
 
 def test_diferencias_nombra_la_temperatura(tmp_path: Path, bancos):
     tanda = _sellar(tmp_path, bancos)
-    assert any("temperatura" in d for d in diferencias(tanda, _ahora(tanda, temperatura=0.5)))
+    assert diferencias(tanda, _ahora(tanda, temperatura=0.5)) == [
+        "Lectura de cotizaciones: la temperatura",
+        "Revisión de sentido: la temperatura",
+    ]
 
 
 def test_diferencias_nombra_el_libro_cambiado(tmp_path: Path, bancos):
     _, b, _, _ = bancos
     tanda = _sellar(tmp_path, bancos)
     (b / "LIB-01.xlsx").write_bytes((b / "LIB-01.xlsx").read_bytes() + b"\0")
-    cambios = diferencias(tanda, _ahora(tanda))
-    assert cambios and all("LIB-01.xlsx" in c for c in cambios if "sentido" in c)
-    assert any("LIB-01.xlsx" in c for c in cambios)
+    assert diferencias(tanda, _ahora(tanda)) == [
+        "Revisión de sentido: «LIB-01.xlsx» cambió",
+        "Revisión de sentido: un caso del banco (LIB-01.xlsx)",
+    ]
 
 
 def test_diferencias_nombra_el_commit(tmp_path: Path, bancos):
     tanda = _sellar(tmp_path, bancos)
-    assert any("commit" in d for d in diferencias(tanda, _ahora(tanda, commit="b" * 40)))
+    assert diferencias(tanda, _ahora(tanda, commit="b" * 40)) == [
+        f"el commit de Sílice (sellado {'a' * 12}, ahora {'b' * 12})"
+    ]
 
 
 # --- prueba 4: claves ajenas ----------------------------------------------------------------------
@@ -224,3 +233,105 @@ def test_claves_ajenas_son_las_grabadas_que_el_plan_no_tiene():
     plan = {f"{1:064x}", f"{2:064x}"}
     assert claves_ajenas(plan, [_grabacion(1), _grabacion(3), _grabacion(3)]) == [f"{3:064x}"]
     assert claves_ajenas(plan, [_grabacion(2)]) == []
+
+
+# --- T6: las negativas, en las dos capacidades ----------------------------------------------------
+
+
+def _banco(bancos, cual: str) -> tuple[Path, Path]:
+    a, b, huellas_a, huellas_b = bancos
+    return (a, huellas_a) if cual == "a" else (b, huellas_b)
+
+
+def _reescribir_indice(banco: Path, huellas: Path, cambiar) -> None:
+    indice = json.loads((banco / "indice.json").read_text(encoding="utf-8"))
+    cambiar(indice)
+    (banco / "indice.json").write_text(json.dumps(indice), encoding="utf-8")
+    escribir_huellas(banco, huellas)
+
+
+@pytest.mark.parametrize("cual", ["a", "b"])
+def test_t6_sin_la_marca_de_evaluacion_no_se_sella(tmp_path: Path, bancos, cual: str):
+    banco, huellas = _banco(bancos, cual)
+    _reescribir_indice(banco, huellas, lambda i: (i.pop("banco"), i.update(semilla=1)))
+    capacidad = "Lectura de cotizaciones" if cual == "a" else "Revisión de sentido"
+    with pytest.raises(TandaNegada, match=f"{capacidad}: el índice .* no trae la marca"):
+        _sellar(tmp_path, bancos)
+
+
+@pytest.mark.parametrize("cual", ["a", "b"])
+def test_t6_un_banco_dentro_del_repositorio_no_se_sella(tmp_path: Path, bancos, cual: str):
+    a, b, huellas_a, huellas_b = bancos
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    banco, _ = _banco(bancos, cual)
+    dentro = shutil.copytree(banco, repo / "bancos" / banco.name)
+    a, b = (dentro, b) if cual == "a" else (a, dentro)
+    with pytest.raises(TandaNegada, match="dentro del repositorio"):
+        sellar_tanda(
+            tmp_path / "corrida", a, b, leer_huellas(huellas_a), leer_huellas(huellas_b),
+            git=GIT, raiz=repo,
+        )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("cual", "falta"),
+    [("a", "COT-099.pdf"), ("b", "LIB-09.xlsx")],
+)
+def test_t6_un_archivo_que_el_indice_nombra_y_no_esta_no_se_sella(
+    tmp_path: Path, bancos, cual: str, falta: str
+):
+    banco, huellas = _banco(bancos, cual)
+    if cual == "a":
+        nuevo = {"id": "COT-099", "formato": "pdf", "archivo": falta, "verdad": "COT-001.json"}
+        _reescribir_indice(banco, huellas, lambda i: i["cotizaciones"].append(nuevo))
+    else:
+        _reescribir_indice(banco, huellas, lambda i: i["libros"].append({"id": "LIB-09"}))
+    with pytest.raises(TandaNegada, match=f"el índice nombra «{falta}» y no está"):
+        _sellar(tmp_path, bancos)
+
+
+# --- S1 y S5: una carpeta que ya envió, y la carpeta y los bancos por separado --------------------
+
+
+@pytest.mark.parametrize("rastro", ["grabaciones.jsonl", "uno_por_uno.jsonl", "diario.jsonl"])
+def test_s1_una_carpeta_que_ya_envio_no_se_vuelve_a_sellar(tmp_path: Path, bancos, rastro: str):
+    carpeta = tmp_path / "corrida"
+    carpeta.mkdir()
+    (carpeta / rastro).write_text("{}\n", encoding="utf-8")
+    with pytest.raises(TandaNegada, match="ya envió"):
+        _sellar(tmp_path, bancos)
+    assert not (carpeta / TANDA).exists()
+
+
+def test_s5_el_ensayo_se_hace_antes_de_escribir(tmp_path: Path, bancos):
+    vistos: list[Tanda] = []
+
+    def ensayo(tanda: Tanda) -> None:
+        vistos.append(tanda)
+        raise TandaNegada("el ensayo no pasó")
+
+    a, b, huellas_a, huellas_b = bancos
+    with pytest.raises(TandaNegada, match="el ensayo no pasó"):
+        sellar_tanda(
+            tmp_path / "corrida", a, b, leer_huellas(huellas_a), leer_huellas(huellas_b),
+            git=GIT, ensayo=ensayo,
+        )  # fmt: skip
+    assert len(vistos) == 1
+    assert not (tmp_path / "corrida" / TANDA).exists()
+
+
+# --- S1: los sellos del acta ----------------------------------------------------------------------
+
+
+def test_s1_los_sellos_del_acta_abren_la_tanda_y_otros_no(tmp_path: Path, bancos):
+    tanda = _sellar(tmp_path, bancos)
+    sello_a, sello_b = str(tanda.manifiesto_a["sha256"]), str(tanda.manifiesto_b["sha256"])
+    exigir_sellos(tanda, sello_a[:16], sello_b[:16])
+    exigir_sellos(tanda, sello_a.upper(), sello_b)
+    with pytest.raises(TandaNegada, match="sello de la lectura de cotizaciones no es el del acta"):
+        exigir_sellos(tanda, "0" * 16, sello_b)
+    with pytest.raises(TandaNegada, match="sello de la revisión de sentido no es el del acta"):
+        exigir_sellos(tanda, sello_a, "0" * 16)
+    with pytest.raises(TandaNegada, match="al menos 16"):
+        exigir_sellos(tanda, sello_a[:15], sello_b)

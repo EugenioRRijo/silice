@@ -132,3 +132,9 @@ def test_f6_la_linea_base_de_b_sobre_el_banco_de_evaluacion_no_dice_desarrollo(
     _, resumen = medir_sentido.ejecutar(banco, tmp_path / "salida")
     assert "desarrollo" not in resumen.lower()
     assert "evaluación" in resumen
+
+
+def test_t10_la_linea_base_de_b_sobre_el_banco_de_desarrollo_lo_sigue_diciendo(tmp_path: Path):
+    _, resumen = medir_sentido.ejecutar(SENTIDO, tmp_path / "salida")
+    assert "Banco de DESARROLLO" in resumen
+    assert "evaluación" not in resumen
