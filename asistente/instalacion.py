@@ -11,11 +11,12 @@ import json
 import logging
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from asistente.clave import (
     ClaveDeIA,
     ClaveNoRegistrable,
+    Secretos,
     almacen_del_sistema,
     enmascarar,
     es_bucle_local,
@@ -58,7 +59,8 @@ def clave_de_la_instalacion(es_local: Callable[[str | None], bool] = es_bucle_lo
 
         _CLAVE = ClaveDeIA(
             almacen=almacen_del_sistema(),
-            secretos=secretos,
+            # el módulo cumple el protocolo `Secretos` al correr; mypy no lo ve en un módulo
+            secretos=cast("Secretos", secretos),
             ruta_respaldo=carpeta_datos() / "ia_clave.cifrada",
             es_local=es_local,
         )

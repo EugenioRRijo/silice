@@ -7,6 +7,8 @@ trata como nube (`envia_fuera_del_equipo`) y la pantalla lo avisa.
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 from asistente.clave import ClaveDeIA
 from asistente.configuracion import PROVEEDORES, ConfiguracionIA
 from asistente.cotizaciones.envio import puede_leer_cotizaciones
@@ -32,7 +34,7 @@ def proveedores(
     version_minima_ollama: tuple[int, ...],
     *,
     capacidad: CapacidadIA,
-    **ollama,
+    **ollama: Any,
 ) -> dict[str, Oferta]:
     """`{nombre: (proveedor, "")}` si esta disponible, `{nombre: (None, motivo)}` si no.
 
@@ -54,7 +56,9 @@ def proveedores(
             version_minima=version_minima_ollama,
             **ollama,
         )
-        ofertas["ollama"] = _oferta(local, capacidad)
+        # `ProveedorIA` (congelado) declara `envia_fuera_del_equipo` como variable y Ollama lo da
+        # como propiedad de solo lectura; se corrige en el protocolo al descongelar el experimento.
+        ofertas["ollama"] = _oferta(cast(ProveedorIA, local), capacidad)
     else:
         ofertas["ollama"] = (None, SIN_MODELO_LOCAL)
     # La clave de la instalación es la de Claude: a Gemini nunca se le da (T12). Con D2 = «No» no se

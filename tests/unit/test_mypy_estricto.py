@@ -55,9 +55,9 @@ EXCEPCIONES_PERMITIDAS = frozenset(
         ("pandas.*", "ignore_missing_imports"),
         ("reportlab", "ignore_missing_imports"),  # sin tipos; hasta que entre types-reportlab
         ("reportlab.*", "ignore_missing_imports"),
-        # asistente/ congelado por el experimento (archivos_del_auditor) con errores; hasta descongelar
-        # el experimento, después de la corrida oficial (2027-01-23). Decisión del 2026-12-18: el sexto
-        # re-congelado ya se hizo y Eugenio pidió uno solo («Uno solo al final», 2026-12-12).
+        # asistente/ congelado por el experimento (archivos_del_auditor) con errores; hasta
+        # descongelar el experimento, después de la corrida oficial (2027-01-23). Decisión del
+        # 2026-12-18: el sexto re-congelado ya se hizo y Eugenio pidió uno solo (2026-12-12).
         ("asistente.experimento.comparador", "ignore_errors"),
         ("asistente.experimento.metricas", "ignore_errors"),  # además, sellado (SELLOS)
         ("asistente.experimento.ejecucion", "ignore_errors"),

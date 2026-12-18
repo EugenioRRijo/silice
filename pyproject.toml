@@ -76,12 +76,9 @@ files = [
     "aplicacion",
     "api",
     "seguridad",
-    "asistente/cotizaciones",
-    "asistente/sentido",
-    # capacidad A, T12 (2026-12-14): el adaptador de Gemini y lo que comparte con la corrida
-    "asistente/proveedores/gemini.py",
-    "asistente/proveedores/trabajos.py",
-    "asistente/jsonl.py",
+    # asistente/ entero desde el 2026-12-18 (validación antes del sello); los congelados con
+    # errores están en la excepción de abajo
+    "asistente",
     # peldaño 1 de la medición (2026-12-17): el único guion que maneja la clave de Google
     "scripts/medicion_ia/peldano_1.py",
     "scripts/destinos.py",
@@ -124,6 +121,28 @@ ignore_errors = true
 
 # openpyxl no trae tipos y `types-openpyxl` no está entre las dependencias: se importa sin tipos
 # (en `api` solo `InvalidFileException`). Se quita al añadir `types-openpyxl` al grupo `dev`.
+# `asistente/` CONGELADO por el experimento (`archivos_del_auditor`) con errores: no se edita.
+# Sus errores (36 en `comparador`, 23 en `metricas`, que además está SELLADO, 12 en `ejecucion`,
+# 4 en `mutaciones`, 4 en `orquestador`, 3 en `validacion`, 2 en `congelado`, 1 en `modelo`, 1 en
+# `banco`, 1 en `ollama_local` y 1 en `claude`) se corrigen al descongelar el experimento, después
+# de la corrida oficial (2027-01-23), y entonces se quitan. Decisión del 2026-12-18: el sexto
+# re-congelado ya se hizo y Eugenio pidió uno solo («Uno solo al final», 2026-12-12).
+[[tool.mypy.overrides]]
+module = [
+    "asistente.experimento.comparador",
+    "asistente.experimento.metricas",
+    "asistente.experimento.ejecucion",
+    "asistente.experimento.mutaciones",
+    "asistente.experimento.congelado",
+    "asistente.experimento.modelo",
+    "asistente.experimento.banco",
+    "asistente.orquestador",
+    "asistente.validacion",
+    "asistente.proveedores.ollama_local",
+    "asistente.proveedores.claude",
+]
+ignore_errors = true
+
 [[tool.mypy.overrides]]
 module = ["openpyxl", "openpyxl.*"]
 ignore_missing_imports = true

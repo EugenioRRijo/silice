@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Any, cast
 
 from asistente.proveedores.base import (
     Disponibilidad,
@@ -66,9 +67,9 @@ def turno_de_json(datos: Mapping[str, object]) -> Turno:
         texto=str(datos.get("texto", "")),
         llamadas=tuple(
             LlamadaHerramienta(str(c["id"]), str(c["nombre"]), dict(c["argumentos"]))
-            for c in datos.get("llamadas", [])  # type: ignore[union-attr]
+            for c in cast("list[Mapping[str, Any]]", datos.get("llamadas", []))
         ),
-        fin=FinTurno(datos["fin"]),
+        fin=FinTurno(str(datos["fin"])),
         uso=Uso(**uso),  # type: ignore[arg-type]
         modelo_que_respondio=str(datos.get("modelo", "guion-1")),
     )

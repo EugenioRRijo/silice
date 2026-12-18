@@ -24,6 +24,7 @@ import random
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
+from typing import Any, cast
 
 from adapters.vial.constantes import PARTIDAS_VIALES
 from adapters.vial.modelo import Tramo
@@ -65,7 +66,7 @@ def _coma(valor: Decimal) -> str:
 
 
 def _valor(tramo: Tramo, capa: int | None, campo: str) -> Decimal | None:
-    return getattr(tramo if capa is None else tramo.capas[capa], campo)
+    return cast("Decimal | None", getattr(tramo if capa is None else tramo.capas[capa], campo))
 
 
 def _pares_de_digitos(valor: Decimal) -> list[int]:
@@ -125,10 +126,12 @@ def _mutar(
         return None
     try:
         if c is None:
-            tramo_nuevo = replace(tramo, **{campo: nuevo})
+            # `campo` nombra un campo Decimal (los candidatos salen de _valor); mypy no lo sabe.
+            cambio = cast("dict[str, Any]", {campo: nuevo})
+            tramo_nuevo = replace(tramo, **cambio)
             lugar = f"tramo {tramo.id}"
         else:
-            capa = replace(tramo.capas[c], **{campo: nuevo})
+            capa = replace(tramo.capas[c], **cast("dict[str, Any]", {campo: nuevo}))
             capas = (*tramo.capas[:c], capa, *tramo.capas[c + 1 :])
             tramo_nuevo = replace(tramo, capas=capas)
             lugar = f"tramo {tramo.id}, capa {c + 1} ({capa.tipo})"

@@ -174,7 +174,9 @@ class RegistroIA:
                 inicio=self._ahora(),
             )
         )
-        numero = int(resultado.inserted_primary_key[0])
+        clave = resultado.inserted_primary_key
+        assert clave is not None  # un INSERT de una fila siempre la trae
+        numero = int(clave[0])
         if self._confirmar:
             self._con.commit()
         return numero
