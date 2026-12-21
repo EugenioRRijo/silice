@@ -18,7 +18,7 @@ archivo `README.md`). Copie cada orden tal cual, en **una sola línea**.
 ## Paso 0. Preparar el equipo (una sola vez)
 
 ```powershell
-uv sync --extra ia
+uv sync --all-extras
 ```
 
 La clave del peldaño 1 sigue guardada y sirve. Si la borró, guárdela otra vez (como en el paso 2
@@ -141,5 +141,5 @@ Después, en AI Studio, borre también la clave (el ícono de la papelera o «De
 | «la corrida no está completa» (al medir) | Siga con el paso 4 cada día hasta que diga «completa». |
 | «Hay otra corrida abierta en esta carpeta (corrida.lock)» | Cierre las otras ventanas de PowerShell. Si no hay ninguna corriendo, borre `C:\SiliceCorridas\peldano-3\corrida.lock` y repita la orden. |
 | «No hay una clave guardada» | Haga el paso 0 (guardar la clave). |
-| «Falta el componente que guarda la clave» | Corra `uv sync --extra ia` y repita la orden. |
+| «Falta el componente que guarda la clave» | Corra `uv sync --all-extras` y repita la orden. |
 | «Falla inesperada» | Copie todo el texto de la pantalla y páseselo a Claude (la clave sale tapada). |

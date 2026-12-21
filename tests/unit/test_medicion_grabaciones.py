@@ -99,7 +99,7 @@ def _buena(**cambios: Any) -> dict[str, Any]:
         "r": 1,
         "respuesta_cruda": {"fin": "herramientas"},
         "uso": dict(USO),
-        "tarifa": "gemini-4-hydrogen",
+        "tarifa": "gemini-helium",
         "clave_de_google": GRATIS,
     }
     linea.update(cambios)

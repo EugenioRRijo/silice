@@ -16,12 +16,18 @@ archivo `README.md`). Copie cada orden tal cual.
 
 ## Paso 0. Preparar el equipo (una sola vez)
 
+Abra PowerShell **normal** (no «como administrador») y entre a la carpeta con `cd`:
+
 ```powershell
-uv sync --extra ia
+cd C:\dev\TESIS\.worktrees\sf
+uv sync --all-extras
 ```
 
-Instala el componente que guarda la clave en el Administrador de credenciales de Windows. Si más
-adelante una orden dice «Falta el componente que guarda la clave», repita esta.
+Instala todo lo que Sílice necesita, incluido el componente que guarda la clave en el
+Administrador de credenciales de Windows. **No use `uv sync --extra ia`**: deja solo lo de la IA y
+quita paquetes que el programa también usa (el 2026-12-21 salió «No module named 'shapely'»).
+Puede tardar unos minutos con la pantalla quieta: espere a que vuelva a aparecer `PS C:\dev\...>`.
+Si más adelante una orden dice «Falta el componente que guarda la clave», repita esta.
 
 ## Paso 1. Crear la clave en Google AI Studio
 
@@ -45,8 +51,11 @@ facturación.
 uv run python -m scripts.medicion_ia.peldano_1 guardar-clave
 ```
 
-- Le pedirá la clave. Péguela con **clic derecho** o **Ctrl+V**. **No verá nada** en la pantalla
-  al pegarla: es a propósito. Pulse **Enter**.
+- **Espere** a que aparezca «Pegue la clave de Google…» (tarda unos segundos). Recién entonces
+  péguela desde el **menú de la ventana**: el icono de PowerShell arriba a la izquierda →
+  **Editar** → **Pegar**. **No use Ctrl+V**: en esa pregunta llega la tecla y no la clave (el
+  2026-12-21 llegó un solo carácter, U+0016). **No verá nada** al pegarla: es a propósito. Pulse
+  **Enter**.
 - Debe decir: «Clave guardada en el Administrador de credenciales de Windows como
   «tesis-gemini-gratis»».
 - Si dice que «no tiene la forma de una clave de Google», cópiela otra vez desde AI Studio y repita
@@ -64,10 +73,11 @@ La clave queda guardada en Windows (no en un archivo). Sílice nunca la muestra.
 ## Paso 3. Correr la prueba
 
 ```powershell
-uv run python -m scripts.medicion_ia.peldano_1 correr --carpeta C:\SiliceCorridas\peldano-1
+uv run python -m scripts.medicion_ia.peldano_1 correr --carpeta C:\SiliceCorridas\peldano-1b
 ```
 
-- La carpeta `C:\SiliceCorridas\peldano-1` se crea sola. Tiene que estar **fuera** de la carpeta de
+- La carpeta `C:\SiliceCorridas\peldano-1b` se crea sola. (`peldano-1` quedó con el intento del
+  2026-12-21 con Hydrogen, que no respondió: no la borre ni la reuse.) Tiene que estar **fuera** de la carpeta de
   la tesis: si elige una dentro, Sílice se niega y no envía nada.
 - Tarda alrededor de un minuto: entre un envío y otro espera 13 segundos, para respetar el límite
   de Google.
@@ -81,6 +91,10 @@ pantalla dice cuándo volver a intentar:
 
 - «dentro de 2 minutos»: espere 2 minutos y repita **la misma orden** del paso 3;
 - «mañana, después de las 4:00 a. m.»: se acabó el cupo del día; repita la misma orden mañana.
+- **Si las líneas dicen «503 (UNAVAILABLE)… high demand»**, Google está saturado: **no repita a los
+  2 minutos**. Espere al menos 30 minutos, o mejor hasta el día siguiente. Cada intento fallido se
+  descuenta de las 20 peticiones del día y, a la segunda ronda fallida, la corrida se detiene y esa
+  carpeta ya no envía más (pasó el 2026-12-21).
 
 Al repetirla **no se reenvía** lo que ya contestó Google. Si aparece un aviso de que una petición
 «quedó en vuelo», también es normal.
@@ -91,7 +105,7 @@ Al repetirla **no se reenvía** lo que ya contestó Google. Si aparece un aviso 
 |---|---|
 | «La corrida se detuvo» | No la repita. Avise a Claude: el informe dice qué rechazó Google. |
 | «No hay una clave guardada» | Haga el paso 2. |
-| «Hay otra corrida abierta en esta carpeta (corrida.lock)» | Cierre las otras ventanas de PowerShell. Si no hay ninguna corriendo, borre el archivo `C:\SiliceCorridas\peldano-1\corrida.lock` y repita la orden. |
+| «Hay otra corrida abierta en esta carpeta (corrida.lock)» | Cierre las otras ventanas de PowerShell. Si no hay ninguna corriendo, borre el archivo `C:\SiliceCorridas\peldano-1b\corrida.lock` y repita la orden. |
 | «ya tiene archivos que no son de esta prueba» | Elija otra carpeta, nueva o vacía (por ejemplo `C:\SiliceCorridas\peldano-1b`). |
 | «Falta el componente que guarda la clave» | Haga el paso 0 y repita la orden. |
 | «Falla inesperada» | Copie todo el texto de la pantalla y páseselo a Claude (la clave sale tapada). |
@@ -100,7 +114,7 @@ Al repetirla **no se reenvía** lo que ya contestó Google. Si aparece un aviso 
 
 Cuando diga «completa» (o si se detuvo), escriba a Claude:
 
-> Terminé el peldaño 1. La carpeta es `C:\SiliceCorridas\peldano-1`.
+> Terminé el peldaño 1. La carpeta es `C:\SiliceCorridas\peldano-1b`.
 
 Claude lee el informe y las respuestas de esa carpeta, y decide lo que sigue. **No le mande la
 clave.**

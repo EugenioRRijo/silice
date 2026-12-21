@@ -96,7 +96,7 @@ def _respuesta(argumentos: Mapping[str, Any] = LECTURA, fin: str = "STOP") -> di
             "thoughtsTokenCount": 64,
             "totalTokenCount": 1684,
         },
-        "modelVersion": "gemini-4-hydrogen",
+        "modelVersion": "gemini-helium",
         "responseId": "respuesta-de-prueba",
     }
 
@@ -331,7 +331,7 @@ def test_las_peticiones_son_de_casos_construidos_con_el_cuerpo_de_gemini():
     assert len(lote.peticiones) == len(RUTAS)
     assert lote.negadas == ()
     assert all(type(p).__name__ == "PeticionDeCaso" for p in lote.peticiones)
-    assert {p.cuerpo["modelo"] for p in lote.peticiones} == {"gemini-4-hydrogen"}
+    assert {p.cuerpo["modelo"] for p in lote.peticiones} == {"gemini-helium"}
 
 
 # --- el ritmo y el máximo -------------------------------------------------------------------------

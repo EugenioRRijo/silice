@@ -80,7 +80,7 @@ def test_la_peticion_es_el_cuerpo_de_generate_content_con_el_modelo_aparte():
         (HERRAMIENTA,),
     )
     assert peticion == {
-        "modelo": "gemini-4-hydrogen",
+        "modelo": "gemini-helium",
         "cuerpo": {
             "systemInstruction": {"parts": [{"text": "Las instrucciones."}]},
             "contents": [
@@ -108,7 +108,9 @@ def test_la_peticion_es_el_cuerpo_de_generate_content_con_el_modelo_aparte():
 
 
 def test_el_modelo_y_el_razonamiento_son_los_decididos():
-    assert (MODELO, RAZONAMIENTO) == ("gemini-4-hydrogen", "LOW")
+    """Helium sucede a Hydrogen (registro de cambios de Google, 2026-12-18); Eugenio decidió el
+    cambio el 2026-12-21, antes de que el peldaño 1 recibiera una sola respuesta."""
+    assert (MODELO, RAZONAMIENTO) == ("gemini-helium", "LOW")
 
 
 def test_el_maximo_de_salida_es_el_tope_de_la_lectura_y_entra_en_la_clave():
@@ -330,11 +332,11 @@ class _Abrir:
 
 def test_el_transporte_envia_la_clave_en_la_cabecera_y_no_en_el_url():
     abrir = _Abrir(b'{"candidates": []}')
-    respuesta = TransporteHTTP(CLAVE, abrir=abrir)("gemini-4-hydrogen", {"contents": []})
+    respuesta = TransporteHTTP(CLAVE, abrir=abrir)("gemini-helium", {"contents": []})
     assert respuesta == {"candidates": []}
     ((pedido, timeout),) = abrir.pedidos
     assert pedido.full_url == (
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent"
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent"
     )
     assert CLAVE not in pedido.full_url
     assert pedido.get_method() == "POST"

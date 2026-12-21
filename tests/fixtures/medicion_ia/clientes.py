@@ -70,7 +70,7 @@ class _Trabajo:
 class ClienteDeLotesDeMentira:
     """La API por lotes de Google, de mentira. Declara la tarifa de lotes."""
 
-    tarifa = "gemini-4-hydrogen:lotes"
+    tarifa = "gemini-helium:lotes"
     uno_por_uno = False
 
     def __init__(
@@ -148,7 +148,7 @@ class ClienteDeLotesDeMentira:
 class ClienteUnoPorUnoDeMentira:
     """El envío uno por uno de la capa gratuita: declara la tarifa normal y un límite diario."""
 
-    tarifa = "gemini-4-hydrogen"
+    tarifa = "gemini-helium"
     uno_por_uno = True
 
     def __init__(

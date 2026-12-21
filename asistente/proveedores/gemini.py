@@ -6,7 +6,8 @@ dice cada una están en la bitácora del carril, sección «T12»):
 - `POST https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent`, con la
   clave en la cabecera `x-goog-api-key`. La clave nunca va en el URL, en un error ni en un archivo.
 - La salida estructurada va en `generationConfig.responseFormat.text` (`mimeType` y `schema`, la
-  forma REST de la página de salida estructurada para `gemini-4-hydrogen`); el razonamiento en
+  forma REST de la página de salida estructurada; verificada para `gemini-4-hydrogen`, el modelo
+  hasta el 2026-12-21, y que el peldaño 1 confirma para `gemini-helium`); el razonamiento en
   `generationConfig.thinkingConfig.thinkingLevel`.
 - `usageMetadata` trae `promptTokenCount`, `cachedContentTokenCount`, `candidatesTokenCount` y
   `thoughtsTokenCount`; el razonamiento se cobra como salida.
@@ -116,21 +117,25 @@ __all__ = [
     "uso_de_respuesta",
 ]
 
-#: Decidido por Eugenio el 2026-12-02 (diseño de la corrida, §2), el mismo para A y B.
-MODELO: Final = "gemini-4-hydrogen"
+#: Decidido por Eugenio el 2026-12-02 (diseño de la corrida, §2), el mismo para A y B. El 2026-12-21
+#: Eugenio lo cambió a Gemini Helium, que sucede a Hydrogen (registro de cambios de Google del
+#: 2026-12-18): Hydrogen respondió 503 a las 6 peticiones del peldaño 1, que no llegó a tener una
+#: respuesta (bitácora 2026-12-21-modelo-helium).
+MODELO: Final = "gemini-helium"
 #: El nivel de razonamiento, con el valor del enum `thinkingLevel` de la referencia de la API.
 RAZONAMIENTO: Final = "LOW"
 #: La temperatura fija de las k corridas (protocolo §3.6). 1,0 es el valor por omisión de Gemini 3
 #: en adelante; la página de Gemini 3.6 dice que los modelos nuevos la ignoran y que una generación
-#: futura dará error con ella. El peldaño 1 confirma que Hydrogen la acepta; si no, se quita del
+#: futura dará error con ella. El peldaño 1 confirma que Helium la acepta; si no, se quita del
 #: cuerpo (cambia todas las claves, y por eso se decide ahí, antes de congelar).
 TEMPERATURA: Final = 1.0
 #: El máximo de salida de una petición con funciones: el de la revisión de sentido (RNF-34).
 SALIDA_CON_FUNCIONES: Final = TopesDeRevision().salida
 URL_BASE: Final = "https://generativelanguage.googleapis.com/v1beta"
-#: Los límites de la capa gratuita para Hydrogen en AI Studio (los que ve Eugenio con su clave,
-#: 2026-12-12): 5 peticiones y 250.000 fichas de entrada por minuto, y 20 peticiones por día. La
-#: página de límites dice que el día se reinicia a medianoche del Pacífico y que van por proyecto.
+#: Los límites de la capa gratuita para Helium en AI Studio (los que ve Eugenio con su clave,
+#: 2026-12-21; los mismos que tenía Hydrogen el 2026-12-12): 5 peticiones y 250.000 fichas de
+#: entrada por minuto, y 20 peticiones por día. La página de límites dice que el día se reinicia a
+#: medianoche del Pacífico y que van por proyecto y por modelo.
 PETICIONES_POR_MINUTO: Final = 5
 FICHAS_POR_MINUTO: Final = 250_000
 LIMITE_DIARIO: Final = 20

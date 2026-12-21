@@ -65,7 +65,7 @@ from tests.fixtures.medicion_ia.peticiones import (
 
 BANCO = Path(__file__).resolve().parents[1] / "fixtures" / "cotizaciones"
 TARIFA = Tarifa(Decimal(1), Decimal(2))
-TARIFAS = {"gemini-4-hydrogen:lotes": TARIFA}
+TARIFAS = {"gemini-helium:lotes": TARIFA}
 K = 2
 RAIZ_REAL = Path(__file__).resolve().parents[2]
 IDS = ("COT-001", "COT-003", "COT-007")

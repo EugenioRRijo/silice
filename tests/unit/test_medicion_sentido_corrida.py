@@ -49,7 +49,7 @@ from tests.fixtures.medicion_ia.bancos import sellado
 from tests.fixtures.medicion_ia.clientes import ClienteDeLotesDeMentira
 from tests.fixtures.medicion_ia.peticiones import cuerpo_de_mentira, lector_de_mentira
 
-LOTES = "gemini-4-hydrogen:lotes"
+LOTES = "gemini-helium:lotes"
 TARIFA = Tarifa(entrada=Decimal(2), salida=Decimal(10))
 TARIFAS = {LOTES: TARIFA}
 SALIDA = 16_384

@@ -45,7 +45,7 @@ class _Peticion:
     def __init__(self, n: int) -> None:
         self.clave = f"{n:064x}"
         self.r = 1
-        self.cuerpo = {"modelo": "gemini-4-hydrogen", "cuerpo": {"contents": [n]}}
+        self.cuerpo = {"modelo": "gemini-helium", "cuerpo": {"contents": [n]}}
         self.fichas = 10
         self.tope_salida = 10
 

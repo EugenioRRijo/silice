@@ -33,6 +33,15 @@ no los fija; los cita solo para calcular (§8) o para registrar decisiones de Eu
 
 ## 2. El modelo
 
+> **Enmienda del 2026-12-21 (Eugenio: «haz el cambio si»):** el modelo pasa a ser **Gemini Helium (`gemini-helium`)**,
+> con el mismo razonamiento `low`. Google lo publicó el 2026-12-18 como sucesor de Hydrogen, con capa gratuita, los
+> mismos precios y los mismos límites (5 por minuto, 250.000 fichas por minuto y 20 por día, con cupo propio). El
+> 2026-12-21, Hydrogen respondió 503 a las 6 peticiones del peldaño 1, que no recibió ninguna respuesta: no se pierde
+> nada, porque las instrucciones aún no están congeladas. Cambiar ahora evita que Google redirija Hydrogen a mitad de la
+> corrida oficial, como hizo con Argon el 2026-12-15. La tarifa nueva toca `asistente/precios_ia.json`, que está
+> congelado: entra en el acta del séptimo re-congelado, junto con F9, antes del peldaño 3. Fuentes y datos:
+> [bitácora del 2026-12-21](../bitacora/2026-12-21-modelo-helium.md). El texto de abajo queda como estaba el 2026-12-02.
+
 - **Gemini 4 Hydrogen, con el razonamiento en `low`**, decidido por Eugenio el 2026-12-02, el mismo para A y B.
   - En el producto se usa en modo normal; en la medición, por el camino de la §3.
   - El identificador (`gemini-4-hydrogen`) y la tarifa se verifican en la documentación oficial el día del peldaño 1

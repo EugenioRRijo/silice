@@ -81,7 +81,7 @@ def banco(tmp_path: Path) -> Path:
 
 def _manifiesto(banco: Path, repo: Path, grabaciones: Path | None = None, **extra):
     datos = {
-        "modelo": "gemini-4-hydrogen",
+        "modelo": "gemini-helium",
         "razonamiento": "low",
         "temperatura": 0,
         "raiz": repo,
@@ -99,7 +99,7 @@ def test_trae_cada_elemento_de_la_lista_unica_con_su_huella(
 
     m = _manifiesto(banco, repo, grabaciones.parent / "grabaciones.jsonl")
 
-    assert (m["modelo"], m["razonamiento"], m["temperatura"]) == ("gemini-4-hydrogen", "low", 0)
+    assert (m["modelo"], m["razonamiento"], m["temperatura"]) == ("gemini-helium", "low", 0)
     assert m["sha256_linea_base"] == FIPS_ABC
     assert m["sha256_instrucciones"] == _sha("instrucciones al modelo\n")
     assert m["sha256_validador"] == {
