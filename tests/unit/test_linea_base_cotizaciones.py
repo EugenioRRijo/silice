@@ -530,10 +530,16 @@ def test_medir_escribe_el_json_con_sus_claves(banco_en_disco: Path, tmp_path: Pa
         "banco",
         "por_campo",
         "por_campo_solo_texto",
+        # F12 (protocolo §3.5): por formato, línea completa, omitidas e inventadas
+        "por_campo_por_formato",
+        "linea_completa_correcta",
+        "lineas_omitidas",
+        "lineas_inventadas",
         "lineas_sobrantes",
         "no_leidas",
         "cotizaciones",
     }
+    assert "por_linea" not in carga["cotizaciones"][0]  # la cuenta por línea no va al JSON
     assert carga["extractor"] == "reglas"
     assert carga["manifiesto"]["semilla_banco"] == bc.SEMILLA
     assert carga["banco"]["cotizaciones"] == len(bc.construir_banco())

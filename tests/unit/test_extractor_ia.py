@@ -234,6 +234,29 @@ def test_la_tabla_por_campo_de_cada_corrida_es_la_calculada_a_mano(corrida_graba
     assert primera["lineas_sobrantes"] == 0
 
 
+def test_f12_linea_completa_omitidas_inventadas_y_discordancias_de_cada_corrida(
+    corrida_grabada, tmp_path: Path
+):
+    """Las métricas de la §3.5 que faltaban (F12), con las mismas cuentas a mano de la prueba de
+    arriba: r = 1, 15 líneas, una omitida (la rechazó el validador) y la piedra picada con el
+    precio mal, así que 13 completas; r = 2, todo bien."""
+    informe, resumen = _medir(corrida_grabada, tmp_path, "uno")
+    primera, segunda = informe["corridas"]
+    completa = [(c["linea_completa_correcta"]["aciertos"], c["linea_completa_correcta"]["total"])
+                for c in (primera, segunda)]  # fmt: skip
+    assert completa == [(13, 15), (15, 15)]
+    assert (primera["lineas_omitidas"]["cuenta"], primera["lineas_omitidas"]["total"]) == (1, 15)
+    assert segunda["lineas_omitidas"]["cuenta"] == 0
+    assert primera["lineas_inventadas"]["cuenta"] == segunda["lineas_inventadas"]["cuenta"] == 0
+    for corrida in (primera, segunda):
+        por_formato = corrida["por_campo_por_formato"]
+        assert sum(t["precio"]["total"] for t in por_formato.values()) == 15
+        tablas = corrida["discordancias_con_la_regla"]
+        assert set(tablas) == {"total", "solo_texto"}
+        assert all(sum(c.values()) == 15 for c in tablas["total"].values())
+    assert "Línea completa correcta por corrida" in resumen
+
+
 def test_la_estabilidad_pass_k_cuenta_los_campos_correctos_en_las_k_corridas(
     corrida_grabada, tmp_path: Path
 ):
