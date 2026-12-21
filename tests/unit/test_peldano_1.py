@@ -180,12 +180,14 @@ def _con_clave() -> Almacen:
 
 
 def _correr(carpeta: Path, abrir: Abrir, reloj: Reloj, almacen: Almacen | None = None) -> int:
+    """Solo A: este `Abrir` contesta lecturas. B en el peldaño 1 está en `test_peldano_1_b.py`."""
     return main(
         ["correr", "--carpeta", str(carpeta)],
         almacen=almacen or _con_clave(),
         abrir=abrir,
         reloj=reloj,
         esperar=reloj.esperar,
+        con_b=False,
     )
 
 

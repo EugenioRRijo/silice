@@ -100,6 +100,7 @@ __all__ = [
     "construir_banco",
     "generar_banco",
     "main",
+    "vista_del_xlsx",
 ]
 
 #: La semilla del banco versionado (la fecha del encargo).
@@ -678,6 +679,13 @@ def _vista_del_libro(carpeta: Path, libro_id: str) -> tuple[PartidaVista, ...]:
     if not vista:
         raise BancoInvalido(f"{libro_id}: el libro no trae partidas")
     return _sin_filas_repetidas(vista, libro_id)
+
+
+def vista_del_xlsx(carpeta: Path, libro_id: str) -> tuple[PartidaVista, ...]:
+    """La vista del libro `libro_id` del banco de `carpeta`, leída de su `.xlsx` con el lector y la
+    traducción del producto (F4), aunque el índice nombre su vista: el peldaño 1 la compara con la
+    versionada antes de enviar B (F11)."""
+    return _vista_del_libro(Path(carpeta), libro_id)
 
 
 def _libro_del_indice(carpeta: Path, entrada: object) -> tuple[str, tuple[PartidaVista, ...]]:

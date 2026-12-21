@@ -2,8 +2,9 @@
 (diseño de la corrida, §3 y §7; bitácora del carril de A, «Para el peldaño 1»).
 
 Lo corre Eugenio en su equipo, con su clave del proyecto de Google SIN facturación (guía:
-`docs/guias/peldano-1.md`). Solo de la capacidad A (lectura de cotizaciones): B no envía hasta su
-T10. Tres órdenes:
+`docs/guias/peldano-1.md`). Prueba las dos capacidades: A (lectura de cotizaciones, 3 casos) y,
+cuando A termina, B (revisión de sentido, un libro y como mucho 2 turnos; F11 del peldaño 3). Tres
+órdenes:
 
     uv run python -m scripts.medicion_ia.peldano_1 guardar-clave
     uv run python -m scripts.medicion_ia.peldano_1 correr --carpeta C:\\SiliceCorridas\\peldano-1
@@ -18,6 +19,12 @@ T10. Tres órdenes:
   `SEGUNDOS_ENTRE_ENVIOS` o más entre una y otra; ante un 429 o el límite diario queda EN_PAUSA y
   dice cuándo reintentar; reanudar no reenvía lo ya grabado (`Corrida.correr`). Al terminar
   escribe `informe.md` en la carpeta y lo resume en pantalla.
+- B (F11): el `.xlsx` de `LIB-01` no se versiona (D4) ni sale idéntico byte a byte, así que se
+  genera en `BANCO_B`, dentro de la carpeta de la corrida, con la semilla del banco de desarrollo;
+  antes de enviar NADA, su vista leída del `.xlsx` con el lector del producto tiene que ser la
+  versionada en `VISTAS_DE_B` (es lo que sale), y el banco se abre sellado con su manifiesto
+  (`BancoSellado`) para que el libro sea un `CasoConstruido`. Las rondas son las del peldaño 3
+  (`ronda_de_sentido` y `correr_ronda`, k = 1), y A se corre conociendo las de B (S3).
 - `borrar-clave` quita la clave del almacén al acabar.
 
 El cuerpo de un error de Google se guarda tapado (`errores_de_google.jsonl`): es lo que dice qué
@@ -42,7 +49,12 @@ from typing import Any, Final, cast
 from pydantic import ValidationError
 
 from asistente.clave import almacen_del_sistema
-from asistente.cotizaciones.casos_construidos import MARCA_DE_EVALUACION, CasoInvalido
+from asistente.cotizaciones.casos_construidos import (
+    MARCA_DE_EVALUACION,
+    BancoSellado,
+    CasoConstruido,
+    CasoInvalido,
+)
 from asistente.cotizaciones.esquema import LecturaDeCotizacion, LineaDeCotizacion
 from asistente.cotizaciones.huella import huella_de_caso
 from asistente.cotizaciones.servicio import HERRAMIENTA_DE_LECTURA, TOPES
@@ -55,10 +67,18 @@ from asistente.proveedores.gemini import (
     TransporteHTTP,
     abrir_sin_redirecciones,
     peticion_gemini,
+    turno_de_llamadas,
     turno_de_respuesta,
 )
+from asistente.sentido.revisor import ResultadoRevision, TopesDeRevision
 from asistente.tarifas import tarifa_de
 from scripts.medicion_ia import BancoInvalido, Formato, leer_json
+from scripts.medicion_ia.banco_sentido import (
+    CARPETA_FIXTURE,
+    cargar_banco,
+    generar_banco,
+    vista_del_xlsx,
+)
 from scripts.medicion_ia.capa_gratuita import (
     ENVIOS,
     ERRORES,
@@ -88,7 +108,15 @@ from scripts.medicion_ia.corrida import (
     EstadoDeCorrida,
 )
 from scripts.medicion_ia.extractor_ia import PeticionesDelBanco, peticiones_del_banco
-from scripts.medicion_ia.grabaciones import GRATIS, Peticion, leer_grabaciones
+from scripts.medicion_ia.grabaciones import (
+    GRATIS,
+    Grabacion,
+    Peticion,
+    leer_grabaciones,
+    respuestas_por_clave,
+)
+from scripts.medicion_ia.manifiesto import manifiesto_de_b
+from scripts.medicion_ia.sentido_ia import RondaDeSentido, correr_ronda, ronda_de_sentido
 
 __all__ = [
     "BANCO_DE_DESARROLLO",
@@ -121,8 +149,15 @@ HUELLAS: Final = {
     "COT-002.txt": "87a07982045e8d9f0b95ceab7962ab5eae15f4720f1d3826e76b534c428cd6e4",
     "COT-003.txt": "225a4b2e814df0bca2acd403d78beda8173e32df9c02339352c102637009f2fe",
 }
-#: Lo más que sale en una vez (el peldaño es una prueba de contrato, no la corrida).
+#: Lo más que sale de A en una vez (el peldaño es una prueba de contrato, no la corrida).
 MAXIMO_DE_ENVIOS: Final = 3
+#: B (F11): un libro del banco de desarrollo de sentido, con su vista versionada en `VISTAS_DE_B`,
+#: generado en la subcarpeta `BANCO_B` de la corrida; como mucho sus turnos (el 1 y el de
+#: corrección), después de A.
+LIBRO_B: Final = "LIB-01"
+VISTAS_DE_B: Path = CARPETA_FIXTURE
+BANCO_B: Final = "banco-b"
+MAXIMO_DE_B: Final = TopesDeRevision().turnos
 INFORME: Final = "informe.md"
 #: La marca de una carpeta de corrida del peldaño 1: solo una carpeta con ella (o vacía) se usa.
 MARCA: Final = "peldano-1.marca"
@@ -183,6 +218,42 @@ def peticiones_del_peldano(rutas: Sequence[Path]) -> PeticionesDelBanco:
             )
         casos.append((archivo.stem, archivo, Formato(str(formatos[archivo.name]))))
     return peticiones_del_banco(casos, constructor=peticion_gemini, tarifa=tarifa_de(MODELO), k=1)
+
+
+def libro_de_b(destino: Path, raiz_repo: Path = RAIZ) -> CasoConstruido:
+    """El libro de B (F11) como caso construido: lo genera en `destino / BANCO_B` si falta, exige
+    que su vista leída del `.xlsx` sea la versionada (`CasoNoPermitido` si no: no se envía nada) y
+    lo carga del banco abierto sellado con su manifiesto."""
+    banco = Path(destino) / BANCO_B
+    if not (banco / "indice.json").is_file():
+        generar_banco(banco, raiz_repo=raiz_repo)
+    try:
+        versionada = cargar_banco(VISTAS_DE_B).libros[LIBRO_B]
+    except KeyError:
+        raise CasoNoPermitido(f"el banco de desarrollo de sentido no trae {LIBRO_B}") from None
+    if vista_del_xlsx(banco, LIBRO_B) != versionada:
+        raise CasoNoPermitido(
+            f"el libro {LIBRO_B} de B no es el del banco de desarrollo (su vista no es la "
+            "versionada): no se envía"
+        )
+    manifiesto = manifiesto_de_b(
+        banco, None, modelo=MODELO, razonamiento=RAZONAMIENTO.lower(), temperatura=TEMPERATURA,
+        raiz=raiz_repo,
+    )  # fmt: skip
+    sellado = BancoSellado.abrir(banco, manifiesto, str(manifiesto["sha256"]))
+    return CasoConstruido.cargar(banco / f"{LIBRO_B}.xlsx", banco=sellado)
+
+
+def _respuestas(carpeta: Path) -> dict[str, Grabacion]:
+    return respuestas_por_clave(leer_grabaciones(carpeta / "grabaciones.jsonl"))
+
+
+def ronda_de_b(caso: CasoConstruido, carpeta: Path) -> RondaDeSentido:
+    """La ronda de B con lo grabado en `carpeta` (sin red): lo que falta enviar, k = 1."""
+    return ronda_de_sentido(
+        {LIBRO_B: caso}, _respuestas(carpeta), constructor=peticion_gemini,
+        lector=turno_de_llamadas, tarifa=tarifa_de(MODELO), k=1,
+    )  # fmt: skip
 
 
 # --- el envío -------------------------------------------------------------------------------------
@@ -285,9 +356,61 @@ def _caso(
     return lineas, resumen
 
 
-def _informe(
-    carpeta: Path, lote: PeticionesDelBanco, estado: str, ahora: float
-) -> tuple[str, list[str]]:
+def _llamadas(respuesta: Mapping[str, Any]) -> str:
+    """Los nombres de las funciones que pidió el modelo en un turno de B, en su orden."""
+    candidatos = respuesta.get("candidates") or [{}]
+    partes = ((candidatos[0] or {}).get("content") or {}).get("parts") or []
+    nombres = [p["functionCall"].get("name", "?") for p in partes if "functionCall" in p]
+    return ", ".join(nombres) or "ninguna"
+
+
+def _seccion_de_b(
+    ronda: RondaDeSentido | None, a_completa: bool, respuestas: Mapping[str, Any],
+    fallas: Mapping[str, Sequence[str]], errores: Sequence[Mapping[str, Any]],
+) -> tuple[list[str], list[str]]:  # fmt: skip
+    """Las líneas de B en el informe y en la pantalla."""
+    texto = ["", "## Revisión de sentido (B)", "", f"- Libro: {LIBRO_B} (banco de desarrollo)"]
+    if ronda is None:
+        return texto, []
+    if not a_completa:
+        texto.append("- B espera a que A termine: todavía no se envió.")
+        return texto, [f"  {LIBRO_B}: espera a que A termine"]
+    pantalla = []
+    for clave, (libro, _r, turno) in sorted(ronda.de_quien.items(), key=lambda c: c[1][2]):
+        respuesta = respuestas.get(clave)
+        if respuesta is not None:
+            fin, llamadas = _fin(respuesta), _llamadas(respuesta)
+            lineas = [
+                "- Respondió: sí",
+                f"- finishReason: {fin}",
+                f"- Funciones que pidió: {llamadas}",
+                f"- usageMetadata: {_uso(respuesta)}",
+                f"- modelVersion: {respuesta.get('modelVersion') or 'no vino'}",
+            ]
+            resumen = f"respondió ({fin}); pidió: {llamadas}"
+        else:
+            propios = [e for e in errores if e["clave"] == clave]
+            lineas, resumen = _caso(clave, respuestas, fallas.get(clave, []), propios)
+        texto += ["", f"### {libro}, turno {turno}", "", *lineas]
+        pantalla.append(f"  {libro}, turno {turno}: {resumen}")
+    resultado = ronda.revisiones.get((LIBRO_B, 1))
+    if ronda.completa and isinstance(resultado, ResultadoRevision):
+        texto += [
+            "", "### Resultado de la revisión", "",
+            f"- Cómo terminó: {resultado.motivo_fin.value}",
+            f"- Avisos aceptados: {len(resultado.avisos)}; rechazados: {resultado.rechazados}; "
+            f"repetidos: {resultado.repetidos}; descartados: {resultado.descartados}",
+            f"- Turnos: {resultado.turnos}",
+        ]  # fmt: skip
+    elif resultado is not None and not isinstance(resultado, ResultadoRevision):
+        texto.append(f"- No se revisó: {resultado}")
+    return texto, pantalla
+
+
+def _informe(  # noqa: PLR0913 (lo que dice cómo quedó la corrida)
+    carpeta: Path, lote: PeticionesDelBanco, estado: str, ahora: float,
+    ronda_b: RondaDeSentido | None = None, a_completa: bool = False,
+) -> tuple[str, list[str]]:  # fmt: skip
     respuestas: dict[str, Any] = {}
     fallas: dict[str, list[str]] = {}
     for grabacion in leer_grabaciones(carpeta / "grabaciones.jsonl"):
@@ -333,10 +456,41 @@ def _informe(
         texto.append(f"Algún error de Google nombra: {', '.join(nombrados)}.")
     if not respuestas and not nombrados:
         texto.append("Todavía no hay respuesta que lo confirme.")
-    return "\n".join(texto) + "\n", pantalla
+    de_b, en_pantalla = _seccion_de_b(ronda_b, a_completa, respuestas, fallas, errores)
+    return "\n".join(texto + de_b) + "\n", pantalla + en_pantalla
 
 
 # --- la corrida -----------------------------------------------------------------------------------
+
+
+def _correr_a_y_b(
+    abrir_corrida: Callable[[int], Corrida], lote: PeticionesDelBanco,
+    caso_b: CasoConstruido | None, carpeta: Path,
+) -> tuple[EstadoDeCorrida, bool]:  # fmt: skip
+    """A primero, con su cupo (`MAXIMO_DE_ENVIOS`); con A completa, B con el suyo (`MAXIMO_DE_B`:
+    sus turnos) hasta que su ronda esté completa o la corrida no termine. A se corre conociendo
+    las peticiones de B que faltan: un corte a mitad de B se reconcilia con ellas al reanudar (S3
+    del peldaño 3). Devuelve el estado y si A quedó completa."""
+    # `PeticionDeCaso` y `PeticionDeSentido` tienen los campos que la corrida lee de una `Peticion`.
+    pendientes = list(ronda_de_b(caso_b, carpeta).peticiones) if caso_b is not None else []
+    with abrir_corrida(MAXIMO_DE_ENVIOS) as corrida:
+        estado = corrida.correr(
+            cast("list[Peticion]", list(lote.peticiones)),
+            conocidas=cast("list[Peticion]", pendientes),
+        ).estado
+    if estado is not EstadoDeCorrida.COMPLETA or caso_b is None:
+        return estado, estado is EstadoDeCorrida.COMPLETA
+    with abrir_corrida(MAXIMO_DE_B) as corrida:
+        for _ in range(MAXIMO_DE_B):
+            ronda = ronda_de_b(caso_b, carpeta)
+            if ronda.completa:
+                return estado, True
+            estado = correr_ronda(corrida, ronda)[1].estado
+            if estado is not EstadoDeCorrida.COMPLETA:
+                return estado, True
+    if not ronda_de_b(caso_b, carpeta).completa:
+        estado = EstadoDeCorrida.EN_PAUSA
+    return estado, True
 
 
 def correr(  # noqa: PLR0913 (las piezas inyectadas: ninguna prueba abre la red)
@@ -349,9 +503,11 @@ def correr(  # noqa: PLR0913 (las piezas inyectadas: ninguna prueba abre la red)
     esperar: Callable[[float], None] = time.sleep,
     salida: Salida = print,
     raiz_repo: Path = RAIZ,
+    con_b: bool = True,
 ) -> int:
-    """Envía los casos uno por uno, escribe el informe y devuelve el código de salida: 0 si todos
-    respondieron, 1 si quedó en pausa o se detuvo, 2 si no se envió nada."""
+    """Envía los casos uno por uno (A y, con `con_b`, después B), escribe el informe y devuelve el
+    código de salida: 0 si todos respondieron, 1 si quedó en pausa o se detuvo, 2 si no se envió
+    nada."""
     try:
         destino = carpeta_de_la_corrida(carpeta, raiz_repo)
         lote = peticiones_del_peldano(rutas)
@@ -370,34 +526,46 @@ def correr(  # noqa: PLR0913 (las piezas inyectadas: ninguna prueba abre la red)
             "Carpeta de una corrida del peldaño 1 de la medición de IA de Sílice.\n",
             encoding="utf-8",
         )
+    try:
+        caso_b = libro_de_b(destino, raiz_repo) if con_b else None
+    except (CasoNoPermitido, CasoInvalido, BancoInvalido, ValueError) as error:
+        salida(f"No se envió nada: {tapar(str(error))}")
+        return 2
     transporte = Envio(http, cuerpos, destino / ERRORES, reloj)
     archivo = destino / ENVIOS
-    previas = enviadas_en_24_horas(archivo, reloj)
-    cliente = ClienteUnoPorUno(
-        transporte, archivo=archivo, limite_diario=min(LIMITE_DIARIO, previas + MAXIMO_DE_ENVIOS),
-        separacion=SEGUNDOS_ENTRE_ENVIOS, reloj=reloj, esperar=esperar, avisar=salida,
-    )  # fmt: skip
+    por_vez = MAXIMO_DE_ENVIOS + (MAXIMO_DE_B if caso_b is not None else 0)
+
+    def abrir_corrida(maximo: int) -> Corrida:
+        """La corrida con un cliente que deja salir como mucho `maximo` peticiones más: cada fase
+        tiene su cupo, y los reintentos de A no se gastan los turnos de B."""
+        cliente = ClienteUnoPorUno(
+            transporte, archivo=archivo,
+            limite_diario=min(LIMITE_DIARIO, enviadas_en_24_horas(archivo, reloj) + maximo),
+            separacion=SEGUNDOS_ENTRE_ENVIOS, reloj=reloj, esperar=esperar, avisar=salida,
+        )  # fmt: skip
+        return Corrida(
+            destino, cliente, clave_de_google=GRATIS, tarifas={MODELO: tarifa_de(MODELO)},
+            esperar=esperar,
+        )  # fmt: skip
+
     inicio = reloj()
     detenida: str | None = None
     estado = EstadoDeCorrida.COMPLETA
+    a_completa = False
     try:
-        with Corrida(
-            destino, cliente, clave_de_google=GRATIS, tarifas={MODELO: tarifa_de(MODELO)},
-            esperar=esperar,
-        ) as corrida:  # fmt: skip
-            # `PeticionDeCaso` tiene los campos que la corrida lee de una `Peticion`.
-            estado = corrida.correr(cast("list[Peticion]", list(lote.peticiones))).estado
+        estado, a_completa = _correr_a_y_b(abrir_corrida, lote, caso_b, destino)
     except CorridaEnCurso:
         salida(otra_corrida_abierta(destino))
         return 1
     except CorridaDetenida as error:
         detenida = tapar(str(error))
+    ronda_b = ronda_de_b(caso_b, destino) if caso_b is not None else None
     nombre = {
         EstadoDeCorrida.COMPLETA: "completa",
         EstadoDeCorrida.EN_PAUSA: "en pausa",
         EstadoDeCorrida.EN_ESPERA: "en espera",
     }[estado] if detenida is None else "detenida"  # fmt: skip
-    texto, pantalla = _informe(destino, lote, nombre, reloj())
+    texto, pantalla = _informe(destino, lote, nombre, reloj(), ronda_b, a_completa)
     (destino / INFORME).write_text(texto, encoding="utf-8")
     salida(f"Peldaño 1: {nombre}.")
     salida("\n".join(pantalla))
@@ -407,7 +575,7 @@ def correr(  # noqa: PLR0913 (las piezas inyectadas: ninguna prueba abre la red)
     elif estado is not EstadoDeCorrida.COMPLETA:
         recientes = [e for e in errores_de_google(destino) if float(e.get("cuando", 0)) >= inicio]
         cuando = cuando_reintentar(
-            recientes, enviadas_en_24_horas(archivo, reloj), maximo_por_vez=MAXIMO_DE_ENVIOS
+            recientes, enviadas_en_24_horas(archivo, reloj), maximo_por_vez=por_vez
         )
         salida(f"La corrida quedó EN PAUSA. {cuando}")
         salida("Al reanudar no se reenvía nada de lo ya grabado.")
@@ -441,6 +609,7 @@ def main(  # noqa: PLR0913 (las piezas inyectadas: ninguna prueba abre la red)
     abrir: Abrir = abrir_sin_redirecciones,
     reloj: Callable[[], float] = time.time,
     esperar: Callable[[float], None] = time.sleep,
+    con_b: bool = True,
 ) -> int:
     argumentos = _analizador().parse_args(argv)
     try:
@@ -463,7 +632,9 @@ def main(  # noqa: PLR0913 (las piezas inyectadas: ninguna prueba abre la red)
                 "uv run python -m scripts.medicion_ia.peldano_1 guardar-clave"
             )
             return 2
-        return correr(argumentos.carpeta, clave=clave, abrir=abrir, reloj=reloj, esperar=esperar)
+        return correr(
+            argumentos.carpeta, clave=clave, abrir=abrir, reloj=reloj, esperar=esperar, con_b=con_b
+        )
     except Exception as error:  # noqa: BLE001 (la traza se muestra tapada: nunca con la clave)
         print(tapar("".join(traceback.format_exception(error))), file=sys.stderr)
         print(

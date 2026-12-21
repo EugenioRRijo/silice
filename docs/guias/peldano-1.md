@@ -1,9 +1,11 @@
-# Peldaño 1: probar Gemini con tres cotizaciones ficticias
+# Peldaño 1: probar Gemini con tres cotizaciones y un libro ficticios
 
 **Para qué sirve.** Antes de la corrida oficial hay que comprobar que Google acepta la petición tal
-como la arma Sílice y ver qué contesta. Se envían **3 cotizaciones inventadas** del banco de
-desarrollo (ninguna cotización de la empresa sale del equipo) y Sílice escribe un informe para
-Claude.
+como la arma Sílice y ver qué contesta, en las dos capacidades: **A**, la lectura de cotizaciones
+(se envían **3 cotizaciones inventadas**), y **B**, la revisión de sentido de un presupuesto (se
+envía **1 libro inventado**, `LIB-01`, en una o dos peticiones; solo cuando A terminó). Todo es del
+banco de desarrollo: ninguna cotización ni libro de la empresa sale del equipo. Sílice escribe un
+informe para Claude.
 
 **No cuesta nada**: la clave es de un proyecto de Google **sin facturación** (capa gratuita).
 
@@ -79,10 +81,14 @@ uv run python -m scripts.medicion_ia.peldano_1 correr --carpeta C:\SiliceCorrida
 - La carpeta `C:\SiliceCorridas\peldano-1b` se crea sola. (`peldano-1` quedó con el intento del
   2026-12-21 con Hydrogen, que no respondió: no la borre ni la reuse.) Tiene que estar **fuera** de la carpeta de
   la tesis: si elige una dentro, Sílice se niega y no envía nada.
-- Tarda alrededor de un minuto: entre un envío y otro espera 13 segundos, para respetar el límite
-  de Google.
-- Al final verá «Peldaño 1: completa.», una línea por cada cotización y dónde quedó el informe
-  (`informe.md`, dentro de esa carpeta).
+- Tarda uno o dos minutos: entre un envío y otro espera 13 segundos, para respetar el límite de
+  Google. Como mucho salen 5 peticiones: 3 de A y 2 de B.
+- La primera vez arma el libro de B dentro de la carpeta (`banco-b`), y antes de enviar comprueba
+  que es el del banco de desarrollo. Si dice «no es el del banco de desarrollo», no se envió nada:
+  avise a Claude.
+- Al final verá «Peldaño 1: completa.», una línea por cada cotización (`COT-001` a `COT-003`), una
+  por cada turno de B (`LIB-01, turno 1` y, si el revisor lo pide, `turno 2`) y dónde quedó el
+  informe (`informe.md`, dentro de esa carpeta).
 
 ## Paso 4. Si dice «EN PAUSA»
 
