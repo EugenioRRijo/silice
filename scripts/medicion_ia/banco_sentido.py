@@ -100,6 +100,7 @@ __all__ = [
     "construir_banco",
     "generar_banco",
     "main",
+    "vista_de_bytes",
     "vista_del_xlsx",
 ]
 
@@ -673,6 +674,19 @@ def _vista_del_libro(carpeta: Path, libro_id: str) -> tuple[PartidaVista, ...]:
         raise BancoInvalido(f"{libro_id}: el índice no nombra su vista y falta «{ruta.name}»")
     try:
         leido = leer_libro(ruta.read_bytes(), ruta.name)
+    except ArchivoRechazado as error:
+        raise BancoInvalido(f"{libro_id}: el libro no se puede leer ({error})") from None
+    vista = vista_de_libro(leido)
+    if not vista:
+        raise BancoInvalido(f"{libro_id}: el libro no trae partidas")
+    return _sin_filas_repetidas(vista, libro_id)
+
+
+def vista_de_bytes(datos: bytes, nombre: str, libro_id: str) -> tuple[PartidaVista, ...]:
+    """La vista de un libro dado por sus bytes, con el lector y la traducción del producto (F4):
+    el peldaño 1 la saca de los bytes ya cargados, los que se envían (M1 de la revisión de F11)."""
+    try:
+        leido = leer_libro(datos, nombre)
     except ArchivoRechazado as error:
         raise BancoInvalido(f"{libro_id}: el libro no se puede leer ({error})") from None
     vista = vista_de_libro(leido)

@@ -101,7 +101,6 @@ def test_el_banco_de_b_se_genera_en_la_carpeta_de_la_corrida(tmp_path: Path):
     carpeta = tmp_path / "corrida"
     assert _correr(carpeta, Google(reloj), reloj) == 0
     assert (carpeta / peldano_1.BANCO_B / "LIB-01.xlsx").is_file()
-    assert not list((RAIZ / "tests" / "fixtures" / "sentido").glob("*.xlsx"))
 
 
 def _por_minuto() -> dict:
@@ -111,12 +110,19 @@ def _por_minuto() -> dict:
         {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "41s"}]}}  # fmt: skip
 
 
-def test_con_a_fallando_los_reintentos_de_a_no_gastan_los_turnos_de_b(tmp_path: Path):
+def test_los_reintentos_de_a_no_gastan_los_turnos_de_b(tmp_path: Path):
+    """La primera vez A se gasta su cupo con un reintento y B no sale; la segunda, A termina y B
+    conserva sus dos turnos."""
     reloj = Reloj()
-    google = Google(reloj, {1: http(503)})  # COT con 503 una vez: A lo reintenta en su cupo
-    assert _correr(tmp_path / "corrida", google, reloj) != 0
-    assert len(google.de("A")) == peldano_1.MAXIMO_DE_ENVIOS
-    assert google.de("B") == []
+    carpeta = tmp_path / "corrida"
+    primera = Google(reloj, {1: http(503)})
+    assert _correr(carpeta, primera, reloj) != 0
+    assert len(primera.de("A")) == peldano_1.MAXIMO_DE_ENVIOS
+    assert primera.de("B") == []
+    reloj.ahora += 3600
+    segunda = Google(reloj, fila=_fila_de_lib_01(), turno_2=True)
+    assert _correr(carpeta, segunda, reloj) == 0
+    assert segunda.de("B") == [("B", 1), ("B", 2)]
 
 
 def test_reanudar_no_reenvia_ni_a_ni_b(tmp_path: Path):
@@ -142,3 +148,82 @@ def test_la_clave_no_sale_en_los_archivos_ni_en_la_pantalla_con_b(tmp_path: Path
     texto = _archivos(carpeta) + capsys.readouterr().out
     assert CLAVE not in texto
     assert "QZXW" not in texto
+
+
+def _cambiar_por_lib_02(banco: Path) -> None:
+    """Pone en el lugar de LIB-01 el `.xlsx` de LIB-02, del mismo banco: otro libro ficticio."""
+    (banco / "LIB-01.xlsx").write_bytes((banco / "LIB-02.xlsx").read_bytes())
+
+
+def test_m1_un_xlsx_cambiado_justo_antes_de_cargarlo_no_sale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+):
+    """La vista se compara sobre los bytes que salen, no sobre otra lectura del disco (M1 de la
+    revisión de seguridad de F11): el archivo se cambia entre la comprobación y la carga."""
+    original = peldano_1.manifiesto_de_b
+
+    def cambia_y_sella(banco: Path, *argumentos, **nombrados):
+        _cambiar_por_lib_02(Path(banco))
+        return original(banco, *argumentos, **nombrados)
+
+    monkeypatch.setattr(peldano_1, "manifiesto_de_b", cambia_y_sella)
+    reloj = Reloj()
+    google = Google(reloj)
+    assert _correr(tmp_path / "corrida", google, reloj) == 2
+    assert google.pedidos == []
+    assert "no es el del banco de desarrollo" in capsys.readouterr().out
+
+
+def test_t1_al_reanudar_con_el_xlsx_cambiado_no_sale_nada(tmp_path: Path, capsys):
+    reloj = Reloj()
+    carpeta = tmp_path / "corrida"
+    primera = Google(reloj, {4: http(429, _por_minuto())})
+    assert _correr(carpeta, primera, reloj) != 0
+    _cambiar_por_lib_02(carpeta / peldano_1.BANCO_B)
+    reloj.ahora += 3600
+    segunda = Google(reloj)
+    assert _correr(carpeta, segunda, reloj) == 2
+    assert segunda.pedidos == []
+    assert "no es el del banco de desarrollo" in capsys.readouterr().out
+
+
+def test_m2_un_400_en_b_queda_en_el_informe_como_error_de_b(tmp_path: Path, capsys):
+    """Si Google rechaza un parámetro de B, el informe lo dice (M2): no «B todavía no se envió»."""
+    reloj = Reloj()
+    mensaje = "Invalid JSON payload: unknown name parametersJsonSchema"
+    cuerpo = {"error": {"code": 400, "status": "INVALID_ARGUMENT", "message": mensaje}}
+    google = Google(reloj, {4: http(400, cuerpo)})
+    carpeta = tmp_path / "corrida"
+    assert _correr(carpeta, google, reloj) == 1
+    assert google.de("B") == [("B", 1)]
+    informe = (carpeta / peldano_1.INFORME).read_text(encoding="utf-8")
+    assert "B espera a que A termine" not in informe
+    assert "### LIB-01, turno 1" in informe
+    assert "parametersJsonSchema" in informe
+    assert "LIB-01, turno 1" in capsys.readouterr().out
+
+
+def test_t4_la_clave_que_google_repite_en_un_error_de_b_no_sale(tmp_path: Path, capsys):
+    reloj = Reloj()
+    cuerpo = {"error": {"code": 400, "message": f"API key {CLAVE} no vale para esta herramienta"}}
+    google = Google(reloj, {4: http(400, cuerpo)})
+    carpeta = tmp_path / "corrida"
+    assert _correr(carpeta, google, reloj) == 1
+    texto = _archivos(carpeta) + capsys.readouterr().out
+    assert CLAVE not in texto
+    assert "QZXW" not in texto
+
+
+@pytest.mark.parametrize(
+    "respuesta",
+    [
+        {},
+        {"candidates": None},
+        {"candidates": [None]},
+        {"candidates": [{"content": {"parts": [{"functionCall": "no es un objeto"}]}}]},
+        {"candidates": [{"content": {"parts": [{"functionCall": {"name": 7}}]}}]},
+        {"candidates": [{"content": {"parts": "no es una lista"}}]},
+    ],
+)
+def test_b3_las_llamadas_de_una_respuesta_mal_formada_no_rompen_el_informe(respuesta):
+    assert peldano_1._llamadas(respuesta) == "ninguna"

@@ -77,7 +77,7 @@ from scripts.medicion_ia.banco_sentido import (
     CARPETA_FIXTURE,
     cargar_banco,
     generar_banco,
-    vista_del_xlsx,
+    vista_de_bytes,
 )
 from scripts.medicion_ia.capa_gratuita import (
     ENVIOS,
@@ -221,9 +221,12 @@ def peticiones_del_peldano(rutas: Sequence[Path]) -> PeticionesDelBanco:
 
 
 def libro_de_b(destino: Path, raiz_repo: Path = RAIZ) -> CasoConstruido:
-    """El libro de B (F11) como caso construido: lo genera en `destino / BANCO_B` si falta, exige
-    que su vista leída del `.xlsx` sea la versionada (`CasoNoPermitido` si no: no se envía nada) y
-    lo carga del banco abierto sellado con su manifiesto."""
+    """El libro de B (F11) como caso construido: lo genera en `destino / BANCO_B` si falta, lo
+    carga del banco abierto sellado con su manifiesto y exige que la vista de los bytes CARGADOS,
+    los que se envían, sea la versionada (`CasoNoPermitido` si no: no se envía nada). Comparar
+    sobre otra lectura del disco dejaba una ventana para cambiar el archivo (M1 de la revisión de
+    seguridad de F11). El sellado en el momento no ancla nada por sí solo: solo hace del libro un
+    `CasoConstruido`; el ancla es la vista versionada."""
     banco = Path(destino) / BANCO_B
     if not (banco / "indice.json").is_file():
         generar_banco(banco, raiz_repo=raiz_repo)
@@ -231,17 +234,18 @@ def libro_de_b(destino: Path, raiz_repo: Path = RAIZ) -> CasoConstruido:
         versionada = cargar_banco(VISTAS_DE_B).libros[LIBRO_B]
     except KeyError:
         raise CasoNoPermitido(f"el banco de desarrollo de sentido no trae {LIBRO_B}") from None
-    if vista_del_xlsx(banco, LIBRO_B) != versionada:
-        raise CasoNoPermitido(
-            f"el libro {LIBRO_B} de B no es el del banco de desarrollo (su vista no es la "
-            "versionada): no se envía"
-        )
     manifiesto = manifiesto_de_b(
         banco, None, modelo=MODELO, razonamiento=RAZONAMIENTO.lower(), temperatura=TEMPERATURA,
         raiz=raiz_repo,
     )  # fmt: skip
     sellado = BancoSellado.abrir(banco, manifiesto, str(manifiesto["sha256"]))
-    return CasoConstruido.cargar(banco / f"{LIBRO_B}.xlsx", banco=sellado)
+    caso = CasoConstruido.cargar(banco / f"{LIBRO_B}.xlsx", banco=sellado)
+    if vista_de_bytes(caso.datos, caso.ruta.name, LIBRO_B) != versionada:
+        raise CasoNoPermitido(
+            f"el libro {LIBRO_B} de B no es el del banco de desarrollo (su vista no es la "
+            "versionada): no se envía"
+        )
+    return caso
 
 
 def _respuestas(carpeta: Path) -> dict[str, Grabacion]:
@@ -358,9 +362,16 @@ def _caso(
 
 def _llamadas(respuesta: Mapping[str, Any]) -> str:
     """Los nombres de las funciones que pidió el modelo en un turno de B, en su orden."""
-    candidatos = respuesta.get("candidates") or [{}]
-    partes = ((candidatos[0] or {}).get("content") or {}).get("parts") or []
-    nombres = [p["functionCall"].get("name", "?") for p in partes if "functionCall" in p]
+    candidatos = respuesta.get("candidates")
+    primero = candidatos[0] if isinstance(candidatos, list) and candidatos else None
+    contenido = primero.get("content") if isinstance(primero, dict) else None
+    partes = contenido.get("parts") if isinstance(contenido, dict) else None
+    if not isinstance(partes, list):
+        return "ninguna"
+    llamadas = [p.get("functionCall") for p in partes if isinstance(p, dict)]
+    nombres = [
+        ll["name"] for ll in llamadas if isinstance(ll, dict) and isinstance(ll.get("name"), str)
+    ]
     return ", ".join(nombres) or "ninguna"
 
 
@@ -427,7 +438,7 @@ def _informe(  # noqa: PLR0913 (lo que dice cómo quedó la corrida)
         f"- Estado: {estado}",
         f"- Modelo: {MODELO}",
         "",
-        "## Lo que se envió en cada petición",
+        "## Lo que se envió en cada petición (A, salvo la última línea)",
         "",
         f"- temperature: {_coma(TEMPERATURA)}",
         f"- thinkingLevel: {RAZONAMIENTO}",
@@ -435,6 +446,8 @@ def _informe(  # noqa: PLR0913 (lo que dice cómo quedó la corrida)
         "- responseFormat con el esquema de la lectura "
         f"(lleva $defs: {'sí' if '$defs' in esquema else 'no'}; "
         f"lleva anyOf: {'sí' if 'anyOf' in esquema else 'no'})",
+        "- En B (revisión de sentido): sin responseFormat; las herramientas como "
+        f"functionDeclarations (modo ANY) y maxOutputTokens: {_miles(TopesDeRevision().salida)}",
         "",
         "## Caso por caso",
     ]
@@ -528,7 +541,7 @@ def correr(  # noqa: PLR0913 (las piezas inyectadas: ninguna prueba abre la red)
         )
     try:
         caso_b = libro_de_b(destino, raiz_repo) if con_b else None
-    except (CasoNoPermitido, CasoInvalido, BancoInvalido, ValueError) as error:
+    except (CasoNoPermitido, CasoInvalido, BancoInvalido, ValueError, KeyError, OSError) as error:
         salida(f"No se envió nada: {tapar(str(error))}")
         return 2
     transporte = Envio(http, cuerpos, destino / ERRORES, reloj)
@@ -551,15 +564,18 @@ def correr(  # noqa: PLR0913 (las piezas inyectadas: ninguna prueba abre la red)
     inicio = reloj()
     detenida: str | None = None
     estado = EstadoDeCorrida.COMPLETA
-    a_completa = False
     try:
-        estado, a_completa = _correr_a_y_b(abrir_corrida, lote, caso_b, destino)
+        estado, _ = _correr_a_y_b(abrir_corrida, lote, caso_b, destino)
     except CorridaEnCurso:
         salida(otra_corrida_abierta(destino))
         return 1
     except CorridaDetenida as error:
         detenida = tapar(str(error))
     ronda_b = ronda_de_b(caso_b, destino) if caso_b is not None else None
+    # De lo grabado y no de lo que devolvió la corrida: si se detuvo a mitad de B, A sí terminó y
+    # el informe tiene que mostrar el error de B (M2 de la revisión de seguridad de F11).
+    grabadas = _respuestas(destino)
+    a_completa = all(c in grabadas for c in lote.clave_de.values())
     nombre = {
         EstadoDeCorrida.COMPLETA: "completa",
         EstadoDeCorrida.EN_PAUSA: "en pausa",
