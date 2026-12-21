@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import socket
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -136,19 +137,41 @@ def test_s5_un_indice_con_una_ruta_fuera_del_banco_no_se_sella(tmp_path, generad
     assert "No se selló nada" in capsys.readouterr().out
 
 
-def test_s5_un_enlace_simbolico_hacia_fuera_del_banco_no_se_sella(tmp_path, generado):
+def _enlazar_carpeta(enlace: Path, destino: Path) -> None:
+    """Un enlace de carpeta de verdad: junction en Windows (no pide privilegios, a diferencia del
+    enlace simbólico a un archivo) y simbólico en el resto. El mismo de
+    `test_aplicacion_hoja_plano_topes.py`."""
+    if os.name == "nt":
+        hecho = subprocess.run(  # noqa: S603
+            ["cmd", "/c", "mklink", "/J", str(enlace), str(destino)],  # noqa: S607
+            capture_output=True,
+            check=False,
+        )
+        assert hecho.returncode == 0, hecho.stdout
+    else:
+        enlace.symlink_to(destino, target_is_directory=True)
+
+
+def test_s5_un_enlace_hacia_fuera_del_banco_no_se_sella(tmp_path, generado, capsys):
+    """Una carpeta del banco que es un enlace a otra fuera de él: el caso se resuelve fuera y no se
+    sella. Antes era un enlace simbólico a un archivo, que Windows no deja crear sin privilegios, y
+    la prueba se omitía (la CI falla con cualquier omitida)."""
     a = banco_a_de_evaluacion(tmp_path / "nicolaz" / "cotizaciones", cotizaciones=1)
     b = banco_b_de_evaluacion(generado, tmp_path / "nicolaz" / "sentido")
     real = next(a.glob("COT-*.txt"))
-    fuera = tmp_path / "fuera.txt"
-    shutil.move(real, fuera)
-    try:
-        os.symlink(fuera, real)
-    except OSError as error:
-        pytest.skip(f"este equipo no deja crear enlaces simbólicos: {error}")
+    fuera = tmp_path / "fuera"
+    fuera.mkdir()
+    shutil.move(real, fuera / real.name)
+    _enlazar_carpeta(a / "enlace", fuera)
+    indice = json.loads((a / "indice.json").read_text(encoding="utf-8"))
+    indice["cotizaciones"][0]["archivo"] = f"enlace/{real.name}"
+    (a / "indice.json").write_text(json.dumps(indice), encoding="utf-8")
     carpeta = tmp_path / "corrida"
     assert _sellar_con(carpeta, a, b, tmp_path) == 2
     assert not (carpeta / TANDA).exists()
+    salida = capsys.readouterr().out
+    assert "No se selló nada" in salida
+    assert f"«enlace/{real.name}» queda fuera del banco" in salida
 
 
 @pytest.mark.parametrize("donde", ["carpeta-en-el-banco", "banco-en-la-carpeta"])
