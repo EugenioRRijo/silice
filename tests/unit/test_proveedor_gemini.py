@@ -167,7 +167,113 @@ def test_la_peticion_de_la_lectura_lleva_su_esquema_y_sus_instrucciones():
     cuerpo = peticion["cuerpo"]
     assert cuerpo["systemInstruction"] == {"parts": [{"text": INSTRUCCIONES}]}  # type: ignore[index]
     formato = cuerpo["generationConfig"]["responseFormat"]["text"]  # type: ignore[index]
-    assert formato["schema"] == dict(HERRAMIENTA_DE_LECTURA.esquema)
+    esquema = formato["schema"]
+    assert esquema["required"] == ["transcripcion", "lineas", "ilegibles"]
+    assert esquema["properties"]["lineas"]["items"] == {"$ref": "#/$defs/LineaDeCotizacion"}
+    linea = esquema["$defs"]["LineaDeCotizacion"]
+    assert linea["properties"]["moneda"]["enum"] == ["Bs", "USD"]
+    assert linea["properties"]["cita"] == {"$ref": "#/$defs/CitaDeLinea"}
+    assert linea["additionalProperties"] is False
+
+
+# --- El esquema que Gemini sí sirve (peldaño 1, 2026-12-21) ---------------------------------------
+#
+# La primera petición a gemini-helium volvió con 400 INVALID_ARGUMENT: «The specified schema
+# produces a constraint that has too many states for serving… long array length limits…, integers
+# or numbers with minimum/maximum bounds or strings with complex formats». Gemini recibe el
+# esquema sin topes de largo, de cantidad, de rango ni de forma; Sílice los sigue exigiendo al
+# validar la respuesta (`cotizaciones/validacion.py` y `sentido/validacion.py`).
+
+#: Lo que Google no sirve. `maximum` también puede ser el nombre de una propiedad: ahí no se toca.
+_TOPES = {
+    "maxLength",
+    "minLength",
+    "maxItems",
+    "minItems",
+    "minimum",
+    "maximum",
+    "exclusiveMinimum",
+    "exclusiveMaximum",
+    "multipleOf",
+    "pattern",
+    "format",
+}
+
+
+def _palabras(nodo: Any) -> set[str]:
+    """Las palabras clave de un esquema y de sus subesquemas (sin los nombres de propiedad)."""
+    if isinstance(nodo, list):
+        return {p for n in nodo for p in _palabras(n)}
+    if not isinstance(nodo, dict):
+        return set()
+    palabras = set(nodo)
+    for clave, valor in nodo.items():
+        if clave in {"properties", "$defs"} and isinstance(valor, dict):
+            palabras |= {p for sub in valor.values() for p in _palabras(sub)}
+        else:
+            palabras |= _palabras(valor)
+    return palabras
+
+
+def test_gemini_recibe_el_esquema_sin_topes_y_con_su_forma():
+    """Oráculo escrito a mano: la misma forma, sin los topes; los nombres de propiedad quedan."""
+    esquema = {
+        "type": "object",
+        "properties": {
+            "maximum": {"type": "integer", "minimum": 1, "maximum": 365},
+            "texto": {
+                "anyOf": [
+                    {"type": "string", "maxLength": 30, "minLength": 1, "pattern": "^a$"},
+                    {"type": "null"},
+                ],
+                "title": "Texto",
+            },
+            "lista": {
+                "type": "array",
+                "maxItems": 60,
+                "minItems": 1,
+                "items": {"$ref": "#/$defs/X"},
+            },
+        },
+        "required": ["maximum", "texto", "lista"],
+        "additionalProperties": False,
+        "$defs": {"X": {"type": "string", "format": "date-time", "enum": ["a", "b"]}},
+    }
+    original = json.loads(json.dumps(esquema))
+    herramienta = EsquemaHerramienta("leer_cotizacion", "Lee.", esquema)
+    peticion = peticion_gemini("s", (Mensaje("usuario", "t"),), (herramienta,))
+    generacion = peticion["cuerpo"]["generationConfig"]  # type: ignore[index]
+    assert generacion["responseFormat"]["text"]["schema"] == {
+        "type": "object",
+        "properties": {
+            "maximum": {"type": "integer"},
+            "texto": {"anyOf": [{"type": "string"}, {"type": "null"}], "title": "Texto"},
+            "lista": {"type": "array", "items": {"$ref": "#/$defs/X"}},
+        },
+        "required": ["maximum", "texto", "lista"],
+        "additionalProperties": False,
+        "$defs": {"X": {"type": "string", "enum": ["a", "b"]}},
+    }
+    assert esquema == original, "el esquema de la herramienta no se toca"
+
+
+def test_el_esquema_de_la_lectura_sale_sin_topes_y_el_de_silice_los_conserva():
+    peticion = peticion_gemini("s", (Mensaje("usuario", "t"),), (HERRAMIENTA_DE_LECTURA,))
+    generacion = peticion["cuerpo"]["generationConfig"]  # type: ignore[index]
+    assert _palabras(generacion["responseFormat"]["text"]["schema"]) & _TOPES == set()
+    propio = _palabras(dict(HERRAMIENTA_DE_LECTURA.esquema))
+    assert {"maxLength", "maxItems", "minimum", "maximum", "pattern"} <= propio
+
+
+def test_las_funciones_de_b_tambien_salen_sin_topes():
+    from asistente.sentido.revisor import HERRAMIENTAS
+
+    peticion = peticion_gemini("s", (Mensaje("usuario", "t"),), HERRAMIENTAS)
+    funciones = peticion["cuerpo"]["tools"][0]["functionDeclarations"]  # type: ignore[index]
+    assert [f["name"] for f in funciones] == ["avisar_sentido", "terminar_revision"]
+    for funcion in funciones:
+        assert _palabras(funcion["parametersJsonSchema"]) & _TOPES == set()
+    assert {"maxLength", "maxItems", "minItems"} <= _palabras(dict(HERRAMIENTAS[0].esquema))
 
 
 # --- turno_de_respuesta: el contrato sobre las respuestas -----------------------------------------

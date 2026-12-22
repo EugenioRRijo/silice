@@ -5,7 +5,8 @@ diseño de la corrida, §2 a §7). Solo biblioteca estándar: `urllib`, sin SDK.
 dice cada una están en la bitácora del carril, sección «T12»):
 - `POST https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent`, con la
   clave en la cabecera `x-goog-api-key`. La clave nunca va en el URL, en un error ni en un archivo.
-- La salida estructurada va en `generationConfig.responseFormat.text` (`mimeType` y `schema`, la
+- La salida estructurada va en `generationConfig.responseFormat.text` (`mimeType` y `schema`, sin
+  topes: `esquema_para_gemini`, por el 400 del peldaño 1 del 2026-12-21; la
   forma REST de la página de salida estructurada; verificada para `gemini-4-hydrogen`, el modelo
   hasta el 2026-12-21, y que el peldaño 1 confirma para `gemini-helium`); el razonamiento en
   `generationConfig.thinkingConfig.thinkingLevel`.
@@ -209,6 +210,50 @@ def _contenido(mensaje: Mensaje) -> dict[str, Any]:
     return {"role": "user", "parts": partes}
 
 
+#: Las palabras de un esquema que Gemini no sirve. El peldaño 1 (2026-12-21) recibió de
+#: gemini-helium un 400 «The specified schema produces a constraint that has too many states for
+#: serving», que nombra los topes de largo y de cantidad, los rangos numéricos y las formas. Gemini
+#: recibe el esquema sin ellos; Sílice los sigue exigiendo al validar la respuesta con Pydantic
+#: (`cotizaciones/validacion.py`, `sentido/validacion.py`), así que no pasa nada que hoy se rechace.
+TOPES_QUE_GEMINI_NO_SIRVE: Final = frozenset(
+    {
+        "maxLength",
+        "minLength",
+        "maxItems",
+        "minItems",
+        "minimum",
+        "maximum",
+        "exclusiveMinimum",
+        "exclusiveMaximum",
+        "multipleOf",
+        "pattern",
+        "format",
+    }
+)
+#: Las palabras cuyo valor es un mapa de nombres a subesquemas: sus claves son nombres, no palabras.
+_MAPAS_DE_ESQUEMAS: Final = frozenset({"properties", "$defs"})
+
+
+def esquema_para_gemini(esquema: Any) -> Any:
+    """Una copia del esquema sin `TOPES_QUE_GEMINI_NO_SIRVE`, en todos sus subesquemas.
+
+    Los nombres de propiedad no se tocan (una propiedad puede llamarse `maximum`). Pura: el
+    esquema de la herramienta queda como estaba."""
+    if isinstance(esquema, list):
+        return [esquema_para_gemini(n) for n in esquema]
+    if not isinstance(esquema, Mapping):
+        return esquema
+    copia: dict[str, Any] = {}
+    for clave, valor in esquema.items():
+        if clave in TOPES_QUE_GEMINI_NO_SIRVE:
+            continue
+        if clave in _MAPAS_DE_ESQUEMAS and isinstance(valor, Mapping):
+            copia[clave] = {nombre: esquema_para_gemini(sub) for nombre, sub in valor.items()}
+        else:
+            copia[clave] = esquema_para_gemini(valor)
+    return copia
+
+
 def _generacion(temperatura: object, salida: int) -> dict[str, Any]:
     return {
         "temperature": _temperatura(temperatura),
@@ -244,9 +289,8 @@ def peticion_gemini(
     if len(herramientas) == 1:
         (herramienta,) = herramientas
         generacion = _generacion(temperatura, TOPES.fichas_de_salida)
-        generacion["responseFormat"] = {
-            "text": {"mimeType": "APPLICATION_JSON", "schema": dict(herramienta.esquema)}
-        }
+        esquema = esquema_para_gemini(herramienta.esquema)
+        generacion["responseFormat"] = {"text": {"mimeType": "APPLICATION_JSON", "schema": esquema}}
         return {
             "modelo": MODELO,
             "cuerpo": {
@@ -256,7 +300,11 @@ def peticion_gemini(
             },
         }
     funciones = [
-        {"name": h.nombre, "description": h.descripcion, "parametersJsonSchema": dict(h.esquema)}
+        {
+            "name": h.nombre,
+            "description": h.descripcion,
+            "parametersJsonSchema": esquema_para_gemini(h.esquema),
+        }
         for h in herramientas
     ]
     return {

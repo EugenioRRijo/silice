@@ -56,6 +56,7 @@ from asistente.proveedores.gemini import (
     ClienteUnoPorUno,
     PeticionNoAutorizada,
     ProveedorGemini,
+    esquema_para_gemini,
     peticion_gemini,
     turno_de_llamadas,
 )
@@ -177,12 +178,12 @@ def test_el_turno_1_de_b_lleva_las_dos_herramientas_como_funciones_y_ninguna_sal
                         {
                             "name": "avisar_sentido",
                             "description": avisar.descripcion,
-                            "parametersJsonSchema": dict(avisar.esquema),
+                            "parametersJsonSchema": esquema_para_gemini(avisar.esquema),
                         },
                         {
                             "name": "terminar_revision",
                             "description": terminar.descripcion,
-                            "parametersJsonSchema": dict(terminar.esquema),
+                            "parametersJsonSchema": esquema_para_gemini(terminar.esquema),
                         },
                     ]
                 }
