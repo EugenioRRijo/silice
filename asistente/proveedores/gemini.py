@@ -5,8 +5,8 @@ diseño de la corrida, §2 a §7). Solo biblioteca estándar: `urllib`, sin SDK.
 dice cada una están en la bitácora del carril, sección «T12»):
 - `POST https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent`, con la
   clave en la cabecera `x-goog-api-key`. La clave nunca va en el URL, en un error ni en un archivo.
-- La salida estructurada va en `generationConfig.responseFormat.text` (`mimeType` y `schema`, sin
-  topes: `esquema_para_gemini`, por el 400 del peldaño 1 del 2026-12-21; la
+- La salida estructurada va en `generationConfig.responseFormat.text` (`mimeType` y `schema`, con
+  los topes escritos y no exigidos: `asistente/esquema_gemini.py`, peldaño 1, 2026-12-21; la
   forma REST de la página de salida estructurada; verificada para `gemini-4-hydrogen`, el modelo
   hasta el 2026-12-21, y que el peldaño 1 confirma para `gemini-helium`); el razonamiento en
   `generationConfig.thinkingConfig.thinkingLevel`.
@@ -70,6 +70,7 @@ from asistente.cotizaciones.guarda_de_casos import (
     revision_rehecha,
 )
 from asistente.cotizaciones.servicio import HERRAMIENTA_DE_LECTURA, INSTRUCCIONES, TOPES
+from asistente.esquema_gemini import esquema_para_gemini
 from asistente.jsonl import anexar_linea, lineas_del_archivo
 from asistente.proveedores.base import (
     Disponibilidad,
@@ -208,37 +209,6 @@ def _contenido(mensaje: Mensaje) -> dict[str, Any]:
     if not partes:
         raise ValueError("un mensaje sin texto ni adjuntos no se envía")
     return {"role": "user", "parts": partes}
-
-
-#: Lo que Gemini no sirve en un esquema (400 «too many states for serving», peldaño 1, 2026-12-21):
-#: topes de largo y de cantidad, rangos y formas. Sílice los sigue exigiendo al validar la
-#: respuesta con Pydantic (`cotizaciones/validacion.py`, `sentido/validacion.py`).
-TOPES_QUE_GEMINI_NO_SIRVE: Final = frozenset(
-    {"maxLength", "minLength", "maxItems", "minItems", "minimum", "maximum"}
-    | {"exclusiveMinimum", "exclusiveMaximum", "multipleOf", "pattern", "format"}
-)
-#: Las palabras cuyo valor es un mapa de nombres a subesquemas: sus claves son nombres, no palabras.
-_MAPAS_DE_ESQUEMAS: Final = frozenset({"properties", "$defs"})
-
-
-def esquema_para_gemini(esquema: Any) -> Any:
-    """Una copia del esquema sin `TOPES_QUE_GEMINI_NO_SIRVE`, en todos sus subesquemas.
-
-    Los nombres de propiedad no se tocan (una propiedad puede llamarse `maximum`). Pura: el
-    esquema de la herramienta queda como estaba."""
-    if isinstance(esquema, list):
-        return [esquema_para_gemini(n) for n in esquema]
-    if not isinstance(esquema, Mapping):
-        return esquema
-    copia: dict[str, Any] = {}
-    for clave, valor in esquema.items():
-        if clave in TOPES_QUE_GEMINI_NO_SIRVE:
-            continue
-        if clave in _MAPAS_DE_ESQUEMAS and isinstance(valor, Mapping):
-            copia[clave] = {nombre: esquema_para_gemini(sub) for nombre, sub in valor.items()}
-        else:
-            copia[clave] = esquema_para_gemini(valor)
-    return copia
 
 
 def _generacion(temperatura: object, salida: int) -> dict[str, Any]:

@@ -215,8 +215,10 @@ def _palabras(nodo: Any) -> set[str]:
     return palabras
 
 
-def test_gemini_recibe_el_esquema_sin_topes_y_con_su_forma():
-    """Oráculo escrito a mano: la misma forma, sin los topes; los nombres de propiedad quedan."""
+def test_gemini_recibe_el_esquema_sin_topes_y_con_cada_tope_escrito():
+    """Oráculo escrito a mano: la misma forma, sin los topes como restricción y con cada uno escrito
+    al final de la `description` de su subesquema (peldaño 1c: sin el `pattern`, el modelo copió la
+    fecha del documento, 18/11/26). Los nombres de propiedad quedan."""
     esquema = {
         "type": "object",
         "properties": {
@@ -234,8 +236,9 @@ def test_gemini_recibe_el_esquema_sin_topes_y_con_su_forma():
                 "minItems": 1,
                 "items": {"$ref": "#/$defs/X"},
             },
+            "codigo": {"type": "string", "maxLength": 5, "description": "El código."},
         },
-        "required": ["maximum", "texto", "lista"],
+        "required": ["maximum", "texto", "lista", "codigo"],
         "additionalProperties": False,
         "$defs": {"X": {"type": "string", "format": "date-time", "enum": ["a", "b"]}},
     }
@@ -246,15 +249,54 @@ def test_gemini_recibe_el_esquema_sin_topes_y_con_su_forma():
     assert generacion["responseFormat"]["text"]["schema"] == {
         "type": "object",
         "properties": {
-            "maximum": {"type": "integer"},
-            "texto": {"anyOf": [{"type": "string"}, {"type": "null"}], "title": "Texto"},
-            "lista": {"type": "array", "items": {"$ref": "#/$defs/X"}},
+            "maximum": {
+                "type": "integer",
+                "description": "Debe cumplir: valor mínimo 1; valor máximo 365.",
+            },
+            "texto": {
+                "anyOf": [
+                    {
+                        "type": "string",
+                        "description": (
+                            "Debe cumplir: largo mínimo 1; largo máximo 30; "
+                            "la expresión regular ^a$."
+                        ),
+                    },
+                    {"type": "null"},
+                ],
+                "title": "Texto",
+            },
+            "lista": {
+                "type": "array",
+                "items": {"$ref": "#/$defs/X"},
+                "description": "Debe cumplir: cantidad mínima 1; cantidad máxima 60.",
+            },
+            "codigo": {"type": "string", "description": "El código. Debe cumplir: largo máximo 5."},
         },
-        "required": ["maximum", "texto", "lista"],
+        "required": ["maximum", "texto", "lista", "codigo"],
         "additionalProperties": False,
-        "$defs": {"X": {"type": "string", "enum": ["a", "b"]}},
+        "$defs": {
+            "X": {
+                "type": "string",
+                "enum": ["a", "b"],
+                "description": "Debe cumplir: el formato date-time.",
+            }
+        },
     }
     assert esquema == original, "el esquema de la herramienta no se toca"
+
+
+def test_la_fecha_de_la_lectura_llega_a_gemini_con_su_forma_escrita():
+    """La única pista del formato de la fecha era su `pattern` (las instrucciones no lo dicen)."""
+    peticion = peticion_gemini("s", (Mensaje("usuario", "t"),), (HERRAMIENTA_DE_LECTURA,))
+    generacion = peticion["cuerpo"]["generationConfig"]  # type: ignore[index]
+    linea = generacion["responseFormat"]["text"]["schema"]["$defs"]["LineaDeCotizacion"]
+    texto, nulo = linea["properties"]["fecha"]["anyOf"]
+    assert texto == {
+        "type": "string",
+        "description": "Debe cumplir: la expresión regular ^[0-9]{4}-[0-9]{2}-[0-9]{2}$.",
+    }
+    assert nulo == {"type": "null"}
 
 
 def test_el_esquema_de_la_lectura_sale_sin_topes_y_el_de_silice_los_conserva():

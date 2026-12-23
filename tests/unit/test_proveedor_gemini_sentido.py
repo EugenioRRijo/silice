@@ -39,6 +39,7 @@ from asistente.cotizaciones.casos_construidos import (
     preparar_sentido_de_caso,
 )
 from asistente.cotizaciones.envio import D2, D2_VIGENTE
+from asistente.esquema_gemini import esquema_para_gemini
 from asistente.orquestador import MotivoFin
 from asistente.proveedores.base import (
     ErrorDeProveedor,
@@ -56,7 +57,6 @@ from asistente.proveedores.gemini import (
     ClienteUnoPorUno,
     PeticionNoAutorizada,
     ProveedorGemini,
-    esquema_para_gemini,
     peticion_gemini,
     turno_de_llamadas,
 )

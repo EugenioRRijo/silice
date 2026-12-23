@@ -151,6 +151,11 @@ HUELLAS: Final = {
 }
 #: Lo más que sale de A en una vez (el peldaño es una prueba de contrato, no la corrida).
 MAXIMO_DE_ENVIOS: Final = 3
+#: Cuánto espera el transporte cada respuesta. El peldaño prueba el contrato, no el tope de 90 s de
+#: RNF-32: en el peldaño 1c (2026-12-23) Helium tardó 60 s en una lectura y el transporte cortó a
+#: los 90 s otras dos, que Google cuenta igual en el cupo del día y que dejaron a B sin salir.
+#: El plazo de la corrida oficial no cambia aquí.
+PLAZO_DEL_CONTRATO: Final = 300
 #: B (F11): un libro del banco de desarrollo de sentido, con su vista versionada en `VISTAS_DE_B`,
 #: generado en la subcarpeta `BANCO_B` de la corrida; como mucho sus turnos (el 1 y el de
 #: corrección), después de A.
@@ -525,7 +530,7 @@ def correr(  # noqa: PLR0913 (las piezas inyectadas: ninguna prueba abre la red)
         destino = carpeta_de_la_corrida(carpeta, raiz_repo)
         lote = peticiones_del_peldano(rutas)
         cuerpos = CuerpoDelError(abrir)
-        http = TransporteHTTP(clave, abrir=cuerpos)
+        http = TransporteHTTP(clave, abrir=cuerpos, segundos=PLAZO_DEL_CONTRATO)
     except (CarpetaNoPermitida, CasoNoPermitido, CasoInvalido, BancoInvalido, ValueError) as error:
         salida(f"No se envió nada: {tapar(str(error))}")
         return 2
