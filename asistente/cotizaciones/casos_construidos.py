@@ -43,6 +43,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final
 
+from asistente.cotizaciones.entrada import formato_por_firma
 from asistente.cotizaciones.envio import D2, EnvioNegado, NombresConocidos, _preparar_envio
 from asistente.cotizaciones.huella import huella_de_caso, huella_de_texto, huella_del_manifiesto
 from asistente.cotizaciones.servicio import Documento, Formato
@@ -231,7 +232,7 @@ class CasoConstruido(_Congelado):
             except UnicodeDecodeError:
                 raise CasoInvalido(f"«{self.ruta.name}» no está en UTF-8") from None
         if sufijo in _ADJUNTOS:
-            return Documento(_ADJUNTOS[sufijo][0], self.datos)
+            return Documento(self._formato_del_adjunto(sufijo), self.datos)
         raise CasoInvalido(f"«{self.ruta.name}»: la extensión «{sufijo}» no es de una cotización")
 
     def adjuntos(self) -> tuple[Adjunto, ...]:
@@ -239,7 +240,16 @@ class CasoConstruido(_Congelado):
         sufijo = self.ruta.suffix.lower()
         if sufijo not in _ADJUNTOS:
             return ()
+        self._formato_del_adjunto(sufijo)
         return (Adjunto(_ADJUNTOS[sufijo][1], self.datos),)  # type: ignore[arg-type]
+
+    def _formato_del_adjunto(self, sufijo: str) -> Formato:
+        """El formato de la extensión, si la firma de los bytes lo confirma (B1 de la revisión de
+        seguridad de F9): el tipo del adjunto sale de la extensión, y la cota lo cuenta por él."""
+        formato = _ADJUNTOS[sufijo][0]
+        if formato_por_firma(self.datos) is not formato:
+            raise CasoInvalido(f"«{self.ruta.name}»: los bytes no son de un «{sufijo}»")
+        return formato
 
 
 #: La huella que `cargar` comprobó de cada caso contra el banco sellado o las fixtures, con el

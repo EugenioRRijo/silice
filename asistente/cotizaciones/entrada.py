@@ -24,7 +24,13 @@ from adapters.hoja_empresa.guardia import ArchivoRechazado
 from adapters.hoja_empresa.pdf import capa_de_texto
 from asistente.cotizaciones.servicio import TOPES, Documento, Formato, TopesDeLectura
 
-__all__ = ["MENSAJE_FORMATO", "MENSAJE_PDF", "ArchivoNoAdmitido", "documento_de_archivo"]
+__all__ = [
+    "MENSAJE_FORMATO",
+    "MENSAJE_PDF",
+    "ArchivoNoAdmitido",
+    "documento_de_archivo",
+    "formato_por_firma",
+]
 
 MENSAJE_FORMATO: Final = (
     "El archivo no es un PDF, PNG ni JPEG; pegue el texto de la cotización o tecléela."
@@ -46,11 +52,17 @@ class ArchivoNoAdmitido(ValueError):  # noqa: N818 (identificadores en español,
     que ve la persona."""
 
 
+def formato_por_firma(datos: bytes) -> Formato | None:
+    """El formato que dicen los bytes iniciales; `None` si no son de un formato admitido. La usa
+    también la medición con casos construidos (`CasoConstruido.documento`, B1 de F9)."""
+    return next((formato for firma, formato in _FIRMAS if datos.startswith(firma)), None)
+
+
 def _formato(datos: bytes) -> Formato:
-    for firma, formato in _FIRMAS:
-        if datos.startswith(firma):
-            return formato
-    raise ArchivoNoAdmitido(MENSAJE_FORMATO)
+    formato = formato_por_firma(datos)
+    if formato is None:
+        raise ArchivoNoAdmitido(MENSAJE_FORMATO)
+    return formato
 
 
 def documento_de_archivo(datos: bytes, topes: TopesDeLectura = TOPES) -> Documento:

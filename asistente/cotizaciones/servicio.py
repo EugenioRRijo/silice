@@ -347,11 +347,9 @@ def tope_mensual_alcanzado(gastado: Decimal, topes: TopesDeLectura = TOPES) -> b
     return gastado >= topes.mensual
 
 
-def _al_recibir(
-    documento: Documento, gastado: Decimal, topes: TopesDeLectura
-) -> LecturaNegada | None:
-    if tope_mensual_alcanzado(gastado, topes):
-        return negativa(MotivoDeNegativa.TOPE_MENSUAL)
+def _documento_admitido(documento: Documento, topes: TopesDeLectura) -> LecturaNegada | None:
+    """Los topes del documento al recibir (§3.11). Los exige `armar_pedido`, así valen también en
+    la corrida, que arma el pedido sin `leer_cotizacion` (B2 de la revisión de seguridad de F9)."""
     if len(documento.datos) > topes.bytes:
         return negativa(MotivoDeNegativa.DOCUMENTO_GRANDE)
     if documento.formato is Formato.PDF and documento.paginas > topes.paginas:
@@ -544,6 +542,9 @@ def armar_pedido(
 
     La usan `leer_cotizacion` y el ensayo en seco de la medición (`preparar_lote`), así el pedido
     que se prueba es el que se enviaría."""
+    admitido = _documento_admitido(documento, topes)
+    if admitido is not None:
+        return admitido
     preparado = preparar(documento.texto or "", _adjuntos(documento), proveedor, nombres)
     if isinstance(preparado, EnvioNegado):
         return LecturaNegada(preparado.motivo, preparado.mensaje)
@@ -590,9 +591,8 @@ def leer_cotizacion(
     `gastado_en_el_mes` es `gasto_del_mes` de la instalación (`asistente/gasto.py`). `reloj` se
     llama dos veces, antes y después del turno. `preparar` es la preparación del envío: el producto
     no la pasa (usa `preparar_envio`, con D2); solo la medición con casos construidos."""
-    negada = _al_recibir(documento, gastado_en_el_mes, topes)
-    if negada is not None:
-        return negada
+    if tope_mensual_alcanzado(gastado_en_el_mes, topes):  # antes que nada (D3, 503)
+        return negativa(MotivoDeNegativa.TOPE_MENSUAL)
     pedido = armar_pedido(
         documento, proveedor, tarifa=tarifa, nombres=nombres, topes=topes, preparar=preparar
     )

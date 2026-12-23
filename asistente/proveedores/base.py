@@ -107,9 +107,16 @@ class FichasPorAdjunto:
             raise ValueError("la cuenta por adjunto es positiva")
 
     def fichas(self, adjunto: Adjunto, leer_pdf: LectorDePdf) -> int:
-        if adjunto.tipo != "application/pdf":
+        """Una lista cerrada (B1 de la revision de seguridad): `image/png` e `image/jpeg` son
+        imagenes y `application/pdf` es PDF; otro tipo, o un PDF sin paginas, no tiene cota."""
+        tipo: str = adjunto.tipo  # viene de fuera (la extension de un caso): no se le cree
+        if tipo in ("image/png", "image/jpeg"):
             return self.imagen
+        if tipo != "application/pdf":
+            raise AdjuntoSinCota(f"el tipo de adjunto {tipo!r} no tiene cuenta")
         paginas, texto = leer_pdf(adjunto.datos)
+        if paginas < 1:
+            raise AdjuntoSinCota("un PDF sin paginas no tiene cota")
         return paginas * self.pagina_pdf + len(texto.encode("utf-8"))
 
 

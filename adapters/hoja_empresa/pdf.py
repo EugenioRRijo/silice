@@ -191,13 +191,33 @@ def _abrir(datos: bytes, nombre: str) -> Iterator[Any]:
         doc.close()
 
 
+def _paginas_ciertas(doc: Any, datos: bytes, nombre: str) -> int:
+    """Las páginas de un PDF contadas de tres maneras (F9, A1 de la revisión de seguridad): las que
+    construye pdfminer, el `/Count` declarado y las que ve PDFium, el motor de Chrome (`pypdfium2`,
+    que ya trae `pdfplumber`). Un PDF con hojas sin `/Type /Page`, con hojas que son un flujo o con
+    un `/Count` falso le muestra a pdfminer 0 o 1 página y a otro lector 50 o 200. Si pdfminer y
+    PDFium no ven las mismas o no hay ninguna, `ArchivoRechazado`; si no, la mayor de las tres."""
+    import pypdfium2
+
+    documento = pypdfium2.PdfDocument(datos)
+    try:
+        de_pdfium = len(documento)
+    finally:
+        documento.close()
+    leidas = len(doc.pages)
+    if leidas < 1 or leidas != de_pdfium:
+        raise ArchivoRechazado(_PDF_ILEGIBLE.format(nombre=nombre))
+    return max(leidas, de_pdfium, _paginas_declaradas(doc) or 0)
+
+
 def capa_de_texto(datos: bytes, nombre: str, *, paginas_maximas: int) -> tuple[str | None, int]:
     """El texto de un PDF, página tras página, y su número de páginas, con las defensas de
-    `_abrir` (`ArchivoRechazado` si no se debe abrir o falla al leerse). Con más de
-    `paginas_maximas` no lee ninguna página: `(None, páginas)`. La usa la lectura de cotizaciones
-    (capacidad A, T9), que lee en el equipo la capa de texto de un PDF."""
+    `_abrir` (`ArchivoRechazado` si no se debe abrir o falla al leerse) y las páginas ciertas de
+    `_paginas_ciertas`. Con más de `paginas_maximas` no lee ninguna página: `(None, páginas)`. La
+    usa la lectura de cotizaciones (capacidad A, T9, y la cota de F9), que lee en el equipo la capa
+    de texto de un PDF; los PDF de la empresa (`leer_pdf_simple`, `leer_totales_impresos`) no."""
     with _abrir(datos, nombre) as doc:
-        paginas = len(doc.pages)
+        paginas = _paginas_ciertas(doc, datos, nombre)
         if paginas > paginas_maximas:
             return None, paginas
         texto = "\n".join(pagina.extract_text() or "" for pagina in doc.pages)
