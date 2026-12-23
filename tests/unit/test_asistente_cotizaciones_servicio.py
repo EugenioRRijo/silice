@@ -12,15 +12,18 @@ escritas a mano en cada prueba; los del volcado, las filas que manda la §3.4.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import shutil
 from collections.abc import Callable, Iterator, Sequence
+from dataclasses import replace
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import pytest
+from reportlab.pdfgen import canvas
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
@@ -46,6 +49,7 @@ from asistente.privacidad import DELIMITADOR_FIN, DELIMITADOR_INICIO
 from asistente.proveedores.base import (
     ErrorDeProveedor,
     EsquemaHerramienta,
+    FichasPorAdjunto,
     FinTurno,
     LlamadaHerramienta,
     Tarifa,
@@ -831,3 +835,110 @@ def test_los_nombres_conocidos_salen_de_la_instalacion_y_del_caso():
         obras=("Aula Uno", "Galpón Modelo Siete"),
         usuarios=("Ana Pérez", "Luis Gil"),
     )
+
+
+# --- F9: la cota cuenta cada adjunto como lo cobra el proveedor ---------------------------------
+# Google, aistudio.google.com/docs/media-resolution (consultada el 2026-12-18): en Gemini 3 y 4 una
+# imagen cuenta 1.120 fichas por omisión y un PDF 560 por página más su texto nativo. Con Helium
+# (1,50 USD por millón de entrada y 7,50 de salida) la cota es (fichas · 1,50 + 4.096 · 7,50) / 10⁶;
+# no pasa de 0,10 USD mientras fichas · 1,50 ≤ 69.280, es decir, hasta 46.186 fichas de entrada.
+
+GEMINI = FichasPorAdjunto(imagen=1_120, pagina_pdf=560)
+HELIUM = Tarifa(Decimal("1.50"), Decimal("7.50"), Decimal("0.075"), Decimal(0))
+MAXIMO_CON_HELIUM = 46_186
+PNG_DE_50_KB = b"\x89PNG\r\n\x1a\n" + b"\x00" * (50 * 1024 - 8)
+
+
+def _con_cuenta(cuenta: FichasPorAdjunto | None) -> ProveedorGuionado:
+    return ProveedorGuionado([_turno(VACIA)], admite_adjuntos=True, fichas_por_adjunto=cuenta)
+
+
+def _fichas_sin_adjuntos(proveedor: ProveedorGuionado) -> int:
+    """Las fichas de lo que recibió el proveedor, sin contar el adjunto."""
+    sistema, mensajes, herramientas = proveedor.recibidos[0]
+    sin = tuple(replace(m, adjuntos=()) for m in mensajes)
+    return fichas_de_entrada_cota(sistema, sin, herramientas)
+
+
+def _pdf_de_tres_paginas() -> bytes:
+    """3 páginas con 66 letras cada una: la capa de texto son 66 + 1 + 66 + 1 + 66 = 200 bytes."""
+    buf = io.BytesIO()
+    lienzo = canvas.Canvas(buf)
+    for letra in "abc":
+        lienzo.drawString(40, 750, letra * 66)
+        lienzo.showPage()
+    lienzo.save()
+    return buf.getvalue()
+
+
+def test_una_png_de_50_kb_se_negaba_por_sus_bytes_y_con_la_cuenta_de_gemini_se_lee(lector: Lector):
+    """Sus 68.268 bytes en base64 pasan de 46.186: sin cuenta declarada se niega como antes. Con la
+    de Gemini son 1.120 fichas más el envío, y se lee."""
+    documento = Documento(Formato.PNG, PNG_DE_50_KB)
+    negada, sin_cuenta = lector.leer(documento, [], proveedor=_con_cuenta(None), tarifa=HELIUM)
+    assert _negada(negada).motivo is MotivoDeNegativa.COSTO_ESTIMADO
+    assert sin_cuenta.recibidos == []
+
+    leida, gemini = lector.leer(documento, [], proveedor=_con_cuenta(GEMINI), tarifa=HELIUM)
+    assert _leida(leida).motivo is MotivoFin.FIN_DEL_MODELO
+    assert gemini.recibidos[0][1][0].adjuntos[0].datos == PNG_DE_50_KB
+
+
+def test_lo_que_de_verdad_pasa_de_010_usd_sigue_negado(lector: Lector):
+    """Un proveedor que declara por imagen justo las fichas que faltan para 46.186 se lee; con una
+    ficha más la cota pasa de 0,10 USD y no se envía nada."""
+    documento = Documento(Formato.PNG, PNG_DE_50_KB)
+    _, primero = lector.leer(documento, [], proveedor=_con_cuenta(GEMINI), tarifa=HELIUM)
+    resto = MAXIMO_CON_HELIUM - _fichas_sin_adjuntos(primero)
+
+    justa = FichasPorAdjunto(imagen=resto, pagina_pdf=560)
+    leida, _ = lector.leer(documento, [], proveedor=_con_cuenta(justa), tarifa=HELIUM)
+    assert isinstance(leida, ResultadoLectura)
+
+    de_mas = FichasPorAdjunto(imagen=resto + 1, pagina_pdf=560)
+    negada, proveedor = lector.leer(documento, [], proveedor=_con_cuenta(de_mas), tarifa=HELIUM)
+    assert _negada(negada).motivo is MotivoDeNegativa.COSTO_ESTIMADO
+    assert proveedor.recibidos == []
+
+
+def test_un_pdf_adjunto_cuenta_560_por_pagina_mas_su_texto_nativo(lector: Lector):
+    """El PDF de un caso construido viaja como adjunto (sin `texto`): 3 · 560 + 200 = 1.880 fichas.
+    Un tope igual a la cota con esas fichas deja leer; uno una milmillonésima menor, no."""
+    documento = Documento(Formato.PDF, _pdf_de_tres_paginas())
+    _, primero = lector.leer(documento, [], proveedor=_con_cuenta(GEMINI), tarifa=HELIUM)
+    fichas = _fichas_sin_adjuntos(primero) + 1_880
+    cota = (fichas * Decimal("1.50") + 4_096 * Decimal("7.50")) / Decimal(1_000_000)
+
+    igual, _ = lector.leer(
+        documento, [], proveedor=_con_cuenta(GEMINI), tarifa=HELIUM,
+        topes=TopesDeLectura(costo=cota),
+    )
+    assert isinstance(igual, ResultadoLectura)
+    menor = TopesDeLectura(costo=cota - Decimal("0.000000001"))
+    negada, proveedor = lector.leer(
+        documento, [], proveedor=_con_cuenta(GEMINI), tarifa=HELIUM, topes=menor
+    )
+    assert _negada(negada).motivo is MotivoDeNegativa.COSTO_ESTIMADO
+    assert proveedor.recibidos == []
+
+
+@pytest.mark.parametrize(
+    "datos",
+    [b"%PDF-1.7 roto", None],
+    ids=["ilegible", "seis_paginas"],
+)
+def test_un_pdf_adjunto_que_no_se_puede_contar_no_se_envia(lector: Lector, datos: bytes | None):
+    """Sin páginas ni texto nativo no hay cota: se niega por costo antes de enviar. Un PDF de 6
+    páginas no se lee (el tope de páginas) aunque el caso no las declare."""
+    if datos is None:
+        buf = io.BytesIO()
+        lienzo = canvas.Canvas(buf)
+        for _ in range(6):
+            lienzo.drawString(40, 750, "Cemento")
+            lienzo.showPage()
+        lienzo.save()
+        datos = buf.getvalue()
+    documento = Documento(Formato.PDF, datos)
+    negada, proveedor = lector.leer(documento, [], proveedor=_con_cuenta(GEMINI), tarifa=HELIUM)
+    assert _negada(negada).motivo is MotivoDeNegativa.COSTO_ESTIMADO
+    assert proveedor.recibidos == []

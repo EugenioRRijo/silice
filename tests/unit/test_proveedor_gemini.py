@@ -681,3 +681,24 @@ def test_h4_el_cuerpo_de_un_error_se_lee_con_tope():
     error_http = urllib.error.HTTPError("https://x.invalido/", 503, "no", None, cuerpo)  # type: ignore[arg-type]
     with pytest.raises(ErrorDeTransporte, match="UNAVAILABLE"):
         TransporteHTTP(CLAVE, abrir=_Abrir(error_http))("m", {})
+
+
+# --- F9: la cuenta por imagen y por página que cobra Google --------------------------------------
+
+
+def test_gemini_declara_la_cuenta_de_google_por_imagen_y_por_pagina():
+    """aistudio.google.com/docs/media-resolution (consultada el 2026-12-18): en Gemini 3 y 4, 1.120
+    fichas por imagen por omisión y 560 por página de PDF más su texto nativo. La de 2.240
+    (`ultra_high`) se pide por objeto; la petición no pide ninguna resolución (el cuerpo exacto de
+    `test_la_peticion_es_el_cuerpo_de_generate_content_con_el_modelo_aparte`), así que vale la de
+    por omisión. Claude no declara cuenta: no admite adjuntos y conserva la de antes."""
+    from asistente.proveedores.base import FichasPorAdjunto, fichas_por_adjunto
+    from asistente.proveedores.claude import ProveedorClaude
+
+    google = FichasPorAdjunto(imagen=1_120, pagina_pdf=560)
+    assert ProveedorGemini.fichas_por_adjunto == google
+    assert fichas_por_adjunto(ProveedorGemini(None)) == google
+    assert fichas_por_adjunto(ProveedorClaude("clave-de-prueba")) is None
+    pdf = Adjunto("application/pdf", b"%PDF-1.7")
+    cuerpo = peticion_gemini("s", (Mensaje("usuario", "t", adjuntos=(pdf,)),), (HERRAMIENTA,))
+    assert "esolution" not in json.dumps(cuerpo)

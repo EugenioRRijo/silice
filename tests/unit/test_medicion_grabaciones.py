@@ -294,3 +294,11 @@ def test_el_proveedor_grabado_dice_lo_que_el_servicio_necesita_saber_de_el():
     assert proveedor.admite_adjuntos is True
     assert proveedor.disponible().disponible is True
     assert proveedor.nombre == "grabado"
+
+
+def test_el_grabado_reproduce_a_gemini_y_cuenta_sus_adjuntos_como_el():
+    """F9: la cota de la corrida (`armar_pedido` con el grabado) cuenta cada adjunto como Gemini."""
+    from asistente.proveedores.base import fichas_por_adjunto
+    from asistente.proveedores.gemini import ProveedorGemini
+
+    assert fichas_por_adjunto(_proveedor([], 1)) is ProveedorGemini.fichas_por_adjunto

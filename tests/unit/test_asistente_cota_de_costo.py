@@ -114,3 +114,91 @@ def test_un_adjunto_suma_sus_bytes_en_base64():
     con = fichas_de_entrada_cota("s", (Mensaje("usuario", adjuntos=(adjunto,)),), ())
     sin = fichas_de_entrada_cota("s", (Mensaje("usuario"),), ())
     assert con - sin == len(base64.b64encode(datos)) == 400
+
+
+# --- F9: la cuenta por imagen y por página que publica el proveedor ---------------------------
+# Google, aistudio.google.com/docs/media-resolution (consultada el 2026-12-18): en Gemini 3 y 4 una
+# imagen cuenta 1.120 fichas por omisión y un PDF 560 por página más su texto nativo.
+
+GEMINI = base.FichasPorAdjunto(imagen=1_120, pagina_pdf=560)
+#: Gemini Helium, nivel Standard (`asistente/precios_ia.json`): 1,50 USD por millón de entrada.
+HELIUM = Tarifa(Decimal("1.50"), Decimal("7.50"), Decimal("0.075"), Decimal(0))
+
+
+def _sin_pdf(_datos: bytes) -> tuple[int, str]:
+    raise AssertionError("una imagen no se lee como PDF")
+
+
+def _diferencia(adjunto: Adjunto, por_adjunto) -> int:
+    con = fichas_de_entrada_cota(
+        "s", (Mensaje("usuario", adjuntos=(adjunto,)),), (), por_adjunto=por_adjunto
+    )
+    return con - fichas_de_entrada_cota("s", (Mensaje("usuario"),), ())
+
+
+@pytest.mark.parametrize("tipo", ["image/png", "image/jpeg"])
+def test_con_la_cuenta_del_proveedor_una_imagen_de_50_kb_cuenta_1120_fichas(tipo):
+    """Una imagen de 50 KB son 68.268 bytes en base64 (la cota de antes la negaba con Helium);
+    con la cuenta de Google son 1.120 fichas: 1.120 · 1,50 / 10⁶ = 0,00168 USD."""
+    imagen = Adjunto(tipo, b"\x89PNG" + b"x" * (50 * 1024 - 4))
+    assert len(base64.b64encode(imagen.datos)) == 68_268
+    assert _diferencia(imagen, lambda a: GEMINI.fichas(a, _sin_pdf)) == 1_120
+    assert HELIUM.cota(1_120, 0) == Decimal("0.00168")
+
+
+def test_un_pdf_cuenta_560_por_pagina_mas_los_bytes_de_su_texto_nativo():
+    """3 páginas y 200 bytes de texto nativo: 3 · 560 + 200 = 1.880 fichas."""
+    pdf = Adjunto("application/pdf", b"%PDF-1.7 de tres paginas")
+    leidos: list[bytes] = []
+
+    def leer(datos: bytes) -> tuple[int, str]:
+        leidos.append(datos)
+        return 3, "x" * 200
+
+    assert _diferencia(pdf, lambda a: GEMINI.fichas(a, leer)) == 1_880
+    assert leidos == [pdf.datos]
+
+
+def test_el_texto_nativo_cuenta_sus_bytes_utf8_y_no_sus_caracteres():
+    """«ñ» ocupa 2 bytes en UTF-8: 1 página y 100 «ñ» son 560 + 200 = 760."""
+    pdf = Adjunto("application/pdf", b"%PDF-1.7")
+    assert GEMINI.fichas(pdf, lambda _d: (1, "ñ" * 100)) == 760
+
+
+def test_un_pdf_que_no_se_puede_leer_no_tiene_cota():
+    pdf = Adjunto("application/pdf", b"%PDF-1.7 roto")
+
+    def ilegible(_datos: bytes) -> tuple[int, str]:
+        raise base.AdjuntoSinCota("no se puede leer")
+
+    with pytest.raises(base.AdjuntoSinCota):
+        fichas_de_entrada_cota(
+            "s", (Mensaje("usuario", adjuntos=(pdf,)),), (),
+            por_adjunto=lambda a: GEMINI.fichas(a, ilegible),
+        )
+
+
+@pytest.mark.parametrize(("imagen", "pagina_pdf"), [(0, 560), (1_120, 0), (-1, 560)])
+def test_la_cuenta_declarada_es_positiva(imagen: int, pagina_pdf: int):
+    with pytest.raises(ValueError, match="positiv"):
+        base.FichasPorAdjunto(imagen=imagen, pagina_pdf=pagina_pdf)
+
+
+def test_la_cuenta_del_proveedor_es_la_que_declara_y_sin_ella_los_bytes_en_base64():
+    """Claude y Ollama no declaran cuenta (no admiten adjuntos): se conserva la de antes."""
+
+    class Declara:
+        fichas_por_adjunto = GEMINI
+
+    class NoDeclara:
+        pass
+
+    class DeclaraOtraCosa:
+        fichas_por_adjunto = 1_120
+
+    assert base.fichas_por_adjunto(Declara()) is GEMINI
+    assert base.fichas_por_adjunto(NoDeclara()) is None
+    assert base.fichas_por_adjunto(DeclaraOtraCosa()) is None
+    imagen = Adjunto("image/png", b"\x89PNG" + b"x" * 296)
+    assert base.fichas_en_base64(imagen) == 400
+    assert _diferencia(imagen, base.fichas_en_base64) == 400
