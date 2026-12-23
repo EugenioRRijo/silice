@@ -119,6 +119,37 @@ def test_un_extra_que_no_existe_se_anota_y_no_tumba_el_respaldo(repo: Path, dest
     assert "no-esta" in (hecho / "MANIFIESTO.txt").read_text(encoding="utf-8")
 
 
+def test_la_memoria_de_claude_sale_de_la_ruta_del_repositorio():
+    """Claude Code nombra la carpeta de un proyecto con su ruta: cada carácter que no es letra ni
+    dígito pasa a «-». El nombre estaba escrito a mano con la ruta de OneDrive y, tras la mudanza a
+    C:\\dev\\TESIS (2026-12-20), el respaldo copiaba la memoria vieja sin avisar."""
+    proyectos = Path.home() / ".claude" / "projects"
+    assert r._extras_por_omision(Path("C:/dev/TESIS"))["memoria-claude"] == (
+        proyectos / "C--dev-TESIS" / "memory"
+    )
+    vieja = r._extras_por_omision(Path("C:/Users/ana/OneDrive/Escritorio/TESIS"))["memoria-claude"]
+    assert vieja == proyectos / "C--Users-ana-OneDrive-Escritorio-TESIS" / "memory"
+
+
+def test_el_respaldo_toma_la_memoria_del_arbol_principal(repo: Path, destino: Path,
+                                                         monkeypatch: pytest.MonkeyPatch):
+    vistos: dict[str, object] = {}
+
+    def respaldar(principal: Path, destino_: Path, *, conservar: int,
+                  extras: dict[str, Path]) -> Path:
+        vistos.update(principal=principal, extras=extras)
+        carpeta = destino_ / "hecho"
+        carpeta.mkdir(parents=True)
+        (carpeta / r.MANIFIESTO).write_text("", encoding="utf-8")
+        return carpeta
+
+    monkeypatch.setattr(r, "respaldar", respaldar)
+    assert r.main(["--repo", str(repo), "--destino", str(destino)]) == 0
+    principal = vistos["principal"]
+    assert isinstance(principal, Path) and principal.name == "TESIS"
+    assert vistos["extras"] == r._extras_por_omision(principal)
+
+
 def test_el_manifiesto_lleva_el_sha256_de_cada_archivo(repo: Path, destino: Path):
     hecho = r.respaldar(repo, destino, prohibidas=(), sello="20261123-2000")
     lineas = (hecho / "MANIFIESTO.txt").read_text(encoding="utf-8").splitlines()
