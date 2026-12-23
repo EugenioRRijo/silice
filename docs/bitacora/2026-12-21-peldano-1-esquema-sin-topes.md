@@ -52,3 +52,11 @@ y `test_las_funciones_de_b_tambien_salen_sin_topes`, en rojo antes del cambio.
 Repetir el peldaño 1 en una carpeta nueva (`C:\SiliceCorridas\peldano-1c`). Si Google vuelve a
 rechazar el esquema, el paso siguiente es desplegar los `$defs` (sin `$ref`) y quitar los `anyOf`
 con `null`.
+
+## Enmienda del 2026-12-23
+
+La suite completa marcó `test_ningun_modulo_pasa_del_tope`: con este cambio `gemini.py` llegó a
+1.001 líneas (el tope es 1.000). La lista de topes se escribió en tres líneas y el módulo quedó en
+988. No se sacó a un módulo propio porque todo archivo de `asistente/proveedores/` que no esté
+exceptuado se trata como adaptador de nube (`test_arquitectura_asistente.py`). **El próximo
+crecimiento de `gemini.py` debe partirlo** (por ejemplo, `ClienteUnoPorUno` en su propio módulo).

@@ -210,25 +210,12 @@ def _contenido(mensaje: Mensaje) -> dict[str, Any]:
     return {"role": "user", "parts": partes}
 
 
-#: Las palabras de un esquema que Gemini no sirve. El peldaño 1 (2026-12-21) recibió de
-#: gemini-helium un 400 «The specified schema produces a constraint that has too many states for
-#: serving», que nombra los topes de largo y de cantidad, los rangos numéricos y las formas. Gemini
-#: recibe el esquema sin ellos; Sílice los sigue exigiendo al validar la respuesta con Pydantic
-#: (`cotizaciones/validacion.py`, `sentido/validacion.py`), así que no pasa nada que hoy se rechace.
+#: Lo que Gemini no sirve en un esquema (400 «too many states for serving», peldaño 1, 2026-12-21):
+#: topes de largo y de cantidad, rangos y formas. Sílice los sigue exigiendo al validar la
+#: respuesta con Pydantic (`cotizaciones/validacion.py`, `sentido/validacion.py`).
 TOPES_QUE_GEMINI_NO_SIRVE: Final = frozenset(
-    {
-        "maxLength",
-        "minLength",
-        "maxItems",
-        "minItems",
-        "minimum",
-        "maximum",
-        "exclusiveMinimum",
-        "exclusiveMaximum",
-        "multipleOf",
-        "pattern",
-        "format",
-    }
+    {"maxLength", "minLength", "maxItems", "minItems", "minimum", "maximum"}
+    | {"exclusiveMinimum", "exclusiveMaximum", "multipleOf", "pattern", "format"}
 )
 #: Las palabras cuyo valor es un mapa de nombres a subesquemas: sus claves son nombres, no palabras.
 _MAPAS_DE_ESQUEMAS: Final = frozenset({"properties", "$defs"})
