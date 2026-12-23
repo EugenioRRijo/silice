@@ -40,6 +40,7 @@ from __future__ import annotations
 import hashlib
 import io
 import re
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -104,6 +105,19 @@ _PDF_ILEGIBLE = (
 )
 
 
+#: PDFium no es seguro con hilos y la lectura de cotizaciones corre en el grupo de hilos de FastAPI
+#: (un `def` síncrono): cada llamada a PDFium va con este cerrojo tomado (F9, B4 de la segunda
+#: revisión de seguridad; el patrón de `aplicacion/presupuesto_pdf.py`).
+_CERROJO_DE_PDFIUM = threading.Lock()
+
+
+def _se_infla(nombre: str) -> ArchivoRechazado:
+    return ArchivoRechazado(
+        f"El PDF «{nombre}» se infla a más de {MAX_BYTES_INFLADOS // (1024 * 1024)} MiB al "
+        "leerlo: no parece un presupuesto. Imprímalo de nuevo a PDF desde el programa original."
+    )
+
+
 def _verificar_bytes(datos: bytes, nombre: str) -> None:
     """Lo que se decide sin abrir el PDF: tamaño, cabecera, cifrado y JavaScript.
 
@@ -155,11 +169,21 @@ def _abrir(datos: bytes, nombre: str) -> Iterator[Any]:
     try:
         import pdfplumber
 
-        from adapters.hoja_empresa.pdf_flujos import FlujoDemasiadoGrande, vigilar_flujos
+        from adapters.hoja_empresa.pdf_flujos import (
+            FlujoDemasiadoGrande,
+            paginas_con_tope,
+            vigilar_flujos,
+        )
     except ImportError as exc:
         raise ArchivoRechazado(
             "Esta instalación no puede leer PDF: falta el componente pdf."
         ) from exc
+    try:  # lo que pdfminer infla al abrir, con tope, antes que cualquier lector (F9, C1)
+        paginas_con_tope(datos, MAX_BYTES_INFLADOS)
+    except FlujoDemasiadoGrande:
+        raise _se_infla(nombre) from None
+    except Exception as exc:  # pdfminer lanza tipos muy variados ante un PDF dañado
+        raise ArchivoRechazado(_PDF_ILEGIBLE.format(nombre=nombre)) from exc
     try:
         doc = pdfplumber.open(io.BytesIO(datos))
     except Exception as exc:  # pdfminer lanza tipos muy variados ante un PDF dañado
@@ -177,11 +201,7 @@ def _abrir(datos: bytes, nombre: str) -> Iterator[Any]:
         try:
             vigilar_flujos(doc, MAX_BYTES_INFLADOS)
         except FlujoDemasiadoGrande:
-            raise ArchivoRechazado(
-                f"El PDF «{nombre}» se infla a más de {MAX_BYTES_INFLADOS // (1024 * 1024)} MiB "
-                "al leerlo: no parece un presupuesto. Imprímalo de nuevo a PDF desde el programa "
-                "original."
-            ) from None
+            raise _se_infla(nombre) from None
         yield doc
     except ArchivoRechazado:
         raise
@@ -191,23 +211,46 @@ def _abrir(datos: bytes, nombre: str) -> Iterator[Any]:
         doc.close()
 
 
-def _paginas_ciertas(doc: Any, datos: bytes, nombre: str) -> int:
-    """Las páginas de un PDF contadas de tres maneras (F9, A1 de la revisión de seguridad): las que
-    construye pdfminer, el `/Count` declarado y las que ve PDFium, el motor de Chrome (`pypdfium2`,
-    que ya trae `pdfplumber`). Un PDF con hojas sin `/Type /Page`, con hojas que son un flujo o con
-    un `/Count` falso le muestra a pdfminer 0 o 1 página y a otro lector 50 o 200. Si pdfminer y
-    PDFium no ven las mismas o no hay ninguna, `ArchivoRechazado`; si no, la mayor de las tres."""
+def _paginas_de_pdfium(datos: bytes) -> int:
+    """Las páginas que ve PDFium, con el cerrojo del módulo tomado (B4)."""
     import pypdfium2
 
-    documento = pypdfium2.PdfDocument(datos)
+    with _CERROJO_DE_PDFIUM:
+        documento = pypdfium2.PdfDocument(datos)
+        try:
+            return len(documento)
+        finally:
+            documento.close()
+
+
+def _paginas_reparando(datos: bytes, nombre: str) -> int:
+    """Las páginas que vería un lector que repara el archivo (B3 de la segunda revisión): un
+    `2 0 obj` huérfano que la tabla `xref` no nombra puede traer otro árbol. Si pdfminer no puede
+    reparar (un PDF con las referencias cruzadas en flujo no tiene `trailer`), no suma; lo que se
+    infla de más sí se rechaza."""
+    from adapters.hoja_empresa.pdf_flujos import FlujoDemasiadoGrande, paginas_con_tope
+
     try:
-        de_pdfium = len(documento)
-    finally:
-        documento.close()
+        return paginas_con_tope(datos, MAX_BYTES_INFLADOS, reparando=True)
+    except FlujoDemasiadoGrande:
+        raise _se_infla(nombre) from None
+    except Exception:  # noqa: BLE001 (sin reparación posible, cuentan los otros lectores)
+        return 0
+
+
+def _paginas_ciertas(doc: Any, datos: bytes, nombre: str) -> int:
+    """Las páginas de un PDF contadas de cuatro maneras (F9, A1 y B3 de las revisiones de
+    seguridad): las que construye pdfminer, el `/Count` declarado, las que ve PDFium, el motor de
+    Chrome (`pypdfium2`), y las que vería un lector que repara el archivo. Un PDF con hojas sin
+    `/Type /Page`, con hojas que son un flujo o con un `/Count` falso le muestra a pdfminer 0 o 1
+    página y a otro lector 50 o 200. Si pdfminer y PDFium no ven las mismas o no hay ninguna,
+    `ArchivoRechazado`; si no, la mayor de las cuatro."""
+    de_pdfium = _paginas_de_pdfium(datos)
     leidas = len(doc.pages)
     if leidas < 1 or leidas != de_pdfium:
         raise ArchivoRechazado(_PDF_ILEGIBLE.format(nombre=nombre))
-    return max(leidas, de_pdfium, _paginas_declaradas(doc) or 0)
+    declaradas = _paginas_declaradas(doc) or 0
+    return max(leidas, de_pdfium, declaradas, _paginas_reparando(datos, nombre))
 
 
 def capa_de_texto(datos: bytes, nombre: str, *, paginas_maximas: int) -> tuple[str | None, int]:

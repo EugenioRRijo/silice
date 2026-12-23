@@ -10,8 +10,14 @@ presupuesto (con `zlib.decompressobj().decompress(datos, max_length=…)`, nunca
 
 Las imágenes no cuentan: ni pdfminer ni pdfplumber las decodifican al leer el texto, y una imagen
 legítima de 4000 x 3000 píxeles pesa 36 MiB inflada. Lo que no cubre (se anota en la bitácora): el
-flujo de referencias cruzadas y los flujos de objetos que pdfminer decodifica al abrir, antes de
-esta vigilancia; y el tiempo de interpretar muchas veces un mismo formulario.
+tiempo de interpretar muchas veces un mismo formulario.
+
+Las referencias cruzadas en flujo (`/Type /XRef`) y los flujos de objetos (`/Type /ObjStm`) los
+decodifica pdfminer al ABRIR el documento, antes de que exista para `vigilar_flujos`, y PDFium otra
+vez al contar las páginas (F9, C1 de la segunda revisión de seguridad). Para eso está
+`paginas_con_tope`: abre el documento con un analizador propio cuyos flujos se decodifican contra un
+presupuesto, y cuenta sus páginas. `_abrir` la llama antes que cualquier otro lector; con
+`reparando=True` cuenta como un lector que repara el archivo (B3 de la misma revisión).
 """
 
 from __future__ import annotations
@@ -23,7 +29,9 @@ from typing import Any
 
 from pdfminer.ascii85 import ascii85decode, asciihexdecode
 from pdfminer.lzw import LZWDecoder
+from pdfminer.pdfdocument import PDFDocument, PDFNoValidXRef
 from pdfminer.pdfpage import PDFPage
+from pdfminer.pdfparser import PDFParser
 from pdfminer.pdftypes import (
     LITERALS_ASCII85_DECODE,
     LITERALS_ASCIIHEX_DECODE,
@@ -34,7 +42,7 @@ from pdfminer.pdftypes import (
     resolve1,
 )
 
-__all__ = ["FlujoDemasiadoGrande", "vigilar_flujos"]
+__all__ = ["FlujoDemasiadoGrande", "paginas_con_tope", "vigilar_flujos"]
 
 _BLOQUE = 1 << 20
 
@@ -51,6 +59,63 @@ def vigilar_flujos(doc: Any, presupuesto: int) -> None:
     restante = presupuesto
     for flujo in _flujos(doc.doc):
         restante -= _inflar_con_tope(flujo, restante)
+
+
+class _Presupuesto:
+    """Lo que queda por inflar de UN documento; lo comparten todos sus flujos."""
+
+    def __init__(self, bytes_: int) -> None:
+        self.restante = bytes_
+
+    def gastar(self, flujo: PDFStream) -> None:
+        self.restante -= _inflar_con_tope(flujo, self.restante)
+
+
+class _FlujoAcotado(PDFStream):
+    """Un flujo que, antes de decodificarse como siempre, se infla con tope contra el presupuesto.
+    """
+
+    def __init__(self, flujo: PDFStream, presupuesto: _Presupuesto) -> None:
+        super().__init__(flujo.attrs, flujo.rawdata, flujo.decipher)
+        self._presupuesto = presupuesto
+
+    def decode(self) -> None:
+        self._presupuesto.gastar(self)
+        super().decode()
+
+
+class _AnalizadorAcotado(PDFParser):
+    """El analizador de pdfminer, pero cada flujo que arma es un `_FlujoAcotado`: las referencias
+    cruzadas en flujo y los flujos de objetos que el documento decodifica al abrirse quedan bajo
+    el presupuesto."""
+
+    def __init__(self, datos: bytes, presupuesto: _Presupuesto) -> None:
+        super().__init__(BytesIO(datos))
+        self._presupuesto = presupuesto
+
+    def do_keyword(self, pos: int, token: Any) -> None:
+        super().do_keyword(pos, token)
+        if token is self.KEYWORD_STREAM and self.curstack:
+            posicion, objeto = self.curstack[-1]
+            if type(objeto) is PDFStream:
+                self.curstack[-1] = (posicion, _FlujoAcotado(objeto, self._presupuesto))
+
+
+class _DocumentoReparado(PDFDocument):
+    """El documento que arma un lector que repara: no sigue la tabla `xref`, recorre el archivo
+    (`PDFXRefFallback`, donde el último `N 0 obj` repetido gana)."""
+
+    def find_xref(self, parser: PDFParser) -> int:
+        raise PDFNoValidXRef("se recorre el archivo, como un lector que repara")
+
+
+def paginas_con_tope(datos: bytes, presupuesto: int, *, reparando: bool = False) -> int:
+    """Las páginas de `datos` según pdfminer, con todo lo que decodifica al abrir y al recorrer el
+    árbol de páginas inflado contra `presupuesto` (`FlujoDemasiadoGrande` si se pasa). Con
+    `reparando`, como un lector que repara el archivo. Cualquier otra falla de pdfminer sube."""
+    analizador = _AnalizadorAcotado(datos, _Presupuesto(presupuesto))
+    documento = (_DocumentoReparado if reparando else PDFDocument)(analizador)
+    return sum(1 for _ in PDFPage.create_pages(documento))
 
 
 def _flujos(documento: Any) -> Iterator[PDFStream]:

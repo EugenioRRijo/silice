@@ -14,7 +14,8 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from enum import StrEnum
-from typing import Literal, Protocol
+from types import MappingProxyType
+from typing import Final, Literal, Protocol
 
 
 class FinTurno(StrEnum):
@@ -85,6 +86,12 @@ class Adjunto:
     datos: bytes
 
 
+#: Los bytes iniciales de cada tipo de adjunto admitido: la UNICA tabla de firmas (la usa tambien
+#: `asistente.cotizaciones.entrada` para reconocer el archivo subido).
+FIRMAS: Final[Mapping[str, bytes]] = MappingProxyType(
+    {"application/pdf": b"%PDF-", "image/png": b"\x89PNG\r\n\x1a\n", "image/jpeg": b"\xff\xd8\xff"}
+)
+
 #: Las paginas y el texto nativo de un PDF; lanza `AdjuntoSinCota` si no se pueden leer.
 LectorDePdf = Callable[[bytes], tuple[int, str]]
 
@@ -108,12 +115,14 @@ class FichasPorAdjunto:
 
     def fichas(self, adjunto: Adjunto, leer_pdf: LectorDePdf) -> int:
         """Una lista cerrada (B1 de la revision de seguridad): `image/png` e `image/jpeg` son
-        imagenes y `application/pdf` es PDF; otro tipo, o un PDF sin paginas, no tiene cota."""
+        imagenes y `application/pdf` es PDF, y los bytes empiezan con la firma de su tipo
+        (`FIRMAS`); otro tipo, otra firma o un PDF sin paginas no tienen cota."""
         tipo: str = adjunto.tipo  # viene de fuera (la extension de un caso): no se le cree
-        if tipo in ("image/png", "image/jpeg"):
-            return self.imagen
+        firma = FIRMAS.get(tipo)
+        if firma is None or not adjunto.datos.startswith(firma):
+            raise AdjuntoSinCota(f"el adjunto no es un {tipo!r} admitido")
         if tipo != "application/pdf":
-            raise AdjuntoSinCota(f"el tipo de adjunto {tipo!r} no tiene cuenta")
+            return self.imagen
         paginas, texto = leer_pdf(adjunto.datos)
         if paginas < 1:
             raise AdjuntoSinCota("un PDF sin paginas no tiene cota")

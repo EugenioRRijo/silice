@@ -23,8 +23,10 @@ from typing import Final
 from adapters.hoja_empresa.guardia import ArchivoRechazado
 from adapters.hoja_empresa.pdf import capa_de_texto
 from asistente.cotizaciones.servicio import TOPES, Documento, Formato, TopesDeLectura
+from asistente.proveedores.base import FIRMAS
 
 __all__ = [
+    "FIRMAS",
     "MENSAJE_FORMATO",
     "MENSAJE_PDF",
     "ArchivoNoAdmitido",
@@ -39,12 +41,14 @@ MENSAJE_PDF: Final = (
     "El PDF no se pudo leer: está dañado, protegido o es demasiado largo. Pegue el texto de la "
     "cotización o tecléela."
 )
-#: Las firmas de los formatos admitidos (§3.2), al principio del archivo.
-_FIRMAS: Final = (
-    (b"%PDF-", Formato.PDF),
-    (b"\x89PNG\r\n\x1a\n", Formato.PNG),
-    (b"\xff\xd8\xff", Formato.JPEG),
-)
+#: Las firmas de los formatos admitidos (§3.2), al principio del archivo: la tabla de la cota
+#: (`asistente.proveedores.base.FIRMAS`), una sola para los dos.
+_FORMATO_DEL_TIPO: Final = {
+    "application/pdf": Formato.PDF,
+    "image/png": Formato.PNG,
+    "image/jpeg": Formato.JPEG,
+}
+_FIRMAS: Final = tuple((FIRMAS[tipo], formato) for tipo, formato in _FORMATO_DEL_TIPO.items())
 
 
 class ArchivoNoAdmitido(ValueError):  # noqa: N818 (identificadores en español, NORMAS.md §3)
