@@ -23,6 +23,7 @@ from asistente.cotizaciones.entrada import (
     documento_de_archivo,
 )
 from asistente.cotizaciones.servicio import Documento, Formato, TopesDeLectura
+from tests.fixtures.pdf_paginas import pdf_de_paginas
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
 JPEG = b"\xff\xd8\xff\xdb" + b"\x00" * 16
@@ -114,3 +115,31 @@ def test_un_pdf_danado_cifrado_o_con_javascript_se_rechaza_con_un_mensaje_fijo(d
         documento_de_archivo(datos)
     assert str(error.value) == MENSAJE_PDF
     assert "pdfminer" not in str(error.value)
+
+
+# --- F9, A1 de la revisión de seguridad: las páginas se cuentan de más de una manera ------------
+
+
+#: PDF que `pdfminer` cuenta con 0 o 1 página y PDFium (el motor de Chrome) con 50 o 200: el que se
+#: guía por las hojas sin `/Type /Page`, por las hojas que son un flujo o por un `/Count` falso.
+ENGANOSOS = {
+    "hojas_sin_type": pdf_de_paginas(50, con_tipo=False),
+    "hojas_como_flujo": pdf_de_paginas(50, como_flujo=True),
+    "count_0_con_200_hojas": pdf_de_paginas(200, con_tipo=False, count=0),
+    "count_50_con_1_hoja": pdf_de_paginas(1, count=50),
+}
+
+
+@pytest.mark.parametrize("datos", ENGANOSOS.values(), ids=ENGANOSOS.keys())
+def test_un_pdf_cuyas_paginas_no_coinciden_entre_lectores_no_se_admite(datos: bytes):
+    """Si `pdfminer` y PDFium no ven las mismas páginas, o no hay ninguna, no se sabe cuántas cobra
+    Google ni si pasa del tope de 5: el PDF no se admite, con el mensaje fijo."""
+    with pytest.raises(ArchivoNoAdmitido) as error:
+        documento_de_archivo(datos)
+    assert str(error.value) == MENSAJE_PDF
+
+
+def test_un_pdf_armado_a_mano_coherente_se_lee_con_sus_paginas():
+    documento = documento_de_archivo(pdf_de_paginas(3))
+    assert (documento.formato, documento.paginas) == (Formato.PDF, 3)
+    assert documento.texto is not None and "Pagina 3" in documento.texto

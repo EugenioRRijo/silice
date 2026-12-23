@@ -281,6 +281,28 @@ def test_el_documento_de_un_caso_sigue_a_su_extension(tmp_path: Path):
     assert (de_png.formato, de_png.texto, de_png.datos) == (Formato.PNG, None, png)
 
 
+@pytest.mark.parametrize(
+    ("nombre", "contenido"),
+    [
+        ("c.png", b"%PDF-1.4 un PDF con nombre de imagen"),
+        ("c.pdf", b"\x89PNG\r\n\x1a\n una imagen con nombre de PDF"),
+        ("c.jpg", b"\x89PNG\r\n\x1a\n una PNG con nombre de JPEG"),
+        ("c.png", b"texto plano"),
+    ],
+)
+def test_un_caso_cuyos_bytes_no_son_de_su_extension_es_invalido(
+    tmp_path: Path, nombre: str, contenido: bytes
+):
+    """B1 de la revisión de seguridad de F9: el tipo del adjunto sale de la extensión, así que la
+    firma de los bytes tiene que coincidir con ella (la misma detección que `entrada.py`)."""
+    banco, archivo = _banco(tmp_path, nombre, contenido)
+    caso = CasoConstruido.cargar(archivo, banco=sellado(banco, {nombre: _huella(contenido)}))
+    with pytest.raises(CasoInvalido, match="no son de"):
+        caso.documento()
+    with pytest.raises(CasoInvalido, match="no son de"):
+        caso.adjuntos()
+
+
 def test_un_texto_que_no_es_utf8_es_un_caso_invalido(tmp_path: Path):
     contenido = "Cañería".encode("latin-1")
     banco, archivo = _banco(tmp_path, "c.txt", contenido)

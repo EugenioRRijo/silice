@@ -40,6 +40,7 @@ from asistente.cotizaciones.servicio import (
     MotivoDeNegativa,
     ResultadoLectura,
     TopesDeLectura,
+    armar_pedido,
     estado_de,
     leer_cotizacion,
     nombres_conocidos,
@@ -61,6 +62,7 @@ from asistente.proveedores.base import (
 from asistente.proveedores.guionado import ElementoDeGuion, ProveedorGuionado, guion_desde_archivo
 from asistente.registro import RegistroIA, volcado
 from operacion.base_datos import Destino, aplicar_revisiones
+from tests.fixtures.pdf_paginas import pdf_de_paginas
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 GRABACIONES = FIXTURES / "asistente" / "grabaciones" / "cotizaciones"
@@ -922,23 +924,74 @@ def test_un_pdf_adjunto_cuenta_560_por_pagina_mas_su_texto_nativo(lector: Lector
     assert proveedor.recibidos == []
 
 
-@pytest.mark.parametrize(
-    "datos",
-    [b"%PDF-1.7 roto", None],
-    ids=["ilegible", "seis_paginas"],
-)
-def test_un_pdf_adjunto_que_no_se_puede_contar_no_se_envia(lector: Lector, datos: bytes | None):
-    """Sin páginas ni texto nativo no hay cota: se niega por costo antes de enviar. Un PDF de 6
-    páginas no se lee (el tope de páginas) aunque el caso no las declare."""
-    if datos is None:
-        buf = io.BytesIO()
-        lienzo = canvas.Canvas(buf)
-        for _ in range(6):
-            lienzo.drawString(40, 750, "Cemento")
-            lienzo.showPage()
-        lienzo.save()
-        datos = buf.getvalue()
+#: Lo que la cota no puede contar: un PDF ilegible, uno de 6 páginas (el caso no las declara) y los
+#: que `pdfminer` y PDFium cuentan distinto (A1 de la revisión de seguridad: con 0 páginas para
+#: `pdfminer`, la cota era 0 fichas y Google cobraba 50 o 200 páginas).
+NO_CONTABLES = {
+    "ilegible": b"%PDF-1.7 roto",
+    "seis_paginas": pdf_de_paginas(6),
+    "hojas_sin_type": pdf_de_paginas(50, con_tipo=False),
+    "hojas_como_flujo": pdf_de_paginas(50, como_flujo=True),
+    "count_0_con_200_hojas": pdf_de_paginas(200, con_tipo=False, count=0),
+    "count_50_con_1_hoja": pdf_de_paginas(1, count=50),
+}
+
+
+@pytest.mark.parametrize("datos", NO_CONTABLES.values(), ids=NO_CONTABLES.keys())
+def test_un_pdf_adjunto_que_no_se_puede_contar_no_se_envia(lector: Lector, datos: bytes):
+    """Sin páginas ciertas no hay cota: se niega por costo antes de enviar."""
     documento = Documento(Formato.PDF, datos)
     negada, proveedor = lector.leer(documento, [], proveedor=_con_cuenta(GEMINI), tarifa=HELIUM)
     assert _negada(negada).motivo is MotivoDeNegativa.COSTO_ESTIMADO
     assert proveedor.recibidos == []
+
+
+def _tope_igual_a_la_cota(lector: Lector, documento: Documento, fichas_del_adjunto: int) -> None:
+    """Con un tope igual a la cota de `fichas_del_adjunto` más el envío, se lee; con uno una
+    milmillonésima menor, no."""
+    _, primero = lector.leer(documento, [], proveedor=_con_cuenta(GEMINI), tarifa=HELIUM)
+    fichas = _fichas_sin_adjuntos(primero) + fichas_del_adjunto
+    cota = (fichas * Decimal("1.50") + 4_096 * Decimal("7.50")) / Decimal(1_000_000)
+    igual, _ = lector.leer(
+        documento, [], proveedor=_con_cuenta(GEMINI), tarifa=HELIUM,
+        topes=TopesDeLectura(costo=cota),
+    )  # fmt: skip
+    assert isinstance(igual, ResultadoLectura)
+    menor = TopesDeLectura(costo=cota - Decimal("0.000000001"))
+    negada, proveedor = lector.leer(
+        documento, [], proveedor=_con_cuenta(GEMINI), tarifa=HELIUM, topes=menor
+    )
+    assert _negada(negada).motivo is MotivoDeNegativa.COSTO_ESTIMADO
+    assert proveedor.recibidos == []
+
+
+def test_un_pdf_escaneado_de_una_pagina_cuenta_560(lector: Lector):
+    """Un escaneo no tiene capa de texto: 1 · 560 + 0 = 560 fichas, y se lee."""
+    buf = io.BytesIO()
+    lienzo = canvas.Canvas(buf)
+    lienzo.rect(40, 700, 100, 50, fill=1)  # un dibujo, sin texto
+    lienzo.showPage()
+    lienzo.save()
+    _tope_igual_a_la_cota(lector, Documento(Formato.PDF, buf.getvalue()), 560)
+
+
+def test_un_pdf_de_5_paginas_se_lee_y_cuenta_5_por_560_mas_su_texto(lector: Lector):
+    """La frontera del tope de páginas: 5 pasan. Cada una dice «Pagina n» (8 bytes) y la capa de
+    texto las une con 4 saltos: 5 · 560 + 5 · 8 + 4 = 2.844 fichas."""
+    _tope_igual_a_la_cota(lector, Documento(Formato.PDF, pdf_de_paginas(5)), 2_844)
+
+
+def test_armar_pedido_niega_un_documento_de_mas_de_10_mb():
+    """B2 de la revisión de seguridad: la corrida arma el pedido sin `leer_cotizacion`, y el tope de
+    tamaño se exige también ahí (con un tope de 100 bytes para no armar 10 MB)."""
+    png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 93  # 101 bytes
+    negada = armar_pedido(
+        Documento(Formato.PNG, png), _con_cuenta(GEMINI), tarifa=HELIUM, nombres=SIN_NOMBRES,
+        topes=TopesDeLectura(bytes=100),
+    )  # fmt: skip
+    assert _negada(negada).motivo is MotivoDeNegativa.DOCUMENTO_GRANDE
+    justo = armar_pedido(
+        Documento(Formato.PNG, png[:100]), _con_cuenta(GEMINI), tarifa=HELIUM,
+        nombres=SIN_NOMBRES, topes=TopesDeLectura(bytes=100),
+    )  # fmt: skip
+    assert not isinstance(justo, LecturaNegada)

@@ -184,21 +184,46 @@ def test_la_cuenta_declarada_es_positiva(imagen: int, pagina_pdf: int):
         base.FichasPorAdjunto(imagen=imagen, pagina_pdf=pagina_pdf)
 
 
-def test_la_cuenta_del_proveedor_es_la_que_declara_y_sin_ella_los_bytes_en_base64():
-    """Claude y Ollama no declaran cuenta (no admiten adjuntos): se conserva la de antes."""
+def test_sin_cuenta_declarada_se_cuenta_en_base64_y_un_atributo_que_no_es_cuenta_no_vale():
+    """Ollama y el guionado por omisión no declaran cuenta (no admiten adjuntos): la cota los cuenta
+    en base64, como antes. Un `fichas_por_adjunto` que no es una `FichasPorAdjunto` (un entero que
+    alguien escribió a mano) no se toma por cuenta. Gemini y Claude: `test_proveedor_gemini.py`."""
+    from asistente.proveedores.guionado import ProveedorGuionado
+    from asistente.proveedores.ollama_local import ProveedorOllama
 
-    class Declara:
-        fichas_por_adjunto = GEMINI
-
-    class NoDeclara:
-        pass
-
-    class DeclaraOtraCosa:
+    class DeclaraUnEntero:
         fichas_por_adjunto = 1_120
 
-    assert base.fichas_por_adjunto(Declara()) is GEMINI
-    assert base.fichas_por_adjunto(NoDeclara()) is None
-    assert base.fichas_por_adjunto(DeclaraOtraCosa()) is None
+    local = ProveedorOllama("m", version_minima=(0, 35, 0), resolver=lambda *_: [])
+    assert base.fichas_por_adjunto(local) is None
+    assert base.fichas_por_adjunto(ProveedorGuionado([])) is None
+    assert base.fichas_por_adjunto(DeclaraUnEntero()) is None
     imagen = Adjunto("image/png", b"\x89PNG" + b"x" * 296)
-    assert base.fichas_en_base64(imagen) == 400
     assert _diferencia(imagen, base.fichas_en_base64) == 400
+
+
+def test_dos_imagenes_suman_dos_veces_1120():
+    """Cada adjunto suma lo suyo: dos imágenes son 2 · 1.120 = 2.240 fichas."""
+    a, b = Adjunto("image/png", b"\x89PNG a"), Adjunto("image/jpeg", b"\xff\xd8\xff b")
+    mensaje = Mensaje("usuario", adjuntos=(a, b))
+    con = fichas_de_entrada_cota(
+        "s", (mensaje,), (), por_adjunto=lambda x: GEMINI.fichas(x, _sin_pdf)
+    )
+    assert con - fichas_de_entrada_cota("s", (Mensaje("usuario"),), ()) == 2_240
+
+
+@pytest.mark.parametrize("tipo", ["text/plain", "Application/PDF", "image/gif", ""])
+def test_un_tipo_fuera_de_la_lista_cerrada_no_tiene_cota(tipo: str):
+    """B1 de la revisión de seguridad: solo `image/png` e `image/jpeg` cuentan como imagen y solo
+    `application/pdf` como PDF; cualquier otro tipo no se cuenta como imagen."""
+    raro = Adjunto(tipo, b"%PDF-1.7")  # type: ignore[arg-type]
+    with pytest.raises(base.AdjuntoSinCota):
+        GEMINI.fichas(raro, _sin_pdf)
+
+
+@pytest.mark.parametrize("paginas", [0, -1])
+def test_un_pdf_sin_paginas_no_tiene_cota(paginas: int):
+    """A1 de la revisión de seguridad: 0 páginas darían una cota de 0 fichas."""
+    pdf = Adjunto("application/pdf", b"%PDF-1.7")
+    with pytest.raises(base.AdjuntoSinCota):
+        GEMINI.fichas(pdf, lambda _d: (paginas, ""))
