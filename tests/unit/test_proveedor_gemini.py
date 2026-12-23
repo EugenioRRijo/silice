@@ -8,10 +8,10 @@ Contrato verificado el 2026-12-14 en la documentación oficial (bitácora del ca
 - `usageMetadata` trae `promptTokenCount`, `cachedContentTokenCount`, `candidatesTokenCount` y
   `thoughtsTokenCount`; `finishReason` es `STOP`, `MAX_TOKENS`, `SAFETY`…
 
-Las respuestas de `tests/fixtures/medicion_ia/respuestas_gemini/` son SINTÉTICAS (construidas a
-mano con esa forma). Las grabadas del peldaño 1 se suman a la carpeta y pasan por las mismas
-pruebas de contrato. Los oráculos de `Uso` son cuentas a mano: entrada = prompt − caché y salida =
-candidatos + razonamiento.
+En `tests/fixtures/medicion_ia/respuestas_gemini/`, las `sintetica_*` son SINTÉTICAS (construidas
+a mano con esa forma) y las `grabada_*` son respuestas reales de gemini-helium a casos construidos
+(peldaño 1d, 2026-12-23); todas pasan por las mismas pruebas de contrato. Los oráculos de `Uso`
+son cuentas a mano: entrada = prompt − caché y salida = candidatos + razonamiento.
 """
 
 from __future__ import annotations

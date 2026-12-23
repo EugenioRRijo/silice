@@ -24,8 +24,9 @@ dice cada una están en la bitácora del carril, sección «T12»):
   (`tools.functionDeclarations`, modo `ANY`) y `turno_de_llamadas` lee cada `functionCall`. El
   turno 2 lleva el turno del modelo tal como llegó (`crudo`, con su `thoughtSignature`) y una
   `functionResponse` por llamada, en su orden: lo que agrega el `RevisorIA`
-  (`historial_de_correccion`). [verificar en el peldaño 1: `parametersJsonSchema` con los `$defs`
-  de Pydantic, `functionCall.id` y que la firma se reenvía en la misma parte.]
+  (`historial_de_correccion`). Verificado en el peldaño 1d (2026-12-23): Google acepta
+  `parametersJsonSchema` con los `$defs` de Pydantic, cada `functionCall` trae su `id` y la firma
+  va en la primera parte. Falta ver un turno 2 de verdad (en el 1d no hubo aviso rechazado).
 - `ProveedorGemini`, el adaptador (`ProveedorIA`). Su `turno` **nunca reintenta** (RNF-32: un 503
   deja la lectura `fallida`) y, mientras D2 sea «No», **rechaza todo mensaje sin la marca de caso
   construido** (`MensajeDeCaso`): una cotización de la empresa no sale aunque alguien lo llame
