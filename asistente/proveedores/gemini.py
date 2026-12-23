@@ -77,6 +77,7 @@ from asistente.proveedores.base import (
     Disponibilidad,
     ErrorDeProveedor,
     EsquemaHerramienta,
+    FichasPorAdjunto,
     FinTurno,
     LlamadaHerramienta,
     Mensaje,
@@ -595,6 +596,8 @@ class ProveedorGemini:
     nombre = "gemini"
     envia_fuera_del_equipo = True
     admite_adjuntos = True
+    # F9: aistudio.google.com/docs/media-resolution (2026-12-18), sin pedir `mediaResolution`.
+    fichas_por_adjunto: Final = FichasPorAdjunto(imagen=1_120, pagina_pdf=560)
 
     def __init__(
         self,

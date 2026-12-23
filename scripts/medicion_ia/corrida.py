@@ -47,6 +47,7 @@ from asistente.proveedores.base import (
     Tarifa,
     Turno,
 )
+from asistente.proveedores.gemini import ProveedorGemini
 from asistente.proveedores.trabajos import (
     ErrorDeTransporte,
     EstadoDeTrabajo,
@@ -140,6 +141,7 @@ class ProveedorGrabado:
     nombre = "grabado"
     envia_fuera_del_equipo = True  # reproduce a Gemini: pasa por la misma tabla de D2 que él
     admite_adjuntos = True
+    fichas_por_adjunto: Final = ProveedorGemini.fichas_por_adjunto  # y su cota cuenta igual (F9)
 
     def __init__(
         self,
