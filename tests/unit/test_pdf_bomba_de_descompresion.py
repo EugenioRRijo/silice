@@ -27,6 +27,7 @@ from adapters.hoja_empresa.pdf import (
     leer_totales_impresos,
 )
 from tests.fixtures.pdf_hostil import inflado, pdf_con_flujos
+from tests.fixtures.pdf_paginas import pdf_con_flujo_de_objetos
 
 NOMBRE = "cotizacion.pdf"
 MIB = 1024 * 1024
@@ -120,3 +121,30 @@ def test_un_run_length_que_se_infla_64_veces_se_rechaza_antes_de_expandirlo():
     finally:
         tracemalloc.stop()
     assert pico < 100 * MIB, f"{pico // MIB} MiB de pico"
+
+
+# --- F9, C1 de la segunda revisión de seguridad: lo que pdfminer infla al abrir ------------------
+# Las referencias cruzadas en flujo (`/Type /XRef`) y los flujos de objetos (`/Type /ObjStm`) los
+# decodifica pdfminer al abrir el documento, antes de `vigilar_flujos`, y PDFium otra vez al contar
+# las páginas. Con un presupuesto de 20.000 bytes (monkeypatch) basta una bomba de unos KiB.
+
+
+@pytest.mark.parametrize("leer", LECTORES)
+@pytest.mark.parametrize(
+    ("relleno", "relleno_xref"), [(30_000, 0), (0, 30_000)], ids=["objstm", "xref"]
+)
+def test_un_flujo_estructural_que_se_infla_se_rechaza_antes_de_abrir(
+    monkeypatch, leer, relleno: int, relleno_xref: int
+):
+    monkeypatch.setattr(modulo_pdf, "MAX_BYTES_INFLADOS", 20_000)
+    datos = pdf_con_flujo_de_objetos(relleno, relleno_xref=relleno_xref)
+    assert len(datos) < 2_000  # 30.000 bytes inflados en menos de 2 KB
+    with pytest.raises(ArchivoRechazado, match="se infla"):
+        leer(datos)
+
+
+def test_un_flujo_de_objetos_dentro_del_presupuesto_se_lee(monkeypatch):
+    monkeypatch.setattr(modulo_pdf, "MAX_BYTES_INFLADOS", 20_000)
+    texto, paginas = capa_de_texto(pdf_con_flujo_de_objetos(10_000), NOMBRE, paginas_maximas=10)
+    assert paginas == 1
+    assert texto is not None and "Pagina 1" in texto

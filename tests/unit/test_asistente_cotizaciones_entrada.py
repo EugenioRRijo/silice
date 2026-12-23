@@ -23,7 +23,7 @@ from asistente.cotizaciones.entrada import (
     documento_de_archivo,
 )
 from asistente.cotizaciones.servicio import Documento, Formato, TopesDeLectura
-from tests.fixtures.pdf_paginas import pdf_de_paginas
+from tests.fixtures.pdf_paginas import pdf_con_arbol_huerfano, pdf_de_paginas
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
 JPEG = b"\xff\xd8\xff\xdb" + b"\x00" * 16
@@ -143,3 +143,11 @@ def test_un_pdf_armado_a_mano_coherente_se_lee_con_sus_paginas():
     documento = documento_de_archivo(pdf_de_paginas(3))
     assert (documento.formato, documento.paginas) == (Formato.PDF, 3)
     assert documento.texto is not None and "Pagina 3" in documento.texto
+
+
+def test_un_arbol_huerfano_que_veria_un_lector_que_repara_cuenta_sus_50_paginas():
+    """B3 de la segunda revisión: pdfminer y PDFium siguen la tabla `xref` y ven 1 página; un lector
+    que repara el archivo vería las 50 del `2 0 obj` huérfano. Vale la mayor: 50 pasa de 5, el PDF
+    no se lee y el servicio lo niega por páginas."""
+    documento = documento_de_archivo(pdf_con_arbol_huerfano(1, 50))
+    assert (documento.formato, documento.texto, documento.paginas) == (Formato.PDF, None, 50)

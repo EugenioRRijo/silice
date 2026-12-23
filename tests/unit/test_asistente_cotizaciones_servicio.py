@@ -62,7 +62,7 @@ from asistente.proveedores.base import (
 from asistente.proveedores.guionado import ElementoDeGuion, ProveedorGuionado, guion_desde_archivo
 from asistente.registro import RegistroIA, volcado
 from operacion.base_datos import Destino, aplicar_revisiones
-from tests.fixtures.pdf_paginas import pdf_de_paginas
+from tests.fixtures.pdf_paginas import pdf_con_arbol_huerfano, pdf_de_paginas
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 GRABACIONES = FIXTURES / "asistente" / "grabaciones" / "cotizaciones"
@@ -934,6 +934,7 @@ NO_CONTABLES = {
     "hojas_como_flujo": pdf_de_paginas(50, como_flujo=True),
     "count_0_con_200_hojas": pdf_de_paginas(200, con_tipo=False, count=0),
     "count_50_con_1_hoja": pdf_de_paginas(1, count=50),
+    "arbol_huerfano_de_50": pdf_con_arbol_huerfano(1, 50),
 }
 
 

@@ -140,7 +140,8 @@ def _diferencia(adjunto: Adjunto, por_adjunto) -> int:
 def test_con_la_cuenta_del_proveedor_una_imagen_de_50_kb_cuenta_1120_fichas(tipo):
     """Una imagen de 50 KB son 68.268 bytes en base64 (la cota de antes la negaba con Helium);
     con la cuenta de Google son 1.120 fichas: 1.120 · 1,50 / 10⁶ = 0,00168 USD."""
-    imagen = Adjunto(tipo, b"\x89PNG" + b"x" * (50 * 1024 - 4))
+    firma = b"\x89PNG\r\n\x1a\n" if tipo == "image/png" else b"\xff\xd8\xff"
+    imagen = Adjunto(tipo, firma + b"x" * (50 * 1024 - len(firma)))
     assert len(base64.b64encode(imagen.datos)) == 68_268
     assert _diferencia(imagen, lambda a: GEMINI.fichas(a, _sin_pdf)) == 1_120
     assert HELIUM.cota(1_120, 0) == Decimal("0.00168")
@@ -204,7 +205,8 @@ def test_sin_cuenta_declarada_se_cuenta_en_base64_y_un_atributo_que_no_es_cuenta
 
 def test_dos_imagenes_suman_dos_veces_1120():
     """Cada adjunto suma lo suyo: dos imágenes son 2 · 1.120 = 2.240 fichas."""
-    a, b = Adjunto("image/png", b"\x89PNG a"), Adjunto("image/jpeg", b"\xff\xd8\xff b")
+    a = Adjunto("image/png", b"\x89PNG\r\n\x1a\n a")
+    b = Adjunto("image/jpeg", b"\xff\xd8\xff b")
     mensaje = Mensaje("usuario", adjuntos=(a, b))
     con = fichas_de_entrada_cota(
         "s", (mensaje,), (), por_adjunto=lambda x: GEMINI.fichas(x, _sin_pdf)
@@ -227,3 +229,26 @@ def test_un_pdf_sin_paginas_no_tiene_cota(paginas: int):
     pdf = Adjunto("application/pdf", b"%PDF-1.7")
     with pytest.raises(base.AdjuntoSinCota):
         GEMINI.fichas(pdf, lambda _d: (paginas, ""))
+
+
+@pytest.mark.parametrize(
+    ("tipo", "datos"),
+    [
+        ("image/png", b"%PDF-1.7 un PDF que dice ser PNG"),
+        ("image/jpeg", b"\x89PNG\r\n\x1a\n una PNG que dice ser JPEG"),
+        ("application/pdf", b"\x89PNG\r\n\x1a\n una PNG que dice ser PDF"),
+        ("image/png", b"\x89PNG"),  # la firma a medias
+    ],
+)
+def test_un_adjunto_cuya_firma_no_es_la_de_su_tipo_no_tiene_cota(tipo: str, datos: bytes):
+    """Segunda línea de defensa (opcional de la segunda revisión): los bytes iniciales tienen que
+    ser los del tipo declarado; la primera es `CasoConstruido` y `entrada.py`."""
+    with pytest.raises(base.AdjuntoSinCota):
+        GEMINI.fichas(Adjunto(tipo, datos), lambda _d: (1, ""))  # type: ignore[arg-type]
+
+
+def test_las_firmas_de_la_cota_son_las_de_la_entrada():
+    """Una sola tabla de firmas: la de `base.py`, que `entrada.py` usa para reconocer el archivo."""
+    from asistente.cotizaciones import entrada
+
+    assert entrada.FIRMAS is base.FIRMAS
