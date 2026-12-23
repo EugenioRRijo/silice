@@ -605,31 +605,32 @@ def test_medir_con_a_completa_y_b_incompleta_dice_cuantas_faltan(
 # --- T8: el estado con detalle -------------------------------------------------------------------
 
 
-def _png(relleno: int) -> bytes:
-    import os
-    import struct
-    import zlib
+def _pdf_de_seis_paginas() -> bytes:
+    """Un PDF de 6 páginas: pasa del tope de 5 y la cota no lo puede contar (F9)."""
+    import io
 
-    def trozo(tipo: bytes, datos: bytes) -> bytes:
-        cuerpo = tipo + datos
-        return struct.pack(">I", len(datos)) + cuerpo + struct.pack(">I", zlib.crc32(cuerpo))
+    from reportlab.pdfgen import canvas
 
-    ihdr = struct.pack(">IIBBBBB", 1, 1, 8, 0, 0, 0, 0)
-    return (
-        b"\x89PNG\r\n\x1a\n" + trozo(b"IHDR", ihdr) + trozo(b"tEXt", b"x\0" + os.urandom(relleno))
-        + trozo(b"IDAT", zlib.compress(b"\0\0")) + trozo(b"IEND", b"")
-    )  # fmt: skip
+    buf = io.BytesIO()
+    lienzo = canvas.Canvas(buf)
+    for _ in range(6):
+        lienzo.drawString(40, 750, "Cemento gris")
+        lienzo.showPage()
+    lienzo.save()
+    return buf.getvalue()
 
 
 def _sellar_con_negadas(tmp_path: Path, generado: Path) -> Path:
-    """Un banco de A con una PNG grande (la niega el servicio por su cota) y un .txt que el
-    índice dice PDF (lo niega por el formato)."""
+    """Un banco de A con un PDF de 6 páginas (la cota no lo puede contar y el servicio lo niega por
+    costo) y un .txt que el índice dice PDF (lo niega por el formato). Hasta F9 el negado por costo
+    era una PNG de 60 KB, contada por sus bytes en base64; con la cuenta de Gemini (1.120 fichas por
+    imagen) esa PNG ya se envía."""
     a, b = _bancos(tmp_path, generado, 1)
-    (a / "COT-090.png").write_bytes(_png(60_000))
+    (a / "COT-090.pdf").write_bytes(_pdf_de_seis_paginas())
     (a / "COT-092.txt").write_bytes((a / "COT-001.txt").read_bytes())
     indice = json.loads((a / "indice.json").read_text(encoding="utf-8"))
     indice["cotizaciones"] += [
-        {"id": "COT-090", "formato": "png", "archivo": "COT-090.png", "verdad": "COT-001.json"},
+        {"id": "COT-090", "formato": "pdf", "archivo": "COT-090.pdf", "verdad": "COT-001.json"},
         {"id": "COT-092", "formato": "pdf", "archivo": "COT-092.txt", "verdad": "COT-001.json"},
     ]
     (a / "indice.json").write_text(json.dumps(indice), encoding="utf-8")
@@ -661,9 +662,9 @@ def test_estado_da_las_negadas_los_turnos_la_cota_y_los_dias(
     venir = max(p.fichas for p in ronda.por_venir)
     esperadas = [
         "- Lectura de cotizaciones: 0 de 3 peticiones respondidas (3 cotizaciones × 3 corridas).",
-        "- Negadas antes de enviar: 1 de pdf («el archivo es texto»).",
-        "- Negadas antes de enviar: 1 de png («La cotización es demasiado larga para la lectura "
+        "- Negadas antes de enviar: 1 de pdf («La cotización es demasiado larga para la lectura "
         "automática; tecléela.»).",
+        "- Negadas antes de enviar: 1 de pdf («el archivo es texto»).",
         "- Revisión de sentido: turnos 1: 0 de 3 respondidos; por enviar ahora: 3; turnos de "
         "corrección que pueden venir: 3.",
         f"- La petición más grande: {entero_con_miles(maxima)} fichas de cota; el tope por "
