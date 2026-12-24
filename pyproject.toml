@@ -7,7 +7,7 @@ license-files = ["LICENSE"]
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "sqlalchemy>=2.0",
+    "sqlalchemy>=2.0.22",  # Session.get_one (core/), desde la 2.0.22 (su changelog)
     "pandas>=2.2",
     "pydantic>=2.12",     # exclude_if por campo (api/esquemas_vial.py), desde la 2.12.0 (su changelog)
     "openpyxl>=3.1",
