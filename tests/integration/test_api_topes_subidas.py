@@ -4,9 +4,9 @@ NOTA 7; ESTADO §4.10 b).
 `core.catalog.precios.leer_tabla` recorre cada hoja en solo lectura sin tope: una hoja que no
 declara su `<dimension>` y escribe en A1048576 le hace recorrer un millón de filas, y una fila en
 XFD le entrega 16.384 valores por fila. El núcleo no se toca: la API acota antes de llamarlo, en
-`api.rutas.listas.comprobar_libro_legible`, con los mismos topes del lector del libro conocido
-(`lector.filas_acotadas`: 20.000 filas y 100 columnas por hoja, y `MAX_CELDAS_LIBRO` celdas por
-pasada en el libro entero) y el mismo aviso.
+`aplicacion.carga_de_listas.comprobar_libro_legible`, con los mismos topes del lector del libro
+conocido (`lector.filas_acotadas`: 20.000 filas y 100 columnas por hoja, y `MAX_CELDAS_LIBRO`
+celdas por pasada en el libro entero) y el mismo aviso.
 
 Casos construidos a mano con openpyxl en `tmp_path` (ningún libro real, NORMAS §1). Dos formas de
 la hoja hostil: con una `<dimension>` falsa que declara solo lo de antes (la guardia la deja
@@ -25,7 +25,7 @@ from openpyxl.worksheet._read_only import ReadOnlyWorksheet
 from sqlalchemy import func, select
 
 from adapters.hoja_empresa import lector
-from api.rutas.listas import comprobar_libro_legible
+from aplicacion.carga_de_listas import comprobar_libro_legible
 from core import models
 from tests.fixtures import apu_linea_base as linea_base
 from tests.fixtures.libro_apu_por_hoja import con_celdas

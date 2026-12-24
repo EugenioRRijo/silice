@@ -43,6 +43,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
+from typing import cast
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -194,17 +195,19 @@ def _renglones(libro: LibroParaLlevar) -> tuple[list[_Renglon], list[str], list[
     for apu in libro.apus:
         if apu.numero is not None:
             por_numero.setdefault(apu.numero, apu)
-    llevar, sin_apu, sin_cantidad = [], [], []
+    llevar: list[_Renglon] = []
+    sin_apu: list[str] = []
+    sin_cantidad: list[str] = []
     if libro.renglones:
         for r in libro.renglones:
             quien = f"{r.hoja}, renglón {r.numero}"
-            apu = por_numero.get(r.numero)
-            if apu is None:
+            del_renglon = por_numero.get(r.numero)
+            if del_renglon is None:
                 sin_apu.append(quien)
             elif r.cantidad is None:
                 sin_cantidad.append(quien)
             else:
-                llevar.append(_Renglon(apu, r.cantidad, r.celda_cantidad, r.hoja))
+                llevar.append(_Renglon(del_renglon, r.cantidad, r.celda_cantidad, r.hoja))
         return llevar, sin_apu, sin_cantidad
     for apu in libro.apus:
         if apu.cantidad is None or apu.celda_cantidad is None:
@@ -274,7 +277,12 @@ def _porcentajes(apus: Sequence[ApuDelLibro]) -> ParametrosCosto:
 # --- el catálogo --------------------------------------------------------------------------------
 
 
-def _misma(catalogo: Catalogo, composicion: ComposicionAPU, fecha: date, lista) -> bool:
+def _misma(
+    catalogo: Catalogo,
+    composicion: ComposicionAPU,
+    fecha: date,
+    lista: models.ListaPrecios | None,
+) -> bool:
     try:
         guardada = catalogo.composicion(composicion.codigo_partida, fecha=fecha, lista=lista)
     except (KeyError, ValueError, CatalogoIncompleto):
@@ -353,7 +361,8 @@ def _referenciar(
         ).one_or_none()
         if precio is None or sesion.get(models.ReferenciaPrecio, precio.id) is not None:
             continue
-        insumo = sesion.get(models.Insumo, linea.insumo_id)
+        # La línea apunta a su insumo con una clave foránea: la fila existe.
+        insumo = cast(models.Insumo, sesion.get(models.Insumo, linea.insumo_id))
         fijar_referencia(sesion, lista, insumo, f"{archivo}, {celda}"[:_LARGO_REFERENCIA])
 
 
@@ -401,6 +410,66 @@ def _con_versiones(obra: str, vigente: str) -> str:
         f"La obra «{obra}» ya tiene la versión {vigente}: el libro se lleva a una obra sin "
         "versiones, para que sus precios sean los del libro. Cree una obra nueva para el libro."
     )
+
+
+def _exigir_mismos_porcentajes(
+    borrador: hoja.Borrador, hojas: set[str | None], parametros: ParametrosCosto
+) -> None:
+    """Los renglones que no vienen de las hojas que se llevan: los propios del borrador y también
+    los que salen del espacio de la obra (`items_sin_escribir`). Si los hay, el borrador conserva
+    sus porcentajes y no pueden ser otros que los del libro."""
+    ajenos = [
+        i for i in hoja.items_sin_escribir(borrador) if _hoja_del_origen(i.origen_id) not in hojas
+    ]
+    if ajenos and borrador.parametros != parametros:
+        raise PorcentajesDistintos(
+            "El borrador de la obra ya tiene renglones con otros porcentajes: lleve el "
+            "libro a una obra nueva o quite esos renglones."
+        )
+
+
+def _item_del_libro(r: _Renglon, codigo: str, dominio: Dominio) -> ItemComputo:
+    return con_frente(
+        ItemComputo(
+            codigo_partida=codigo,
+            descripcion=r.apu.composicion.descripcion,
+            unidad=r.apu.composicion.unidad,
+            cantidad=r.cantidad,
+            origen_id=f"{PREFIJO_LIBRO}{r.celda}",
+            origen_tipo=OrigenTipo.TABULAR,
+            dominio=dominio,
+            especificaciones={CLAVE_CODIGO_LIBRO: r.apu.composicion.codigo_partida},
+        ),
+        r.frente,
+    )
+
+
+def _partidas_llevadas(
+    llevado: hoja.Borrador, usados: Sequence[ApuDelLibro], codigos: dict[int, tuple[str, bool]]
+) -> list[PartidaLlevada]:
+    """Por partida, el P.U. impreso y el de la Hoja, y si casan (dentro de la tolerancia)."""
+    precios = {
+        p.item.codigo_partida: p.resultado.precio_unitario
+        for p in hoja.elaborar_borrador(llevado).elaboracion.presupuesto.partidas
+    }
+    tolerancia = Decimal(TOLERANCIA_PRECIO.valor)
+    partidas = []
+    for apu in usados:
+        codigo, nueva = codigos[id(apu)]
+        en_la_hoja = precios.get(codigo)
+        casa = en_la_hoja is not None and abs(en_la_hoja - apu.precio_impreso) <= tolerancia
+        partidas.append(
+            PartidaLlevada(
+                codigo,
+                apu.composicion.codigo_partida,
+                apu.hoja,
+                nueva,
+                apu.precio_impreso,
+                en_la_hoja,
+                casa,
+            )
+        )
+    return partidas
 
 
 def llevar_libro_a_la_hoja(
@@ -459,16 +528,7 @@ def llevar_libro_a_la_hoja(
             _exigir_moneda(sesion, libro, proyecto, vivo.borrador.fecha)
             # Los renglones que no vienen de las hojas que se llevan: los propios del borrador y
             # también los que salen del espacio de la obra (`items_sin_escribir`).
-            ajenos = [
-                i
-                for i in hoja.items_sin_escribir(vivo.borrador)
-                if _hoja_del_origen(i.origen_id) not in hojas
-            ]
-            if ajenos and vivo.borrador.parametros != parametros:
-                raise PorcentajesDistintos(
-                    "El borrador de la obra ya tiene renglones con otros porcentajes: lleve el "
-                    "libro a una obra nueva o quite esos renglones."
-                )
+            _exigir_mismos_porcentajes(vivo.borrador, hojas, parametros)
             lista = lista_de_hoy(sesion, vivo.borrador.fecha, nueva_si_usada=False)
             nombre_de_la_lista = lista.nombre  # tras el commit, leerlo abriría otra transacción
             dominio = _dominio(proyecto)
@@ -477,22 +537,7 @@ def llevar_libro_a_la_hoja(
                 codigos[id(apu)] = _al_catalogo(
                     sesion, apu, lista, vivo.borrador.fecha, dominio, libro.archivo, responsable
                 )
-            items = [
-                con_frente(
-                    ItemComputo(
-                        codigo_partida=codigos[id(r.apu)][0],
-                        descripcion=r.apu.composicion.descripcion,
-                        unidad=r.apu.composicion.unidad,
-                        cantidad=r.cantidad,
-                        origen_id=f"{PREFIJO_LIBRO}{r.celda}",
-                        origen_tipo=OrigenTipo.TABULAR,
-                        dominio=dominio,
-                        especificaciones={CLAVE_CODIGO_LIBRO: r.apu.composicion.codigo_partida},
-                    ),
-                    r.frente,
-                )
-                for r in llevar
-            ]
+            items = [_item_del_libro(r, codigos[id(r.apu)][0], dominio) for r in llevar]
 
             def construir(actual: hoja_borradores.BorradorVivo) -> hoja.Borrador:
                 propios = [
@@ -529,27 +574,7 @@ def llevar_libro_a_la_hoja(
             else:
                 vivo.borrador, vivo.rev, vivo.calculo, vivo.tamano, vivo.importaciones = antes
             raise
-    precios = {
-        p.item.codigo_partida: p.resultado.precio_unitario
-        for p in hoja.elaborar_borrador(llevado).elaboracion.presupuesto.partidas
-    }
-    tolerancia = Decimal(TOLERANCIA_PRECIO.valor)
-    partidas = []
-    for apu in usados:
-        codigo, nueva = codigos[id(apu)]
-        en_la_hoja = precios.get(codigo)
-        casa = en_la_hoja is not None and abs(en_la_hoja - apu.precio_impreso) <= tolerancia
-        partidas.append(
-            PartidaLlevada(
-                codigo,
-                apu.composicion.codigo_partida,
-                apu.hoja,
-                nueva,
-                apu.precio_impreso,
-                en_la_hoja,
-                casa,
-            )
-        )
+    partidas = _partidas_llevadas(llevado, usados, codigos)
     return LibroLlevado(
         borrador_id=vivo.id,
         renglones=len(items),

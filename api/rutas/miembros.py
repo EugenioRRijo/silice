@@ -88,8 +88,8 @@ class MiembrosRespuesta(BaseModel):
     )
 
 
-def _errores(conflicto: str | None) -> dict[int | str, dict]:
-    errores: dict[int | str, dict] = {
+def _errores(conflicto: str | None) -> dict[int | str, dict[str, object]]:
+    errores: dict[int | str, dict[str, object]] = {
         401: {"model": Detalle, "description": "Sin sesión vigente."},
         403: {"model": Detalle, "description": "Sin sesión de administrador, CSRF u origen."},
         404: {"model": Detalle, "description": "La carpeta (o la cuenta) no existe."},

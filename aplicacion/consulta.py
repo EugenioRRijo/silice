@@ -53,7 +53,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import Select, exists, func, select
 from sqlalchemy.orm import Session
 
 from adapters.vial.constantes import PARTIDAS_VIALES
@@ -343,7 +343,7 @@ def unidades_usadas(sesion: Session) -> list[UnidadUsada]:
     ]
 
 
-def _listas_de_las_versiones_vigentes():
+def _listas_de_las_versiones_vigentes() -> Select[tuple[int]]:
     """Las listas de precios de la versión vigente de cada obra (la de mayor id no descartada)."""
     descartada = exists().where(models.DescarteVersion.presupuesto_id == models.Presupuesto.id)
     vigentes = (

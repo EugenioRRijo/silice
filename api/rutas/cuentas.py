@@ -180,6 +180,21 @@ def _estado(error: Exception) -> int:
     return 422  # política de contraseñas, usuario inválido o repetido, último administrador
 
 
+def _cuenta_resultante(bd: Session, resultado: Usuario | None, usuario_id: int | None) -> Usuario:
+    """La cuenta que devolvió la acción o, si no devolvió ninguna, la de `usuario_id`. Las acciones
+    que no la devuelven (desactivar, reactivar, desbloquear, restablecer) llegan siempre con
+    `usuario_id` y ya hallaron esa cuenta (si no, `LookupError` y 404), y las cuentas no se borran:
+    lo contrario es un error de programación (500), nunca de la petición."""
+    if resultado is not None:
+        return resultado
+    if usuario_id is None:
+        raise RuntimeError("La acción no devolvió la cuenta y no indicó qué cuenta releer.")
+    cuenta = cuentas.cuenta_por_id(bd, usuario_id)
+    if cuenta is None:
+        raise RuntimeError(f"La cuenta {usuario_id} no existe después de la acción.")
+    return cuenta
+
+
 def _actuar(
     activa: SesionActiva,
     accion: Callable[[Session, Usuario], Usuario | None],
@@ -203,9 +218,7 @@ def _actuar(
                 raise HTTPException(status_code=503, detail=str(error)) from error
             except ERRORES_ESPERADOS as error:
                 raise HTTPException(status_code=_estado(error), detail=str(error)) from None
-            destino = resultado
-            if destino is None:
-                destino = cuentas.cuenta_por_id(bd, usuario_id)
+            destino = _cuenta_resultante(bd, resultado, usuario_id)
             bd.refresh(destino)
             roles = [Rol(r) for r in destino.roles.split(",") if r]
             return ResultadoRespuesta(
@@ -217,7 +230,7 @@ def _actuar(
         raise HTTPException(status_code=503, detail=str(error)) from error
 
 
-_RESPUESTAS = {
+_RESPUESTAS: dict[int | str, dict[str, object]] = {
     403: {"model": Detalle, "description": "Sin sesión de administrador, CSRF u origen."},
     404: {"model": Detalle, "description": "No hay una cuenta con ese id."},
     409: {"model": Detalle, "description": "La sesión no tiene cuenta (acceso apagado)."},

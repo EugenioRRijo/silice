@@ -51,6 +51,7 @@ from api.rutas import (
     hoja_lecturas,
     hoja_libro,
     hoja_llevar,
+    hoja_partidas,
     hoja_plano,
     indices,
     libros,
@@ -220,6 +221,8 @@ app.include_router(revision.router)
 # Migracion final (T10 · 3b): «Hoja del proyecto»; lecturas con clave o sesion, borradores
 # solo con sesion
 app.include_router(hoja.router)
+# Lote 12 de validación: las partidas a mano (Tarea 9) salieron de hoja.py, sin cambios
+app.include_router(hoja_partidas.router)
 # 4.2 (desenredo): sus lecturas y S2 a S6, en su orden de siempre
 app.include_router(hoja_lecturas.router)
 app.include_router(hoja_cadena.router)

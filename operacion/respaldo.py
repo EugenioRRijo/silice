@@ -318,6 +318,104 @@ def _reponer_desde_juego(antes: Path, copiadas: Sequence[tuple[Path, str]]) -> l
     return sin_reponer
 
 
+def _bases_elegidas(
+    juego: Path, ficha: Mapping[str, Any], solo_caso: str | None
+) -> list[dict[str, Any]]:
+    elegidas = [
+        base
+        for base in ficha["bases"]
+        if solo_caso is None
+        or (base["destino"] == "caso" and Path(base["archivo"]).name == _con_extension(solo_caso))
+    ]
+    if not elegidas:
+        raise RespaldoFallido(f"El juego {juego.name} no trae {solo_caso or 'ninguna base'}.")
+    return elegidas
+
+
+def _verificar_el_juego(
+    juego: Path, elegidas: Sequence[Mapping[str, Any]], conocidas: Mapping[str, frozenset[str]]
+) -> None:
+    """Huella, integridad y versión de cada copia elegida, en ese orden y base por base."""
+    for base in elegidas:
+        copia = juego / base["archivo"]
+        if not copia.is_file() or huella(copia) != base["sha256"]:
+            raise RespaldoFallido(
+                f"La copia {base['archivo']} del juego {juego.name} falta o fue alterada (su "
+                "huella no es la de la ficha). No se restauró nada."
+            )
+        verificar_integridad(copia)
+        origen = base["revision_origen"]
+        if origen is not None and origen not in conocidas[base["destino"]]:
+            raise RespaldoFallido(
+                f"El juego {juego.name} es de una versión más nueva de Sílice (revisión {origen}). "
+                "Instale esa versión para restaurarlo."
+            )
+
+
+def _datos_de_eventos_perdidos(
+    juego: Path,
+    ficha: Mapping[str, Any],
+    elegidas: Sequence[Mapping[str, Any]],
+    ruta_instalacion: Path,
+    momento: datetime,
+) -> dict[str, Any] | None:
+    """El aviso SEG-12 si el juego trae la instalación; `None` si solo se restauran casos."""
+    if not any(base["destino"] == "instalacion" for base in elegidas):
+        return None
+    from operacion import eventos_perdidos as perdidos_mod  # diferido: evita un ciclo
+
+    copia_instalacion = next(
+        juego / base["archivo"] for base in elegidas if base["destino"] == "instalacion"
+    )
+    return {
+        "juego": str(juego),
+        "fecha": momento.isoformat(timespec="seconds"),
+        "revisado": False,
+        "eventos": eventos_perdidos(ruta_instalacion, ficha.get("ultimo_evento_acceso")),
+        "diferencias": perdidos_mod.diferencias(ruta_instalacion, copia_instalacion),
+    }
+
+
+def _escribir_el_aviso(
+    carpeta_datos: Path, momento: datetime, datos_perdidos: dict[str, Any], antes: Path
+) -> Path:
+    perdidos = carpeta_datos / f"eventos_perdidos_{momento:%Y%m%d-%H%M%S}.json"
+    try:
+        carpeta_datos.mkdir(parents=True, exist_ok=True)
+        _escribir_json(perdidos, datos_perdidos)
+    except OSError as error:
+        perdidos.unlink(missing_ok=True)
+        raise RespaldoFallido(
+            f"No se pudo escribir el aviso de eventos perdidos {perdidos.name}: {error}. "
+            f"No se restauró nada; las bases de antes están en {antes}."
+        ) from error
+    return perdidos
+
+
+def _mensaje_de_copia_fallida(
+    destino: Path,
+    error: sqlite3.Error,
+    antes: Path,
+    sin_reponer: Sequence[Path],
+    perdidos: Path | None,
+    ruta_instalacion: Path,
+) -> str:
+    """El mensaje del fallo; si la instalación ya no se pudo reponer conserva el aviso de eventos
+    perdidos, y si sí, lo retira."""
+    mensaje = (
+        f"No se pudo restaurar {destino.name}: {error}. Cierre Sílice y reintente; "
+        f"las bases de antes están en {antes}."
+    )
+    if sin_reponer:
+        mensaje += f" No se pudo reponer {', '.join(r.name for r in sin_reponer)}."
+    if perdidos is not None:
+        if ruta_instalacion in sin_reponer:
+            mensaje += f" Los eventos de acceso perdidos están en {perdidos}."
+        else:
+            perdidos.unlink(missing_ok=True)
+    return mensaje
+
+
 def restaurar(
     juego: Path,
     *,
@@ -337,28 +435,8 @@ def restaurar(
     lanzador (S5-2) deje `estado/servidor.json`, lo comprueba quien ejecuta la orden."""
     juego = Path(juego)
     ficha = leer_ficha(juego)
-    elegidas = [
-        base
-        for base in ficha["bases"]
-        if solo_caso is None
-        or (base["destino"] == "caso" and Path(base["archivo"]).name == _con_extension(solo_caso))
-    ]
-    if not elegidas:
-        raise RespaldoFallido(f"El juego {juego.name} no trae {solo_caso or 'ninguna base'}.")
-    for base in elegidas:
-        copia = juego / base["archivo"]
-        if not copia.is_file() or huella(copia) != base["sha256"]:
-            raise RespaldoFallido(
-                f"La copia {base['archivo']} del juego {juego.name} falta o fue alterada (su "
-                "huella no es la de la ficha). No se restauró nada."
-            )
-        verificar_integridad(copia)
-        origen = base["revision_origen"]
-        if origen is not None and origen not in conocidas[base["destino"]]:
-            raise RespaldoFallido(
-                f"El juego {juego.name} es de una versión más nueva de Sílice (revisión {origen}). "
-                "Instale esa versión para restaurarlo."
-            )
+    elegidas = _bases_elegidas(juego, ficha, solo_caso)
+    _verificar_el_juego(juego, elegidas, conocidas)
     destinos = {
         base["archivo"]: ruta_instalacion
         if base["destino"] == "instalacion"
@@ -379,35 +457,13 @@ def restaurar(
         heads=heads,
         ahora=momento,
     )
-    datos_perdidos: dict[str, Any] | None = None
-    if any(base["destino"] == "instalacion" for base in elegidas):
-        from operacion import eventos_perdidos as perdidos_mod  # diferido: evita un ciclo
-
-        copia_instalacion = next(
-            juego / base["archivo"] for base in elegidas if base["destino"] == "instalacion"
-        )
-        datos_perdidos = {
-            "juego": str(juego),
-            "fecha": momento.isoformat(timespec="seconds"),
-            "revisado": False,
-            "eventos": eventos_perdidos(ruta_instalacion, ficha.get("ultimo_evento_acceso")),
-            "diferencias": perdidos_mod.diferencias(ruta_instalacion, copia_instalacion),
-        }
+    datos_perdidos = _datos_de_eventos_perdidos(juego, ficha, elegidas, ruta_instalacion, momento)
     # El aviso SEG-12 va ANTES de sobrescribir la instalación: así nunca queda una instalación
     # restaurada sin él (ni si la copia de un caso falla y reponerla también, ni si el proceso
     # muere a medias). Solo se retira si la instalación vuelve a ser la de antes.
     perdidos = None
     if datos_perdidos is not None:
-        perdidos = carpeta_datos / f"eventos_perdidos_{momento:%Y%m%d-%H%M%S}.json"
-        try:
-            carpeta_datos.mkdir(parents=True, exist_ok=True)
-            _escribir_json(perdidos, datos_perdidos)
-        except OSError as error:
-            perdidos.unlink(missing_ok=True)
-            raise RespaldoFallido(
-                f"No se pudo escribir el aviso de eventos perdidos {perdidos.name}: {error}. "
-                f"No se restauró nada; las bases de antes están en {antes}."
-            ) from error
+        perdidos = _escribir_el_aviso(carpeta_datos, momento, datos_perdidos, antes)
     copiadas: list[tuple[Path, str]] = []
     for base in elegidas:
         destino = destinos[base["archivo"]]
@@ -418,17 +474,9 @@ def restaurar(
         except sqlite3.Error as error:
             pendientes_de_reponer = copiadas if existia else [*copiadas, (destino, base["destino"])]
             sin_reponer = _reponer_desde_juego(antes, pendientes_de_reponer)
-            mensaje = (
-                f"No se pudo restaurar {destino.name}: {error}. Cierre Sílice y reintente; "
-                f"las bases de antes están en {antes}."
+            mensaje = _mensaje_de_copia_fallida(
+                destino, error, antes, sin_reponer, perdidos, ruta_instalacion
             )
-            if sin_reponer:
-                mensaje += f" No se pudo reponer {', '.join(r.name for r in sin_reponer)}."
-            if perdidos is not None:
-                if ruta_instalacion in sin_reponer:
-                    mensaje += f" Los eventos de acceso perdidos están en {perdidos}."
-                else:
-                    perdidos.unlink(missing_ok=True)
             raise RespaldoFallido(mensaje) from error
         copiadas.append((destino, base["destino"]))
     return Restauracion(

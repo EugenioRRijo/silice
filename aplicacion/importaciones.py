@@ -238,7 +238,7 @@ def importaciones_de_la_obra(
         )
         lista += [
             ImportacionDeObra(
-                tipo=f.tipo,  # type: ignore[arg-type]
+                tipo=f.tipo,
                 archivo=f.archivo,
                 fecha_hora=f.fecha_hora,
                 usuario=f.usuario,

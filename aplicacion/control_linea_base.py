@@ -16,6 +16,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
+from typing import cast
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -199,7 +200,7 @@ def declarar_linea_base[T](
         )
     lista = [parte for parte in feriados.replace("\n", ",").split(",") if parte.strip()]
 
-    def accion():
+    def accion() -> models.LineaBaseControl:
         return registrar_linea_base(
             sesion,
             proyecto,
@@ -216,7 +217,8 @@ def declarar_linea_base[T](
         )
 
     armado = _escribir(sesion, accion, antes_de_confirmar)
-    return armado if antes_de_confirmar is not None else None
+    # Con `antes_de_confirmar`, `_escribir` devuelve lo que este devuelve: un T (su segunda firma).
+    return cast(T, armado) if antes_de_confirmar is not None else None
 
 
 def lineas_desde_filas(filas: Sequence[Mapping[str, object]]) -> list[LineaValuacion]:
@@ -276,7 +278,7 @@ def registrar_y_controlar(
         # el núcleo diría «una valuacion necesita al menos una linea», sin tildes
         raise ControlInvalido("Una valuación necesita al menos una línea medida.")
 
-    def accion():
+    def accion() -> None:
         causas = causas_de_las_filas(filas)
         valuacion = registrar_valuacion(
             sesion,

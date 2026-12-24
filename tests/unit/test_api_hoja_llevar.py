@@ -35,6 +35,7 @@ from api.rutas import computos as rutas_computos
 from api.rutas import hoja as rutas_hoja
 from api.rutas import hoja_lecturas as rutas_lecturas
 from api.rutas import hoja_llevar as rutas_llevar
+from api.rutas import hoja_partidas as rutas_partidas
 from aplicacion import elaboracion, hoja, hoja_borradores, hoja_edicion
 from aplicacion.proyectos import resolver_proyecto
 from core.catalog import abrir_sesion, crear_motor
@@ -55,8 +56,9 @@ from tests.fixtures.sesion_web import (
     protegida,
 )
 
-# Las vistas y los cambios viven en `hoja_lecturas` desde la tarea 4.2 del desenredo.
-APP = app_con(rutas_hoja.router, rutas_lecturas.router, rutas_llevar.router)
+# Las vistas y los cambios viven en `hoja_lecturas` desde la tarea 4.2 del desenredo, y agregar una
+# partida en `hoja_partidas` desde el lote 12 de validación.
+APP = app_con(rutas_hoja.router, rutas_partidas.router, rutas_lecturas.router, rutas_llevar.router)
 RUTA = "/v1/hoja/llevar"
 HOY = date(2026, 10, 25)
 ORIGEN = "http://127.0.0.1:8000"

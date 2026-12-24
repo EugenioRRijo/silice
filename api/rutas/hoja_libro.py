@@ -26,7 +26,7 @@ mensaje fijo y la traza en el registro (`api/errores.py`).
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel
@@ -147,11 +147,14 @@ async def llevar_libro(
     _exigir_extension(nombre, ".xlsx", "libro")
     hojas = _exigir_hojas(hoja_presupuesto)
     hay_presupuesto = _presente(presupuesto)
-    nombre_presupuesto = _nombre(presupuesto) if hay_presupuesto else ""
+    # `cast` seguro: `_presente` (de `api.rutas.libros`, sellado) da falso con `None`; aquí solo
+    # se usa cuando dio verdadero.
+    con_presupuesto = cast(UploadFile, presupuesto)
+    nombre_presupuesto = _nombre(con_presupuesto) if hay_presupuesto else ""
     if hay_presupuesto:
         _exigir_extension(nombre_presupuesto, ".xlsx", "presupuesto")
     datos = await _leer(libro, "libro")
-    del_presupuesto = await _leer(presupuesto, "presupuesto") if hay_presupuesto else None
+    del_presupuesto = await _leer(con_presupuesto, "presupuesto") if hay_presupuesto else None
     try:
         auditado = await run_in_threadpool(
             lambda: auditar_apu_por_hoja(

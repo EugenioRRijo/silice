@@ -27,14 +27,16 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from io import BytesIO
-from typing import Any
+from typing import Any, cast
 
 from openpyxl import Workbook
+from openpyxl.cell.cell import Cell
 from openpyxl.styles import Font
+from openpyxl.worksheet.worksheet import Worksheet
 from sqlalchemy.orm import Session
 
 from adapters.vial.derivacion import derivar_tramos
@@ -147,7 +149,7 @@ class _Libro:
         self._negrita(1)
         self._negrita(4)
 
-    def _negrita(self, fila: int, hoja=None) -> None:
+    def _negrita(self, fila: int, hoja: Worksheet | None = None) -> None:
         for celda in (hoja or self._portada)[fila]:
             celda.font = Font(bold=True)
 
@@ -183,13 +185,13 @@ class _Libro:
         self._portada.append([_celda(nombre), _celda(que), _celda(fuente)])
 
     @staticmethod
-    def _formatear(celda, valor: Any, formato: str | None) -> None:
+    def _formatear(celda: Cell, valor: Any, formato: str | None) -> None:
         formato = _formato_de(valor, formato)
         if formato is not None and valor is not None and not isinstance(valor, str):
             celda.number_format = formato
 
     @staticmethod
-    def _ajustar(hoja) -> None:
+    def _ajustar(hoja: Worksheet) -> None:
         for columna in hoja.columns:
             largo = max((len(str(c.value)) for c in columna if c.value is not None), default=8)
             hoja.column_dimensions[columna[0].column_letter].width = min(largo + 2, _ANCHO_MAXIMO)
@@ -317,7 +319,7 @@ def _origen_del_precio(fila: FilaPrecio | None) -> str:
 
 def _lineas_del_apu(
     codigo: str, apu: ComposicionAPU, moneda: str, precios: Mapping[str, FilaPrecio]
-):
+) -> Iterator[tuple[str, str, str, str, Decimal, Decimal, Decimal, str, str, str, int | None]]:
     lineas = (
         *(
             ("material", m.descripcion, m.unidad, m.cantidad, m.precio, m.total)
@@ -364,8 +366,8 @@ def apu_con_origen(
         por_descripcion.setdefault(fila.descripcion, fila)
     usados = {}
     for codigo in costos_propios:
-        fila = por_descripcion.get(descripcion_de_costo_propio(codigo))
-        numero = None if fila is None else numero_de_calculo(fila.fuente)
+        de_costo = por_descripcion.get(descripcion_de_costo_propio(codigo))
+        numero = None if de_costo is None else numero_de_calculo(de_costo.fuente)
         if numero is not None:
             usados[codigo] = numero
     hallazgos = conciliar(
@@ -468,9 +470,12 @@ def apu_con_origen(
     return libro.bytes()
 
 
-def _version_cargada(sesion: Session, proyecto: str, codigo: str):
+def _version_cargada(
+    sesion: Session, proyecto: str, codigo: str
+) -> tuple[int, str, Presupuesto, dict[str, ComposicionAPU], ParametrosCosto]:
     version_id = vial.version_de(sesion, proyecto, codigo)
-    modelo = sesion.get(models.Presupuesto, version_id)
+    # `version_de` acaba de leer ese id en la misma sesión: la fila existe.
+    modelo = cast(models.Presupuesto, sesion.get(models.Presupuesto, version_id))
     nombre = modelo.proyecto.nombre
     catalogo = Catalogo(sesion)
     parametros = ParametrosCosto(

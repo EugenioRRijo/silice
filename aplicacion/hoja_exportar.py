@@ -23,17 +23,18 @@ sigue siendo un `ValueError` con texto fijo.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import fields, is_dataclass, replace
 from datetime import date
 from enum import Enum
-from typing import Any
+from typing import Any, TypedDict, cast
 
 from openpyxl.utils.exceptions import IllegalCharacterError
 from sqlalchemy.orm import Session
 
 from aplicacion import control, hoja, hoja_vista
 from aplicacion.hoja_borradores import BorradorVivo
+from core.budget import TablaExportable
 from core.catalog import Catalogo
 
 #: Todo lo que no sea A-Z a-z 0-9 . _ - se reemplaza: un codigo de version con comillas, saltos de
@@ -77,7 +78,8 @@ def sanear_para_xlsx[T](valor: T) -> T:
     a U+FFFD). Recorre textos, dataclasses (tambien las congeladas y con `slots`), tuplas, listas,
     conjuntos y diccionarios (sus claves tambien); numeros, fechas, `Enum` y cualquier otro objeto
     pasan tal cual. Si nada cambia devuelve el MISMO objeto: no copia lo que ya esta limpio."""
-    return _sanear(valor)
+    # `_sanear` devuelve el mismo objeto o una copia del mismo tipo (ver arriba).
+    return cast("T", _sanear(valor))
 
 
 def _sanear(valor: Any) -> Any:
@@ -149,6 +151,14 @@ def nombre_de_archivo(codigo: str | None) -> str:
     return f"hoja_{seguro}.xlsx"
 
 
+class _HojasOpcionales(TypedDict):
+    """Lo que `excel_de_hoja_en_bytes` recibe por nombre: solo lo tiene una versión abierta."""
+
+    trazabilidad: TablaExportable | None
+    precios: Sequence[hoja.FilaPrecio]
+    control: Sequence[TablaExportable]
+
+
 def excel_del_borrador(vivo: BorradorVivo, sesion: Session, hoy: date) -> tuple[str, bytes]:
     """El nombre y los bytes del libro del borrador vivo, como los arma la clasica (P:556-573).
 
@@ -158,7 +168,9 @@ def excel_del_borrador(vivo: BorradorVivo, sesion: Session, hoy: date) -> tuple[
     with vivo.cerrojo:
         resultado, _ = hoja_vista.calculo(vivo)
         borrador, abierta = vivo.borrador, vivo.abierta
-    trazabilidad, precios, hojas_de_control = None, (), []
+    trazabilidad: TablaExportable | None = None
+    precios: Sequence[hoja.FilaPrecio] = ()
+    hojas_de_control: Sequence[TablaExportable] = []
     if abierta is not None:
         trazabilidad = hoja.tabla_de_trazabilidad(sesion, abierta.proyecto, abierta.codigo)
         precios = hoja.precios_de_version(
@@ -167,12 +179,14 @@ def excel_del_borrador(vivo: BorradorVivo, sesion: Session, hoy: date) -> tuple[
         hojas_de_control = control.tablas_de_control(
             sesion, abierta.proyecto, Catalogo(sesion), hoy=hoy
         )
+    opcionales: _HojasOpcionales = {
+        "trazabilidad": trazabilidad,
+        "precios": precios,
+        "control": hojas_de_control,
+    }
     try:
         contenido = hoja.excel_de_hoja_en_bytes(
-            *sanear_para_xlsx((resultado, borrador)),
-            **sanear_para_xlsx(
-                {"trazabilidad": trazabilidad, "precios": precios, "control": hojas_de_control}
-            ),
+            *sanear_para_xlsx((resultado, borrador)), **sanear_para_xlsx(opcionales)
         )
     except IllegalCharacterError:  # no es un ValueError; el texto de openpyxl repetiria la celda
         raise ValueError(CARACTER_ILEGAL) from None

@@ -452,6 +452,11 @@ etiquetar, las líneas pasan a la sección de la versión. La historia anterior 
 - Hoja del proyecto en React (3d-1 y 3d-2, front): modal «Guardar versión» y primera versión, restaurar, cotizar, retirar cotización, convertir moneda y cadena de sellos, con diálogos accesibles; Cancelar y Esc no cierran el diálogo mientras se envía; la Hoja queda activada en el menú.
 
 ### Retirado
+- **Restos del prototipo portable** (2026-12-08; RS5-12 de la especificación S5, decisión de Eugenio): se borran
+  `requirements.txt` (exportado con el extra `ui` ya retirado, todavía con Streamlit y la pila de CUDA),
+  `INICIAR_PROTOTIPO.bat` y `scripts/crear_paquete_portable.ps1` (copiaba `ui/` y no traía `aplicacion/` ni el front). Ni
+  el programa ni la CI los usaban; el instalador de S5 los sustituye. `tests/unit/test_arquitectura_retiro.py` vigila que
+  no vuelvan.
 - Retiro de Streamlit y del Visor 3D (2026-10-21; ruling de Eugenio; Eugenio informa que el tutor lo avalaría, no consta por escrito y falta avisarle; sin subir versión). F1: la guardia de arquitectura recorre el cierre de importaciones del instalador y `tests/fixtures/hoja_en_base.py` importa `aplicacion` y no `ui` (`seed_of001` ya no arrastra `ui`).
 - Retiro de Streamlit, F2: un solo proceso Uvicorn (`api.main:app`) sirve la API y la interfaz de React en `/app/` por el puerto de `[servidor]` (8501 por omisión); el lanzador, `start.py` y la prueba de humo del instalador ya no lanzan Streamlit; la tabla `[api]` de `silice.toml` se ignora con un aviso.
 - Retiro de Streamlit, F3: 50 funciones (64 items) de pruebas de lógica que vivían dentro de archivos AppTest pasan a `tests/unit/test_aplicacion_{tablero,elaboracion,hoja_trabajo,equipo,instalacion,acerca,actualizacion,entorno,precios_empresa}.py`; 76 funciones (123 items) se retiran con su módulo (triaje en `docs/bitacora/2026-10-21-retiro-f3-triaje.md`; las que no tienen homólogo comprobado en React están en su §7b).

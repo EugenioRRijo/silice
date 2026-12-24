@@ -281,7 +281,7 @@ def test_un_fallo_de_la_base_es_un_503_sin_sql_ni_rutas(
             "SELECT partida.codigo FROM partida", {}, Exception("C:/datos/casos/caso.db")
         )
 
-    monkeypatch.setattr(busqueda, "buscar_partidas", falla)
+    monkeypatch.setattr(busqueda, "buscar_partidas_del_caso", falla)
     respuesta = ana.get(RUTA, params={"q": "tub"})
     assert respuesta.status_code == 503
     assert respuesta.json() == {"detalle": MENSAJE_BASE}

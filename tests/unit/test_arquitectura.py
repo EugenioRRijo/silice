@@ -1079,40 +1079,10 @@ def _nucleo_profundo(archivo: Path, raiz: Path = RAIZ) -> dict[str, int]:
 
 
 #: Archivo de `api/rutas` -> modulos del nucleo que no son `core.contracts.*` ni
-#: `core.verification.texto` (2026-11-17, a802d728).
-NUCLEO_PROFUNDO_EN_RUTAS: dict[str, frozenset[str]] = {
-    "api/rutas/aprobaciones.py": frozenset({"core.catalog"}),
-    "api/rutas/busqueda.py": frozenset({"core.catalog"}),
-    "api/rutas/catalogo.py": frozenset({"core.catalog"}),
-    "api/rutas/control.py": frozenset({"core.budget.control", "core.catalog"}),
-    "api/rutas/entregas.py": frozenset({"core.budget.canonico"}),
-    "api/rutas/hoja.py": frozenset({"core.budget.moneda", "core.catalog"}),
-    # Tarea 4.2: lo que salio de hoja.py con sus rutas (subconjuntos de la fila de hoja.py).
-    "api/rutas/hoja_cadena.py": frozenset({"core.catalog"}),
-    "api/rutas/hoja_lecturas.py": frozenset({"core.budget.moneda", "core.catalog"}),
-    "api/rutas/listas.py": frozenset({"core.catalog", "core.catalog.precios"}),
-    "api/rutas/mercado.py": frozenset(
-        {"core.catalog", "core.catalog.errores", "core.catalog.moneda"}
-    ),
-    "api/rutas/obras.py": frozenset({"core.catalog", "core.catalog.indices"}),
-    # Tarea 4.1: la fila de siempre de presupuestos.py, repartida entre sus cuatro modulos.
-    "api/rutas/presupuestos.py": frozenset(
-        {"core.budget", "core.catalog", "core.verification.informe"}
-    ),
-    "api/rutas/presupuestos_ayudas.py": frozenset(
-        {"core.budget", "core.budget.instantanea", "core.catalog", "core.verification.informe"}
-    ),
-    "api/rutas/presupuestos_calculo.py": frozenset({"core.verification.informe"}),
-    "api/rutas/presupuestos_escenarios.py": frozenset(
-        {"core.budget", "core.catalog", "core.verification.informe"}
-    ),
-    "api/rutas/proyectos.py": frozenset({"core.catalog"}),
-    "api/rutas/reajuste.py": frozenset({"core.budget.reajuste"}),
-    "api/rutas/rendimientos.py": frozenset({"core.catalog"}),
-    "api/rutas/revision.py": frozenset({"core.budget.comparacion"}),
-    "api/rutas/sesion.py": frozenset({"core.catalog"}),
-    "api/rutas/tablero.py": frozenset({"core.catalog"}),
-}
+#: `core.verification.texto` (2026-11-17, a802d728: 21 filas). En 0 desde el 2026-12-09 (lote 8
+#: de validacion): lo que las rutas pedian al nucleo vive en `aplicacion/`, y un tipo que solo
+#: nombra una firma va bajo `if TYPE_CHECKING:`. Queda vacio: una fila nueva hace fallar la guardia.
+NUCLEO_PROFUNDO_EN_RUTAS: dict[str, frozenset[str]] = {}
 
 
 def test_las_rutas_no_consultan_la_base():
@@ -1232,6 +1202,33 @@ def test_las_rutas_no_entran_al_nucleo_por_dentro_ve_la_falta(tmp_path):
     assert _nucleo_profundo(ruta, raiz=tmp_path) == {"core.budget.cadena": 3, "core.budget": 7}
 
 
+def _de_donde_viene(archivo: Path, nombre: str) -> list[str]:
+    """Los modulos de los que `archivo` importa `nombre` con `from ... import`."""
+    return [
+        nodo.module or ""
+        for nodo in ast.walk(ast.parse(archivo.read_text(encoding="utf-8")))
+        if isinstance(nodo, ast.ImportFrom) and any(a.name == nombre for a in nodo.names)
+    ]
+
+
+def test_catalogo_incompleto_entra_a_la_api_por_una_sola_puerta():
+    """Lote 8 (m3 de la revision de arquitectura, 2026-12-09): `api/` toma `CatalogoIncompleto` de
+    `aplicacion.errores_del_nucleo`, no de `core.catalog` ni de otro modulo de `aplicacion/` que lo
+    reexporte. Es la misma clase: los `except` y el manejador global no cambian. (No va en
+    `aplicacion.errores`: esta congelado como archivo del auditor del experimento.)"""
+    from aplicacion import errores_del_nucleo
+    from core.catalog import CatalogoIncompleto
+
+    otras = sorted(
+        f"{_ruta(archivo)}: {modulo}"
+        for archivo in sorted((RAIZ / "api").rglob("*.py"))
+        for modulo in _de_donde_viene(archivo, "CatalogoIncompleto")
+        if modulo != "aplicacion.errores_del_nucleo"
+    )
+    assert otras == []
+    assert errores_del_nucleo.CatalogoIncompleto is CatalogoIncompleto
+
+
 # --- Tarea 1.3: cero ciclos nuevos --------------------------------------------------------------
 #
 # Los grafos de 1.3 miran el programa: `tests` y `scripts` quedan fuera porque importan todo por
@@ -1239,6 +1236,17 @@ def test_las_rutas_no_entran_al_nucleo_por_dentro_ve_la_falta(tmp_path):
 # congela la matriz de 1.1, que tambien ve `operacion -> scripts` e `instalador -> tests`.
 
 PAQUETES_DEL_PROGRAMA = PAQUETES_INTERNOS - {"tests", "scripts"}
+
+
+def _sacar_componente(pila: list[str], en_pila: set[str], nodo: str) -> set[str]:
+    """Saca de la pila de Tarjan los nodos del componente cuya raiz es `nodo`."""
+    componente = set()
+    while True:
+        miembro = pila.pop()
+        en_pila.discard(miembro)
+        componente.add(miembro)
+        if miembro == nodo:
+            return componente
 
 
 def _componentes_fuertes(grafo: dict[str, set[str]]) -> list[frozenset[str]]:
@@ -1265,13 +1273,7 @@ def _componentes_fuertes(grafo: dict[str, set[str]]) -> list[frozenset[str]]:
                     padre = trabajo[-1][0]
                     enlace[padre] = min(enlace[padre], enlace[nodo])
                 if enlace[nodo] == indice[nodo]:
-                    componente = set()
-                    while True:
-                        miembro = pila.pop()
-                        en_pila.discard(miembro)
-                        componente.add(miembro)
-                        if miembro == nodo:
-                            break
+                    componente = _sacar_componente(pila, en_pila, nodo)
                     if len(componente) > 1:
                         componentes.append(frozenset(componente))
             elif vecino not in indice:
@@ -1647,8 +1649,8 @@ PRESENTACION_SUELTA_EN_API: dict[str, int] = {
     # `api/rutas/` pasan por `presentacion.exacto` (el mismo texto sin notacion cientifica;
     # `tests/unit/test_api_sin_notacion_cientifica.py`); queda la alicuota del IVA, una constante.
     "api/esquemas.py": 1,
-    # El de 2026-11-17 (`_advertencia`); los dos de A.7 salieron con DS-52.
-    "api/rutas/rendimientos.py": 1,
+    # `api/rutas/rendimientos.py` (el de 2026-11-17, `_advertencia`) salio el 2026-12-09 con la
+    # regla a `aplicacion/rendimientos.py`.
 }
 
 
@@ -1779,18 +1781,9 @@ def _lineas_de_produccion(raiz: Path = RAIZ) -> dict[str, int]:
 
 #: Modulos que ya pasan del tope (2026-11-17, a802d728) -> sus lineas ese dia. Ninguno crece; la
 #: ola 4 los parte dejando una fachada que reexporta.
-MODULOS_GRANDES: dict[str, int] = {
-    # 2026-11-27: la capa del marco pasó a recorrido_marco.py.
-    "scripts/recorrido_ux_playwright.py": 2185,
-    "scripts/fusion_verificar.py": 2124,
-    "adapters/hoja_empresa/pdf.py": 1389,
-    "adapters/hoja_empresa/escritor/calculos.py": 1317,
-    "scripts/probar_precios_maprex.py": 1222,
-    "scripts/anonimizar_libro.py": 1163,
-    "scripts/informe_ti001.py": 1102,
-    "api/esquemas_hoja.py": 1042,
-    "aplicacion/hoja_vista.py": 1033,
-}
+MODULOS_GRANDES: dict[str, int] = {}
+# 2026-12-09: vacio. Los ultimos ocho se partieron en la ronda 3 de validacion (lotes 10 y 11);
+# la guardia queda para que ningun modulo vuelva a pasar del tope.
 
 
 def test_ningun_modulo_pasa_del_tope():
@@ -2021,18 +2014,21 @@ EN_HOJA_CADENA = frozenset(
         "router",
     }
 )
+#: Lote 12 de validación (2026-12-09): las partidas a mano salen a `hoja_partidas`, con su `router`.
+EN_HOJA_PARTIDAS = frozenset({"agregar_partida", "quitar_partida", "router"})
 
 
 def test_rutas_hoja_reparte_lo_mismo():
     """`api/rutas/hoja.py` no es fachada: sus hermanos (`hoja_exportar`, `hoja_libro`, `hoja_plano`)
     toman de el la clase de ruta y los ayudantes, y reexportarlos cerraria un ciclo. Lo que se
     fija es el reparto: ningun nombre publico nace ni se pierde, y cada uno vive donde se dice."""
-    casas = ("hoja", "hoja_lecturas", "hoja_cadena")
+    casas = ("hoja", "hoja_lecturas", "hoja_cadena", "hoja_partidas")
     definidos = {m: _definidos(RAIZ / "api" / "rutas" / f"{m}.py") for m in casas}
     assert set().union(*definidos.values()) == PUBLICOS_DE_RUTAS_HOJA
     assert definidos["hoja_lecturas"] == EN_HOJA_LECTURAS
     assert definidos["hoja_cadena"] == EN_HOJA_CADENA
-    quedan = PUBLICOS_DE_RUTAS_HOJA - EN_HOJA_LECTURAS - EN_HOJA_CADENA
+    assert definidos["hoja_partidas"] == EN_HOJA_PARTIDAS
+    quedan = PUBLICOS_DE_RUTAS_HOJA - EN_HOJA_LECTURAS - EN_HOJA_CADENA - EN_HOJA_PARTIDAS
     assert definidos["hoja"] == quedan | {"router"}
 
 
@@ -2214,22 +2210,13 @@ def _rangos_de_rf(*rangos: tuple[int, int]) -> frozenset[str]:
     return frozenset(f"RF-{n}" for desde, hasta in rangos for n in range(desde, hasta + 1))
 
 
-#: RF del ERS sin fila en `docs/plan_pruebas.md` §8 (2026-12-07, ronda 2): 31 de 191 (antes 87).
-#: Reservados sin definir, RF-168 y RF-189 (una cláusula sin prueba) y la cadena con IA.
+#: RF del ERS sin fila en `docs/plan_pruebas.md` §8 (2026-12-09, ronda 3): 17 de 221
+#: (antes 18; 31 antes de la ronda 3 y 87 antes de la 2). Los doce números reservados sin
+#: requisito tienen su fila en §8.0l y RF-189 la suya en §8.0k. RF-168 la ganó el mismo día,
+#: cuando Eugenio cerró D-3 del diseño P-18 y Componer pasó a cumplir su cláusula «un código
+#: escrito sin elegir ni confirmar no se guarda» (bitácora
+#: `docs/bitacora/2026-12-09-validacion-ronda-3-trazabilidad.md`). Queda la cadena con IA.
 RF_SIN_PRUEBA: frozenset[str] = _rangos_de_rf(
-    (119, 119),
-    (126, 126),
-    (137, 137),
-    (140, 140),
-    (147, 147),
-    (155, 156),
-    (159, 159),
-    (161, 161),
-    (166, 166),
-    (168, 168),
-    (189, 189),
-    (202, 202),
-    (204, 204),
     # Cadena con IA (enmienda del ERS del 2026-12-02, renumerada el 2026-12-03 porque
     # feature/front-b1 tomó RF-215 a RF-225): propuestos, se construyen en la Etapa 3;
     # RF-234 y RF-235 quedan reservados sin usar, pero el ERS los nombra.
@@ -2558,44 +2545,59 @@ def _es_cabecera_de_cache(valor: object) -> bool:
     )
 
 
+def _importar_modulo(nombre: str) -> object | None:
+    """El modulo `nombre` importado, o `None` si no se puede importar."""
+    import importlib
+
+    try:
+        return importlib.import_module(nombre)
+    except ImportError:
+        return None
+
+
+def _registrar_import(nodo: ast.Import, hallados: dict[str, object]) -> None:
+    """`import a.b.c` -> `a`, `a.b` y `a.b.c`; `import a.b.c as m` -> `m`."""
+    import importlib
+
+    for alias in nodo.names:
+        modulo = _importar_modulo(alias.name)
+        if modulo is None:
+            continue
+        if alias.asname:
+            hallados[alias.asname] = modulo
+            continue
+        partes = alias.name.split(".")
+        for cuantas in range(1, len(partes) + 1):
+            prefijo = ".".join(partes[:cuantas])
+            hallados[prefijo] = importlib.import_module(prefijo)
+
+
+def _registrar_import_desde(nodo: ast.ImportFrom, hallados: dict[str, object]) -> None:
+    """`from x import y`: `y` como atributo de `x` o, si no lo es, como su submodulo."""
+    origen = _importar_modulo(str(nodo.module))
+    if origen is None:
+        return
+    for alias in nodo.names:
+        nombre = alias.asname or alias.name
+        if hasattr(origen, alias.name):
+            hallados[nombre] = getattr(origen, alias.name)
+            continue
+        submodulo = _importar_modulo(f"{nodo.module}.{alias.name}")
+        if submodulo is not None:
+            hallados[nombre] = submodulo
+
+
 def _importados(arbol: ast.Module) -> dict[str, object]:
     """Nombre local -> objeto, de cada `from x import y` absoluto del modulo que se puede
     resolver (`y` como atributo de `x` o como su submodulo), y de cada `import a.b.c` (como
     `a`, `a.b` y `a.b.c`) o `import a.b.c as m` (como `m`) (DS-50). Lo que no se importa se
     ignora."""
-    import importlib
-
     hallados: dict[str, object] = {}
     for nodo in ast.walk(arbol):
         if isinstance(nodo, ast.Import):
-            for alias in nodo.names:
-                try:
-                    modulo = importlib.import_module(alias.name)
-                except ImportError:
-                    continue
-                if alias.asname:
-                    hallados[alias.asname] = modulo
-                    continue
-                partes = alias.name.split(".")
-                for cuantas in range(1, len(partes) + 1):
-                    prefijo = ".".join(partes[:cuantas])
-                    hallados[prefijo] = importlib.import_module(prefijo)
-            continue
-        if not (isinstance(nodo, ast.ImportFrom) and nodo.module and not nodo.level):
-            continue
-        try:
-            origen = importlib.import_module(nodo.module)
-        except ImportError:
-            continue
-        for alias in nodo.names:
-            nombre = alias.asname or alias.name
-            if hasattr(origen, alias.name):
-                hallados[nombre] = getattr(origen, alias.name)
-            else:
-                try:
-                    hallados[nombre] = importlib.import_module(f"{nodo.module}.{alias.name}")
-                except ImportError:
-                    continue
+            _registrar_import(nodo, hallados)
+        elif isinstance(nodo, ast.ImportFrom) and nodo.module and not nodo.level:
+            _registrar_import_desde(nodo, hallados)
     return hallados
 
 

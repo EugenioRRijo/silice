@@ -8,6 +8,8 @@ La carpeta es `<datos>/tema/`, la misma raíz de datos que `instalacion.db`. La 
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
 
@@ -28,7 +30,7 @@ class TemaRespuesta(BaseModel):
     avisos: list[str]
 
 
-def _carpeta():
+def _carpeta() -> Path:
     return config.carpeta_datos() / tema.NOMBRE_CARPETA
 
 

@@ -43,6 +43,7 @@ from api.dependencias import SesionDep, url_de_la_peticion
 from api.esquemas import decimal_desde_texto
 from api.esquemas_ola2 import MAX_ITEMS
 from api.rutas.hoja import MENSAJE_BASE, CuentaDeLaHoja
+from api.sesion_web import ahora
 from api.sin_cache import RutaSinCache
 from api.sin_eco import RutaSinEco, sin_eco
 from aplicacion import elaboracion, hoja_edicion
@@ -118,8 +119,9 @@ class LlevadoRespuesta(BaseModel):
 
 
 def _hoy() -> date:
-    """El día del borrador en blanco y de la evaluación de precios: hoy (las pruebas lo fijan)."""
-    return date.today()
+    """El día del borrador en blanco y de la evaluación de precios: hoy en Caracas (las pruebas lo
+    fijan)."""
+    return ahora().date()
 
 
 @router.post("/llevar", response_model=LlevadoRespuesta)

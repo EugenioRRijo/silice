@@ -26,7 +26,6 @@ from api.sesion_web import ahora, exigir_clave_o_sesion
 from aplicacion import tablero
 from aplicacion.estilo import indice, porcentaje
 from aplicacion.proyectos import resolver_proyecto
-from core.catalog import Catalogo
 from seguridad.permisos import Accion
 
 router = APIRouter(
@@ -254,7 +253,7 @@ def leer_tablero(
         )
     proyecto = encontrado.nombre
     try:
-        datos = tablero.leer_tablero(sesion, Catalogo(sesion), proyecto, hoy=ahora().date())
+        datos = tablero.tablero_de_la_obra(sesion, proyecto, hoy=ahora().date())
     # ValueError del núcleo: requiere expediente
     except (SQLAlchemyError, ValueError, LookupError) as error:
         raise HTTPException(status_code=409, detail=f"No se pudo leer la obra: {error}") from error

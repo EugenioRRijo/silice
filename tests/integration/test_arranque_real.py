@@ -14,7 +14,6 @@ import signal
 import socket
 import subprocess
 import sys
-import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -23,6 +22,7 @@ import pytest
 
 from operacion import config
 from operacion.config import Ajustes
+from tests.fixtures.esperas import esperar, esperar_hasta
 
 RAIZ = Path(__file__).resolve().parents[2]
 BANDERAS = ["-E", "-s", "-B", "-X", "utf8", "-m", "operacion"]
@@ -70,9 +70,13 @@ def test_arranca_en_el_bucle_local_y_se_detiene() -> None:
     pids_propios: tuple[int, ...] = ()
     parada: subprocess.CompletedProcess[bytes] | None = None
     try:
-        limite = time.monotonic() + PLAZO_ARRANQUE_S
-        while time.monotonic() < limite and not _salud(puerto) and servidor.poll() is None:
-            time.sleep(1)
+        # sondeo con plazo: vuelve en cuanto responde la salud o muere el lanzador; el assert de
+        # abajo dice cuál de las dos cosas pasó
+        esperar(
+            lambda: _salud(puerto) or servidor.poll() is not None,
+            PLAZO_ARRANQUE_S,
+            intervalo_s=0.1,
+        )
         assert _salud(puerto), (
             f"Uvicorn no respondió en {PLAZO_ARRANQUE_S} s (código del lanzador: "
             f"{servidor.poll()}): ¿falló api.main:app al importarse?"
@@ -121,9 +125,9 @@ def test_arranca_en_el_bucle_local_y_se_detiene() -> None:
             for pid in reversed(pids_propios):
                 _terminar(pid)
     assert parada is not None and parada.returncode == 0, parada
-    limite = time.monotonic() + 15
-    while time.monotonic() < limite and _salud(puerto):
-        time.sleep(0.5)
+    esperar_hasta(
+        lambda: not _salud(puerto), 15, que="que el puerto deje de responder", intervalo_s=0.1
+    )
     assert not _salud(puerto)
     assert not config.ruta_estado().exists()
     assert servidor.returncode is not None

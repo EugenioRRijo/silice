@@ -28,6 +28,7 @@ from api.acceso import REVISAR
 from api.dependencias import SesionDep
 from aplicacion.nombres_reglas import nombre_de_regla
 from auditoria.reauditoria import Servicios, leer_documento_json, reauditar
+from core.contracts.verificacion import Hallazgo
 from seguridad.json_estricto import leer_json
 
 router = APIRouter(prefix="/v1", tags=["auditorias"])
@@ -91,7 +92,7 @@ def _texto(valor: Any) -> str | None:
     return None if valor is None else format(valor, "f")
 
 
-def _hallazgo(h) -> HallazgoRespuesta:
+def _hallazgo(h: Hallazgo) -> HallazgoRespuesta:
     return HallazgoRespuesta(
         regla=h.regla,
         nombre_regla=nombre_de_regla(h.regla),

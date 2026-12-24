@@ -226,3 +226,15 @@ def test_no_existe_ui_ni_streamlit() -> None:
 def test_ningun_py_del_repo_importa_ui() -> None:
     """Ni el producto ni `tests/`: no queda nada de `ui` que importar."""
     assert infractores(todos_los_py_del_repo(), set()) == []
+
+
+# --- Restos del prototipo portable (RS5-12, retirados el 2026-12-08) ----------------------------
+
+
+def test_no_existen_los_restos_del_prototipo_portable() -> None:
+    """RS5-12 (spec S5 del 2026-10-11): el lanzador del prototipo, el empaquetador portable y el
+    `requirements.txt` exportado no se incorporan; el instalador de S5 los sustituye. Entraron en
+    3bb1955a con los scripts del prototipo, todavia con Streamlit y la pila de CUDA, y se
+    retiraron el 2026-12-08 (decision de Eugenio)."""
+    restos = ["requirements.txt", "INICIAR_PROTOTIPO.bat", "scripts/crear_paquete_portable.ps1"]
+    assert [r for r in restos if (RAIZ / r).exists()] == []

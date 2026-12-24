@@ -402,12 +402,38 @@ def _factor(texto: str) -> Decimal:
     raise ValueError(texto)
 
 
-def _apu(
-    h: _Hoja, a: ApuSint, s: Siembra, fila_partida: int | None, desc_partida: str
-) -> tuple[FilasApu, ValoresApu]:
-    p = s.parametros
-    filas = FilasApu()
-    fv = ValoresApu()
+@dataclass
+class _ApuEnCurso:
+    """Lo que comparten los pasos que escriben un APU: hoja, partida, siembra y filas."""
+
+    h: _Hoja
+    a: ApuSint
+    s: Siembra
+    filas: FilasApu
+
+    def encabezado(self, fila: int, textos: tuple[str, ...]) -> None:
+        for k, t in enumerate(textos):
+            self.h.pon(fila, _letra(k), t, fmt="encabezado")
+
+    def linea(self, fila: int, item: int, codigo: str, cant: Decimal) -> Decimal:
+        h, a = self.h, self.a
+        ins = _insumo(self.s, codigo)
+        h.pon(fila, "A", Decimal(item), fmt="entero")
+        h.pon(fila, "B", codigo)
+        h.pon(fila, "C", ins.descripcion, formula=f"=VLOOKUP(B{fila},PRECIOS,2,0)")
+        h.pon(fila, "D", ins.unidad, formula=f"=VLOOKUP(B{fila},PRECIOS,3,0)")
+        h.pon(fila, "E", cant, fmt="editable")
+        h.pon(fila, "F", ins.precio, formula=f"=VLOOKUP(B{fila},PRECIOS,4,0)")
+        sufijo = a.factores.get(codigo, "")
+        sub = cant * ins.precio * (_factor(sufijo) if sufijo else 1)
+        h.pon(fila, "G", sub, formula=f"=E{fila}*F{fila}{sufijo}")
+        self.filas.lineas[codigo] = fila
+        return sub
+
+
+def _cabecera_apu(c: _ApuEnCurso, fila_partida: int | None, desc_partida: str) -> int:
+    """Título y cabecera del APU; devuelve la fila donde empieza la primera sección."""
+    h, a, s = c.h, c.a, c.s
     h.anchos = {"A": 6, "B": 12, "C": 42, "D": 9, "E": 11, "F": 13, "G": 15}
     h.pon(1, "A", "ANÁLISIS DE PRECIO UNITARIO (APU)", fmt="titulo")
     fila_t = a.fila_titulo or fila_partida
@@ -421,74 +447,62 @@ def _apu(
         h.pon(3, "B", a.codigo)
         h.pon(4, "A", "Unidad:")
         h.pon(4, "B", a.unidad)
-        r = 5
-    else:
-        # La cabecera de la plantilla: filas 4 a 6, con un segundo bloque de rótulos en E.
-        h.pon(4, "A", "Código de partida:")
-        h.pon(4, "B", a.codigo)
-        h.pon(4, "E", "Norma de referencia:")
-        h.pon(4, "F", "COVENIN 2000 (referencial)")
-        h.pon(5, "A", "Unidad:")
-        h.pon(5, "B", a.unidad)
-        h.pon(5, "E", "Cliente:")
-        h.pon(5, "F", s.cliente)
-        h.pon(6, "A", "Moneda:")
-        h.pon(6, "B", "USD ($)")
-        h.pon(6, "E", "Fecha:")
-        h.pon(6, "F", s.fecha_texto)
-        r = 8
+        return 5
+    # La cabecera de la plantilla: filas 4 a 6, con un segundo bloque de rótulos en E.
+    h.pon(4, "A", "Código de partida:")
+    h.pon(4, "B", a.codigo)
+    h.pon(4, "E", "Norma de referencia:")
+    h.pon(4, "F", "COVENIN 2000 (referencial)")
+    h.pon(5, "A", "Unidad:")
+    h.pon(5, "B", a.unidad)
+    h.pon(5, "E", "Cliente:")
+    h.pon(5, "F", s.cliente)
+    h.pon(6, "A", "Moneda:")
+    h.pon(6, "B", "USD ($)")
+    h.pon(6, "E", "Fecha:")
+    h.pon(6, "F", s.fecha_texto)
+    return 8
 
-    def encabezado(fila: int, textos: tuple[str, ...]) -> None:
-        for k, t in enumerate(textos):
-            h.pon(fila, _letra(k), t, fmt="encabezado")
 
-    def linea(fila: int, item: int, codigo: str, cant: Decimal) -> Decimal:
-        ins = _insumo(s, codigo)
-        h.pon(fila, "A", Decimal(item), fmt="entero")
-        h.pon(fila, "B", codigo)
-        h.pon(fila, "C", ins.descripcion, formula=f"=VLOOKUP(B{fila},PRECIOS,2,0)")
-        h.pon(fila, "D", ins.unidad, formula=f"=VLOOKUP(B{fila},PRECIOS,3,0)")
-        h.pon(fila, "E", cant, fmt="editable")
-        h.pon(fila, "F", ins.precio, formula=f"=VLOOKUP(B{fila},PRECIOS,4,0)")
-        sufijo = a.factores.get(codigo, "")
-        sub = cant * ins.precio * (_factor(sufijo) if sufijo else 1)
-        h.pon(fila, "G", sub, formula=f"=E{fila}*F{fila}{sufijo}")
-        filas.lineas[codigo] = fila
-        return sub
-
-    # 1. Materiales
+def _seccion_materiales(c: _ApuEnCurso, r: int) -> tuple[int, Decimal]:
+    h, a = c.h, c.a
     h.pon(r, "A", "1.  MATERIALES", fmt="seccion")
     r += 1
-    encabezado(r, ("Ítem", "Código", "Descripción", "Unidad", "Cantidad", "P.U. (USD)", "Subtotal"))
+    c.encabezado(
+        r, ("Ítem", "Código", "Descripción", "Unidad", "Cantidad", "P.U. (USD)", "Subtotal")
+    )
     r += 1
     ini = r
     mat = Decimal(0)
     for k, (cod, cant) in enumerate(a.materiales, start=1):
-        mat += linea(r, k, cod, cant)
+        mat += c.linea(r, k, cod, cant)
         r += 1
-    filas.sub_mat = r
+    c.filas.sub_mat = r
     rango = f"=SUM(G{ini}:G{r - 1})" if a.materiales else "=0"
     h.pon(r, "A", "SUBTOTAL MATERIALES (USD/u)", fmt="subtotal")
     h.pon(r, "G", mat, formula=rango, fmt="subtotal_num")
-    r += 2
+    return r + 2, mat
 
-    # 2. Mano de obra
+
+def _seccion_mano_obra(c: _ApuEnCurso, r: int) -> tuple[int, Decimal]:
+    h, a, filas = c.h, c.a, c.filas
+    fcas = c.s.parametros["FCAS"]
     h.pon(r, "A", "2.  MANO DE OBRA  (cuadrilla por día)", fmt="seccion")
     r += 1
-    encabezado(
+    c.encabezado(
         r, ("Ítem", "Código", "Descripción", "Unidad", "Cuadrilla", "Jornal/día", "Total/día")
     )
     r += 1
     ini = r
     base = Decimal(0)
     for k, (cod, cant) in enumerate(a.mano_obra, start=1):
-        base += linea(r, k, cod, cant)
+        base += c.linea(r, k, cod, cant)
         r += 1
     fin_base = r - 1
     destajo = Decimal(0)
     filas_destajo: list[int] = []
     for k, (cod, cant) in enumerate(a.mano_obra_destajo, start=len(a.mano_obra) + 1):
-        destajo += linea(r, k, cod, cant)
+        destajo += c.linea(r, k, cod, cant)
         filas_destajo.append(r)
         r += 1
     filas.base = r
@@ -497,11 +511,11 @@ def _apu(
     r += 1
     filas.rend = r
     h.pon(r, "A", "FCAS × Rendimiento (u/día)")
-    h.pon(r, "E", p["FCAS"], formula="=FCAS")
+    h.pon(r, "E", fcas, formula="=FCAS")
     h.pon(r, "F", a.rendimiento, fmt="editable")
     r += 1
     filas.costo_mo = r
-    mo = base * p["FCAS"] / a.rendimiento + destajo
+    mo = base * fcas / a.rendimiento + destajo
     extra = "".join(f"+G{f}" for f in filas_destajo)
     h.pon(r, "A", "Costo mano de obra ($/u) = Base × FCAS ÷ Rendimiento")
     h.pon(r, "G", mo, formula=f"=G{filas.base}*E{filas.rend}/F{filas.rend}{extra}")
@@ -509,30 +523,35 @@ def _apu(
     filas.sub_mo = r
     h.pon(r, "A", "SUBTOTAL MANO DE OBRA (USD/u)", fmt="subtotal")
     h.pon(r, "G", mo, formula=f"=G{filas.costo_mo}", fmt="subtotal_num")
-    r += 2
+    return r + 2, mo
 
-    # 3. Equipos
+
+def _seccion_equipos(c: _ApuEnCurso, r: int, mo: Decimal) -> tuple[int, Decimal]:
+    h, a, filas = c.h, c.a, c.filas
+    herramientas = c.s.parametros["HERR"]
     h.pon(r, "A", "3.  EQUIPOS Y HERRAMIENTAS  (costo por día)", fmt="seccion")
     r += 1
-    encabezado(r, ("Ítem", "Código", "Descripción", "Unidad", "Cantidad", "Costo/día", "Total/día"))
+    c.encabezado(
+        r, ("Ítem", "Código", "Descripción", "Unidad", "Cantidad", "Costo/día", "Total/día")
+    )
     r += 1
     ini = r
     eq_dia = Decimal(0)
     for k, (cod, cant) in enumerate(a.equipos, start=1):
-        eq_dia += linea(r, k, cod, cant)
+        eq_dia += c.linea(r, k, cod, cant)
         r += 1
     filas.eq_dia = r
     h.pon(r, "A", "Subtotal equipos ($/día)")
     h.pon(r, "G", eq_dia, formula=f"=SUM(G{ini}:G{r - 1})" if a.equipos else "=0")
     r += 1
     filas.herr = r
-    herr = p["HERR"] * mo
+    herr = herramientas * mo
     h.pon(r, "A", "Herramientas menores (% de la mano de obra) ($/u)")
-    h.pon(r, "F", p["HERR"], formula="=HERR", fmt="porcentaje")
+    h.pon(r, "F", herramientas, formula="=HERR", fmt="porcentaje")
     h.pon(r, "G", herr, formula=f"=F{r}*G{filas.sub_mo}")
     r += 1
     filas.sub_eq = r
-    divisor = a.divisor_equipos if a.divisor_equipos is not None else None
+    divisor = a.divisor_equipos
     if divisor is not None:
         eq = eq_dia / divisor + herr
         f_eq = f"=G{filas.eq_dia}/{divisor}+G{filas.herr}"
@@ -541,34 +560,42 @@ def _apu(
         f_eq = f"=G{filas.eq_dia}/F{filas.rend}+G{filas.herr}"
     h.pon(r, "A", "SUBTOTAL EQUIPOS Y HERRAMIENTAS (USD/u)", fmt="subtotal")
     h.pon(r, "G", eq, formula=f_eq, fmt="subtotal_num")
-    r += 2
+    return r + 2, eq
 
-    # 4. Transporte
-    tr = Decimal(0)
-    if a.escombro is not None:
-        h.pon(r, "A", "4.  TRANSPORTE Y DISPOSICIÓN DE ESCOMBROS", fmt="seccion")
-        r += 1
-        filas.esc = r
-        h.pon(r, "A", "Escombro a botar, esponjado (m³/u)")
-        h.pon(r, "G", a.escombro, fmt="editable")
-        r += 1
-        filas.flete = r
-        flete = p["FLETE"] * a.escombro / p["CAMION"]
-        h.pon(r, "A", "Flete a vertedero ($/u) = FLETE × Escombro ÷ CAMION")
-        h.pon(r, "G", flete, formula=f"=FLETE*G{filas.esc}/CAMION")
-        r += 1
-        filas.disp = r
-        disp = a.escombro * p["VERT"]
-        h.pon(r, "A", "Derecho de disposición ($/u) = Escombro × VERT")
-        h.pon(r, "G", disp, formula=f"=G{filas.esc}*VERT")
-        r += 1
-        filas.sub_tr = r
-        tr = flete + disp
-        h.pon(r, "A", "SUBTOTAL TRANSPORTE Y DISPOSICIÓN (USD/u)", fmt="subtotal")
-        h.pon(r, "G", tr, formula=f"=G{filas.flete}+G{filas.disp}", fmt="subtotal_num")
-        r += 2
 
-    # Resumen
+def _seccion_transporte(c: _ApuEnCurso, r: int) -> tuple[int, Decimal]:
+    """Bloque de escombros; sin `escombro` el APU no lo trae y el transporte vale 0."""
+    h, a, filas, p = c.h, c.a, c.filas, c.s.parametros
+    if a.escombro is None:
+        return r, Decimal(0)
+    h.pon(r, "A", "4.  TRANSPORTE Y DISPOSICIÓN DE ESCOMBROS", fmt="seccion")
+    r += 1
+    filas.esc = r
+    h.pon(r, "A", "Escombro a botar, esponjado (m³/u)")
+    h.pon(r, "G", a.escombro, fmt="editable")
+    r += 1
+    filas.flete = r
+    flete = p["FLETE"] * a.escombro / p["CAMION"]
+    h.pon(r, "A", "Flete a vertedero ($/u) = FLETE × Escombro ÷ CAMION")
+    h.pon(r, "G", flete, formula=f"=FLETE*G{filas.esc}/CAMION")
+    r += 1
+    filas.disp = r
+    disp = a.escombro * p["VERT"]
+    h.pon(r, "A", "Derecho de disposición ($/u) = Escombro × VERT")
+    h.pon(r, "G", disp, formula=f"=G{filas.esc}*VERT")
+    r += 1
+    filas.sub_tr = r
+    tr = flete + disp
+    h.pon(r, "A", "SUBTOTAL TRANSPORTE Y DISPOSICIÓN (USD/u)", fmt="subtotal")
+    h.pon(r, "G", tr, formula=f"=G{filas.flete}+G{filas.disp}", fmt="subtotal_num")
+    return r + 2, tr
+
+
+def _resumen_apu(
+    c: _ApuEnCurso, r: int, mat: Decimal, mo: Decimal, eq: Decimal, tr: Decimal
+) -> ValoresApu:
+    """El resumen de costos hasta el precio unitario; devuelve los valores guardados del APU."""
+    h, a, filas, p = c.h, c.a, c.filas, c.s.parametros
     h.pon(r, "A", "RESUMEN DE COSTOS", fmt="seccion")
     r += 1
     filas.mat_r = r
@@ -629,9 +656,19 @@ def _apu(
     h.pon(r, "G", pu, formula=f"=G{filas.sub}+G{filas.uti}", fmt="total_num")
     r += 2
     h.pon(r, "A", "Nota: libro sintético de prueba; datos ficticios.", fmt="nota")
-    fv.MAT, fv.MO, fv.EQ, fv.TR, fv.CD = mat, mo, eq, tr, cd
-    fv.ADM, fv.SUB, fv.UTI, fv.PU = adm, sub, uti, pu
-    return filas, fv
+    return ValoresApu(MAT=mat, MO=mo, EQ=eq, TR=tr, CD=cd, ADM=adm, SUB=sub, UTI=uti, PU=pu)
+
+
+def _apu(
+    h: _Hoja, a: ApuSint, s: Siembra, fila_partida: int | None, desc_partida: str
+) -> tuple[FilasApu, ValoresApu]:
+    c = _ApuEnCurso(h, a, s, FilasApu())
+    r = _cabecera_apu(c, fila_partida, desc_partida)
+    r, mat = _seccion_materiales(c, r)
+    r, mo = _seccion_mano_obra(c, r)
+    r, eq = _seccion_equipos(c, r, mo)
+    r, tr = _seccion_transporte(c, r)
+    return c.filas, _resumen_apu(c, r, mat, mo, eq, tr)
 
 
 # --- Libro ----------------------------------------------------------------------------------------
@@ -658,19 +695,8 @@ _COLUMNAS_DESGLOSE = ("H", "I", "J", "K", "L", "M", "N", "O", "P")
 _ROTULOS_DESGLOSE = ("MAT", "MO", "EQ", "TR", "CD", "ADM", "SUB", "UTI", "PU")
 
 
-def construir_libro(
-    apus: tuple[ApuSint, ...] = APUS_LIMPIOS, siembra: Siembra | None = None
-) -> Construido:
-    """Fabrica el `.xlsx` con fórmulas y valores guardados; devuelve los bytes y sus filas."""
-    s = siembra or Siembra()
-    p = s.parametros
-    hojas: dict[str, _Hoja] = {}
-    orden = ["PORTADA", "MEDICIONES", "INSUMOS"]
-    for nombre in orden:
-        hojas[nombre] = _Hoja(nombre)
-
-    # PORTADA
-    po = hojas["PORTADA"]
+def _hoja_portada(s: Siembra) -> _Hoja:
+    po = _Hoja("PORTADA")
     po.anchos = {"A": 28, "B": 50}
     po.pon(1, "A", "PRESUPUESTO DE OBRA", fmt="titulo")
     po.pon(2, "A", s.obra)
@@ -687,9 +713,13 @@ def construir_libro(
     ):
         po.pon(k, "A", rot, fmt="encabezado")
         po.pon(k, "B", val)
+    return po
 
-    # INSUMOS
-    ins = hojas["INSUMOS"]
+
+def _hoja_insumos(s: Siembra) -> tuple[_Hoja, int, dict[str, str]]:
+    """INSUMOS y parámetros; devuelve la hoja, la última fila de insumos y las celdas de cada
+    parámetro (la referencia del nombre definido)."""
+    ins = _Hoja("INSUMOS")
     ins.anchos = {"B": 10, "C": 40, "D": 8, "E": 12, "F": 30}
     ins.pon(1, "B", "INSUMOS Y PARÁMETROS", fmt="titulo")
     for k, t in enumerate(("CÓDIGO", "DESCRIPCIÓN", "UNIDAD", "PRECIO (USD)", "FUENTE")):
@@ -707,16 +737,17 @@ def construir_libro(
     ins.pon(fila, "B", "4. PARÁMETROS GLOBALES", fmt="seccion")
     fila += 1
     celdas_param: dict[str, str] = {}
-    for nombre, valor in p.items():
+    for nombre, valor in s.parametros.items():
         ins.pon(fila, "B", nombre)
         ins.pon(fila, "C", f"Parámetro {nombre}")
         ins.pon(fila, "E", valor, fmt="editable")
         celdas_param[nombre] = f"=INSUMOS!$E${fila}"
         fila += 1
+    return ins, fin_insumos, celdas_param
 
-    # APU
-    filas_apu: dict[str, FilasApu] = {}
-    valores_apu: dict[str, ValoresApu] = {}
+
+def _ubicar_partidas(apus: tuple[ApuSint, ...], s: Siembra) -> tuple[dict[str, int], int]:
+    """La fila de PRESUPUESTO de cada partida (con hoja APU y sin ella) y la última fila usada."""
     filas_partida: dict[str, int] = {}
     fila = FILA_PRIMERA_PARTIDA
     for a in apus:
@@ -727,39 +758,151 @@ def construir_libro(
     for ps in s.partidas_sin_apu:
         filas_partida[f"SIN-{ps.numero}"] = fila
         fila += 1
-    fila_ultima = fila - 1
+    return filas_partida, fila - 1
+
+
+def _hojas_apu(
+    apus: tuple[ApuSint, ...], s: Siembra, filas_partida: dict[str, int]
+) -> tuple[dict[str, _Hoja], dict[str, FilasApu], dict[str, ValoresApu]]:
+    hojas: dict[str, _Hoja] = {}
+    filas_apu: dict[str, FilasApu] = {}
+    valores_apu: dict[str, ValoresApu] = {}
     for a in apus:
         h = _Hoja(a.nombre_hoja)
         hojas[a.nombre_hoja] = h
-        orden.append(a.nombre_hoja)
         fpart = filas_partida.get(a.nombre_hoja)
         desc_titulo = a.descripcion
         if a.fila_titulo is not None:
             otro = next((x for x in apus if filas_partida[x.nombre_hoja] == a.fila_titulo), None)
             desc_titulo = otro.descripcion if otro else ""
         filas_apu[a.nombre_hoja], valores_apu[a.nombre_hoja] = _apu(h, a, s, fpart, desc_titulo)
+    return hojas, filas_apu, valores_apu
 
-    # PRESUPUESTO
+
+@dataclass
+class _Totales:
+    """Subtotal, IVA y total de PRESUPUESTO con las filas donde quedan."""
+
+    subtotal: Decimal
+    iva: Decimal
+    total: Decimal
+    fila_sub: int
+    fila_tot: int
+    fila_iva: int
+    fila_gen: int
+
+
+def _lee_apu(f: int, hoja_a: str, por_numero: bool, celda: str) -> str:
+    """Fórmula con la que PRESUPUESTO lee una celda del APU (por número o por nombre de hoja)."""
+    if por_numero:
+        return f'=INDIRECT("\'APU-"&TEXT($B{f},"00")&"\'!{celda}")'
+    return f"={_q(hoja_a)}!{celda}"
+
+
+def _desglose_partida(
+    pr: _Hoja,
+    s: Siembra,
+    a: ApuSint,
+    hoja_apu: _Hoja,
+    fa: FilasApu,
+    va: ValoresApu,
+    f: int,
+) -> None:
+    """Las columnas H a P de la partida (desglose del APU), con sus siembras."""
+    hoja_a = a.nombre_hoja
+    por_numero = hoja_a == f"APU-{a.numero:02d}"
+    filas_r = {
+        "MAT": fa.mat_r,
+        "MO": fa.mo_r,
+        "EQ": fa.eq_r,
+        "TR": fa.tr_r,
+        "CD": fa.cd,
+        "ADM": fa.adm,
+        "SUB": fa.sub,
+        "UTI": fa.uti,
+        "PU": fa.pu,
+    }
+    for col, rot in zip(_COLUMNAS_DESGLOSE, _ROTULOS_DESGLOSE, strict=True):
+        valor = getattr(va, rot)
+        fila_leida = filas_r[rot]
+        if rot == "PU" and s.p_fila_fija is not None:
+            fila_leida = s.p_fila_fija
+            valor = _valor_en(hoja_apu, fila_leida, "G")
+        if rot == "PU" and a.numero in s.p_guardado:
+            valor = s.p_guardado[a.numero]
+        if rot == "CD" and a.numero in s.desglose_delta:
+            valor = valor + s.desglose_delta[a.numero]
+        pr.pon(f, col, valor, formula=_lee_apu(f, hoja_a, por_numero, f"G{fila_leida}"))
+
+
+def _fila_partida_con_apu(
+    pr: _Hoja, s: Siembra, a: ApuSint, hoja_apu: _Hoja, fa: FilasApu, va: ValoresApu, f: int
+) -> Decimal:
+    """Escribe la fila de una partida con APU; devuelve su monto."""
+    hoja_a = a.nombre_hoja
+    por_numero = hoja_a == f"APU-{a.numero:02d}"
+    pr.pon(f, "B", Decimal(a.numero), fmt="entero")
+    pr.pon(f, "C", a.codigo)
+    pr.pon(f, "D", a.descripcion)
+    pr.pon(f, "E", a.unidad)
+    fr = s.rend_fila_fija or fa.rend
+    # Valor guardado = lo que hay en la celda leída (el libro estaba recalculado), salvo que se
+    # siembre un valor viejo (L3).
+    leido = _valor_en(hoja_apu, fr, "F")
+    rend_g = s.rend_guardado.get(a.numero, leido if isinstance(leido, Decimal) else None)
+    pr.pon(f, "F", rend_g, formula=_lee_apu(f, hoja_a, por_numero, f"F{fr}"), fmt="numero")
+    pr.pon(f, "G", a.cantidad, fmt="editable")
+    _desglose_partida(pr, s, a, hoja_apu, fa, va, f)
+    p_val = pr.v(f, "P")
+    n_val, o_val = pr.v(f, "N"), pr.v(f, "O")
+    verif = s.verificacion.get(a.numero, p_val - n_val - o_val)
+    monto = a.cantidad * p_val
+    pr.pon(f, "Q", monto, formula=f"=G{f}*P{f}", fmt="total_num")
+    pr.pon(f, "R", verif, formula=f"=P{f}-N{f}-O{f}")
+    return monto
+
+
+def _fila_partida_sin_apu(pr: _Hoja, ps: PartidaSinApu, f: int) -> Decimal:
+    pr.pon(f, "B", Decimal(ps.numero), fmt="entero")
+    pr.pon(f, "C", ps.codigo)
+    pr.pon(f, "D", ps.descripcion)
+    pr.pon(f, "E", ps.unidad)
+    pr.pon(f, "G", ps.cantidad, fmt="editable")
+    pr.pon(f, "P", ps.precio, fmt="editable")
+    monto = ps.cantidad * ps.precio
+    pr.pon(f, "Q", monto, formula=f"=G{f}*P{f}", fmt="total_num")
+    return monto
+
+
+_CABECERA_PRESUPUESTO = ("Nº", "CÓDIGO", "DESCRIPCIÓN", "UND", "REND.", "CANTIDAD") + (
+    "Materiales",
+    "Mano de obra",
+    "Equipos",
+    "Transporte",
+    "Costo directo",
+    "Admón.",
+    "Sub-total",
+    "Utilidad",
+    "P.U.",
+    "MONTO",
+    "VERIF.",
+    "PESO",
+)
+
+
+def _hoja_presupuesto(
+    apus: tuple[ApuSint, ...],
+    s: Siembra,
+    hojas: Mapping[str, _Hoja],
+    filas_partida: Mapping[str, int],
+    filas_apu: Mapping[str, FilasApu],
+    valores_apu: Mapping[str, ValoresApu],
+    fila_ultima: int,
+) -> tuple[_Hoja, _Totales]:
     pr = _Hoja("PRESUPUESTO")
-    hojas["PRESUPUESTO"] = pr
-    orden.append("PRESUPUESTO")
     pr.anchos = {"B": 5, "C": 15, "D": 40, "E": 6, "F": 8, "G": 10}
     pr.pon(1, "B", "PRESUPUESTO", fmt="titulo")
-    cab = ("Nº", "CÓDIGO", "DESCRIPCIÓN", "UND", "REND.", "CANTIDAD") + (
-        "Materiales",
-        "Mano de obra",
-        "Equipos",
-        "Transporte",
-        "Costo directo",
-        "Admón.",
-        "Sub-total",
-        "Utilidad",
-        "P.U.",
-        "MONTO",
-        "VERIF.",
-        "PESO",
-    )
-    for k, t in enumerate(cab):
+    for k, t in enumerate(_CABECERA_PRESUPUESTO):
         pr.pon(3, _letra(1 + k), t, fmt="encabezado")
     pr.pon(4, "B", "CAPÍTULO 1. OBRAS DE ALBAÑILERÍA (FICTICIAS)", fmt="seccion")
     montos: list[Decimal] = []
@@ -770,68 +913,14 @@ def construir_libro(
     for a in apus:
         if not a.en_presupuesto:
             continue
-        f = filas_partida[a.nombre_hoja]
-        fa = filas_apu[a.nombre_hoja]
-        va = valores_apu[a.nombre_hoja]
-        hoja_a = a.nombre_hoja
-        por_numero = hoja_a == f"APU-{a.numero:02d}"
-        pr.pon(f, "B", Decimal(a.numero), fmt="entero")
-        pr.pon(f, "C", a.codigo)
-        pr.pon(f, "D", a.descripcion)
-        pr.pon(f, "E", a.unidad)
-
-        def lee(celda: str, f: int = f, hoja_a: str = hoja_a, por_numero: bool = por_numero) -> str:
-            if por_numero:
-                return f'=INDIRECT("\'APU-"&TEXT($B{f},"00")&"\'!{celda}")'
-            return f"={_q(hoja_a)}!{celda}"
-
-        fr = s.rend_fila_fija or fa.rend
-        # Valor guardado = lo que hay en la celda leída (el libro estaba recalculado), salvo que se
-        # siembre un valor viejo (L3).
-        leido = _valor_en(hojas[hoja_a], fr, "F")
-        rend_g = s.rend_guardado.get(a.numero, leido if isinstance(leido, Decimal) else None)
-        pr.pon(f, "F", rend_g, formula=lee(f"F{fr}"), fmt="numero")
-        pr.pon(f, "G", a.cantidad, fmt="editable")
-        filas_r = {
-            "MAT": fa.mat_r,
-            "MO": fa.mo_r,
-            "EQ": fa.eq_r,
-            "TR": fa.tr_r,
-            "CD": fa.cd,
-            "ADM": fa.adm,
-            "SUB": fa.sub,
-            "UTI": fa.uti,
-            "PU": fa.pu,
-        }
-        for col, rot in zip(_COLUMNAS_DESGLOSE, _ROTULOS_DESGLOSE, strict=True):
-            valor = getattr(va, rot)
-            fila_leida = filas_r[rot]
-            if rot == "PU" and s.p_fila_fija is not None:
-                fila_leida = s.p_fila_fija
-                valor = _valor_en(hojas[hoja_a], fila_leida, "G")
-            if rot == "PU" and a.numero in s.p_guardado:
-                valor = s.p_guardado[a.numero]
-            if rot == "CD" and a.numero in s.desglose_delta:
-                valor = valor + s.desglose_delta[a.numero]
-            pr.pon(f, col, valor, formula=lee(f"G{fila_leida}"))
-        p_val = pr.v(f, "P")
-        n_val, o_val = pr.v(f, "N"), pr.v(f, "O")
-        verif = s.verificacion.get(a.numero, p_val - n_val - o_val)
-        monto = a.cantidad * p_val
-        montos.append(monto)
-        pr.pon(f, "Q", monto, formula=f"=G{f}*P{f}", fmt="total_num")
-        pr.pon(f, "R", verif, formula=f"=P{f}-N{f}-O{f}")
+        n = a.nombre_hoja
+        montos.append(
+            _fila_partida_con_apu(
+                pr, s, a, hojas[n], filas_apu[n], valores_apu[n], filas_partida[n]
+            )
+        )
     for ps in s.partidas_sin_apu:
-        f = filas_partida[f"SIN-{ps.numero}"]
-        pr.pon(f, "B", Decimal(ps.numero), fmt="entero")
-        pr.pon(f, "C", ps.codigo)
-        pr.pon(f, "D", ps.descripcion)
-        pr.pon(f, "E", ps.unidad)
-        pr.pon(f, "G", ps.cantidad, fmt="editable")
-        pr.pon(f, "P", ps.precio, fmt="editable")
-        monto = ps.cantidad * ps.precio
-        montos.append(monto)
-        pr.pon(f, "Q", monto, formula=f"=G{f}*P{f}", fmt="total_num")
+        montos.append(_fila_partida_sin_apu(pr, ps, filas_partida[f"SIN-{ps.numero}"]))
     subtotal = sum(montos, Decimal(0))
     for f in range(FILA_PRIMERA_PARTIDA, fila_ultima + 1):
         if (f, "Q") in pr.celdas:
@@ -846,31 +935,33 @@ def construir_libro(
     )
     pr.pon(fila_tot, "B", "TOTAL COSTO DE LA OBRA (SUB-TOTAL SIN IVA)", fmt="total")
     pr.pon(fila_tot, "Q", subtotal, formula=f"=Q{fila_sub}", fmt="total_num")
-    iva = subtotal * p["IVA"]
+    iva = subtotal * s.parametros["IVA"]
     pr.pon(fila_iva, "B", "IVA 16 %", fmt="subtotal")
     pr.pon(fila_iva, "Q", iva, formula=f"=Q{fila_tot}*IVA", fmt="subtotal_num")
     total = subtotal + iva
     pr.pon(fila_gen, "B", "TOTAL PRESUPUESTO (USD)", fmt="total")
     pr.pon(fila_gen, "Q", total, formula=f"=Q{fila_tot}+Q{fila_iva}", fmt="total_num")
+    return pr, _Totales(subtotal, iva, total, fila_sub, fila_tot, fila_iva, fila_gen)
 
-    # RESUMEN
+
+_FILAS_COMPOSICION = (
+    ("Materiales", "H", "MAT"),
+    ("Mano de obra", "I", "MO"),
+    ("Equipos y herramientas", "J", "EQ"),
+    ("Transporte y disposición", "K", "TR"),
+    ("Administración", "M", "ADM"),
+    ("Utilidad", "O", "UTI"),
+)
+
+
+def _hoja_resumen(s: Siembra, pr: _Hoja, t: _Totales, fila_ultima: int) -> _Hoja:
     re_ = _Hoja("RESUMEN")
-    hojas["RESUMEN"] = re_
-    orden.append("RESUMEN")
     re_.anchos = {"A": 36, "B": 16}
     re_.pon(1, "A", "RESUMEN DEL PRESUPUESTO", fmt="titulo")
     re_.pon(3, "A", "COMPOSICIÓN DEL COSTO", fmt="encabezado")
     rango_g = f"PRESUPUESTO!$G${FILA_PRIMERA_PARTIDA}:$G${fila_ultima}"
     comp = Decimal(0)
-    filas_comp = (
-        ("Materiales", "H", "MAT"),
-        ("Mano de obra", "I", "MO"),
-        ("Equipos y herramientas", "J", "EQ"),
-        ("Transporte y disposición", "K", "TR"),
-        ("Administración", "M", "ADM"),
-        ("Utilidad", "O", "UTI"),
-    )
-    for k, (texto, col, _rot) in enumerate(filas_comp, start=4):
+    for k, (texto, col, _rot) in enumerate(_FILAS_COMPOSICION, start=4):
         v = sum(
             (
                 pr.v(f, "G") * pr.v(f, col)
@@ -894,17 +985,19 @@ def construir_libro(
     re_.pon(10, "A", "Total composición del costo", fmt="subtotal")
     re_.pon(10, "B", comp + s.resumen_composicion_delta, formula="=SUM(B4:B9)", fmt="subtotal_num")
     re_.pon(12, "A", "CAPÍTULO 1. OBRAS DE ALBAÑILERÍA (FICTICIAS)")
-    re_.pon(12, "B", subtotal, formula=f"=PRESUPUESTO!Q{fila_sub}")
+    re_.pon(12, "B", t.subtotal, formula=f"=PRESUPUESTO!Q{t.fila_sub}")
     fin_cap = 12
     if s.resumen_ref_rota:
         re_.pon(13, "A", "CAPÍTULO 2. BORRADO")
         re_.pon(13, "B", "#REF!", formula="=PRESUPUESTO!#REF!")
         fin_cap = 13
     re_.pon(15, "A", "Costo de la obra (sin IVA)", fmt="total")
-    re_.pon(15, "B", subtotal, formula=f"=SUM(B12:B{fin_cap})", fmt="total_num")
+    re_.pon(15, "B", t.subtotal, formula=f"=SUM(B12:B{fin_cap})", fmt="total_num")
+    return re_
 
-    # MEDICIONES
-    me = hojas["MEDICIONES"]
+
+def _hoja_mediciones(s: Siembra) -> _Hoja:
+    me = _Hoja("MEDICIONES")
     me.anchos = {"A": 30, "B": 10, "C": 10, "D": 12}
     me.pon(1, "A", "MEDICIONES", fmt="titulo")
     me.pon(3, "A", "A · Frisos", fmt="seccion")
@@ -921,11 +1014,17 @@ def construir_libro(
         me.pon(fila, "A", "Medida de otro libro")
         me.pon(fila, "D", D("1"), formula="=[1]Hoja1!$A$1")
         fila += 1
+    return me
 
-    # CRONOGRAMA
+
+def _hoja_cronograma(
+    apus: tuple[ApuSint, ...],
+    s: Siembra,
+    hojas: Mapping[str, _Hoja],
+    filas_partida: Mapping[str, int],
+    filas_apu: Mapping[str, FilasApu],
+) -> _Hoja:
     cr = _Hoja("CRONOGRAMA")
-    hojas["CRONOGRAMA"] = cr
-    orden.append("CRONOGRAMA")
     cr.anchos = {"A": 5, "B": 36, "C": 10, "D": 12, "E": 12}
     cr.pon(1, "A", "CRONOGRAMA", fmt="titulo")
     cr.pon(2, "A", "Días laborables por semana")
@@ -952,11 +1051,11 @@ def construir_libro(
         dur = a.cantidad / rend_v if rend_v else Decimal(0)
         cr.pon(fila, "E", dur, formula=f"=IF(D{fila}=0,0,C{fila}/D{fila})")
         fila += 1
+    return cr
 
-    # PROCURA
+
+def _hoja_procura(s: Siembra, re_: _Hoja) -> _Hoja:
     pc = _Hoja("PROCURA")
-    hojas["PROCURA"] = pc
-    orden.append("PROCURA")
     pc.anchos = {"A": 40, "B": 16}
     pc.pon(1, "A", "PROCURA — LISTA DE COMPRAS", fmt="titulo")
     total_mat = re_.v(4, "B")
@@ -968,11 +1067,11 @@ def construir_libro(
     pc.pon(
         6, "B", s.procura_dif + s.procura_dif_solo_total, formula=f"=B5+{s.procura_dif_solo_total}"
     )
+    return pc
 
-    # PLAN DE PAGOS
+
+def _hoja_plan_pagos(s: Siembra, total: Decimal) -> _Hoja:
     pp = _Hoja("PLAN DE PAGOS")
-    hojas["PLAN DE PAGOS"] = pp
-    orden.append("PLAN DE PAGOS")
     pp.anchos = {"A": 30, "B": 16}
     pp.pon(1, "A", "PLAN DE PAGOS", fmt="titulo")
     pp.pon(3, "A", "Anticipo")
@@ -990,11 +1089,16 @@ def construir_libro(
     )
     pp.pon(6, "A", "Verificación (debe ser 0)")
     pp.pon(6, "B", s.plan_dif, formula="=B5-B4")
+    return pp
 
-    # AUX
+
+def _hoja_aux(
+    apus: tuple[ApuSint, ...],
+    s: Siembra,
+    hojas: Mapping[str, _Hoja],
+    filas_apu: Mapping[str, FilasApu],
+) -> _Hoja:
     ax = _Hoja("AUX")
-    hojas["AUX"] = ax
-    orden.append("AUX")
     ax.pon(1, "A", "ESCOMBRO POR PARTIDA")
     fila = 2
     for a in apus:
@@ -1013,25 +1117,64 @@ def construir_libro(
             formula=f"={_q(a.nombre_hoja)}!{celda}",
         )
         fila += 1
+    return ax
 
-    # Nombres definidos
+
+def _nombres_definidos(
+    s: Siembra, celdas_param: Mapping[str, str], fin_insumos: int, t: _Totales
+) -> dict[str, str]:
     nombres: dict[str, str] = {}
     for nombre, ref in celdas_param.items():
         if nombre not in s.sin_parametros:
             nombres[nombre] = ref
     nombres["PRECIOS"] = f"=INSUMOS!$B$5:$F${fin_insumos}"
-    nombres["SUBSINIVA"] = f"=PRESUPUESTO!$Q${fila_tot}"
-    nombres["IVATOT"] = f"=PRESUPUESTO!$Q${fila_iva}"
-    nombres["TOTALGEN"] = f"=PRESUPUESTO!$Q${fila_gen}"
+    nombres["SUBSINIVA"] = f"=PRESUPUESTO!$Q${t.fila_tot}"
+    nombres["IVATOT"] = f"=PRESUPUESTO!$Q${t.fila_iva}"
+    nombres["TOTALGEN"] = f"=PRESUPUESTO!$Q${t.fila_gen}"
     for k, n in enumerate(s.nombres_externos, start=1):
         nombres[n] = f"='[1]Mediciones'!$A${k}"
     for n in s.nombres_rotos:
         nombres[n] = "=#REF!"
+    return nombres
 
+
+def _aplicar_parches(s: Siembra, hojas: Mapping[str, _Hoja]) -> None:
     for clave_celda, (valor, formula) in s.parches.items():
         hoja, ref = clave_celda.split("!", 1)
         letras = ref.rstrip("0123456789")
         hojas[hoja].pon(int(ref[len(letras) :]), letras, valor, formula=formula)
+
+
+def construir_libro(
+    apus: tuple[ApuSint, ...] = APUS_LIMPIOS, siembra: Siembra | None = None
+) -> Construido:
+    """Fabrica el `.xlsx` con fórmulas y valores guardados; devuelve los bytes y sus filas."""
+    s = siembra or Siembra()
+    hojas: dict[str, _Hoja] = {}
+    hojas["PORTADA"] = _hoja_portada(s)
+    hojas["MEDICIONES"] = _hoja_mediciones(s)
+    hojas["INSUMOS"], fin_insumos, celdas_param = _hoja_insumos(s)
+    orden = ["PORTADA", "MEDICIONES", "INSUMOS"]
+
+    filas_partida, fila_ultima = _ubicar_partidas(apus, s)
+    hojas_apu, filas_apu, valores_apu = _hojas_apu(apus, s, filas_partida)
+    hojas.update(hojas_apu)
+    orden.extend(hojas_apu)
+
+    pr, totales = _hoja_presupuesto(
+        apus, s, hojas, filas_partida, filas_apu, valores_apu, fila_ultima
+    )
+    re_ = _hoja_resumen(s, pr, totales, fila_ultima)
+    hojas["PRESUPUESTO"] = pr
+    hojas["RESUMEN"] = re_
+    hojas["CRONOGRAMA"] = _hoja_cronograma(apus, s, hojas, filas_partida, filas_apu)
+    hojas["PROCURA"] = _hoja_procura(s, re_)
+    hojas["PLAN DE PAGOS"] = _hoja_plan_pagos(s, totales.total)
+    hojas["AUX"] = _hoja_aux(apus, s, hojas, filas_apu)
+    orden.extend(("PRESUPUESTO", "RESUMEN", "CRONOGRAMA", "PROCURA", "PLAN DE PAGOS", "AUX"))
+
+    nombres = _nombres_definidos(s, celdas_param, fin_insumos, totales)
+    _aplicar_parches(s, hojas)
 
     datos = _escribir(hojas, orden, nombres, s)
     if s.vinculo_externo is not None:
@@ -1041,10 +1184,10 @@ def construir_libro(
         filas_apu=filas_apu,
         valores_apu=valores_apu,
         filas_partida=filas_partida,
-        fila_subsiniva=fila_tot,
-        subsiniva=subtotal,
-        iva=iva,
-        total=total,
+        fila_subsiniva=totales.fila_tot,
+        subsiniva=totales.subtotal,
+        iva=totales.iva,
+        total=totales.total,
         hojas=tuple(orden),
         apus=apus,
         siembra=s,

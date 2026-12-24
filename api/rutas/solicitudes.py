@@ -35,7 +35,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Coroutine
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
@@ -77,7 +77,9 @@ class _PuertaPrevia(APIRoute):
 
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
         original = super().get_route_handler()
-        if "POST" not in self.methods or self.path not in _RUTAS_PUBLICAS:
+        # `cast` seguro: `APIRoute` siempre fija `methods` (`{"GET"}` si no se dan); el `None` del
+        # tipo es de la `Route` de Starlette.
+        if "POST" not in cast(set[str], self.methods) or self.path not in _RUTAS_PUBLICAS:
             return original
 
         async def manejador(request: Request) -> Response:
@@ -207,7 +209,7 @@ def _como_administrador[Resultado](
     return _en_la_instalacion(con_actor)
 
 
-_DE_ADMINISTRADOR = {
+_DE_ADMINISTRADOR: dict[int | str, dict[str, object]] = {
     403: {"model": Detalle, "description": "Sin sesión de administrador, CSRF u origen."},
     404: {"model": Detalle, "description": "No hay una solicitud con ese id."},
     409: {"model": Detalle, "description": "Ya se resolvió, o su usuario ya es una cuenta."},

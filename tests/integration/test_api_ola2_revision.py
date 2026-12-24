@@ -524,18 +524,24 @@ def test_el_csv_de_un_base_con_pendientes_no_los_cuenta(cliente_con_pendiente):
 # ---------------------------------------------------------------------------------------------
 
 
-def test_descartar_deja_la_marca_con_la_fecha_de_hoy(cliente, sesion, base):
-    from datetime import date
+def test_descartar_deja_la_marca_con_la_fecha_de_hoy(cliente, sesion, base, monkeypatch):
+    """Hoy es el día de Caracas (lote 15, H07): a las 23:30 del 15/03/2031 en Caracas, que en UTC
+    ya son las 03:30 del 16, la marca lleva el 15."""
+    from datetime import date, datetime
+
+    from core import reloj
 
     _revalorar(cliente)
+    noche = datetime(2031, 3, 15, 23, 30, tzinfo=reloj.ZONA_CARACAS)
+    monkeypatch.setattr(reloj, "ahora", lambda: noche)
 
     respuesta = cliente.post(
         "/presupuestos/API-002/descartar", params={"proyecto": NOMBRE_PROYECTO}
     )
 
     marca = sesion.get(models.DescarteVersion, _modelo(sesion, "API-002").id)
-    assert marca is not None and marca.fecha == date.today()
-    assert respuesta.json()["fecha"] == date.today().isoformat()
+    assert marca is not None and marca.fecha == date(2031, 3, 15)
+    assert respuesta.json()["fecha"] == "2031-03-15"
 
 
 def test_descartar_un_codigo_inexistente_es_404(cliente, base):
@@ -925,6 +931,7 @@ def test_si_exportar_el_excel_falla_el_temporal_se_borra(cliente, base, monkeypa
     import tempfile
 
     from api.rutas import presupuestos as rutas
+    from aplicacion import presupuestos_del_caso
 
     creados: list[Path] = []
     original = tempfile.mkstemp
@@ -938,7 +945,7 @@ def test_si_exportar_el_excel_falla_el_temporal_se_borra(cliente, base, monkeypa
         raise RuntimeError("disco lleno")
 
     monkeypatch.setattr(rutas.tempfile, "mkstemp", _mkstemp)
-    monkeypatch.setattr(rutas, "exportar_excel", _falla)
+    monkeypatch.setattr(presupuestos_del_caso, "exportar_excel", _falla)
 
     with pytest.raises(RuntimeError, match="disco lleno"):
         cliente.get("/presupuestos/API-001/excel")

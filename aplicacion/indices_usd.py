@@ -20,11 +20,13 @@ from __future__ import annotations
 import calendar
 import hashlib
 from collections.abc import Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from decimal import ROUND_HALF_EVEN, Decimal, localcontext
+from decimal import ROUND_HALF_EVEN, Context, Decimal, localcontext
 
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from aplicacion.cifras import texto_de_cifra
 from core import models
@@ -82,7 +84,21 @@ class VistaEnUsd:
     ya_guardada: bool
 
 
-def _contexto():
+#: Un valor vigente de una serie: fecha, valor, provisional e importación que lo trajo.
+type _Vigente = tuple[date, Decimal, bool, int]
+#: Lo que `_preparar` reúne: origen, tasa, sus valores vigentes, la serie nueva y sus meses.
+type _Preparado = tuple[
+    models.SerieIndice,
+    models.SerieIndice,
+    list[_Vigente],
+    list[_Vigente],
+    str,
+    list[MesEnUsd],
+    list[MesOmitido],
+]
+
+
+def _contexto() -> AbstractContextManager[Context]:
     return localcontext(prec=28, rounding=ROUND_HALF_EVEN)
 
 
@@ -153,7 +169,7 @@ def expresar_en_usd(
 # --- en la base ----------------------------------------------------------------------------------
 
 
-def origenes(sesion) -> list[models.SerieIndice]:
+def origenes(sesion: Session) -> list[models.SerieIndice]:
     """Las series que se pueden expresar en USD: los índices mensuales en Bs, por código."""
     return list(
         sesion.scalars(
@@ -167,7 +183,7 @@ def origenes(sesion) -> list[models.SerieIndice]:
     )
 
 
-def _serie(sesion, codigo: str) -> models.SerieIndice:
+def _serie(sesion: Session, codigo: str) -> models.SerieIndice:
     serie = sesion.scalars(
         select(models.SerieIndice).where(models.SerieIndice.codigo == codigo)
     ).one_or_none()
@@ -176,7 +192,7 @@ def _serie(sesion, codigo: str) -> models.SerieIndice:
     return serie
 
 
-def _vigentes(sesion, serie_id: int) -> list[tuple[date, Decimal, bool, int]]:
+def _vigentes(sesion: Session, serie_id: int) -> list[_Vigente]:
     """Un valor por fecha: el de la importación más reciente (como `valor_en` sin cita)."""
     filas = sesion.scalars(
         select(models.ValorIndice)
@@ -195,7 +211,7 @@ def _huella(serie_nueva: str, origen: str, lado: str, meses: Sequence[MesEnUsd])
     return hashlib.sha256(texto.encode("utf-8")).hexdigest()
 
 
-def _preparar(sesion, codigo: str, lado: str):
+def _preparar(sesion: Session, codigo: str, lado: str) -> _Preparado:
     if lado not in LADOS:
         definicion_tasa(lado)  # el ValueError del núcleo: «se espera compra o venta»
     origen = _serie(sesion, codigo)
@@ -230,7 +246,7 @@ def _nombre(origen: models.SerieIndice, lado: str) -> str:
     return f"{origen.nombre} en USD (tasa {lado} promedio del mes)"[:200]
 
 
-def _ya_guardada(sesion, serie_nueva: str, huella: str) -> bool:
+def _ya_guardada(sesion: Session, serie_nueva: str, huella: str) -> bool:
     return (
         sesion.scalar(
             select(models.ImportacionIndice.id)
@@ -243,7 +259,7 @@ def _ya_guardada(sesion, serie_nueva: str, huella: str) -> bool:
     )
 
 
-def ver(sesion, codigo: str, *, lado: str = LADO_POR_DEFECTO) -> VistaEnUsd:
+def ver(sesion: Session, codigo: str, *, lado: str = LADO_POR_DEFECTO) -> VistaEnUsd:
     """Lo que se guardaría: la serie nueva, sus meses, los que no se pueden y la huella. No
     escribe nada."""
     origen, _, _, _, serie_nueva, meses, omitidos = _preparar(sesion, codigo, lado)
@@ -264,7 +280,14 @@ def _cifra(valor: Decimal) -> str:
     return texto_de_cifra(valor.normalize())
 
 
-def _informe(codigo, tasa_codigo, indices, tasas, meses, omitidos) -> str:
+def _informe(
+    codigo: str,
+    tasa_codigo: str,
+    indices: Sequence[_Vigente],
+    tasas: Sequence[_Vigente],
+    meses: Sequence[MesEnUsd],
+    omitidos: Sequence[MesOmitido],
+) -> str:
     citadas = sorted({i for *_, i in indices})
     de_tasas = sorted({i for *_, i in tasas})
     lineas = [
@@ -281,7 +304,7 @@ def _informe(codigo, tasa_codigo, indices, tasas, meses, omitidos) -> str:
 
 
 def guardar(
-    sesion,
+    sesion: Session,
     codigo: str,
     *,
     huella: str,

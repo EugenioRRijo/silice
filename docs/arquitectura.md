@@ -163,7 +163,7 @@ de los demás.
 
 | UC | Realizado por | Pantalla (`ui/app.py`, `PAGINAS`) y ruta HTTP |
 |---|---|---|
-| UC‑01 | Paso 1 (INV‑086, C6): `api.rutas.presupuestos.crear_proyecto_de_presupuestos` → `core.budget.crear_proyecto`. `AdaptadorDominio.extraer` del dominio → `aplicacion.elaboracion.elaborar_desde_catalogo` o `api.rutas.presupuestos.crear_presupuesto` → `Catalogo.composiciones` de las partidas existentes → `core.budget.elaborar(..., plan=...)` con el plan del proyectista o, sin él, `plan_secuencial` (`aplicacion.elaboracion.plan_de` y `plan_desde_filas`; `api.rutas.presupuestos._plan`; paso 6, INV‑087) → `core.budget.exportar_excel`. Flujo 3b: `aplicacion.elaboracion.rendimientos_por_declarar` y `declarar_rendimiento`, o el 409 de `POST /presupuestos`, que llama a la misma `rendimientos_por_declarar` (INV‑088). Persiste (`core.budget.guardar_presupuesto`) la API y los sembradores; la pantalla elabora, muestra y exporta, pero no guarda el presupuesto | «Elaborar un presupuesto» (`ui/paginas/elaborar.py`; civil solo tabular; tabla «Plan de trabajo» y bloque «Rendimientos por declarar»); desde el rediseño F4 (Tarea 12), «Cargar cómputo» de Archivos y planos (`frontend-desktop/src/paginas/archivos/CargarComputo.tsx`: extrae, valora con `POST /presupuestos/calcular` y lleva con `POST /v1/hoja/llevar`) y «Componer una partida»; `POST /proyectos` (paso 1; la interfaz no crea proyectos), `POST /computos/{dominio}` (civil: `.ifc` o tabular) y `POST /presupuestos` (campo `plan`; 409 de 3b) |
+| UC‑01 | Paso 1 (INV‑086, C6): `api.rutas.presupuestos.crear_proyecto_de_presupuestos` → `core.budget.crear_proyecto`. `AdaptadorDominio.extraer` del dominio → `aplicacion.elaboracion.elaborar_desde_catalogo` o `api.rutas.presupuestos.crear_presupuesto` (con `aplicacion.presupuestos_del_caso.preparar_elaboracion` y `elaborar_y_guardar`, lote 8 de validación) → `Catalogo.composiciones` de las partidas existentes → `core.budget.elaborar(..., plan=...)` con el plan del proyectista o, sin él, `plan_secuencial` (`aplicacion.elaboracion.plan_de` y `plan_desde_filas`; `api.rutas.presupuestos._plan`; paso 6, INV‑087) → `core.budget.exportar_excel`. Flujo 3b: `aplicacion.elaboracion.rendimientos_por_declarar` y `declarar_rendimiento`, o el 409 de `POST /presupuestos`, que llama a la misma `rendimientos_por_declarar` (INV‑088). Persiste (`core.budget.guardar_presupuesto`) la API y los sembradores; la pantalla elabora, muestra y exporta, pero no guarda el presupuesto | «Elaborar un presupuesto» (`ui/paginas/elaborar.py`; civil solo tabular; tabla «Plan de trabajo» y bloque «Rendimientos por declarar»); desde el rediseño F4 (Tarea 12), «Cargar cómputo» de Archivos y planos (`frontend-desktop/src/paginas/archivos/CargarComputo.tsx`: extrae, valora con `POST /presupuestos/calcular` y lleva con `POST /v1/hoja/llevar`) y «Componer una partida»; `POST /proyectos` (paso 1; la interfaz no crea proyectos), `POST /computos/{dominio}` (civil: `.ifc` o tabular) y `POST /presupuestos` (campo `plan`; 409 de 3b) |
 | UC‑02 | `core.catalog.crear_lista_desde_archivo` → `core.budget.actualizar_precios` → `Comparativo`; 7a: `core.budget.descartar_version`. Flujo 2a (INV‑090, C6): la vista previa `core.catalog.insumos_desconocidos` (no escribe) y el argumento `dar_de_alta` de `crear_lista_desde_archivo`, que da de alta con `Catalogo.dar_de_alta_insumo`; los ignorados (2a) y los rechazados (2b) los separa quien llama, comparando `ResumenLista.desconocidos` con la vista previa. Paso 5 de UC‑07 (INV‑099): el detector de atípicos entra como `detectar_atipicos` | «Actualizar precios» (`ui/paginas/actualizacion.py`, con «Dar de alta») e «Historico de cambios de precio» (desde el rediseño F4, Tarea 13, la pestaña «Histórico de precios» de Mercado; `core.catalog.cambios_precio`); `POST /listas-precios` (campo `dar_de_alta`), `POST /presupuestos/{codigo}/actualizacion`, `GET /cambios-precio` |
 | UC‑03 | `ml.normalization` (`NormalizadorPartidas`, `proponedor`, `propuestas_para`) sobre pares código–descripción que la capa de presentación lee de `core.catalog`; la persistencia de la partida nueva es UC‑10 | «Partidas similares» (`ui/paginas/similares.py`, vía `aplicacion.composicion.sugerir_partidas_similares`; desde el rediseño F4, Tarea 9, «Buscar parecidas» de «Agregar partida» en el Presupuesto, `POST /v1/similares`); dentro de UC‑01 3a en «Elaborar un presupuesto» (desde F4, «Cargar cómputo») y en `POST /presupuestos` |
 | UC‑04 | `adapters.civil.recalculo` (`recalcular`, `emparejar`) y `core.budget.elaborar` por quien llama. El paso 5 (diferencial, RF‑20) no está implementado | sin pantalla ni ruta HTTP |
@@ -1079,14 +1079,17 @@ porque el `Presupuesto` no lleva los ítems pendientes.
 Las ayudas de aprendizaje automático (las cuatro de componer: partidas similares, precio atípico,
 rendimiento atípico y contraste AACE; el buscador de la referencia de mercado de RF‑35 no usa `ml`) se invocan **desde `ui/`, con importación perezosa, nunca desde `core/`**:
 `aplicacion/composicion.py` las carga con `_importar_normalizacion`, `_importar_anomalia` e
-`_importar_prediccion`, y la API hace lo mismo con `ml.anomaly` en `api/rutas/rendimientos.py`
-(`docs/bitacora/2026-08-31-sprint-i6.md`). Desde C6 hay dos raíces de composición más para el
-detector de atípicos de la revaloración (UC‑07 5): `ui/paginas/actualizacion.py::_detector_de_atipicos`
-y `api/rutas/presupuestos.py::_detector_de_atipicos`, copia literal una de la otra (deuda, §6.1).
-Las dos preguntan primero por `scikit-learn` con `importlib.util.find_spec("sklearn")`, porque
-`ml.anomaly` se importa solo con `numpy` y el bosque importa `sklearn` al evaluar; sin el extra el
-detector es `None` y el informe no lleva `ATIPICO`. `api/rutas/rendimientos.py::_veredicto_bosque`
-usa la misma guarda. `core/` no importa `ml` (ADR 5, NORMAS.md §2); si
+`_importar_prediccion`, y la API hace lo mismo con `ml.anomaly` a través de
+`aplicacion/rendimientos.py` (`docs/bitacora/2026-08-31-sprint-i6.md`; hasta el lote 8 de validación,
+2026-12-09, en `api/rutas/rendimientos.py`). El detector de atípicos de la revaloración (UC‑07 5)
+tiene una sola raíz de composición, `aplicacion.actualizacion.detector_de_atipicos`, que llaman
+`aplicacion.presupuestos_del_caso.actualizar_con_lista` y la ruta de revalorar (desde C6 hubo dos
+copias, en `ui/` y en la API; deuda de §6.1). La pregunta por el extra vive en
+`aplicacion.actualizacion.hay_extra_ml`: primero `scikit-learn` con
+`importlib.util.find_spec("sklearn")`, porque `ml.anomaly` se importa solo con `numpy` y el bosque
+importa `sklearn` al evaluar; sin el extra el detector es `None` y el informe no lleva `ATIPICO`.
+`aplicacion/rendimientos.py::_veredicto_bosque` usa la misma función. `core/` no importa `ml`
+(ADR 5, NORMAS.md §2); si
 `aplicacion/composicion.py` llegara a necesitar que el núcleo conociera `ml`, sería un hallazgo para
 documentar en `docs/bitacora/`, no un import que se agrega en silencio.
 
@@ -1099,7 +1102,8 @@ transacción de base de datos.
 ### 3.1 UC‑01 con UC‑05 incluido — elaborar y auditar un presupuesto
 
 Mensajes tomados de `aplicacion/elaboracion.py::elaborar_desde_catalogo`,
-`api/rutas/presupuestos.py::crear_presupuesto`, `core/budget/presupuesto.py::elaborar`,
+`api/rutas/presupuestos.py::crear_presupuesto`,
+`aplicacion/presupuestos_del_caso.py::elaborar_y_guardar`, `core/budget/presupuesto.py::elaborar`,
 `core/verification/informe.py::auditar` y `core/budget/persistencia.py::guardar_presupuesto`. La
 pantalla y la API siguen el mismo protocolo hasta el `ResultadoElaboracion`; difieren al final.
 El flujo 3b (partida sin rendimiento estimado vigente) se dibuja como la rama `opt` tras
@@ -1108,7 +1112,7 @@ El flujo 3b (partida sin rendimiento estimado vigente) se dibuja como la rama `o
 ```mermaid
 sequenceDiagram
     actor P as Proyectista
-    participant PRE as aplicacion.elaboracion / api.rutas.presupuestos
+    participant PRE as aplicacion.elaboracion / api.rutas.presupuestos y aplicacion.presupuestos_del_caso
     participant AD as adapters por dominio
     participant CAT as core.catalog.Catalogo
     participant BUD as core.budget
@@ -1179,10 +1183,12 @@ Cinco detalles del orden real que el diagrama fija y que conviene no perder:
 2. **Ninguna regla aborta el informe.** `auditar` recorre las siete y concatena sus hallazgos; una
    expresión inevaluable produce un `Hallazgo`, no una excepción.
 3. **Primero se elabora y después se propone** (UC‑01 3a). La pantalla propone antes de exportar
-   (`aplicacion.elaboracion.propuestas_de_pendientes`); la API, **después de confirmar**: la ruta hace
-   `elaborar`, `guardar_presupuesto` y `sesion.commit()`, y solo al construir la respuesta llama a
-   `_pendientes`, que invoca `propuestas_para` (`api/rutas/presupuestos.py:160-184` y `:476-503`), de
-   modo que el presupuesto queda guardado aunque el modelo de propuestas falle. Si el usuario acepta
+   (`aplicacion.elaboracion.propuestas_de_pendientes`); la API, **después de confirmar**:
+   `aplicacion.presupuestos_del_caso.elaborar_y_guardar` hace `elaborar`, `guardar_presupuesto` y
+   `sesion.commit()` (`aplicacion/presupuestos_del_caso.py:149-184`), y la ruta, que solo traduce
+   HTTP, al construir la respuesta llama a `_pendientes`, que invoca `propuestas_para`
+   (`api/rutas/presupuestos.py:191-209` y `api/rutas/presupuestos_ayudas.py:275-301`), de modo que
+   el presupuesto queda guardado aunque el modelo de propuestas falle. Si el usuario acepta
    una propuesta, `aplicacion.elaboracion.aceptar_propuesta` reasigna el ítem y la pantalla vuelve a llamar a
    `elaborar_desde_catalogo`: una elaboración completa nueva, con su informe.
 4. **`guardar_presupuesto` hace `flush`, no `commit`**: la transacción pertenece a quien llama, de
@@ -1282,13 +1288,15 @@ una versión nueva del presupuesto; el presupuesto anterior sigue reconstruyénd
 
 ### 3.3 UC‑05 con el archivo de un tercero — importar y auditar (RF‑24, C6)
 
-Mensajes tomados de `api/rutas/presupuestos.py::importar_presupuesto_de_tercero` y
-`core/budget/importacion.py`. No hay pantalla (ruling C6‑3).
+Mensajes tomados de `api/rutas/presupuestos.py::importar_presupuesto_de_tercero`,
+`aplicacion/presupuestos_del_caso.py` (`exigir_importable` e `importar_de_tercero`),
+`aplicacion/carga_de_listas.py::comprobar_libro_legible` y `core/budget/importacion.py`. No hay
+pantalla (ruling C6‑3).
 
 ```mermaid
 sequenceDiagram
     actor Aud as Auditor
-    participant API as api.rutas.presupuestos
+    participant API as api.rutas.presupuestos y aplicacion.presupuestos_del_caso
     participant IMP as core.budget.importacion
     participant BUD as core.budget (presupuesto, curva, persistencia)
     participant CAT as core.catalog.Catalogo
@@ -1297,7 +1305,7 @@ sequenceDiagram
 
     Aud->>API: POST /presupuestos/importar (archivo XLSX, proyecto)
     API->>DB: proyecto por nombre (404 si no existe)
-    API->>API: comprobar_libro_legible(ruta): 422 si openpyxl no lo abre
+    API->>API: comprobar_libro_legible(ruta) de aplicacion.carga_de_listas: 422 si openpyxl no lo abre
     API->>IMP: importar_presupuesto(session, ruta, proyecto)
     IMP->>IMP: leer_presupuesto_tabular: hojas Datos, Presupuesto, APU, Insumos y Curva (opcional); ValueError con archivo, hoja y fila
     IMP->>BUD: generar_presupuesto(items, composiciones, parametros del archivo) y con_curva(curva del autor)
@@ -1461,7 +1469,7 @@ importaba las diez páginas al cargarse (`ui/app.py:61-72`), y tres de ellas lle
 `scripts.simular_lista` (`scripts/simular_lista.py:30`). Por eso **la aplicación Streamlit necesita
 `tests/fixtures/` para arrancar** (§5). La API no: ningún módulo de `api/` importa `scripts`, `tests` ni `ui`, e importar `api.main` no los
 carga; `scripts/` importa de `tests` solo `tests.fixtures`. La garantía no alcanza a lo que la API carga
-de forma perezosa (p. ej. `ml.anomaly` en `api/rutas/rendimientos.py:191` y `api/rutas/presupuestos.py:442`): ninguna guardia veda a `ml/`
+de forma perezosa (p. ej. `ml.anomaly` en `aplicacion/actualizacion.py:109` y `:122` y en `aplicacion/rendimientos.py:173`, que la API llama): ninguna guardia veda a `ml/`
 importar `scripts` (sí a los adaptadores, por su lista blanca). Desde GC4 lo fijan
 `test_la_api_no_importa_scripts_tests_ni_ui`, `test_importar_la_api_no_carga_scripts_tests_ni_ui` y
 `test_scripts_solo_importa_de_tests_sus_fixtures` (ARQ‑5 de la revisión de arquitectura de GC4).
@@ -1583,8 +1591,8 @@ rodeadas y documentadas, y son entrada de la revisión de contratos posterior a 
 | `Presupuesto` no lleva `ParametrosCosto` | las cuatro columnas de `models.Presupuesto` (ADR 10) | [I0.5](bitacora/2026-08-29-I0.5-presupuesto.md) h.2 |
 | Insumos homónimos con dos precios el mismo día | variantes de insumo con sufijo `-B`; candidata a regla R8 (en SF ese número ya es de las reglas del espacio, ver §7.5), a decidir con el tutor | [I0.4](bitacora/2026-08-29-0.2-I0.4-persistencia.md) h.1, [modelo_datos.md §6](modelo_datos.md#6-insumos-homónimos-con-precio-distinto-hallazgo-de-datos-de-la-sesión-i04) |
 | La lista «Importada» de un presupuesto de un tercero pasa a ser la vigente del caso desde su fecha (`core/budget/importacion.py::_lista_importada`; N‑2 y N‑7 de la revisión de arquitectura de C6): la heredan el marco de las pantallas, `POST /presupuestos`, «Elaborar», «Componer» y toda lista cargada después, y los APU del tercero entran al catálogo (UC‑03, recuento de G2, histórico de precios). Los importes no cambian; la procedencia sí | la importación rechaza una moneda distinta de la de la lista vigente y la ERS lo declara (UC‑05, postcondición). Cierre previsto, fuera de C6: excluir las listas importadas de `Catalogo.lista_vigente` con una marca en la tabla o un criterio sobre `origen` (toca `repositorio.py` y el esquema) | bitácora de C6 ([cierre](bitacora/2026-09-23-cierre.md), «Fase C6»); [expediente C6.4](bitacora/2026-09-29-C6-expedientes.md) |
-| El «pegamento» de `ml` y la receta ignorados/rechazados duplicados entre capas (U‑6 y O5 de las revisiones de C6): `_detector_de_atipicos` en `ui/paginas/actualizacion.py` y en `api/rutas/presupuestos.py` (más `_veredicto_bosque`), y la separación de `ResumenLista.desconocidos` en ignorados de 2a y rechazados de 2b, escrita en la pantalla, la API y `scripts/probar_precios_maprex.py` | `ResumenLista.desconocidos` reúne 2a y 2b y C6 no puede tocar `core/` fuera de sus cinco excepciones; cada capa compara con `insumos_desconocidos`. Cierre previsto: un `ResumenLista.rechazados` en el núcleo | revisiones de C6 (U‑6, O5); inventario de GC6 |
-| Los errores de lectura del XLSX no se traducen a `ValueError` en el lector del núcleo (`_hojas` y `_leer_tabla_excel`): un libro ilegible es `zipfile.BadZipFile` o `KeyError` | la API lo comprueba antes con `api.rutas.listas.comprobar_libro_legible` (422). La pantalla «Actualizar precios» **no** lo rodea: captura `LookupError`, `ValueError`, `ArithmeticError` y `SQLAlchemyError` (`ui/paginas/actualizacion.py:226` en la vista previa y `:263` al revalorar), y `zipfile.BadZipFile` no es ninguno (el `KeyError` de un zip sin partes sí es un `LookupError`), así que un `.xlsx` que no es un libro llega a la página como excepción sin capturar, ya al subirlo. Cierre previsto: traducir en `core.catalog.precios` | revisión de la pista A de C6 (H1, N2) |
+| El «pegamento» de `ml` y la receta ignorados/rechazados duplicados entre capas (U‑6 y O5 de las revisiones de C6): `_detector_de_atipicos` en `ui/paginas/actualizacion.py` y en `api/rutas/presupuestos.py` (más `_veredicto_bosque`; desde el lote 8 de validación, 2026-12-09, la parte de `ml` es una sola: `aplicacion.actualizacion.detector_de_atipicos` y `hay_extra_ml`), y la separación de `ResumenLista.desconocidos` en ignorados de 2a y rechazados de 2b, escrita en la pantalla, la API y `scripts/probar_precios_maprex.py` | `ResumenLista.desconocidos` reúne 2a y 2b y C6 no puede tocar `core/` fuera de sus cinco excepciones; cada capa compara con `insumos_desconocidos`. Cierre previsto: un `ResumenLista.rechazados` en el núcleo | revisiones de C6 (U‑6, O5); inventario de GC6 |
+| Los errores de lectura del XLSX no se traducen a `ValueError` en el lector del núcleo (`_hojas` y `_leer_tabla_excel`): un libro ilegible es `zipfile.BadZipFile` o `KeyError` | la API lo comprueba antes con `aplicacion.carga_de_listas.comprobar_libro_legible` (422). La pantalla «Actualizar precios» **no** lo rodea: captura `LookupError`, `ValueError`, `ArithmeticError` y `SQLAlchemyError` (`ui/paginas/actualizacion.py:226` en la vista previa y `:263` al revalorar), y `zipfile.BadZipFile` no es ninguno (el `KeyError` de un zip sin partes sí es un `LookupError`), así que un `.xlsx` que no es un libro llega a la página como excepción sin capturar, ya al subirlo. Cierre previsto: traducir en `core.catalog.precios` | revisión de la pista A de C6 (H1, N2) |
 | Las líneas de `ComposicionAPU` no tienen vigencia temporal | **Cerrada en el núcleo (SF‑E6, `core/budget/instantanea.py`); abierta en la API y en escenarios** hasta que `api/rutas/presupuestos.py` y `ui/paginas/escenarios.py` adopten `composiciones_de_presupuesto` (tarea obligatoria de `inc/sf3`). Mientras no lo hagan, esos dos consumidores siguen reconstruyendo la composición desde el catálogo y editar un APU del catálogo les afecta a los presupuestos emitidos; la recarga del núcleo ya lee la instantánea de cada versión | [modelo_datos.md §5](modelo_datos.md#5-estrategia-de-versionado) |
 
 ---

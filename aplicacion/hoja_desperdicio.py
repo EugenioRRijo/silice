@@ -156,7 +156,7 @@ def con_desperdicio_en_materiales(
     return replace(composicion, materiales=tuple(lineas)), tuple(trazas)
 
 
-def _clave(traza: TrazaDesperdicio) -> tuple:
+def _clave(traza: TrazaDesperdicio) -> tuple[str, str, Decimal]:
     return (traza.descripcion.strip(), traza.unidad.strip(), traza.cantidad)
 
 

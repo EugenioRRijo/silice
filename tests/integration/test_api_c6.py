@@ -761,7 +761,7 @@ def test_sin_sklearn_la_revaloracion_con_historico_suficiente_sigue_sin_atipicos
 
 
 def test_sin_sklearn_el_registro_de_rendimientos_advierte_solo_por_rango(cliente, monkeypatch):
-    """El mismo defecto en `_veredicto_bosque` (`api/rutas/rendimientos.py`): con historico
+    """El mismo defecto en `_veredicto_bosque` (`aplicacion/rendimientos.py`): con historico
     suficiente para el bosque y sin `scikit-learn`, el registro sigue siendo 201 con la advertencia
     de rango sola."""
     from ml.anomaly import MINIMO_OBSERVACIONES

@@ -181,6 +181,7 @@ def sembrar_obra_control(destino: Path, *, hoy: date | None = None) -> None:
     detenido). Si algo falla a medias, el temporal (y sus -wal/-shm/-journal) se borra y
     `destino` queda como estaba: sin crear o con la base anterior (arbitraje de
     feature/vivo-control: antes quedaba una base vacía que `preparar_demo` no volvía a sembrar)."""
+    from core import reloj
     from core.catalog.sesion import abrir_sesion, crear_motor
     from operacion.base_datos import preparar_base
     from scripts.generar_obra_control import (
@@ -190,7 +191,7 @@ def sembrar_obra_control(destino: Path, *, hoy: date | None = None) -> None:
         sembrar,
     )
 
-    dia = hoy or date.today()
+    dia = hoy or reloj.ahora().date()
     temporal = destino.with_name(f".{destino.name}.tmp")
     restos = [temporal] + [
         temporal.with_name(temporal.name + s) for s in ("-wal", "-shm", "-journal")

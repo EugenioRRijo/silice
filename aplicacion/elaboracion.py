@@ -50,7 +50,7 @@ from core.budget import ResultadoElaboracion, elaborar, exportar_excel, plan_sec
 from core.budget.moneda import moneda_del_proyecto
 from core.catalog import Catalogo, PropuestaRendimiento, proponer_rendimiento, registrar_rendimiento
 from core.contracts import Dominio, ItemComputo, ParametrosCosto
-from core.contracts.apu import Rendimiento, TipoRendimiento
+from core.contracts.apu import LineaEquipo, LineaMaterial, Rendimiento, TipoRendimiento
 from core.contracts.unidades import unidades_equivalentes
 
 if TYPE_CHECKING:
@@ -700,7 +700,11 @@ def precios_sin_efecto(
     sueldo). No calcula ningún monto."""
     vigentes: dict[str, set[Decimal]] = {}
     for composicion in composiciones.values():
-        for linea in (*composicion.materiales, *composicion.equipos):
+        lineas: tuple[LineaMaterial | LineaEquipo, ...] = (
+            *composicion.materiales,
+            *composicion.equipos,
+        )
+        for linea in lineas:
             vigentes.setdefault(linea.descripcion, set()).add(linea.precio)
         for obrero in composicion.mano_obra:
             vigentes.setdefault(obrero.descripcion, set()).add(obrero.sueldo)

@@ -52,6 +52,8 @@ const CON_LISTA = {
 };
 
 const ESPERA = { timeout: 3000 };
+// RF-168: al elegir una partida existente, la región viva de la cabecera dice también que quedó bloqueada.
+const AVISO_BLOQUEADAS = "La descripción y la unidad quedaron bloqueadas: la partida ya existe.";
 
 // Pulido F5, Tarea 1: el «Código» busca en el catálogo (`GET /v1/buscar/partidas`) y en las partidas viales de Sílice
 // (`GET /v1/consulta/partidas_viales`). Datos ficticios con la forma de `api/rutas/busqueda.py` y `api/rutas/consulta.py`.
@@ -213,6 +215,12 @@ describe("ComponerPartida (Tarea 9)", () => {
       await u.click(within(lista).getByRole("option", { name: nombre }));
     }
 
+    // RF-168: con la partida elegida de la lista, la descripción y la unidad no se editan; para escribirlas a mano se cambia
+    // antes el código (se teclea un carácter), que es lo que las desbloquea.
+    async function desbloquear(u: ReturnType<typeof userEvent.setup>) {
+      await u.type(screen.getByRole("combobox", { name: "Código" }), "9");
+    }
+
     test("FIC-02 y luego FIC-03: la descripción y la unidad son las de FIC-03", async () => {
       const u = userEvent.setup();
       montar(2);
@@ -232,15 +240,16 @@ describe("ComponerPartida (Tarea 9)", () => {
       const u = userEvent.setup();
       montar(2);
       await elegirPartida(u, "compact", /FIC-02/);
-      expect(aviso().textContent).toBe("");
+      expect(aviso().textContent).toBe(AVISO_BLOQUEADAS);
       const descripcion = screen.getByLabelText("Descripción");
+      await desbloquear(u);
       await u.clear(descripcion);
       await u.type(descripcion, "Relleno de la esquina norte");
 
       await elegirPartida(u, "piedra", /FIC-03/);
       expect(descripcion).toHaveValue("Piedra picada ficticia");
       expect(screen.getByLabelText("Unidad")).toHaveValue("kg");
-      expect(aviso().textContent).toBe("Se cambió la descripción «Relleno de la esquina norte» por la del catálogo, «Piedra picada ficticia».");
+      expect(aviso().textContent).toBe(`Se cambió la descripción «Relleno de la esquina norte» por la del catálogo, «Piedra picada ficticia». ${AVISO_BLOQUEADAS}`);
       expect(aviso()).toHaveAttribute("role", "status");
     });
 
@@ -249,13 +258,14 @@ describe("ComponerPartida (Tarea 9)", () => {
       montar(2);
       await elegirPartida(u, "compact", /FIC-02/);
       const unidad = screen.getByLabelText("Unidad");
+      await desbloquear(u);
       await u.clear(unidad);
       await u.type(unidad, "ml");
 
       await elegirPartida(u, "piedra", /FIC-03/);
       expect(screen.getByLabelText("Descripción")).toHaveValue("Piedra picada ficticia");
       expect(unidad).toHaveValue("kg");
-      expect(aviso().textContent).toBe("Se cambió la unidad «ml» por la del catálogo, «kg».");
+      expect(aviso().textContent).toBe(`Se cambió la unidad «ml» por la del catálogo, «kg». ${AVISO_BLOQUEADAS}`);
     });
 
     test("descripción y unidad tecleadas a mano: se cambian las dos y el aviso dice ambas, unidas por un espacio", async () => {
@@ -267,7 +277,7 @@ describe("ComponerPartida (Tarea 9)", () => {
       expect(screen.getByLabelText("Descripción")).toHaveValue("Relleno compactado ficticio");
       expect(screen.getByLabelText("Unidad")).toHaveValue("m3");
       expect(aviso().textContent).toBe(
-        "Se cambió la descripción «Mi relleno» por la del catálogo, «Relleno compactado ficticio». Se cambió la unidad «ml» por la del catálogo, «m3».",
+        `Se cambió la descripción «Mi relleno» por la del catálogo, «Relleno compactado ficticio». Se cambió la unidad «ml» por la del catálogo, «m3». ${AVISO_BLOQUEADAS}`,
       );
     });
 
@@ -278,7 +288,7 @@ describe("ComponerPartida (Tarea 9)", () => {
       await u.type(screen.getByLabelText("Unidad"), "m3");
       await elegirPartida(u, "compact", /FIC-02/);
       expect(screen.getByLabelText("Descripción")).toHaveValue("Relleno compactado ficticio");
-      expect(aviso().textContent).toBe("");
+      expect(aviso().textContent).toBe(AVISO_BLOQUEADAS);
     });
 
     // C: cambiar el código por otro que no se eligió de la lista deja la cabecera de la partida anterior con las tablas de la nueva.
@@ -292,7 +302,9 @@ describe("ComponerPartida (Tarea 9)", () => {
       expect(screen.getByLabelText("Unidad")).toHaveValue("");
     });
 
-    test("FIC-02 y luego «Usar FIC-03 como código»: la cabecera no se queda con la de FIC-02", async () => {
+    // FIC-03 está en los resultados del catálogo: «Usar «FIC-03» como código» la elige (MENOR 2 del revisor, 2026-12-09), así que
+    // la cabecera es la de FIC-03 y, en todo caso, no la de FIC-02.
+    test("FIC-02 y luego «Usar FIC-03 como código»: la cabecera es la de FIC-03, no la de FIC-02", async () => {
       const u = userEvent.setup();
       montar(2);
       await elegirPartida(u, "compact", /FIC-02/);
@@ -302,8 +314,8 @@ describe("ComponerPartida (Tarea 9)", () => {
       const lista = await screen.findByRole("listbox", { name: "Código" }, ESPERA);
       await u.click(within(lista).getByRole("option", { name: "Usar «FIC-03» como código" }));
       expect(codigo).toHaveValue("FIC-03");
-      expect(screen.getByLabelText("Descripción")).toHaveValue("");
-      expect(screen.getByLabelText("Unidad")).toHaveValue("");
+      expect(screen.getByLabelText("Descripción")).toHaveValue("Piedra picada ficticia");
+      expect(screen.getByLabelText("Unidad")).toHaveValue("kg");
     });
 
     test("lo que la persona tecleó en la descripción se queda al cambiar el código", async () => {
@@ -311,6 +323,7 @@ describe("ComponerPartida (Tarea 9)", () => {
       montar(2);
       await elegirPartida(u, "compact", /FIC-02/);
       const descripcion = screen.getByLabelText("Descripción");
+      await desbloquear(u);
       await u.clear(descripcion);
       await u.type(descripcion, "Relleno de la esquina norte");
       await u.type(screen.getByRole("combobox", { name: "Código" }), "9");
@@ -332,7 +345,7 @@ describe("ComponerPartida (Tarea 9)", () => {
 
     // N5 (ronda 4): lo que puso el catálogo antes se reemplaza sin aviso también por el camino del teclado (Flecha abajo y Enter
     // en la lista, sin teclear en «Código»): el aviso queda vacío y la cabecera es la de la segunda partida.
-    test("N5: FIC-02 y luego FIC-03 con Flecha abajo y Enter, sin teclear: se reemplaza sin aviso", async () => {
+    test("N5: FIC-02 y luego FIC-03 con Flecha abajo y Enter, sin teclear: se reemplaza sin aviso de cambio", async () => {
       const u = userEvent.setup();
       montar(2);
       await elegirPartida(u, "compact", /FIC-02/);
@@ -348,7 +361,7 @@ describe("ComponerPartida (Tarea 9)", () => {
       await waitFor(() => expect(codigo).toHaveValue("FIC-03"), ESPERA);
       expect(screen.getByLabelText("Descripción")).toHaveValue("Piedra picada ficticia");
       expect(screen.getByLabelText("Unidad")).toHaveValue("kg");
-      expect(aviso().textContent).toBe("");
+      expect(aviso().textContent).toBe(AVISO_BLOQUEADAS);
     });
 
     // D: el aviso hablaba de una elección anterior y se quedaba al teclear en «Código».
@@ -357,10 +370,11 @@ describe("ComponerPartida (Tarea 9)", () => {
       montar(2);
       await elegirPartida(u, "compact", /FIC-02/);
       const descripcion = screen.getByLabelText("Descripción");
+      await desbloquear(u);
       await u.clear(descripcion);
       await u.type(descripcion, "Relleno de la esquina norte");
       await elegirPartida(u, "piedra", /FIC-03/);
-      expect(aviso().textContent).toBe("Se cambió la descripción «Relleno de la esquina norte» por la del catálogo, «Piedra picada ficticia».");
+      expect(aviso().textContent).toBe(`Se cambió la descripción «Relleno de la esquina norte» por la del catálogo, «Piedra picada ficticia». ${AVISO_BLOQUEADAS}`);
 
       await u.type(screen.getByRole("combobox", { name: "Código" }), "9");
       expect(aviso().textContent).toBe("");
@@ -368,7 +382,7 @@ describe("ComponerPartida (Tarea 9)", () => {
       await u.clear(descripcion);
       await u.type(descripcion, "Otra vez a mano");
       await elegirPartida(u, "compact", /FIC-02/);
-      expect(aviso().textContent).toBe("Se cambió la descripción «Otra vez a mano» por la del catálogo, «Relleno compactado ficticio».");
+      expect(aviso().textContent).toBe(`Se cambió la descripción «Otra vez a mano» por la del catálogo, «Relleno compactado ficticio». ${AVISO_BLOQUEADAS}`);
     });
   });
 
@@ -423,7 +437,7 @@ describe("ComponerPartida (Tarea 9)", () => {
       await waitFor(() => expect(rutas).toContain("/v1/composicion/partidas/FIC-04"), ESPERA);
       await waitFor(() => expect(within(materiales).queryByRole("combobox", { name: "Descripción, fila 1" })).toBeNull(), ESPERA);
       expect(screen.getByLabelText("Rendimiento: unidades por día")).toHaveValue("");
-      expect(aviso().textContent).toBe("");
+      expect(aviso().textContent).toBe(AVISO_BLOQUEADAS);
     });
 
     test("con una línea editada: se conserva y se avisa en la región viva de la cabecera", async () => {
@@ -437,7 +451,7 @@ describe("ComponerPartida (Tarea 9)", () => {
       await u.type(precio, "12");
 
       await elegir(u, "tuber", /FIC-04/);
-      await waitFor(() => expect(aviso().textContent).toBe(AVISO_SIN_COMPOSICION), ESPERA);
+      await waitFor(() => expect(aviso().textContent).toBe(`${AVISO_BLOQUEADAS} ${AVISO_SIN_COMPOSICION}`), ESPERA);
       expect(within(materiales).getByRole("combobox", { name: "Descripción, fila 1" })).toHaveValue("Arena ficticia");
       expect(within(materiales).getByRole("textbox", { name: "Precio, fila 1" })).toHaveValue("12");
     });
@@ -464,6 +478,204 @@ describe("ComponerPartida (Tarea 9)", () => {
     expect(codigo).toHaveValue("C-000.000.002");
     expect(screen.getByLabelText("Descripción")).toHaveValue("Base granular compactada");
     expect(screen.getByLabelText("Unidad")).toHaveValue("m3");
+  });
+
+  // RF-168 (ERS): «Al elegir una partida existente en Componer, su cabecera se rellena y no se edita; un código escrito sin elegir
+  // ni confirmar no se guarda». D-3 del diseño P-18, cerrada por Eugenio el 2026-12-09: la cabecera de una partida elegida queda
+  // bloqueada en pantalla (antes solo el servidor la rechazaba con 422) y un código tecleado se guarda solo si se elige de la
+  // lista o se confirma como partida nueva con «Usar «X» como código».
+  describe("RF-168: la cabecera de una partida elegida y el código sin confirmar", () => {
+    const BLOQUEADA_DESCRIPCION = "Esta partida ya existe: su descripción no se cambia desde aquí. Si quiere otra, cambie el código.";
+    const BLOQUEADA_UNIDAD = "Esta partida ya existe: su unidad no se cambia desde aquí. Si quiere otra, cambie el código.";
+    const SIN_CONFIRMAR_Z100 =
+      "Para guardar, elija en «Código» una partida de la lista o use «Usar «Z-100» como código» para crearla como partida nueva.";
+
+    const guardar = () => screen.getByRole("button", { name: "Guardar composición" });
+    const codigo = () => screen.getByRole("combobox", { name: "Código" });
+    // Lo que viajó a `POST /v1/composicion/guardar`.
+    const guardados = () =>
+      fetchFalso.mock.calls
+        .filter(([ruta]) => String(ruta) === "/v1/composicion/guardar")
+        .map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
+
+    async function elegirDeLaLista(u: ReturnType<typeof userEvent.setup>, buscado: string, nombre: RegExp) {
+      await u.type(codigo(), buscado);
+      const lista = await screen.findByRole("listbox", { name: "Código" }, ESPERA);
+      await u.click(within(lista).getByRole("option", { name: nombre }));
+    }
+
+    test("con una partida elegida de la lista, la descripción y la unidad no se pueden editar y dicen por qué", async () => {
+      const u = userEvent.setup();
+      montar(2);
+      await elegirDeLaLista(u, "compact", /FIC-02/);
+      const descripcion = screen.getByLabelText("Descripción");
+      const unidad = screen.getByLabelText("Unidad");
+      expect(descripcion).toHaveAttribute("readonly");
+      expect(unidad).toHaveAttribute("readonly");
+      expect(descripcion).toHaveAccessibleDescription(BLOQUEADA_DESCRIPCION);
+      expect(unidad).toHaveAccessibleDescription(BLOQUEADA_UNIDAD);
+      // Solo lectura, no deshabilitados: se alcanzan con el teclado y un lector los anuncia con su valor.
+      expect(descripcion).toBeEnabled();
+      expect(unidad).toBeEnabled();
+      await u.click(descripcion);
+      expect(descripcion).toHaveFocus();
+      await u.keyboard("zzz");
+      expect(descripcion).toHaveValue("Relleno compactado ficticio");
+      await u.tab();
+      expect(unidad).toHaveFocus();
+      await u.keyboard("zzz");
+      expect(unidad).toHaveValue("m3");
+    });
+
+    test("al cambiar el código de la partida elegida, la descripción y la unidad vuelven a poder editarse", async () => {
+      const u = userEvent.setup();
+      montar(2);
+      await elegirDeLaLista(u, "compact", /FIC-02/);
+      expect(screen.getByLabelText("Descripción")).toHaveAttribute("readonly");
+      await u.type(codigo(), "9");
+      const descripcion = screen.getByLabelText("Descripción");
+      const unidad = screen.getByLabelText("Unidad");
+      expect(descripcion).not.toHaveAttribute("readonly");
+      expect(unidad).not.toHaveAttribute("readonly");
+      expect(descripcion).not.toHaveAccessibleDescription(BLOQUEADA_DESCRIPCION);
+      await u.type(descripcion, "Mi relleno");
+      await u.type(unidad, "ml");
+      expect(descripcion).toHaveValue("Mi relleno");
+      expect(unidad).toHaveValue("ml");
+    });
+
+    test("un código tecleado sin elegir ni confirmar deja Guardar deshabilitado y dice por qué", async () => {
+      const u = userEvent.setup();
+      montar(2);
+      await u.type(codigo(), "Z-100");
+      await screen.findByRole("option", { name: "Usar «Z-100» como código" }, ESPERA);
+      await u.type(screen.getByLabelText("Condiciones del rendimiento"), "Condiciones ficticias");
+      expect(guardar()).toBeDisabled();
+      expect(screen.getByText(SIN_CONFIRMAR_Z100)).toBeVisible();
+      expect(guardados()).toEqual([]);
+    });
+
+    test("«Usar «Z-100» como código» habilita Guardar, quita el motivo y el guardado lleva ese código", async () => {
+      const u = userEvent.setup();
+      montar(2);
+      await u.type(codigo(), "Z-100");
+      await u.type(screen.getByLabelText("Condiciones del rendimiento"), "Condiciones ficticias");
+      expect(guardar()).toBeDisabled();
+      expect(screen.getByText(SIN_CONFIRMAR_Z100)).toBeInTheDocument();
+      await u.click(codigo());
+      await u.keyboard("{ArrowDown}");
+      await u.click(await screen.findByRole("option", { name: "Usar «Z-100» como código" }, ESPERA));
+      expect(guardar()).toBeEnabled();
+      expect(screen.queryByText(SIN_CONFIRMAR_Z100)).toBeNull();
+      await u.click(guardar());
+      await waitFor(() => expect(guardados()).toHaveLength(1), ESPERA);
+      expect(guardados()[0]).toMatchObject({ codigo: "Z-100", condiciones: "Condiciones ficticias" });
+    });
+
+    test("una partida elegida de la lista se guarda sin confirmar nada más, con su descripción y su unidad", async () => {
+      const u = userEvent.setup();
+      montar(2);
+      await elegirDeLaLista(u, "compact", /FIC-02/);
+      await u.type(screen.getByLabelText("Condiciones del rendimiento"), "Condiciones ficticias");
+      expect(guardar()).toBeEnabled();
+      expect(screen.queryByText(/Para guardar, elija en «Código»/)).toBeNull();
+      await u.click(guardar());
+      await waitFor(() => expect(guardados()).toHaveLength(1), ESPERA);
+      expect(guardados()[0]).toMatchObject({ codigo: "FIC-02", descripcion: "Relleno compactado ficticio", unidad: "m3" });
+    });
+
+    test("una partida vial elegida de la lista se guarda sin confirmar y su cabecera se puede editar", async () => {
+      const u = userEvent.setup();
+      montar(2);
+      await elegirDeLaLista(u, "granular", /C-000\.000\.002/);
+      await u.type(screen.getByLabelText("Condiciones del rendimiento"), "Condiciones ficticias");
+      expect(screen.getByLabelText("Descripción")).not.toHaveAttribute("readonly");
+      expect(guardar()).toBeEnabled();
+      await u.click(guardar());
+      await waitFor(() => expect(guardados()).toHaveLength(1), ESPERA);
+      expect(guardados()[0]).toMatchObject({ codigo: "C-000.000.002" });
+    });
+
+    test("cambiar el código de una partida elegida pierde la elección: Guardar espera a que se elija o se confirme", async () => {
+      const u = userEvent.setup();
+      montar(2);
+      await elegirDeLaLista(u, "compact", /FIC-02/);
+      await u.type(screen.getByLabelText("Condiciones del rendimiento"), "Condiciones ficticias");
+      expect(guardar()).toBeEnabled();
+      await u.type(codigo(), "9");
+      expect(codigo()).toHaveValue("FIC-029");
+      expect(guardar()).toBeDisabled();
+      expect(
+        screen.getByText("Para guardar, elija en «Código» una partida de la lista o use «Usar «FIC-029» como código» para crearla como partida nueva."),
+      ).toBeInTheDocument();
+    });
+
+    // MAYOR 1 del revisor (2026-12-09): al volver al código elegido el bloqueo se reactiva, y lo que se lee debe ser lo del
+    // catálogo, no lo que se escribió mientras el código era otro (el servidor rechazaría esa cabecera con 422).
+    test("al volver al código de la partida elegida, la descripción y la unidad son otra vez las del catálogo aunque se hubiera escrito otra", async () => {
+      const u = userEvent.setup();
+      montar(2);
+      await elegirDeLaLista(u, "compact", /FIC-02/);
+      await u.type(codigo(), "9");
+      await u.type(screen.getByLabelText("Descripción"), "Mi relleno");
+      await u.type(screen.getByLabelText("Unidad"), "ml");
+      expect(screen.getByLabelText("Descripción")).toHaveValue("Mi relleno");
+      await u.type(codigo(), "{Backspace}");
+      expect(codigo()).toHaveValue("FIC-02");
+      expect(screen.getByLabelText("Descripción")).toHaveValue("Relleno compactado ficticio");
+      expect(screen.getByLabelText("Unidad")).toHaveValue("m3");
+      expect(screen.getByLabelText("Descripción")).toHaveAttribute("readonly");
+      await u.type(screen.getByLabelText("Condiciones del rendimiento"), "Condiciones ficticias");
+      await u.click(guardar());
+      await waitFor(() => expect(guardados()).toHaveLength(1), ESPERA);
+      expect(guardados()[0]).toMatchObject({ codigo: "FIC-02", descripcion: "Relleno compactado ficticio", unidad: "m3" });
+    });
+
+    // MENOR 2 del revisor: un código que ya está en los resultados del catálogo no se crea como «nuevo».
+    test("teclear el código de una partida del catálogo y pulsar «Usar «FIC-03» como código» la elige: cabecera del catálogo y bloqueada", async () => {
+      const u = userEvent.setup();
+      montar(2);
+      await u.type(codigo(), "FIC-03");
+      await u.click(await screen.findByRole("option", { name: "Usar «FIC-03» como código" }, ESPERA));
+      expect(screen.getByLabelText("Descripción")).toHaveValue("Piedra picada ficticia");
+      expect(screen.getByLabelText("Unidad")).toHaveValue("kg");
+      expect(screen.getByLabelText("Descripción")).toHaveAttribute("readonly");
+      expect(screen.getByLabelText("Unidad")).toHaveAttribute("readonly");
+      await u.type(screen.getByLabelText("Condiciones del rendimiento"), "Condiciones ficticias");
+      await u.click(guardar());
+      await waitFor(() => expect(guardados()).toHaveLength(1), ESPERA);
+      expect(guardados()[0]).toMatchObject({ codigo: "FIC-03", descripcion: "Piedra picada ficticia", unidad: "kg" });
+    });
+
+    test("un código propio que no está en el catálogo, con «Usar «Z-100» como código», sigue siendo una partida nueva y editable", async () => {
+      const u = userEvent.setup();
+      montar(2);
+      await u.type(codigo(), "Z-100");
+      await u.click(await screen.findByRole("option", { name: "Usar «Z-100» como código" }, ESPERA));
+      expect(screen.getByLabelText("Descripción")).not.toHaveAttribute("readonly");
+      expect(screen.getByLabelText("Descripción")).toHaveValue("");
+    });
+
+    // MENOR 3 del revisor: quien no ve la pantalla se entera de que los campos quedaron bloqueados por la región viva que ya
+    // existe en la cabecera (`componer-cabecera-aviso`).
+    test("al elegir una partida existente, la región viva de la cabecera dice que la descripción y la unidad quedaron bloqueadas", async () => {
+      const u = userEvent.setup();
+      montar(2);
+      expect(document.getElementById("componer-cabecera-aviso")!.textContent).toBe("");
+      await elegirDeLaLista(u, "compact", /FIC-02/);
+      const aviso = document.getElementById("componer-cabecera-aviso")!;
+      expect(aviso).toHaveAttribute("role", "status");
+      expect(aviso.textContent).toBe("La descripción y la unidad quedaron bloqueadas: la partida ya existe.");
+    });
+
+    test("el código con que llega la pantalla ya fue decidido en el paso anterior: no pide confirmarlo", async () => {
+      const u = userEvent.setup();
+      montar(2, "Z-99");
+      await u.type(screen.getByLabelText("Condiciones del rendimiento"), "Condiciones ficticias");
+      expect(screen.getByLabelText("Descripción")).not.toHaveAttribute("readonly");
+      expect(guardar()).toBeEnabled();
+      expect(screen.queryByText(/Para guardar, elija en «Código»/)).toBeNull();
+    });
   });
 
   test("un código mal formado se dice al salir del campo, no se ofrece tal cual y no deja guardar; uno bien formado sí", async () => {

@@ -41,7 +41,7 @@ import tempfile
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel, Field
@@ -230,7 +230,7 @@ def _leer_archivo(
         raise _no_importa(error) from None
 
 
-def _definiciones(texto: str):
+def _definiciones(texto: str) -> list[dict[str, str]]:
     """Las definiciones que declara quien importa un CSV, de su JSON. 422 sin eco si no tiene la
     forma `[{serie, nombre, organismo, unidad, periodicidad}, ...]` (todo texto)."""
     try:
@@ -248,7 +248,9 @@ def _definiciones(texto: str):
         )
     ):
         raise HTTPException(422, MENSAJE_DEFINICIONES)
-    return filas
+    # `cast` seguro: la condición de arriba comprobó una lista de `dict` con solo esos campos, todos
+    # texto.
+    return cast(list[dict[str, str]], filas)
 
 
 def _informe_de(informe: InformeImportacion) -> InformeRespuesta:
@@ -529,7 +531,7 @@ class EnUsdRespuesta(BaseModel):
     ya_guardada: bool
 
 
-def _en_usd(funcion):
+def _en_usd[T](funcion: Callable[[], T]) -> T:
     """Los errores de `aplicacion.indices_usd` con su código: 404, 409 o 422; nunca el SQL. Un
     `SQLAlchemyError` sigue al manejador común (`api/main.py`): 503 fijo, el motor al registro
     (regla C1, DS-113); `indices_usd` ya deshace lo suyo."""

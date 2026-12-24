@@ -55,8 +55,8 @@ from api.dependencias import (
     USUARIO_API,
     SesionDeEscrituraDep,
     SesionDep,
-    obtener_motor,
     ruta_de_url,
+    sesion_de_escritura_de_la_carpeta,
     url_de_la_peticion,
     url_de_ruta,
     url_del_proceso,
@@ -73,7 +73,6 @@ from aplicacion.proyectos import (
     crear_proyecto_en_sesion,
     proyectos_del_caso,
 )
-from core.catalog import abrir_sesion_de_escritura
 from operacion.base_datos import RutaDeCasoRechazada
 from seguridad.permisos import Accion, PermisoDenegado, exigir
 from seguridad.sesiones import SesionActiva
@@ -179,7 +178,7 @@ def _sesion_de_destino(
         exigir(activa.roles, Accion.ABRIR_CARPETA)
     except PermisoDenegado as error:
         raise HTTPException(403, str(error)) from None
-    with abrir_sesion_de_escritura(obtener_motor(url_de_ruta(destino))) as sesion:
+    with sesion_de_escritura_de_la_carpeta(url_de_ruta(destino)) as sesion:
         yield sesion
 
 

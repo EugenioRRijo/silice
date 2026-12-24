@@ -922,3 +922,69 @@ def test_los_ganchos_de_la_ventana_por_omision_son_los_reales() -> None:
     assert parametros["traer_al_frente"].default is ventana.traer_al_frente
     assert parametros["fuentes_depuracion"].default is ventana.fuentes_puerto_depuracion
     assert parametros["sin_ventana"].default is False
+
+
+# --- Caracterización previa al refactor de `arrancar` (lote 4, ronda 3) ---------------------------
+
+
+def test_una_carpeta_de_datos_en_ruta_de_red_se_avisa_y_se_arranca(entorno, monkeypatch) -> None:
+    monkeypatch.setattr(lanzador.red, "es_ruta_unc", lambda _ruta: True)
+    escenario = Escenario()
+    assert escenario.correr(entorno) == 0 and len(escenario.lanzados) == 1
+    assert (
+        "AVISO: La carpeta de datos está en una ruta de red (UNC): SQLite no es fiable ahí."
+        in escenario.salida
+    )
+
+
+def test_un_aviso_sale_antes_de_comprobar_el_puerto_y_lo_deja_en_el_registro(entorno) -> None:
+    escenario = Escenario()
+    assert (
+        escenario.correr(entorno, tuneles=lambda: ["ngrok"], puerto_libre=lambda d, p: False) == 1
+    )
+    assert escenario.lanzados == []
+    avisos = [linea for linea in escenario.salida if linea.startswith("AVISO: Hay un túnel")]
+    assert len(avisos) == 1 and "(ngrok)" in avisos[0]
+    assert escenario.salida.index(avisos[0]) < len(escenario.salida) - 1  # el puerto va después
+    assert escenario.salida[-1].startswith("El puerto 8501 lo usa otro programa.")
+    assert lanzador.leer_estado(entorno) is None
+
+
+def test_ctrl_c_con_la_ventana_abierta_detiene_todo_y_borra_el_estado(entorno) -> None:
+    escenario = Escenario(vivir_ciclos=10_000)
+    escenario.motivo = None
+
+    def interrumpida(_vivo: Callable[[], bool]) -> None:
+        raise KeyboardInterrupt
+
+    escenario.en_ventana = interrumpida
+    assert escenario.correr(entorno) == 0
+    assert escenario.salida[-1] == "Sílice se detuvo."
+    assert all(h.terminado for h in escenario.hijos)
+    assert lanzador.leer_estado(entorno) is None
+
+
+def test_segunda_ejecucion_con_sin_ventana_abre_el_navegador_sin_traer_al_frente(entorno) -> None:
+    lanzador.escribir_estado(lanzador.EstadoServidor((77, 78), "127.0.0.1", 8501, "ayer"), entorno)
+    escenario = Escenario(salud=[True])
+    escenario.hay_ventana_viva = True
+    assert escenario.correr(entorno, sin_ventana=True) == 0
+    assert escenario.al_frente == [] and escenario.abiertas == ["http://127.0.0.1:8501/app/"]
+
+
+def test_segunda_ejecucion_sin_pids_en_el_estado_abre_el_navegador(entorno) -> None:
+    lanzador.escribir_estado(lanzador.EstadoServidor((), "127.0.0.1", 8501, "ayer"), entorno)
+    escenario = Escenario(salud=[True])
+    escenario.hay_ventana_viva = True
+    assert escenario.correr(entorno) == 0
+    assert escenario.al_frente == [] and escenario.abiertas == ["http://127.0.0.1:8501/app/"]
+
+
+def test_sin_navegador_con_la_salud_lista_solo_avisa_como_detener(entorno) -> None:
+    escenario = Escenario()
+    assert escenario.correr(entorno, sin_navegador=True) == 0
+    assert escenario.salida[:2] == [
+        "Sílice está en marcha: http://127.0.0.1:8501/app/",
+        "Para detener Sílice, cierre esta ventana.",
+    ]
+    assert escenario.abiertas == [] and escenario.ventanas == []

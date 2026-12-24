@@ -411,3 +411,44 @@ def test_si_no_se_puede_escribir_el_aviso_de_eventos_no_se_restaura_nada(
 
     assert _filas(datos.instalacion) == instalacion_modificada
     assert list(datos.carpeta.glob("eventos_perdidos_*.json")) == []
+
+
+# --- Caracterización previa al refactor de `restaurar` (lote 4, ronda 3) -------------------------
+
+
+def test_un_solo_caso_que_el_juego_no_trae_no_restaura_nada_ni_guarda_antes(datos: Datos) -> None:
+    _instalacion_vacia(datos)
+    caso = bases_prueba.copiar_base("0.5.0", "demo.db", datos.casos / "demo.db")
+    juego = _respaldar(datos, [caso])
+    antes = respaldo.huella(caso)
+    carpetas = sorted(p.name for p in datos.respaldos.iterdir())
+    with pytest.raises(respaldo.RespaldoFallido) as error:
+        _restaurar(datos, juego, solo_caso="otro")
+    assert str(error.value) == f"El juego {juego.name} no trae otro."
+    with pytest.raises(respaldo.RespaldoFallido, match=r"no trae instalacion\."):
+        _restaurar(datos, juego, solo_caso="instalacion")  # la instalación no es un «caso»
+    assert respaldo.huella(caso) == antes
+    assert sorted(p.name for p in datos.respaldos.iterdir()) == carpetas
+
+
+def test_solo_caso_acepta_el_nombre_con_la_extension_y_sin_ella(datos: Datos) -> None:
+    caso = bases_prueba.copiar_base("0.5.0", "demo.db", datos.casos / "demo.db")
+    juego = _respaldar(datos, [caso])
+    assert _restaurar(datos, juego, solo_caso="demo.db").restauradas == (caso,)
+    assert _restaurar(datos, juego, solo_caso="demo").restauradas == (caso,)
+    with pytest.raises(respaldo.RespaldoFallido, match="no trae DEMO.DB"):
+        _restaurar(datos, juego, solo_caso="DEMO.DB")  # el nombre se compara tal cual
+
+
+def test_una_copia_que_falta_en_el_juego_no_se_restaura_y_dice_cual(datos: Datos) -> None:
+    caso = bases_prueba.copiar_base("0.5.0", "demo.db", datos.casos / "demo.db")
+    juego = _respaldar(datos, [caso])
+    (juego / "casos" / "demo.db").unlink()
+    antes = respaldo.huella(caso)
+    with pytest.raises(respaldo.RespaldoFallido) as error:
+        _restaurar(datos, juego)
+    assert str(error.value) == (
+        f"La copia casos/demo.db del juego {juego.name} falta o fue alterada (su huella no es la "
+        "de la ficha). No se restauró nada."
+    )
+    assert respaldo.huella(caso) == antes

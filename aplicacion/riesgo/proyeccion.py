@@ -48,9 +48,11 @@ from __future__ import annotations
 
 import random
 from collections.abc import Collection, Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
-from decimal import ROUND_HALF_EVEN, Decimal, localcontext
+from decimal import ROUND_HALF_EVEN, Context, Decimal, localcontext
+from typing import TypedDict
 
 from sqlalchemy.orm import Session
 
@@ -58,13 +60,20 @@ from adapters.espacio.especialidades import SUPUESTO_DECLARADO, Constante
 from aplicacion.riesgo.series import SERIES_VIALES, MapaSeries, historia_mensual
 from core.budget.escenarios import generar_escenario
 from core.catalog.indices import LADO_POR_DEFECTO, definicion_tasa
-from core.contracts.apu import ComposicionAPU, ParametrosCosto
+from core.contracts.apu import (
+    ComposicionAPU,
+    LineaEquipo,
+    LineaManoObra,
+    LineaMaterial,
+    ParametrosCosto,
+)
 from core.contracts.presupuesto import Presupuesto
 from produccion.costo import costo_de_mezcla
 from produccion.fuentes import CIFRAS_DEL_CALCULO
 from produccion.receta import Receta
 
 __all__ = [
+    "ArgumentosDeMezcla",
     "HORIZONTE_MESES",
     "MINIMO_DE_MESES",
     "SERIE_TASA",
@@ -73,6 +82,7 @@ __all__ = [
     "ParametrosProyeccion",
     "Proyeccion",
     "historia_para_proyectar",
+    "lineas_del_apu",
     "percentil_mas_cercano_por_rango",
     "meses_completos",
     "nombre_de_variante",
@@ -101,8 +111,23 @@ UNO = Decimal(1)
 CERO = Decimal(0)
 
 
-def _contexto():
+def _contexto() -> AbstractContextManager[Context]:
     return localcontext(prec=CIFRAS_DEL_CALCULO, rounding=ROUND_HALF_EVEN)
+
+
+def lineas_del_apu(
+    apu: ComposicionAPU,
+) -> tuple[LineaMaterial | LineaEquipo | LineaManoObra, ...]:
+    """Los materiales, los equipos y la mano de obra del APU, en ese orden."""
+    return (*apu.materiales, *apu.equipos, *apu.mano_obra)
+
+
+class ArgumentosDeMezcla(TypedDict):
+    """Los opcionales de `proyectar` y `total_con_variaciones_reales` sobre las mezclas propias."""
+
+    recetas: Mapping[str, Receta] | None
+    costo_planta_por_t: Mapping[str, Decimal] | None
+    precio_de_componente: Mapping[str, Decimal] | None
 
 
 def _entero(valor: object) -> bool:
@@ -308,9 +333,7 @@ def _desdoblar(composiciones: Mapping[str, ComposicionAPU]) -> _Insumos:
     insumo con varios precios se desdobla en variantes en una copia de las composiciones (fila
     81): el escenario variaría con un solo precio todas las líneas con la misma descripción."""
     ocupados = {
-        linea.descripcion
-        for apu in composiciones.values()
-        for linea in (*apu.materiales, *apu.equipos, *apu.mano_obra)
+        linea.descripcion for apu in composiciones.values() for linea in lineas_del_apu(apu)
     }
     vistos: dict[str, dict[Decimal, str]] = {}
     precios: dict[str, Decimal] = {}
@@ -398,9 +421,7 @@ def series_presentes(
     código) está en una de las `recetas`. Una entrada del mapa de algo que no está no cuenta para
     los meses completos ni para los cortes."""
     presentes = {
-        linea.descripcion
-        for apu in composiciones.values()
-        for linea in (*apu.materiales, *apu.equipos, *apu.mano_obra)
+        linea.descripcion for apu in composiciones.values() for linea in lineas_del_apu(apu)
     }
     presentes |= {c.codigo for receta in (recetas or {}).values() for c in receta.componentes}
     usadas = {s for insumo, s in mapa.serie_por_insumo.items() if insumo in presentes}

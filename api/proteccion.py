@@ -18,11 +18,13 @@ from __future__ import annotations
 import ipaddress
 import logging
 import os
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
+from typing import TypedDict
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
+from starlette.middleware import Middleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -49,7 +51,15 @@ def en_producto(entorno: Mapping[str, str] | None = None) -> bool:
     return (os.environ if entorno is None else entorno).get(VARIABLE_PRODUCTO) == "1"
 
 
-def opciones_documentacion(entorno: Mapping[str, str] | None = None) -> dict[str, None]:
+class OpcionesDocumentacion(TypedDict, total=False):
+    """Los argumentos de `FastAPI(...)` que apagan la documentación publicada."""
+
+    docs_url: None
+    redoc_url: None
+    openapi_url: None
+
+
+def opciones_documentacion(entorno: Mapping[str, str] | None = None) -> OpcionesDocumentacion:
     """En el producto no se publican `/docs`, `/redoc` ni `/openapi.json` (el esquema sigue
     exportado en `docs/api.json`)."""
     if en_producto(entorno):
@@ -183,6 +193,46 @@ class _CuerpoExcedido(Exception):  # noqa: N818
     pass
 
 
+class _Medidor:
+    """Cuenta los bytes del cuerpo a medida que llegan y, si pasan del tope, sustituye lo que la
+    aplicación conteste por el 413 fijo (siempre que su respuesta no haya empezado)."""
+
+    def __init__(
+        self,
+        limite: int,
+        receive: Receive,
+        send: Send,
+        rechazar: Callable[[Send], Awaitable[None]],
+    ) -> None:
+        self.limite = limite
+        self._receive = receive
+        self._send = send
+        self._rechazar = rechazar
+        self.total = 0
+        self.empezo = False
+        self.excedido = False
+
+    async def recibir(self) -> Message:
+        mensaje = await self._receive()
+        if mensaje["type"] == "http.request":
+            self.total += len(mensaje.get("body", b""))
+            if self.total > self.limite:
+                self.excedido = True
+                raise _CuerpoExcedido
+        return mensaje
+
+    async def enviar(self, mensaje: Message) -> None:
+        if self.excedido:
+            # FastAPI convierte la excepcion del tope en un 400 al leer un cuerpo JSON: lo que
+            # la aplicacion conteste despues de exceder el tope se sustituye por el 413 fijo
+            if not self.empezo:
+                self.empezo = True
+                await self._rechazar(self._send)
+            return
+        self.empezo = self.empezo or mensaje["type"] == "http.response.start"
+        await self._send(mensaje)
+
+
 class LimiteDeCuerpo:
     """Middleware ASGI puro: 413 sin leer el cuerpo entero. Mira `Content-Length` y, si falta o
     miente, cuenta los bytes a medida que llegan."""
@@ -195,41 +245,19 @@ class LimiteDeCuerpo:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        declarado = dict(scope["headers"]).get(b"content-length")
-        if declarado is not None and declarado.isdigit() and int(declarado) > self.limite:
+        if self._declara_de_mas(scope):
             await self._rechazar(send)
             return
-        total = 0
-        empezo = False
-        excedido = False
-
-        async def recibir() -> Message:
-            nonlocal total, excedido
-            mensaje = await receive()
-            if mensaje["type"] == "http.request":
-                total += len(mensaje.get("body", b""))
-                if total > self.limite:
-                    excedido = True
-                    raise _CuerpoExcedido
-            return mensaje
-
-        async def enviar(mensaje: Message) -> None:
-            nonlocal empezo
-            if excedido:
-                # FastAPI convierte la excepcion del tope en un 400 al leer un cuerpo JSON: lo que
-                # la aplicacion conteste despues de exceder el tope se sustituye por el 413 fijo
-                if not empezo:
-                    empezo = True
-                    await self._rechazar(send)
-                return
-            empezo = empezo or mensaje["type"] == "http.response.start"
-            await send(mensaje)
-
+        medidor = _Medidor(self.limite, receive, send, self._rechazar)
         try:
-            await self.app(scope, recibir, enviar)
+            await self.app(scope, medidor.recibir, medidor.enviar)
         except _CuerpoExcedido:
-            if not empezo:
+            if not medidor.empezo:
                 await self._rechazar(send)
+
+    def _declara_de_mas(self, scope: Scope) -> bool:
+        declarado = dict(scope["headers"]).get(b"content-length")
+        return declarado is not None and declarado.isdigit() and int(declarado) > self.limite
 
     async def _rechazar(self, send: Send) -> None:
         cuerpo = '{"detalle":"El envío pasa del máximo de 20 MB."}'.encode()
@@ -246,12 +274,19 @@ class LimiteDeCuerpo:
         await send({"type": "http.response.body", "body": cuerpo})
 
 
+def _es_filtro_de_hosts(middleware: Middleware) -> bool:
+    """Si la capa es un `TrustedHostMiddleware`. Starlette tipa `cls` como una fábrica genérica que
+    mypy no ve solaparse con la clase; como `object`, la identidad se compara sin más."""
+    fabrica: object = middleware.cls
+    return fabrica is TrustedHostMiddleware
+
+
 def proteger(app: FastAPI, entorno: Mapping[str, str] | None = None) -> None:
     """Instala la firma de la clave, el tope de cuerpo, el filtro de redes y el de hosts. Si S3 ya
     había puesto un `TrustedHostMiddleware` con su lista, se reemplaza por el de la IP elegida (uno
     solo)."""
     fuente = os.environ if entorno is None else entorno
-    app.user_middleware = [m for m in app.user_middleware if m.cls is not TrustedHostMiddleware]
+    app.user_middleware = [m for m in app.user_middleware if not _es_filtro_de_hosts(m)]
     app.add_middleware(FirmaDeLaClave)
     app.add_middleware(LimiteDeCuerpo)
     app.add_middleware(SoloRedesPrivadas)

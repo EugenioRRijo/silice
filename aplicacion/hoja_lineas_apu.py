@@ -28,7 +28,7 @@ import re
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict, cast
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -79,6 +79,18 @@ __all__ = [
 
 #: El campo de la composición de cada tipo de línea, como los llama el catálogo.
 _CAMPOS = {"material": "materiales", "equipo": "equipos", "mano_obra": "mano_obra"}
+
+type _Linea = LineaMaterial | LineaEquipo | LineaManoObra
+
+
+class _Rubro(TypedDict, total=False):
+    """El cambio de un solo rubro del APU para `replace`: el campo de `_CAMPOS` y sus líneas."""
+
+    materiales: tuple[LineaMaterial, ...]
+    equipos: tuple[LineaEquipo, ...]
+    mano_obra: tuple[LineaManoObra, ...]
+
+
 #: La clave de una línea del APU que no se nombra por su insumo (`hoja._cambios_de_tramo` y
 #: `hoja_desperdicio.cambios_de_desglose`); la lee igual `rotuloDeOrigen` en la interfaz.
 _CLAVE_DE_LINEA = re.compile(r"^(?P<partida>.+)\|(?P<tipo>material|equipo|mano_obra)\|(?P<n>\d+)$")
@@ -117,10 +129,17 @@ class SinVersionGuardada(Exception):  # noqa: N818
         return MENSAJE_SIN_VERSION
 
 
-def _rubro(composicion: ComposicionAPU, tipo: str) -> tuple:
+def _rubro(composicion: ComposicionAPU, tipo: str) -> tuple[_Linea, ...]:
     if tipo not in _CAMPOS:
         raise HojaInvalida(MENSAJE_TIPO)
-    return getattr(composicion, _CAMPOS[tipo])
+    # `_CAMPOS` solo nombra los tres rubros de `ComposicionAPU`, que son tuplas de líneas.
+    return cast("tuple[_Linea, ...]", getattr(composicion, _CAMPOS[tipo]))
+
+
+def _con_rubro(tipo: str, lineas: tuple[_Linea, ...]) -> _Rubro:
+    """El cambio del rubro `tipo` (ya comprobado por `_rubro`) para `replace`."""
+    # `lineas` son las del rubro `tipo` (las de `_rubro` y, al agregar, una nueva de ese tipo).
+    return cast(_Rubro, {_CAMPOS[tipo]: lineas})
 
 
 def insumo_de_la_clave(
@@ -183,10 +202,10 @@ def agregar_linea(
         nueva = LineaEquipo(descripcion, cantidad, precio, _depreciacion(depreciacion))
     else:
         nueva = LineaManoObra(descripcion, cantidad, precio, _modalidad(modalidad))
-    return replace(composicion, **{_CAMPOS[tipo]: (*grupo, nueva)})
+    return replace(composicion, **_con_rubro(tipo, (*grupo, nueva)))
 
 
-def _comprobar_descripcion(descripcion: str, grupo: tuple) -> None:
+def _comprobar_descripcion(descripcion: str, grupo: tuple[_Linea, ...]) -> None:
     if not descripcion:
         raise HojaInvalida("Escriba la descripción del insumo nuevo.")
     if len(descripcion) > LARGO_DESCRIPCION:
@@ -218,7 +237,7 @@ def quitar_linea(composicion: ComposicionAPU, tipo: str, indice: int) -> Composi
     total = len(composicion.materiales) + len(composicion.equipos) + len(composicion.mano_obra)
     if total == 1:
         raise HojaInvalida(MENSAJE_UNA_LINEA)
-    return replace(composicion, **{_CAMPOS[tipo]: (*grupo[:indice], *grupo[indice + 1 :])})
+    return replace(composicion, **_con_rubro(tipo, (*grupo[:indice], *grupo[indice + 1 :])))
 
 
 # --- antes y después respecto de la línea base (Control de obra) --------------------------------

@@ -26,6 +26,7 @@ from seguridad.modelo import EventoAcceso, Usuario
 from seguridad.permisos import Rol
 from seguridad.sesiones import SesionActiva
 from tests.fixtures.claves_api import CABECERA, crear_clave_de_prueba
+from tests.fixtures.esperas import Solapamiento
 from tests.fixtures.sesion_web import (
     CUENTAS,
     MENSAJE_PERMISO,
@@ -722,9 +723,15 @@ def test_dos_administradores_que_se_desactivan_a_la_vez_no_dejan_cero(admin, mon
     ids = {"admin": _id_de(navegador, "admin"), "luis": _id_de(navegador, "luis")}
     original = nucleo_cuentas._exigir_otro_administrador
 
+    # La ventana se ensancha sin dormir: quien ya comprobó espera a que el OTRO también comprobó.
+    # Sin protección los dos llegan y se sueltan al instante; con ella (el candado de la ruta y el
+    # bloqueo de escritura) el otro queda afuera y el primero agota el plazo.
+    ventana = Solapamiento(plazo_s=0.4)
+
     def lenta(*args, **kwargs):
         original(*args, **kwargs)
-        threading.Event().wait(0.4)
+        with ventana:
+            pass
 
     monkeypatch.setattr(nucleo_cuentas, "_exigir_otro_administrador", lenta)
     # luis tiene la contraseña temporal: su ficha es restringida; la cambia para poder administrar
@@ -762,6 +769,7 @@ def test_dos_administradores_que_se_desactivan_a_la_vez_no_dejan_cero(admin, mon
         ]
     )
     assert len(activos) == 1, (resultados, activos)
+    assert not ventana.coincidieron, "las dos peticiones comprobaron a la vez: no hubo exclusión"
     assert sorted(resultados.values()) == [200, 403] or sorted(resultados.values()) == [200, 401]
 
 
@@ -791,3 +799,25 @@ def test_accesos_no_muestra_lo_tecleado_que_no_es_un_usuario_posible(admin) -> N
     assert "(usuario no válido)" in respuesta.text
     assert pegada not in respuesta.text and pegada.casefold() not in respuesta.text
     assert "Clave Pegada".casefold() not in respuesta.text.casefold()
+
+
+class _BaseSinCuentas:
+    """Una sesión en la que ninguna cuenta existe (`cuenta_por_id` usa `get`)."""
+
+    def get(self, _modelo: object, _id: object) -> None:
+        return None
+
+
+def test_la_cuenta_resultante_es_la_que_devuelve_la_accion() -> None:
+    cuenta = Usuario(login="ana", nombre="Ana", roles="arma")
+    assert ruta_cuentas._cuenta_resultante(_BaseSinCuentas(), cuenta, None) is cuenta
+
+
+def test_sin_cuenta_devuelta_ni_usuario_id_es_un_error_de_programacion() -> None:
+    with pytest.raises(RuntimeError, match="no indicó qué cuenta releer"):
+        ruta_cuentas._cuenta_resultante(_BaseSinCuentas(), None, None)
+
+
+def test_una_cuenta_que_no_existe_tras_la_accion_es_un_error_de_programacion() -> None:
+    with pytest.raises(RuntimeError, match="La cuenta 7 no existe"):
+        ruta_cuentas._cuenta_resultante(_BaseSinCuentas(), None, 7)

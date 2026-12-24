@@ -15,14 +15,15 @@ from datetime import date
 from sqlalchemy.orm import Session
 
 from aplicacion.control_comun import ControlInvalido
+from core import reloj
 from core.budget.valuaciones import valuaciones_registradas
 
 __all__ = ["exigir_que_no_sea_futura", "hoy_o_el_dado", "ultimo_corte"]
 
 
 def hoy_o_el_dado(hoy: date | None) -> date:
-    """`hoy` si se da (las pruebas lo fijan); si no, la fecha del reloj."""
-    return date.today() if hoy is None else hoy
+    """`hoy` si se da (las pruebas lo fijan); si no, el día de Caracas del reloj."""
+    return reloj.ahora().date() if hoy is None else hoy
 
 
 def ultimo_corte(sesion: Session, proyecto: str, hoy: date | None = None) -> date | None:

@@ -48,7 +48,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict, Unpack
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, OperationalError
@@ -153,6 +153,21 @@ _LETRAS_EN_LA_MESA = 80
 VER_EL_ENVIO = ("Ver el envío", "aprobar")
 ENTREGAR_LA_APROBADA = ("Entregar", "entregar")
 HACER_UNA_VERSION_NUEVA = ("Hacer una versión nueva", "hoja")
+
+
+class _CamposDelEvento(TypedDict):
+    """Los campos de un evento de aprobación que entran en su huella, salvo `anterior`."""
+
+    tipo: str
+    proyecto_id: int
+    version: str
+    huella_version: str
+    resultado: str | None
+    notas: str
+    usuario: str
+    fecha_hora: datetime
+    armo: bool
+    cierre_de: int | None
 
 
 class AprobacionInvalida(ValueError):  # noqa: N818
@@ -680,7 +695,7 @@ def _registrado(fila: FilaEventoAprobacion, cierre: FilaEventoAprobacion | None)
         estado="en_aprobacion" if cierre is None else _estado_del_evento(cierre),
         cerrado_por=None if cierre is None else cierre.usuario,
         cerrado_el=None if cierre is None else cierre.fecha_hora,
-        notas=cierre.notas if dictamen else "",
+        notas=cierre.notas if dictamen and cierre is not None else "",
         armo=cierre is not None and cierre.armo,
     )
 
@@ -824,7 +839,9 @@ def _huella_del_evento(evento: EventoAprobacion) -> str:
     )
 
 
-def _insertar(sesion: Session, *, anterior: str, **campos) -> FilaEventoAprobacion:
+def _insertar(
+    sesion: Session, *, anterior: str, **campos: Unpack[_CamposDelEvento]
+) -> FilaEventoAprobacion:
     fila = FilaEventoAprobacion(
         **campos, anterior=anterior, huella=_huella(anterior=anterior, **campos)
     )

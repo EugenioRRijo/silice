@@ -24,6 +24,7 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
+from typing import cast
 
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
@@ -39,7 +40,7 @@ from aplicacion.control import (
     parametros_actuales,
 )
 from aplicacion.hoja_partidas import pendientes_sin_calculo
-from aplicacion.listas_para_armar import describir
+from aplicacion.listas_para_armar import describir, moneda_de_la_carpeta
 from aplicacion.mercado import pendientes_de_mercado
 from aplicacion.obras import SIN_FICHA, fichas
 from aplicacion.plural import plural
@@ -49,6 +50,7 @@ from core import models
 from core.budget.moneda import moneda_del_proyecto
 from core.budget.valuaciones import linea_base_vigente, valuaciones_registradas
 from core.catalog import Catalogo
+from core.catalog.indices import TasaNoDisponible, tasa_aplicable
 from core.catalog.moneda import convertir
 from core.contracts.verificacion import Severidad
 
@@ -64,6 +66,7 @@ __all__ = [
     "GrupoPendientes",
     "ObraEnMesa",
     "Pendiente",
+    "ResumenDeLaMesa",
     "Siguiente",
     "TasaDelBcv",
     "cifras_de_la_mesa",
@@ -77,6 +80,8 @@ __all__ = [
     "plural",
     "precios_sin_referencia",
     "precios_viejos",
+    "resumen_de_la_mesa",
+    "tasa_del_bcv",
     "versiones_vigentes",
 ]
 
@@ -318,7 +323,7 @@ def _en_curso(sesion: Session, catalogo: Catalogo, nombre: str, hoy: date) -> _E
         resultado = calcular_el_control(sesion, nombre, catalogo, corte=corte)
     except ControlInvalido:
         # Sin valuaciones no hay nada que controlar todavía (p. ej. la línea base rige más tarde).
-        que_pasa = SIN_CALCULO if con_valuaciones else SIN_AVANCE
+        que_pasa: str | None = SIN_CALCULO if con_valuaciones else SIN_AVANCE
         return _Estado(EN_EJECUCION, REGISTRAR_EL_AVANCE, que_pasa)
     indicadores = resultado.indicadores
     spi = indicadores.spi
@@ -328,7 +333,7 @@ def _en_curso(sesion: Session, catalogo: Catalogo, nombre: str, hoy: date) -> _E
     atrasada = spi is not None and spi < parametros_actuales(sesion, nombre).spi_error
     por_partida = atrasos(sesion, resultado) if atrasada else []
     if por_partida:
-        que_pasa: str | None = por_partida[0].texto
+        que_pasa = por_partida[0].texto
     elif atrasada and spi is not None:
         dias = "" if retraso is None else f" {_dias_habiles(retraso)}"
         que_pasa = f"Atrasada{dias} (SPI {texto_de_cifra(_a(spi, _CENTESIMA))})"
@@ -362,7 +367,8 @@ def obras_de_la_mesa(sesion: Session, catalogo: Catalogo, hoy: date) -> list[Obr
     de_cada_obra = fichas(sesion)
     obras = []
     for fila in proyectos_del_caso(sesion):
-        proyecto = sesion.get(models.Proyecto, fila.id)
+        # `proyectos_del_caso` acaba de leer la obra en la misma sesión: la fila existe.
+        proyecto = cast(models.Proyecto, sesion.get(models.Proyecto, fila.id))
         base = linea_base_vigente(sesion, fila.nombre, date.max)
         version_id = fila.version_id if base is None else base.presupuesto_id
         version = None if version_id is None else sesion.get(models.Presupuesto, version_id)
@@ -493,6 +499,40 @@ def cifras_de_la_mesa(
     return CifrasMesa(valor_ganado, avance, tuple(conversiones), tuple(fuera))
 
 
+def tasa_del_bcv(sesion: Session) -> Callable[[date], TasaDelBcv | None]:
+    """La tasa del BCV que rige a cada fecha (`tasa_aplicable`: la más reciente, a lo sumo 7 días
+    antes, S1-R2), o `None` si no hay: la que `cifras_de_la_mesa` usa para convertir."""
+
+    def tasa(fecha: date) -> TasaDelBcv | None:
+        try:
+            aplicable = tasa_aplicable(sesion, fecha)
+        except TasaNoDisponible:
+            return None
+        return TasaDelBcv(aplicable.valor, aplicable.fecha)
+
+    return tasa
+
+
+@dataclass(frozen=True)
+class ResumenDeLaMesa:
+    """El resumen de la mesa de una carpeta (`GET /v1/obras/resumen`): la moneda de la suma, las
+    cifras de las obras en curso y las obras, cada una con su etapa."""
+
+    moneda: str | None
+    cifras: CifrasMesa
+    obras: list[ObraEnMesa]
+
+
+def resumen_de_la_mesa(sesion: Session, hoy: date) -> ResumenDeLaMesa:
+    """Las obras de la carpeta (`obras_de_la_mesa`) con sus cifras en la moneda de la carpeta
+    (`cifras_de_la_mesa`, con la tasa del BCV de cada corte). Salió de `api/rutas/obras.py`
+    (lote 8 de validación, 2026-12-09)."""
+    obras = obras_de_la_mesa(sesion, Catalogo(sesion), hoy)
+    de_la_carpeta = moneda_de_la_carpeta(sesion, hoy)
+    cifras = cifras_de_la_mesa(obras, de_la_carpeta, tasa_del_bcv(sesion))
+    return ResumenDeLaMesa(moneda_de_la_suma(obras, de_la_carpeta), cifras, obras)
+
+
 # --- pendientes -----------------------------------------------------------------------------------
 
 
@@ -502,7 +542,8 @@ def versiones_vigentes(
     """Cada obra con versión vigente, en orden alfabético, con esa versión."""
     for fila in proyectos_del_caso(sesion):
         if fila.version_id is not None:
-            yield fila, sesion.get(models.Presupuesto, fila.version_id)
+            # `proyectos_del_caso` acaba de leer esa versión en la misma sesión: la fila existe.
+            yield fila, cast(models.Presupuesto, sesion.get(models.Presupuesto, fila.version_id))
 
 
 def pendiente(fila: ProyectoDelCaso, texto: str, accion: Siguiente) -> Pendiente:

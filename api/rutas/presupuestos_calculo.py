@@ -25,7 +25,7 @@ from api.esquemas_ola2 import (
     DeclararRendimientoRespuesta,
     FilaPlan,
 )
-from api.presentacion import exacto
+from api.presentacion import DECIMALES_PRESENTACION, exacto
 from api.rutas.presupuestos_ayudas import (
     _QUIEN_EDITA,
     _elaborar_sin_guardar,
@@ -34,7 +34,6 @@ from api.rutas.presupuestos_ayudas import (
 )
 from aplicacion import elaboracion as aplicacion_elaboracion
 from core.contracts.apu import TipoRendimiento
-from core.verification.informe import DECIMALES_PRESENTACION
 from core.verification.texto import formatear_decimal
 from seguridad.sesiones import SesionActiva
 

@@ -257,7 +257,7 @@ def test_la_vista_previa_no_filtra_el_sql_de_un_error_de_base(cliente, monkeypat
             "SELECT secreto FROM tabla_interna", {"p": 1}, Exception("no such table")
         )
 
-    monkeypatch.setattr("api.rutas.listas.insumos_desconocidos", _falla)
+    monkeypatch.setattr("aplicacion.carga_de_listas.insumos_desconocidos", _falla)
 
     respuesta = cliente.post(
         "/listas-precios/vista-previa",

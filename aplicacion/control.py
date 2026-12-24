@@ -31,6 +31,7 @@ import json
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from typing import cast
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -319,7 +320,9 @@ def partidas_de_la_linea_base(
     fila = linea_base_vigente(sesion, proyecto, date.max if corte is None else corte)
     if fila is None:
         return None
-    return renglones_de_la_version(sesion, sesion.get(models.Presupuesto, fila.presupuesto_id))
+    # `presupuesto_id` es una llave foránea no nula (core/models/control.py:44) y la base la cumple.
+    version = cast(models.Presupuesto, sesion.get(models.Presupuesto, fila.presupuesto_id))
+    return renglones_de_la_version(sesion, version)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -451,7 +454,8 @@ def describir_linea_base(sesion: Session, proyecto: str) -> str | None:
     fila = linea_base_vigente(sesion, proyecto, date.max)
     if fila is None:
         return None
-    version = sesion.get(models.Presupuesto, fila.presupuesto_id)
+    # `presupuesto_id` es una llave foránea no nula (core/models/control.py:44) y la base la cumple.
+    version = cast(models.Presupuesto, sesion.get(models.Presupuesto, fila.presupuesto_id))
     calendario = fila.calendario
     return (
         f"versión {version.codigo}, perspectiva {fila.perspectiva}, vigente desde "

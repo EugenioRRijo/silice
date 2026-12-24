@@ -733,6 +733,10 @@ def test_construir_corre_el_hijo_y_exige_el_archivo(
     assert salida.read_bytes() == b"x"
 
 
+# El hijo que «pasa el plazo» es un proceso REAL que no termina solo (su pausa es el código del
+# hijo, no una espera de esta prueba): lo que se prueba es que `construir` lo mata al vencer
+# `plazo`. No se puede quitar sin perder eso; está declarado en
+# `tests/unit/test_guardia_sin_sleep.py`.
 @pytest.mark.parametrize(
     "codigo",
     ["import sys; sys.exit(3)", "pass", "import time; time.sleep(30)"],

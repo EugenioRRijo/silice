@@ -360,25 +360,56 @@ describe("Inicio › Resumen: el avance y las tablas accesibles", () => {
   });
 });
 
+// La cartera (`useCarga`) y los pendientes (`usePendientes`) son dos peticiones independientes: la tabla sale en
+// cuanto llegan los pendientes y las obras SIN problemas («Ninguno») entran cuando llega la cartera. Una espera
+// síncrona de esa fila falló una vez en la CI de main (corrida 48405585797) cuando los pendientes llegaron primero.
+// Cada orden de llegada se fuerza aquí con una compuerta, así la carrera ya no depende del reloj ni del equipo.
+type Primero = "la cartera" | "los pendientes";
+
 describe("Inicio › Resumen: «Problemas abiertos por obra»", () => {
-  test("agrupa los pendientes por obra con su palabra («bloquea» / «aviso»), muestra «Ninguno» donde no hay y enlaza a la bandeja", async () => {
-    pendientes = lista(CEMENTO, PRECIOS);
-    montar();
-    const b = await bloque("Problemas abiertos por obra");
-    const tabla = await within(b).findByRole("table", { name: "Problemas abiertos de cada obra, con su gravedad" });
+  test.each<Primero>(["la cartera", "los pendientes"])(
+    "agrupa los pendientes por obra con su palabra («bloquea» / «aviso»), muestra «Ninguno» donde no hay y enlaza a la bandeja, llegue primero %s",
+    async (primero) => {
+      pendientes = lista(CEMENTO, PRECIOS);
+      let soltar!: () => void;
+      const compuerta = new Promise<void>((resolver) => {
+        soltar = resolver;
+      });
+      const retenida = (respuesta: Respondedor): Respondedor => async (...args) => {
+        await compuerta;
+        return respuesta(...args)!;
+      };
+      if (primero === "la cartera") pendientes = retenida(pendientes);
+      else cartera = retenida(cartera);
 
-    const casa = within(tabla).getByRole("link", { name: "Casa Demo" }).closest("tr")!;
-    expect(casa).toHaveTextContent("1 bloquea");
+      montar();
+      const b = await bloque("Problemas abiertos por obra");
+      if (primero === "la cartera") {
+        await screen.findByText("Vista general · corte al 05/11/2026");
+        // el orden se forzó de verdad: la cartera ya llegó y los pendientes siguen retenidos, sin tabla
+        expect(within(b).queryByRole("table")).toBeNull();
+      } else {
+        await within(b).findByRole("table", { name: "Problemas abiertos de cada obra, con su gravedad" });
+        // el orden se forzó de verdad: los pendientes ya llegaron y la cartera sigue retenida, sin Galpón Sur
+        expect(within(b).queryByRole("link", { name: "Galpón Sur" })).toBeNull();
+      }
+      soltar();
 
-    const torre = within(tabla).getByRole("link", { name: "Torre B" }).closest("tr")!;
-    expect(torre).toHaveTextContent("1 aviso");
+      // «Galpón Sur» viene de la cartera: se espera, no se supone ya presente.
+      const galpon = (await within(b).findByRole("link", { name: "Galpón Sur" })).closest("tr")!;
+      expect(galpon).toHaveTextContent("Ninguno");
+      const tabla = within(b).getByRole("table", { name: "Problemas abiertos de cada obra, con su gravedad" });
 
-    const galpon = within(tabla).getByRole("link", { name: "Galpón Sur" }).closest("tr")!;
-    expect(galpon).toHaveTextContent("Ninguno");
+      const casa = within(tabla).getByRole("link", { name: "Casa Demo" }).closest("tr")!;
+      expect(casa).toHaveTextContent("1 bloquea");
 
-    expect(within(b).getByText(/Suman 1 bloquea · 1 aviso\./)).toBeInTheDocument();
-    expect(within(b).getByRole("link", { name: "Ir a la bandeja de pendientes (2)" })).toHaveAttribute("href", "/inicio/pendientes");
-  });
+      const torre = within(tabla).getByRole("link", { name: "Torre B" }).closest("tr")!;
+      expect(torre).toHaveTextContent("1 aviso");
+
+      expect(within(b).getByText(/Suman 1 bloquea · 1 aviso\./)).toBeInTheDocument();
+      expect(within(b).getByRole("link", { name: "Ir a la bandeja de pendientes (2)" })).toHaveAttribute("href", "/inicio/pendientes");
+    },
+  );
 
   test("sin pendientes dice que ninguna obra tiene problemas abiertos hoy y no ofrece ir a la bandeja", async () => {
     pendientes = lista();
@@ -572,6 +603,64 @@ describe("Inicio: rutas y «Empiece aquí»", () => {
     await waitFor(() => expect(pedidas(RUTA_CUENTAS)).toBe(1));
     await new Promise((r) => setTimeout(r, 30));
     expect(screen.queryByRole("region", { name: "Empiece aquí" })).toBeNull();
+  });
+
+  // RF-188, «un dato que no se pudo leer no lo abre»: una cartera vacía por carpetas que no se pudieron leer no es una cartera
+  // sin obras. La carpeta omitida puede tener obras; decir «cree la obra» sería inventar una primera vez.
+  test("una cartera sin obras con carpetas omitidas no abre «Empiece aquí» a quien arma ni a quien revisa", async () => {
+    cartera = () => json({ ...SIN_OBRAS, carpetas_omitidas: 2 });
+    for (const rol of ["ana", "rita"] as const) {
+      const montada = montar({ sesion: sesionDe(rol) });
+      const seccion = await bloque("La cartera de obras");
+      // La cartera ya se leyó: el aviso de las carpetas omitidas está a la vista y el bloque no.
+      expect(await within(seccion).findByText("No se pudieron leer 2 carpetas; sus obras no aparecen en la cartera.")).toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Empiece aquí" }), rol).toBeNull();
+      montada.unmount();
+    }
+  });
+
+  test("si la cartera no se pudo leer (500) no se abre «Empiece aquí»", async () => {
+    cartera = () => json({ detalle: "La base de la carpeta no responde. Intente de nuevo." }, 500);
+    montar();
+    const seccion = await bloque("La cartera de obras");
+    expect(await within(seccion).findByRole("alert")).toHaveTextContent("La base de la carpeta no responde. Intente de nuevo.");
+    expect(screen.queryByRole("region", { name: "Empiece aquí" })).toBeNull();
+  });
+
+  // RF-188, «a quien arma o solo revisa mientras no vea ninguna obra»: el caso de quien solo revisa, dentro de la pantalla.
+  test("quien solo revisa, sin obras, ve sus dos pasos (auditar y dar el dictamen) y ninguno de quien arma", async () => {
+    cartera = () => json(SIN_OBRAS);
+    montar({ sesion: sesionDe("rita") });
+    const seccion = await bloque("Empiece aquí");
+    const pasos = within(seccion).getAllByRole("listitem");
+    expect(pasos).toHaveLength(2);
+    expect(pasos[0]).toHaveTextContent("Audite un libro");
+    expect(within(pasos[0]!).getByRole("link", { name: "Ir a Auditar un presupuesto" })).toBeInTheDocument();
+    expect(pasos[1]).toHaveTextContent("Dé su dictamen");
+    expect(seccion).not.toHaveTextContent("Cree la obra");
+    expect(seccion).not.toHaveTextContent("Arme el presupuesto");
+  });
+
+  test("quien solo revisa y ya ve una obra no ve «Empiece aquí»", async () => {
+    montar({ sesion: sesionDe("rita") });
+    await bloque("La cartera de obras");
+    expect(await screen.findByRole("heading", { level: 1, name: "3 obras por 334.570,50 Bs y 95.066,60 USD" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Empiece aquí" })).toBeNull();
+  });
+
+  // RF-188, «sin guardar nada en el navegador»: el bloque se deriva de los datos cada vez; no deja marca de «ya lo vio».
+  test("abrir «Empiece aquí» no escribe nada en el almacenamiento del navegador ni en las cookies", async () => {
+    cartera = () => json(SIN_OBRAS);
+    localStorage.clear();
+    sessionStorage.clear();
+    const escrituras = vi.spyOn(Storage.prototype, "setItem");
+    montar();
+    await bloque("Empiece aquí");
+    expect(escrituras).not.toHaveBeenCalled();
+    expect(localStorage).toHaveLength(0);
+    expect(sessionStorage).toHaveLength(0);
+    expect(document.cookie).toBe("");
+    escrituras.mockRestore();
   });
 });
 

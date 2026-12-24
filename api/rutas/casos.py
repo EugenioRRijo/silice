@@ -347,7 +347,7 @@ def estrenar_demostracion(
     return _describir(ruta)
 
 
-_ERRORES_DE_CREACION = {
+_ERRORES_DE_CREACION: dict[int | str, dict[str, object]] = {
     403: {"model": Detalle, "description": "Sin el permiso, o sin CSRF u origen propio."},
     409: {"model": Detalle, "description": "Ya existe, tope, otra creación en curso o clave."},
     422: {"model": Detalle, "description": "Nombre con rutas, reservado o datos sin la forma."},

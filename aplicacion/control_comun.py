@@ -13,6 +13,7 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from typing import overload
 
 from sqlalchemy.orm import Session
 
@@ -110,7 +111,23 @@ def _exigir_texto(texto: str, mensaje: str) -> None:
         raise ControlInvalido(mensaje)
 
 
-def _escribir(sesion: Session, accion, antes_de_confirmar: Callable[[], object] | None = None):
+@overload
+def _escribir[T](
+    sesion: Session, accion: Callable[[], T], antes_de_confirmar: None = None
+) -> T: ...
+
+
+@overload
+def _escribir[T, R](
+    sesion: Session, accion: Callable[[], T], antes_de_confirmar: Callable[[], R]
+) -> R: ...
+
+
+def _escribir(
+    sesion: Session,
+    accion: Callable[[], object],
+    antes_de_confirmar: Callable[[], object] | None = None,
+) -> object:
     """Corre `accion`, confirma si sale bien y deshace si no; un error de los datos sale como
     `ControlInvalido` (422) y cualquier otro se relanza tras deshacer. Un fallo de la base
     (`SQLAlchemyError`) no es culpa de lo enviado ni puede mostrar el texto del motor (regla C1):

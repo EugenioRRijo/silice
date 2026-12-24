@@ -22,7 +22,7 @@ from api.esquemas import (
     PendienteRespuesta,
 )
 from api.esquemas_ola2 import EscenariosBaseRespuesta
-from api.presentacion import cifra_presentada, exacto
+from api.presentacion import DECIMALES_PRESENTACION, cifra_presentada, exacto
 from api.rutas.presupuestos_ayudas import (
     _CAMPOS_PARAMETROS,
     _buscar_modelo,
@@ -31,14 +31,8 @@ from api.rutas.presupuestos_ayudas import (
     _generar_escenarios,
 )
 from aplicacion import elaboracion as aplicacion_elaboracion
+from aplicacion import presupuestos_del_caso
 from aplicacion.escenarios_csv import csv_de_escenarios
-from core.budget import (
-    cargar_elaboracion,
-    comparar_escenarios,
-    comparar_por_partida,
-)
-from core.catalog import Catalogo
-from core.verification.informe import DECIMALES_PRESENTACION
 from core.verification.texto import formatear_decimal
 
 router = APIRouter(tags=["presupuestos"])
@@ -68,7 +62,9 @@ def escenarios_de_presupuesto(
         sesion, codigo, proyecto, peticion
     )
     base = elaboracion.presupuesto
-    comparativos = [comparar_por_partida(base, escenario) for escenario in escenarios]
+    comparativos = [
+        presupuestos_del_caso.comparar_con_la_base(base, escenario) for escenario in escenarios
+    ]
 
     respuestas: list[EscenarioRespuesta] = []
     for escenario, comparativo, sin in zip(escenarios, comparativos, sin_efecto, strict=True):
@@ -107,7 +103,7 @@ def base_de_escenarios(
     exactos, para precargar el formulario, y los ítems pendientes que ningún escenario recalcula
     (INV-083)."""
     modelo = _buscar_modelo(sesion, codigo, proyecto)
-    elaboracion = cargar_elaboracion(sesion, modelo.proyecto.nombre, codigo, Catalogo(sesion))
+    elaboracion = presupuestos_del_caso.presupuesto_guardado(sesion, modelo.proyecto.nombre, codigo)
     base = elaboracion.presupuesto
     return EscenariosBaseRespuesta(
         codigo=base.codigo,
@@ -135,7 +131,7 @@ def escenarios_en_csv(
     _modelo, elaboracion, escenarios, _sin_efecto = _generar_escenarios(
         sesion, codigo, proyecto, peticion
     )
-    tabla = comparar_escenarios(elaboracion.presupuesto, escenarios)
+    tabla = presupuestos_del_caso.tabla_de_escenarios(elaboracion.presupuesto, escenarios)
     # El nombre de un escenario y el codigo del base son texto de la persona: el CSV los neutraliza
     # contra formulas (`aplicacion.formulas`).
     nombre = aplicacion_elaboracion.nombre_de_archivo("escenarios", codigo, "csv")

@@ -46,7 +46,6 @@ from aplicacion import aprobaciones
 from aplicacion import entrega as logica
 from aplicacion.equipo import operacion_sensible_permitida
 from aplicacion.proyectos import proyecto_por_nombre
-from core.budget import canonico
 from operacion.instalacion import sesion_de_instalacion
 from operacion.version import version as version_de_silice
 from paquete.formato import PaqueteRechazado
@@ -117,7 +116,8 @@ class EntregaPeticion(BaseModel):
     destinatario: str | None = Field(default=None, max_length=200)
     contrasena_clave: str | None = Field(default=None, max_length=1024)
 
-    def __repr_args__(self):  # la contraseña nunca sale en un repr, un log o un traceback
+    # la contraseña nunca sale en un repr, un log o un traceback
+    def __repr_args__(self) -> list[tuple[str | None, object]]:
         return [(k, v) for k, v in super().__repr_args__() if k != "contrasena_clave"]
 
 
@@ -164,7 +164,7 @@ def resumen(sesion: SesionDep, proyecto: str, version: str) -> ResumenRespuesta:
         proyecto=proyecto,
         version=datos.codigo,
         moneda=elegida.moneda,
-        total=canonico.texto_decimal(datos.total) or "0",
+        total=datos.total_canonico,
         total_texto=exacto_sin_ceros(Decimal(monto(datos.total))),
         hallazgos_total=sum(datos.hallazgos_por_severidad.values()),
         hallazgos_por_severidad=dict(sorted(datos.hallazgos_por_severidad.items())),

@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
@@ -55,6 +55,9 @@ from api.sin_cache import RutaSinCache
 from api.sin_eco import RutaSinEco, sin_eco
 from aplicacion import hoja, hoja_edicion, hoja_plano, hoja_vista
 from aplicacion.hoja_borradores import BorradorInexistente, RevDesactualizado
+
+if TYPE_CHECKING:
+    from adapters.espacio.planos import ResultadoImportacion
 
 FORMA_PLANO = "Suba un archivo de plano (DXF o IFC) y envíe el rev del borrador."
 FORMA_UNIDAD = (
@@ -157,8 +160,10 @@ def _traducir() -> Iterator[None]:
         raise HTTPException(status_code=503, detail=MENSAJE_BASE) from None
 
 
-def _importacion(resultado) -> ImportacionRespuesta:
-    return ImportacionRespuesta(**hoja_plano.vista_de_importacion(resultado))
+def _importacion(resultado: ResultadoImportacion) -> ImportacionRespuesta:
+    # `model_validate` valida el diccionario igual que `ImportacionRespuesta(**...)`, sin pedirle a
+    # mypy el tipo de cada clave (la vista es un `dict[str, object]`).
+    return ImportacionRespuesta.model_validate(hoja_plano.vista_de_importacion(resultado))
 
 
 @router.post("/borradores/{id}/plano", response_model=ImportacionRespuesta)
@@ -244,10 +249,12 @@ def fusionar_plano(
         editado = fusion.vivo
         mas_nueva = _mas_nueva(editado, hoja.codigo_vigente(sesion, editado.proyecto))
         resumen = hoja_vista.resumen(editado, mas_nueva)
-    return FusionRespuesta(
-        rev=resumen.rev,
-        resumen=resumen_a_respuesta(resumen),
-        **hoja_plano.vista_de_fusion(fusion),
+    return FusionRespuesta.model_validate(
+        {
+            "rev": resumen.rev,
+            "resumen": resumen_a_respuesta(resumen),
+            **hoja_plano.vista_de_fusion(fusion),
+        }
     )
 
 

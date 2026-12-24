@@ -36,33 +36,18 @@ from api.esquemas_ola2 import (
     CalculoPeticion,
     PendienteConPropuestasRespuesta,
 )
-from api.presentacion import exacto
+from api.presentacion import DECIMALES_PRESENTACION, exacto
 from api.rutas.rendimientos import propuesta_respuesta
 from api.sesion_web import exigir_clave_o_sesion
-from aplicacion import actualizacion as aplicacion_actualizacion
 from aplicacion import elaboracion as aplicacion_elaboracion
+from aplicacion import presupuestos_del_caso
 from aplicacion.cifras import texto_de_cifra
 from aplicacion.componer_parametros import NOMBRES as NOMBRES_DE_PARAMETROS
 from aplicacion.formulas import neutralizar_formula
 from aplicacion.listas_para_armar import SinListaParaArmar, lista_para_el_proyecto
 from aplicacion.proyectos import proyecto_por_nombre, resolver_proyecto
-from core.budget import (
-    Comparativo,
-    DetectorAtipicos,
-    Escenario,
-    GeneradorPlan,
-    PeriodoPlan,
-    ResultadoElaboracion,
-    cargar_elaboracion,
-    generar_escenario,
-    hallazgos_externos,
-    plan_secuencial,
-)
-from core.budget.instantanea import composiciones_de_presupuesto
-from core.catalog import Catalogo, CatalogoIncompleto
 from core.contracts import Dominio, ItemComputo, OrigenTipo, ParametrosCosto
 from core.contracts.presupuesto import Presupuesto
-from core.verification.informe import DECIMALES_PRESENTACION, InformeAuditoria
 from core.verification.texto import formatear_decimal
 from ml.normalization import propuestas_para
 from seguridad.permisos import Accion
@@ -70,6 +55,13 @@ from seguridad.sesiones import SesionActiva
 
 if TYPE_CHECKING:
     from core import models
+    from core.budget import (
+        Comparativo,
+        Escenario,
+        PeriodoPlan,
+        ResultadoElaboracion,
+    )
+    from core.verification.informe import InformeAuditoria
 
 #: Una sola dependencia de edicion, compartida por las rutas que ademas necesitan a la persona
 #: (FastAPI la ejecuta una vez por peticion): su `usuario` firma lo que se guarda (RF-82).
@@ -150,19 +142,22 @@ def _elaborar_sin_guardar(
     plan = aplicacion_elaboracion.plan_de(
         None if peticion.plan is None else [fila.model_dump() for fila in peticion.plan]
     )
-    catalogo = Catalogo(sesion)
     lista = _lista_de_la_obra(sesion, peticion, quien)
     moneda = peticion.moneda if lista is None else lista.moneda
+    # Si falta otra cosa (un precio, una unidad, la lista vigente), sube el `CatalogoIncompleto`:
+    # el 409 de siempre.
     try:
-        resultado = aplicacion_elaboracion.elaborar_desde_catalogo(
-            catalogo, items, peticion.codigo, peticion.fecha, moneda, plan, lista
+        return presupuestos_del_caso.elaborar_sin_guardar(
+            sesion,
+            items,
+            codigo=peticion.codigo,
+            fecha=peticion.fecha,
+            moneda=moneda,
+            plan=plan,
+            lista=lista,
         )
-    except CatalogoIncompleto:
-        por_declarar = aplicacion_elaboracion.rendimientos_por_declarar(
-            sesion, items, peticion.fecha
-        )
-        if not por_declarar:
-            raise  # falta otra cosa (un precio, una unidad, la lista vigente): el 409 de siempre
+    except presupuestos_del_caso.RendimientosPorDeclarar as faltan:
+        por_declarar = faltan.por_declarar
         sin_estimado = ", ".join(entrada.codigo_partida for entrada in por_declarar)
         return JSONResponse(
             status_code=status.HTTP_409_CONFLICT,
@@ -182,8 +177,6 @@ def _elaborar_sin_guardar(
                 ],
             ).model_dump(mode="json"),
         )
-    descripciones = {partida.codigo: partida.descripcion for partida in catalogo.partidas()}
-    return resultado, descripciones
 
 
 def _partidas_respuesta(presupuesto: Presupuesto) -> list[PartidaPresupuestadaRespuesta]:
@@ -217,11 +210,12 @@ def _generar_escenarios(
     list[aplicacion_elaboracion.PreciosSinEfecto],
 ]:
     """El base y un `Escenario` por cada supuesto de la petición (UC-08), sin guardar nada, con
-    los precios de ensayo de cada uno que no cambiaron nada (`precios_sin_efecto`)."""
-    # INV-083: el base se lee con `cargar_elaboracion`, no con `cargar_presupuesto`, porque el
-    # contrato `Presupuesto` no lleva los pendientes y `generar_escenario` solo recalcula los
-    # renglones valorados (lo mismo hace la página de escenarios). El informe propio de cada
-    # escenario no los declara: ruling C4-3 (limitaciones), sin cambio de `core/` en C4.
+    los precios de ensayo de cada uno que no cambiaron nada (`precios_sin_efecto`).
+
+    El base, sus composiciones y sus hallazgos externos los lee
+    `aplicacion.presupuestos_del_caso.base_de_escenarios` (INV-083, SF3, SF-E1). El informe propio
+    de cada escenario no declara los pendientes del base: ruling C4-3 (limitaciones), sin cambio
+    de `core/` en C4. Los parámetros de cada escenario se leen junto a su escenario, como antes."""
     if len(peticion.escenarios) > MAX_ESCENARIOS:
         raise ValueError(f"se admiten como maximo {MAX_ESCENARIOS} escenarios por peticion")
     for datos in peticion.escenarios:
@@ -231,13 +225,7 @@ def _generar_escenarios(
                 "de ensayo"
             )
     modelo = _buscar_modelo(sesion, codigo, proyecto)
-    catalogo = Catalogo(sesion)
-    elaboracion = cargar_elaboracion(sesion, modelo.proyecto.nombre, codigo, catalogo)
-    base = elaboracion.presupuesto
-    # SF3: las composiciones son las de la instantanea de la version (la hoja las edita ahi); los
-    # hallazgos de reglas externas (R8 a R10) se vuelven a declarar en cada escenario (SF-E1).
-    composiciones = composiciones_de_presupuesto(sesion, modelo.proyecto.nombre, codigo, catalogo)
-    externos = hallazgos_externos(elaboracion.informe)
+    base = presupuestos_del_caso.base_de_escenarios(sesion, modelo.proyecto.nombre, codigo)
     precios = [
         {
             descripcion: decimal_desde_texto(texto, f"precio de {descripcion}")
@@ -246,26 +234,16 @@ def _generar_escenarios(
         for datos in peticion.escenarios
     ]
     escenarios = [
-        generar_escenario(
-            datos.nombre,
-            base,
-            composiciones,
-            _parametros_escenario(modelo, datos),
-            precios=de_este,
-            externos=externos,
+        presupuestos_del_caso.escenario_sobre_la_base(
+            base, datos.nombre, _parametros_escenario(modelo, datos), de_este
         )
         for datos, de_este in zip(peticion.escenarios, precios, strict=True)
     ]
     sin_efecto = [
-        aplicacion_elaboracion.precios_sin_efecto(composiciones, de_este) for de_este in precios
+        aplicacion_elaboracion.precios_sin_efecto(base.composiciones, de_este)
+        for de_este in precios
     ]
-    return modelo, elaboracion, escenarios, sin_efecto
-
-
-def _detector_de_atipicos() -> DetectorAtipicos | None:
-    """`aplicacion.actualizacion.detector_de_atipicos`: una sola definicion del detector (UC-07,
-    paso 5) para la pagina de Streamlit y la API."""
-    return aplicacion_actualizacion.detector_de_atipicos()
+    return modelo, base.elaboracion, escenarios, sin_efecto
 
 
 def _proyecto(sesion: Session, nombre: str) -> models.Proyecto:
@@ -335,14 +313,13 @@ def _campos_pendiente(item: ItemComputo) -> dict[str, str]:
     }
 
 
-def _plan(
-    periodos: Sequence[PeriodoPlanPeticion] | None,
-) -> list[PeriodoPlan] | GeneradorPlan:
-    """UC-01, paso 6 (INV-087): el plan de trabajo del proyectista, o `plan_secuencial` si no lo
-    envía (el valor por defecto, que deja la línea base como estaba). Las fracciones se construyen
-    desde su texto exacto; que cada partida sume 1 lo juzga `elaborar` (`PlanInvalido`, 422)."""
+def _plan(periodos: Sequence[PeriodoPlanPeticion] | None) -> list[PeriodoPlan] | None:
+    """UC-01, paso 6 (INV-087): el plan de trabajo del proyectista, o `None` si no lo envía (y
+    `elaborar_y_guardar` usa `plan_secuencial`, el valor por defecto, que deja la línea base como
+    estaba). Las fracciones se construyen desde su texto exacto; que cada partida sume 1 lo juzga
+    `elaborar` (`PlanInvalido`, 422)."""
     if periodos is None:
-        return plan_secuencial
+        return None
     return [
         (
             periodo.periodo,
@@ -438,5 +415,5 @@ def _cargar(
     CUMPLE un presupuesto emitido NO CUMPLE (INV-080).
     """
     modelo = _buscar_modelo(sesion, codigo, proyecto)
-    elaboracion = cargar_elaboracion(sesion, modelo.proyecto.nombre, codigo, Catalogo(sesion))
+    elaboracion = presupuestos_del_caso.presupuesto_guardado(sesion, modelo.proyecto.nombre, codigo)
     return elaboracion.presupuesto, elaboracion.informe

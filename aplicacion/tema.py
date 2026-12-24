@@ -240,7 +240,7 @@ def _color(valor: object) -> str | None:
     return valor if isinstance(valor, str) and _COLOR.fullmatch(valor) else None
 
 
-def _colores(carpeta: Path) -> dict:
+def _colores(carpeta: Path) -> dict[str, object]:
     archivo = carpeta / ARCHIVO_JSON
     try:
         if archivo.stat().st_size > TOPE_JSON:

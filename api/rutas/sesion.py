@@ -64,7 +64,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, Literal, NamedTuple
+from typing import Annotated, Literal, NamedTuple, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
@@ -75,8 +75,8 @@ from sqlalchemy.orm import Session
 from api import caso_web
 from api.dependencias import (
     SesionInstalacionDep,
-    obtener_motor,
     ruta_de_url,
+    sesion_de_la_carpeta,
     url_de_ruta,
     url_del_proceso,
 )
@@ -98,6 +98,7 @@ from api.sin_eco import RutaSinEco, sin_eco
 from aplicacion.eleccion import (
     MENSAJE_MODULO,
     MODULOS,
+    Eleccion,
     ModuloDesconocido,
     eleccion_de,
     recordar_caso,
@@ -106,7 +107,6 @@ from aplicacion.eleccion import (
 )
 from aplicacion.entorno import modo_entrega_activo
 from aplicacion.proyectos import resolver_proyecto
-from core.catalog import abrir_sesion
 from operacion.base_datos import ErrorDeBase, RutaDeCasoRechazada, listar_casos, resolver_caso
 from operacion.instalacion import sesion_de_instalacion
 from seguridad import cuentas, eventos, limites, sesiones
@@ -214,8 +214,7 @@ def _carpeta_en_la_lista(caso: str) -> Path | None:
 def _buscar_obra(carpeta: Path | None, proyecto: str) -> bool:
     """La obra está en `carpeta` (`None` = la del proceso). Levanta lo que impida abrirla."""
     url = url_del_proceso() if carpeta is None else url_de_ruta(carpeta)
-    motor = obtener_motor(url)
-    with abrir_sesion(motor) as sesion:
+    with sesion_de_la_carpeta(url) as sesion:  # prepara la carpeta (503 si no se puede)
         return resolver_proyecto(sesion, proyecto) is not None
 
 
@@ -284,7 +283,7 @@ class _Carpeta(NamedTuple):
 def _carpeta_recordada(
     sesion: Session,
     activa: SesionActiva,
-    recordada,
+    recordada: Eleccion,
     elegida: Path | None,
     *,
     puede_elegir: bool,
@@ -348,7 +347,9 @@ def _restaurar(activa: SesionActiva) -> tuple[EleccionRespuesta | None, Preferen
         caso_web.olvidar(huella)
     elif carpeta.fijar and carpeta.efectiva is not None:
         caso_web.fijar(huella, carpeta.efectiva)
-    modulo = recordada.modulo if recordada.modulo in MODULOS else None
+    # `cast` seguro: `MODULOS` (aplicacion.eleccion) son justo los tres literales de `Modulo`, y
+    # mypy no estrecha un `str` por pertenencia a una tupla.
+    modulo = cast(Modulo, recordada.modulo) if recordada.modulo in MODULOS else None
     return (
         EleccionRespuesta(caso=carpeta.caso, proyecto=proyecto, aviso=carpeta.aviso),
         PreferenciasRespuesta(modulo=modulo, sidebar_fijado=recordada.sidebar_fijado),
@@ -556,7 +557,7 @@ def _sesion_completa(request: Request) -> SesionActiva:
     return activa
 
 
-_RESPUESTAS_DE_LO_RECORDADO: dict[int | str, dict] = {
+_RESPUESTAS_DE_LO_RECORDADO: dict[int | str, dict[str, object]] = {
     401: {"model": Detalle, "description": "Sin sesión vigente (la clave de API no sirve)."},
     403: {"model": Detalle, "description": "Contraseña temporal, o sin CSRF u origen propio."},
     422: {"model": Detalle, "description": "Cuerpo inválido (no repite lo enviado)."},

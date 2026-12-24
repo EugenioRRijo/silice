@@ -607,7 +607,7 @@ def filas_del_informe(informe: Sequence[ItemInforme]) -> list[dict[str, str]]:
     ]
 
 
-def vista_de_importacion(resultado: ResultadoImportacion) -> dict:
+def vista_de_importacion(resultado: ResultadoImportacion) -> dict[str, object]:
     """Lo que pinta `_pintar_importacion` (P:1442-1461): estado, mensaje, unidad pedida, los
     conteos, el informe, lo pendiente y el aviso. Todo como texto o entero."""
     alturas = hoja.alturas_pendientes(resultado)
@@ -657,7 +657,7 @@ def _mensaje_sin_filas(fusion: Fusion) -> str:
     )
 
 
-def _por_tipo(por_tipo: Sequence[tuple[str, int]]) -> list[dict]:
+def _por_tipo(por_tipo: Sequence[tuple[str, int]]) -> list[dict[str, str | int]]:
     """Los conteos de la fusión (`resumen_de_la_fusion`) con las claves de la API."""
     return [{"rotulo": r, "cantidad": n} for r, n in por_tipo]
 
@@ -703,7 +703,7 @@ def _mensaje_de_exito(fusion: Fusion) -> str:
     )
 
 
-def vista_de_fusion(fusion: Fusion) -> dict:
+def vista_de_fusion(fusion: Fusion) -> dict[str, object]:
     """El informe de la ultima fusion (P:1480-1485) y el mensaje de exito (P:1367-1373) o, si no
     entró ninguna fila, el que lo dice (`_mensaje_sin_filas`)."""
     return {

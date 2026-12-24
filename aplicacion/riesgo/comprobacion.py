@@ -33,6 +33,7 @@ from decimal import Decimal
 
 from aplicacion.riesgo.proyeccion import (
     MINIMO_DE_MESES,
+    ArgumentosDeMezcla,
     ParametrosProyeccion,
     meses_completos,
     proyectar,
@@ -118,7 +119,7 @@ def comprobar_hacia_atras(
             f"falta al menos {minimo + 1 + p.meses} ({minimo} meses completos y su mes base antes "
             f"de un corte, y {p.meses} meses del plazo después)"
         )
-    kw = {
+    kw: ArgumentosDeMezcla = {
         "recetas": recetas,
         "costo_planta_por_t": costo_planta_por_t,
         "precio_de_componente": precio_de_componente,

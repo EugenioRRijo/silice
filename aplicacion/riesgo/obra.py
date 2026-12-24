@@ -33,11 +33,11 @@ aparte, en su propia petición; `insumos_de_la_obra` lo devuelve como precarga
 from __future__ import annotations
 
 import json
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, TypedDict, Unpack, cast
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -53,9 +53,11 @@ from aplicacion.riesgo.comprobacion import Comprobacion, comprobar_hacia_atras
 from aplicacion.riesgo.mapa_guardado import MapaPrecargado
 from aplicacion.riesgo.proyeccion import (
     SERIE_TASA,
+    ArgumentosDeMezcla,
     ParametrosProyeccion,
     Proyeccion,
     historia_para_proyectar,
+    lineas_del_apu,
     nombre_de_variante,
     proyectar,
     series_del_mapa,
@@ -109,7 +111,21 @@ class MezclasPropias:
     componente_original: dict[str, str] = field(default_factory=dict)
 
 
+class ParametrosDeLaObra(TypedDict, total=False):
+    """Los parámetros de D-V-3 que la API pasa por nombre a `proyectar_obra` y `comprobar_obra`
+    (los de `ParametrosProyeccion` salvo el inicio y los percentiles)."""
+
+    meses: int
+    trayectorias: int
+    semilla: int
+    ventana_meses: int
+
+
 # --- La mezcla propia del cálculo publicado -------------------------------------------------------
+
+
+def _fraccion(q: Decimal, total: Decimal) -> Callable[[], Decimal]:
+    return lambda: q / total
 
 
 def _receta_del_periodo(recetas: list[dict[str, Any]], producto: str, calculo: int) -> Receta:
@@ -134,7 +150,7 @@ def _receta_del_periodo(recetas: list[dict[str, Any]], producto: str, calculo: i
             "unidades o tipos distintos: no se pueden ponderar."
         )
     componentes = tuple(
-        Componente(codigo, exacto(lambda q=q: q / total), unidad, tipo)
+        Componente(codigo, exacto(_fraccion(q, total)), unidad, tipo)
         for (codigo, unidad, tipo), q in cantidades.items()
     )
     ids = ", ".join(str(r["id"]) for r in usos)
@@ -161,7 +177,9 @@ def _precio_en_el_calculo(datos: Mapping[str, Any], c: Componente, calculo: int)
     return Decimal(precio)
 
 
-def _en_la_moneda(caso: Session, calculo: CalculoGuardado, moneda: str):
+def _en_la_moneda(
+    caso: Session, calculo: CalculoGuardado, moneda: str
+) -> Callable[[Decimal], Decimal]:
     if calculo.moneda == moneda:
         return lambda valor: valor
 
@@ -274,7 +292,8 @@ class _Version:
 
 def _version(sesion: Session, proyecto: str, codigo: str) -> _Version:
     version_id = version_de(sesion, proyecto, codigo)  # `LookupError` si no existe
-    modelo = sesion.get(models.Presupuesto, version_id)
+    # `version_de` acaba de leer ese id en la misma sesión: la fila existe.
+    modelo = cast(models.Presupuesto, sesion.get(models.Presupuesto, version_id))
     nombre = modelo.proyecto.nombre
     catalogo = Catalogo(sesion)
     return _Version(
@@ -294,11 +313,7 @@ def _version(sesion: Session, proyecto: str, codigo: str) -> _Version:
 
 def _descripciones(composiciones: Mapping[str, ComposicionAPU]) -> list[str]:
     return sorted(
-        {
-            linea.descripcion
-            for apu in composiciones.values()
-            for linea in (*apu.materiales, *apu.equipos, *apu.mano_obra)
-        }
+        {linea.descripcion for apu in composiciones.values() for linea in lineas_del_apu(apu)}
     )
 
 
@@ -388,7 +403,8 @@ def guardar_mapa_de_la_obra(
     ese caso, como en cualquier fallo, deshace: no deja abierta la transacción ni el bloqueo."""
     try:
         version_id = version_de(sesion_caso, proyecto, codigo)
-        moneda = sesion_caso.get(models.Presupuesto, version_id).moneda
+        # `version_de` acaba de leer ese id en la misma sesión: la fila existe.
+        moneda = cast(models.Presupuesto, sesion_caso.get(models.Presupuesto, version_id)).moneda
     except BaseException:
         sesion_caso.rollback()
         raise
@@ -427,7 +443,7 @@ class ComprobacionDeLaObra:
     mezclas: dict[str, int]
 
 
-def _argumentos(mezclas: MezclasPropias) -> dict[str, Any]:
+def _argumentos(mezclas: MezclasPropias) -> ArgumentosDeMezcla:
     return {
         "recetas": mezclas.recetas,
         "costo_planta_por_t": mezclas.costo_planta_por_t,
@@ -443,7 +459,7 @@ def proyectar_obra(
     mapa: Mapping[str, str],
     *,
     inicio: date | None = None,
-    **parametros: int,
+    **parametros: Unpack[ParametrosDeLaObra],
 ) -> ProyeccionDeLaObra:
     """La proyección de la versión con los parámetros de D-V-3 (`parametros`: meses,
     trayectorias, semilla, ventana_meses) y el mapa declarado. El inicio, el declarado o el de la
@@ -484,7 +500,7 @@ def comprobar_obra(
     mapa: Mapping[str, str],
     *,
     hoy: date,
-    **parametros: int,
+    **parametros: Unpack[ParametrosDeLaObra],
 ) -> ComprobacionDeLaObra:
     """La comprobación hacia atrás de la versión sobre toda la historia guardada hasta el último
     día del mes anterior a `hoy` (los cortes ponen su propio inicio; `hoy` no interviene en

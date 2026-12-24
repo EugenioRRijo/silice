@@ -28,6 +28,7 @@ from sqlalchemy.exc import OperationalError
 
 from api import caso_web, dependencias
 from api.rutas import obras
+from aplicacion import mesa
 from aplicacion.listas_para_armar import declarar_moneda_de_la_carpeta
 from core.catalog import abrir_sesion, crear_motor
 from operacion.base_datos import preparar_base
@@ -246,7 +247,7 @@ def test_un_fallo_de_la_base_en_el_resumen_es_503_sin_sql(monkeypatch: pytest.Mo
     def falla(*_args, **_kwargs):
         raise OperationalError("SELECT * FROM proyecto", {}, Exception("base bloqueada"))
 
-    monkeypatch.setattr(obras, "obras_de_la_mesa", falla)
+    monkeypatch.setattr(mesa, "obras_de_la_mesa", falla)
     respuesta = _entrar("ana").get(RESUMEN)
     assert respuesta.status_code == 503
     assert respuesta.json() == {"detalle": MENSAJE_BASE}

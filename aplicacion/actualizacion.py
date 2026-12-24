@@ -15,12 +15,12 @@ se cierra sin guardar la version ni las altas.
 from __future__ import annotations
 
 import importlib.util
-from collections.abc import Collection, Mapping
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, TypedDict
 
 from sqlalchemy import select
 
@@ -42,6 +42,19 @@ if TYPE_CHECKING:
     from core.budget import ResultadoElaboracion
 
 CERO = Decimal(0)
+
+
+class ParametrosRevaloracion(TypedDict):
+    """Lo que `revalorar` lee de la forma: la obra y el presupuesto base, la versión nueva y la
+    lista que se crea (nombre, moneda y vigencia)."""
+
+    proyecto: str
+    codigo: str
+    codigo_nuevo: str
+    nombre: str
+    moneda: str
+    vigencia: date
+
 
 #: Columnas del comparativo que se presentan con los dos decimales del sistema.
 COLUMNAS_NUMERICAS = (
@@ -95,24 +108,38 @@ def resumen_de(comparativo: Comparativo, moneda: str) -> str:
     return f"{anterior} -> {nuevo} {moneda}  ({variacion} {moneda}, {porcentaje} %)"
 
 
+def hay_extra_ml() -> bool:
+    """El extra `ml` esta instalado: hay `scikit-learn` y `ml.anomaly` se importa.
+
+    El extra se reconoce por `scikit-learn` (`importlib.util.find_spec`), no por `ml.anomaly`, que
+    se importa solo con `numpy`: el bosque importa `sklearn` al evaluar, y sin el aborta con
+    `ModuleNotFoundError` (ronda 1 de la pista A, H3). Una sola regla para el detector de precios
+    (`detector_de_atipicos`) y el veredicto del bosque de `aplicacion.rendimientos`.
+    """
+    if importlib.util.find_spec("sklearn") is None:
+        return False
+    try:
+        import ml.anomaly  # noqa: F401  (solo se pregunta si se importa)
+    except ImportError:
+        return False
+    return True
+
+
 def detector_de_atipicos() -> DetectorAtipicos | None:
     """`ml.anomaly.precios_atipicos`, o `None` sin el extra `ml` (UC-07, paso 5).
 
-    Import perezoso: `core` no importa `ml`. Sin `scikit-learn` el detector aborta con
-    `ModuleNotFoundError` dentro de `actualizar_precios`, asi que se pregunta antes por `sklearn`.
+    Import perezoso: `core` no importa `ml`.
     """
-    if importlib.util.find_spec("sklearn") is None:
+    if not hay_extra_ml():
         return None
-    try:
-        from ml.anomaly import precios_atipicos
-    except ImportError:
-        return None
+    from ml.anomaly import precios_atipicos
+
     return precios_atipicos
 
 
 def revalorar(
     sesion: Session,
-    parametros: Mapping[str, object],
+    parametros: ParametrosRevaloracion,
     archivo: Path,
     *,
     dar_de_alta: Collection[PrecioLeido] = (),

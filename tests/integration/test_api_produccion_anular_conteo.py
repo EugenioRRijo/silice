@@ -16,6 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.dependencias import USUARIO_API
+from core import reloj
 from produccion.modelo import Movimiento
 from tests.fixtures.produccion_api import Web, cliente_con_clave, contar
 from tests.fixtures.sesion_web import copiar_instalacion, plantilla_con_cuentas
@@ -169,3 +170,34 @@ def test_con_sesion_sin_anti_csrf_se_rechaza_y_no_escribe() -> None:
     r = ana.cliente.post(f"/v1/produccion/conteos/{segundo['id']}/anular", json={"motivo": MOTIVO})
     assert r.status_code == 403
     assert contar(Movimiento) == 4
+
+
+def test_el_hoy_del_conteo_es_el_dia_de_caracas_y_no_el_del_equipo(http, monkeypatch) -> None:
+    """Lote 15, reloj único (H07): las 23:30 del 15/03/2031 en Caracas son las 03:30 del 16 en
+    UTC (oráculo a mano). Un conteo del 16 todavía es futuro y uno del 15 no, sea cual sea la zona
+    del equipo."""
+    noche = datetime(2031, 3, 15, 23, 30, tzinfo=reloj.ZONA_CARACAS)
+    monkeypatch.setattr(reloj, "ahora", lambda: noche)
+    r = http.post(
+        "/v1/produccion/materiales",
+        json={
+            "codigo": "PIEDRA",
+            "nombre": "Piedra",
+            "unidad_venta": "t",
+            "existencia_minima": "0",
+        },
+    )
+    assert r.status_code == 201, r.text
+
+    manana = http.post(
+        "/v1/produccion/movimientos",
+        json={
+            "material_codigo": "PIEDRA",
+            "tipo": "ajuste",
+            "fecha": "2031-03-16",
+            "cantidad": "5",
+        },
+    )
+    assert manana.status_code == 422 and "fecha futura" in manana.json()["detalle"]
+    assert _mover(http, "ajuste", "2031-03-15", "5")["fecha"] == "2031-03-15"
+    assert contar(Movimiento) == 1

@@ -211,6 +211,42 @@ def _configurar(motor: Any) -> None:
     ajustes["IGNORE_SSL_ERRORS"] = False
 
 
+def _exigir_webview2(fallos: list[str]) -> Callable[[str], bool]:
+    def exigir_webview2(motor_web: str) -> bool:
+        if motor_web != "edgechromium":
+            fallos.append(f"pywebview usaría el motor «{motor_web}» en vez de WebView2")
+            return False
+        return True
+
+    return exigir_webview2
+
+
+def _vigilante(
+    ventana: Any,
+    vivo: Callable[[], bool],
+    plazo: float,
+    reloj: Callable[[], float],
+    fallos: list[str],
+) -> Callable[[], None]:
+    """El hilo que vigila la ventana: carga a tiempo y Uvicorn vivo (ver `abrir`)."""
+
+    def vigilar() -> None:
+        limite = reloj() + plazo
+        while not ventana.events.loaded.wait(0.5):
+            if ventana.events.closed.is_set():
+                return  # la persona la cerró antes de que cargara: no es un fallo
+            if reloj() >= limite:
+                fallos.append(f"la ventana no cargó la interfaz en {plazo:g} s")
+                ventana.destroy()
+                return
+        while not ventana.events.closed.wait(1):
+            if not vivo():
+                ventana.load_html(pagina_detenida())
+                return
+
+    return vigilar
+
+
 def abrir(
     url: str,
     vivo: Callable[[], bool],
@@ -247,27 +283,8 @@ def abrir(
         zoomable=True,
     )
 
-    def exigir_webview2(motor_web: str) -> bool:
-        if motor_web != "edgechromium":
-            fallos.append(f"pywebview usaría el motor «{motor_web}» en vez de WebView2")
-            return False
-        return True
-
-    ventana.events.initialized += exigir_webview2
-
-    def vigilar() -> None:
-        limite = reloj() + plazo
-        while not ventana.events.loaded.wait(0.5):
-            if ventana.events.closed.is_set():
-                return  # la persona la cerró antes de que cargara: no es un fallo
-            if reloj() >= limite:
-                fallos.append(f"la ventana no cargó la interfaz en {plazo:g} s")
-                ventana.destroy()
-                return
-        while not ventana.events.closed.wait(1):
-            if not vivo():
-                ventana.load_html(pagina_detenida())
-                return
+    ventana.events.initialized += _exigir_webview2(fallos)
+    vigilar = _vigilante(ventana, vivo, plazo, reloj, fallos)
 
     try:
         motor.start(

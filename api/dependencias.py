@@ -158,8 +158,27 @@ def cerrar_motores() -> None:
         _motores.clear()
 
 
+@contextmanager
+def sesion_de_la_carpeta(url: str) -> Iterator[Session]:
+    """La sesión de lectura del caso `url`, abierta mientras dura el bloque: la de cada petición
+    (`sesion_api`) y la de una ruta que lee OTRA carpeta que la suya (la del envío que se aprueba,
+    la recordada al entrar). El motor es el de `obtener_motor` (503 si no se puede preparar). Las
+    rutas abren así la base: no entran a `core.catalog` (2026-12-09)."""
+    with abrir_sesion(obtener_motor(url)) as sesion:
+        yield sesion
+
+
+@contextmanager
+def sesion_de_escritura_de_la_carpeta(url: str) -> Iterator[Session]:
+    """La sesión de escritura (`BEGIN IMMEDIATE`, SL-E12) del caso `url`, abierta mientras dura el
+    bloque: la de `sesion_de_escritura_api` y la de una ruta que crea en OTRA carpeta (BCP-3). No
+    confirma por sí misma."""
+    with abrir_sesion_de_escritura(obtener_motor(url)) as sesion:
+        yield sesion
+
+
 def sesion_api(request: Request) -> Iterator[Session]:
-    with abrir_sesion(obtener_motor(url_de_la_peticion(request))) as sesion:
+    with sesion_de_la_carpeta(url_de_la_peticion(request)) as sesion:
         yield sesion
 
 
@@ -182,7 +201,7 @@ def sesion_de_escritura_api(request: Request) -> Iterator[Session]:
     para responder no reabre otro `BEGIN IMMEDIATE` (que esperaria a otro que escribe y podria dar
     503 tras un guardado bueno). Lo que se consulta de nuevo tras el `commit` si lo abre; por eso
     `SesionDeEscrituraDep` cierra la sesion con `scope="function"`, antes de enviar."""
-    with abrir_sesion_de_escritura(obtener_motor(url_de_la_peticion(request))) as sesion:
+    with sesion_de_escritura_de_la_carpeta(url_de_la_peticion(request)) as sesion:
         sesion.expire_on_commit = False
         yield sesion
 

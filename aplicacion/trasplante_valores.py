@@ -236,11 +236,11 @@ def _trasplantar_hoja(xml: str, valores: Mapping[str, tuple[object, str]]) -> st
         cuerpo = _TAG_IS.sub("", cuerpo)
         mf = _TAG_F.search(cuerpo)
         assert mf is not None
-        nuevo_cuerpo, n = _TAG_V.subn(
-            lambda vm, tv=texto_v: f"<{vm.group('vp')}v>{tv}</{vm.group('vp')}v>",
-            cuerpo,
-            count=1,
-        )
+
+        def _con_valor(vm: re.Match[str], tv: str = texto_v) -> str:
+            return f"<{vm.group('vp')}v>{tv}</{vm.group('vp')}v>"
+
+        nuevo_cuerpo, n = _TAG_V.subn(_con_valor, cuerpo, count=1)
         if n == 0:
             nuevo_cuerpo = f"{cuerpo[:mf.end()]}<{p}v>{texto_v}</{p}v>{cuerpo[mf.end():]}"
         return f"<{p}c{attrs_final}>{nuevo_cuerpo}</{p}c>"

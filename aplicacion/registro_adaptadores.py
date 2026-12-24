@@ -63,7 +63,8 @@ def _sistemas(_codigos: Codigos) -> AdaptadorDominio:
     return AdaptadorSistemas()
 
 
-REGISTRO: Mapping[tuple[Dominio, str | None], Fabrica] = MappingProxyType(
+# La clave admite `str`: `Dominio` es un StrEnum y `adaptador_para` busca con el texto del dominio.
+REGISTRO: Mapping[tuple[str, str | None], Fabrica] = MappingProxyType(
     {
         (Dominio.CIVIL, ".ifc"): _civil_ifc,
         (Dominio.CIVIL, None): _civil_tabular,
@@ -82,7 +83,7 @@ def adaptador_para(dominio: str, nombre_archivo: str, codigos: Codigos) -> Adapt
     for (de, extension), fabrica in REGISTRO.items():
         if de == dominio and extension is not None and nombre.endswith(extension):
             return fabrica(codigos)
-    fabrica = REGISTRO.get((dominio, None))  # `Dominio` es un StrEnum: «civil» da su entrada
-    if fabrica is None:
+    de_otra = REGISTRO.get((dominio, None))  # `Dominio` es un StrEnum: «civil» da su entrada
+    if de_otra is None:
         raise ValueError(f"dominio no reconocido: {dominio!r}")
-    return fabrica(codigos)
+    return de_otra(codigos)

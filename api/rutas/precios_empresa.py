@@ -41,6 +41,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from api.admin_acceso import administrar
 from api.archivos import NombreInutilizable, guardar_subida, nombre_seguro
@@ -55,12 +56,12 @@ from api.dependencias import (
 from api.esquemas_atipicos import AtipicosRespuesta, atipicos_a_respuesta
 from api.presentacion import exacto
 from api.redaccion import pulir
-from api.rutas.listas import comprobar_libro_legible
 from api.sesion_web import ahora, exigir_clave_o_sesion
 from api.sin_eco import RutaSinEco, sin_eco
 from aplicacion import atipicos as busqueda_atipica
 from aplicacion import avisos_por_evento
 from aplicacion import precios_empresa as logica
+from aplicacion.carga_de_listas import comprobar_libro_legible
 from aplicacion.listas_para_armar import moneda_de_la_carpeta
 from aplicacion.plural import plural
 from seguridad.permisos import Accion
@@ -177,7 +178,7 @@ def _avisar_lista(request: Request, quien: SesionActiva, lista_id: int, nombre: 
     )
 
 
-def _exigir_lista_de_empresa(sesion, lista_id: int) -> None:
+def _exigir_lista_de_empresa(sesion: Session, lista_id: int) -> None:
     """La pagina clasica solo ofrece las listas de empresa: otra lista es un 404."""
     if lista_id not in {i for i, _ in logica.listas_de_empresa(sesion)}:
         raise HTTPException(404, f"la lista {lista_id} no es una lista de empresa de esta carpeta")
@@ -366,7 +367,7 @@ def hallazgos(lista_id: int, sesion: SesionDep, fecha: date | None = None) -> Ha
     """R11 y R12 de la lista sola a `fecha` (hoy si falta). No escribe nada."""
     with _caso_legible():
         _exigir_lista_de_empresa(sesion, lista_id)
-        filas = logica.hallazgos_de_lista(sesion, lista_id, fecha or date.today())
+        filas = logica.hallazgos_de_lista(sesion, lista_id, fecha or ahora().date())
     filas = [{**f, "Descripción": pulir(f["Descripción"])} for f in filas]
     return HallazgosRespuesta(
         columnas=list(logica.COLUMNAS_HALLAZGOS), filas=filas, nota=NOTA_HALLAZGOS

@@ -243,6 +243,215 @@ def _motivo_del_navegador(
     return motivo_sin_ventana()
 
 
+def _atender_instancia_viva(
+    entorno: Mapping[str, str] | None,
+    *,
+    sonda: Callable[[str], bool],
+    salida: Callable[[str], Any],
+    abrir: Callable[[str], Any],
+    sin_navegador: bool,
+    sin_ventana: bool,
+    traer_al_frente: Callable[[int], bool],
+) -> bool:
+    """`True`: ya había una Sílice respondiendo (se la presenta y no se arranca otra). Un registro
+    viejo de una instancia que ya no existe se borra y devuelve `False`."""
+    estado = leer_estado(entorno)
+    if estado is None:
+        return False
+    url = _url(estado.direccion, estado.puerto)
+    if not sonda(url):
+        borrar_estado(entorno)
+        return False
+    salida(f"Sílice ya está en marcha: {url}{RUTA_INTERFAZ}")
+    if not sin_navegador:
+        # El primer PID es el lanzador vivo, dueño de su ventana (si la abrió).
+        if not sin_ventana and estado.pids and traer_al_frente(estado.pids[0]):
+            salida("Se trajo al frente la ventana de Sílice que ya estaba abierta.")
+        else:
+            abrir(url + RUTA_INTERFAZ)
+    return True
+
+
+def _avisos_del_entorno(
+    ajustes: config.Ajustes, entorno: Mapping[str, str] | None, tuneles: Callable[[], list[str]]
+) -> list[str]:
+    avisos = list(ajustes.avisos)
+    if red.es_ruta_unc(str(config.carpeta_datos(entorno))):
+        avisos.append("La carpeta de datos está en una ruta de red (UNC): SQLite no es fiable ahí.")
+    if encontrados := tuneles():
+        avisos.append(
+            f"Hay un túnel en ejecución ({', '.join(encontrados)}): anula el filtro de IP y la "
+            "regla «solo desde este equipo». Ciérrelo o publique Sílice por su cuenta y riesgo."
+        )
+    return avisos
+
+
+def _preparar_las_bases(
+    entorno: Mapping[str, str] | None, logger: logging.Logger, salida: Callable[[str], Any]
+) -> bool:
+    try:
+        base_datos.preparar_base(
+            config.ruta_instalacion(entorno), base_datos.Destino.INSTALACION, entorno=entorno
+        )
+        base_datos.preparar_base(config.ruta_caso_por_defecto(entorno), entorno=entorno)
+    except base_datos.ErrorDeBase as error:
+        logger.error("no se pudieron preparar las bases: %s", error)
+        salida(f"Sílice no arrancó: {error}")
+        return False
+    return True
+
+
+def _presentar_el_codigo(
+    entorno: Mapping[str, str] | None,
+    avisos: list[str],
+    logger: logging.Logger,
+    salida: Callable[[str], Any],
+    asegurar: Callable[[Mapping[str, str] | None], bool],
+    abrir_archivo: Callable[[Path], Any],
+) -> None:
+    """Emite el código de instalación si hace falta y lo muestra (nunca al registro)."""
+    emitido = fallo = False
+    try:
+        # sin cuentas, sin archivo o con un archivo rancio: emite el código (primer arranque)
+        emitido = asegurar(entorno)
+    except Exception as error:  # noqa: BLE001 - sin el código se sigue sirviendo el acceso normal
+        fallo = True
+        logger.error(
+            "no se pudo asegurar el código de instalación: %s", type(error).__name__, exc_info=error
+        )
+    codigo = config.ruta_codigo_instalacion(entorno)
+    texto = (primer_arranque.leer_codigo_del_archivo(codigo) or "").strip()
+    if fallo and not texto:
+        avisos.append(AVISO_SIN_CODIGO.format(carpeta=config.carpeta_registros(entorno)))
+    if texto:
+        registro.registrar_secreto(texto)  # a la consola, nunca al registro
+        salida(f"Código de instalación (un solo uso, para crear el primer administrador): {texto}")
+        salida(f"También está en el archivo {codigo}")
+        if emitido and config.es_producto():
+            abrir_archivo(codigo)  # el acceso directo del instalador deja esta ventana minimizada
+
+
+def _avisos_de_depuracion(fuentes: Iterable[str], depuracion_permitida: bool) -> list[str]:
+    consecuencia = (
+        "la ventana de Sílice lo abrirá y cualquier programa de este equipo podría manejarla"
+        if depuracion_permitida
+        else "por seguridad la ventana de Sílice no se abre (cualquier programa de este "
+        "equipo podría manejarla)"
+    )
+    return [
+        f"{fuente[:1].upper()}{fuente[1:]} pide un puerto de depuración: {consecuencia}. "
+        "Solo la prueba de humo debe ponerla; si no es esa prueba, quítela."
+        for fuente in fuentes
+    ]
+
+
+def _lanzar_procesos(
+    ordenes: list[tuple[str, list[str]]],
+    env: dict[str, str],
+    lanzar: Callable[..., Any],
+    logger: logging.Logger,
+) -> list[Any]:
+    procesos = []
+    for nombre, orden in ordenes:
+        proceso = lanzar(orden, env, config.RAIZ)
+        procesos.append(proceso)
+        threading.Thread(
+            target=registro.copiar_salida,
+            args=(proceso.stdout, logger, logging.INFO, nombre),
+            daemon=True,
+        ).start()
+    return procesos
+
+
+def _presentar_la_interfaz(
+    url_app: str,
+    motivo: str | None,
+    vivo: Callable[[], bool],
+    entorno: Mapping[str, str] | None,
+    logger: logging.Logger,
+    salida: Callable[[str], Any],
+    abrir: Callable[[str], Any],
+    abrir_ventana: Callable[..., Any],
+) -> bool:
+    """Abre la ventana de Sílice (bloquea hasta cerrarla) o, si no puede, el navegador. `True`
+    si se presentó en la ventana."""
+    if motivo is None:
+        salida("Para detener Sílice, cierre la ventana de Sílice (o esta consola).")
+        try:
+            abrir_ventana(  # bloquea hasta que se cierra
+                url_app, vivo, perfil=config.carpeta_perfil_ventana(entorno)
+            )
+            return True
+        except ventana.VentanaNoDisponible as error:
+            motivo = str(error)
+    if motivo:
+        aviso = f"La ventana de Sílice no se abre: {motivo}. Sílice se abre en el navegador."
+        logger.warning("%s", aviso)
+        salida(f"AVISO: {aviso}")
+    salida("Para detener Sílice, cierre esta ventana.")
+    abrir(url_app)
+    return False
+
+
+def _ajustes_del_arranque(entorno: Mapping[str, str] | None) -> config.Ajustes:
+    ruta_ajustes = config.ruta_ajustes(entorno)
+    if not ruta_ajustes.exists():
+        config.guardar_ajustes(ruta_ajustes, config.Ajustes())
+    return config.cargar_ajustes(ruta_ajustes)
+
+
+def _esperar_la_salud(
+    url: str,
+    procesos: list[Any],
+    entorno: Mapping[str, str] | None,
+    logger: logging.Logger,
+    *,
+    sonda: Callable[[str], bool],
+    reloj: Callable[[], float],
+    dormir: Callable[[float], None],
+    salida: Callable[[str], Any],
+) -> bool:
+    """`True` si Uvicorn respondió en el plazo; si no (plazo vencido o un hijo murió) lo dice."""
+    limite = reloj() + PLAZO_SALUD_S
+    while not sonda(url):
+        if reloj() >= limite or any(p.poll() is not None for p in procesos):
+            logger.error("Uvicorn no respondió en %s s", PLAZO_SALUD_S)
+            salida(
+                f"Sílice no respondió en {PLAZO_SALUD_S} s. Mire el registro en "
+                f"{config.carpeta_registros(entorno)}."
+            )
+            return False
+        dormir(0.5)
+    return True
+
+
+def _presentar(
+    url_app: str,
+    ajustes: config.Ajustes,
+    vivo: Callable[[], bool],
+    entorno: Mapping[str, str] | None,
+    logger: logging.Logger,
+    salida: Callable[[str], Any],
+    *,
+    sin_navegador: bool,
+    sin_ventana: bool,
+    motivo_sin_ventana: Callable[[], str | None],
+    hay_depuracion_sin_permiso: bool,
+    abrir: Callable[[str], Any],
+    abrir_ventana: Callable[..., Any],
+) -> bool:
+    """`True` si la interfaz se presentó en la ventana de Sílice (y ya se cerró)."""
+    if sin_navegador:
+        salida("Para detener Sílice, cierre esta ventana.")
+        return False
+    motivo = _motivo_del_navegador(ajustes, sin_ventana, motivo_sin_ventana)
+    if motivo is None and hay_depuracion_sin_permiso:
+        motivo = "algo pide a WebView2 un puerto de depuración (vea el aviso anterior)"
+    return _presentar_la_interfaz(
+        url_app, motivo, vivo, entorno, logger, salida, abrir, abrir_ventana
+    )
+
+
 def arrancar(
     entorno: Mapping[str, str] | None = None,
     *,
@@ -268,60 +477,22 @@ def arrancar(
         ventana.fuentes_puerto_depuracion
     ),
 ) -> int:
-    estado = leer_estado(entorno)
-    if estado is not None:
-        url = _url(estado.direccion, estado.puerto)
-        if sonda(url):
-            salida(f"Sílice ya está en marcha: {url}{RUTA_INTERFAZ}")
-            if not sin_navegador:
-                # El primer PID es el lanzador vivo, dueño de su ventana (si la abrió).
-                if not sin_ventana and estado.pids and traer_al_frente(estado.pids[0]):
-                    salida("Se trajo al frente la ventana de Sílice que ya estaba abierta.")
-                else:
-                    abrir(url + RUTA_INTERFAZ)
-            return 0
-        borrar_estado(entorno)  # un registro viejo de una instancia que ya no existe
-    ruta_ajustes = config.ruta_ajustes(entorno)
-    if not ruta_ajustes.exists():
-        config.guardar_ajustes(ruta_ajustes, config.Ajustes())
-    ajustes = config.cargar_ajustes(ruta_ajustes)
+    if _atender_instancia_viva(
+        entorno,
+        sonda=sonda,
+        salida=salida,
+        abrir=abrir,
+        sin_navegador=sin_navegador,
+        sin_ventana=sin_ventana,
+        traer_al_frente=traer_al_frente,
+    ):
+        return 0
+    ajustes = _ajustes_del_arranque(entorno)
     logger = registro.configurar(config.carpeta_registros(entorno), ajustes.nivel_registro)
-    avisos = list(ajustes.avisos)
-    if red.es_ruta_unc(str(config.carpeta_datos(entorno))):
-        avisos.append("La carpeta de datos está en una ruta de red (UNC): SQLite no es fiable ahí.")
-    if encontrados := tuneles():
-        avisos.append(
-            f"Hay un túnel en ejecución ({', '.join(encontrados)}): anula el filtro de IP y la "
-            "regla «solo desde este equipo». Ciérrelo o publique Sílice por su cuenta y riesgo."
-        )
-    try:
-        base_datos.preparar_base(
-            config.ruta_instalacion(entorno), base_datos.Destino.INSTALACION, entorno=entorno
-        )
-        base_datos.preparar_base(config.ruta_caso_por_defecto(entorno), entorno=entorno)
-    except base_datos.ErrorDeBase as error:
-        logger.error("no se pudieron preparar las bases: %s", error)
-        salida(f"Sílice no arrancó: {error}")
+    avisos = _avisos_del_entorno(ajustes, entorno, tuneles)
+    if not _preparar_las_bases(entorno, logger, salida):
         return 1
-    emitido = fallo = False
-    try:
-        # sin cuentas, sin archivo o con un archivo rancio: emite el código (primer arranque)
-        emitido = asegurar(entorno)
-    except Exception as error:  # noqa: BLE001 - sin el código se sigue sirviendo el acceso normal
-        fallo = True
-        logger.error(
-            "no se pudo asegurar el código de instalación: %s", type(error).__name__, exc_info=error
-        )
-    codigo = config.ruta_codigo_instalacion(entorno)
-    texto = (primer_arranque.leer_codigo_del_archivo(codigo) or "").strip()
-    if fallo and not texto:
-        avisos.append(AVISO_SIN_CODIGO.format(carpeta=config.carpeta_registros(entorno)))
-    if texto:
-        registro.registrar_secreto(texto)  # a la consola, nunca al registro
-        salida(f"Código de instalación (un solo uso, para crear el primer administrador): {texto}")
-        salida(f"También está en el archivo {codigo}")
-        if emitido and config.es_producto():
-            abrir_archivo(codigo)  # el acceso directo del instalador deja esta ventana minimizada
+    _presentar_el_codigo(entorno, avisos, logger, salida, asegurar, abrir_archivo)
     direccion, de_direccion = elegir_direccion(ajustes, ips())
     avisos.extend(de_direccion)
     # La variable y las políticas de WebView2 (HKLM y HKCU) que piden el puerto de depuración.
@@ -329,38 +500,19 @@ def arrancar(
     variables = os.environ if entorno is None else entorno
     fuentes = fuentes_depuracion(variables)
     depuracion_permitida = variables.get(ventana.VARIABLE_PERMITIR_DEPURACION) == "1"
-    for fuente in fuentes:
-        consecuencia = (
-            "la ventana de Sílice lo abrirá y cualquier programa de este equipo podría manejarla"
-            if depuracion_permitida
-            else "por seguridad la ventana de Sílice no se abre (cualquier programa de este "
-            "equipo podría manejarla)"
-        )
-        avisos.append(
-            f"{fuente[:1].upper()}{fuente[1:]} pide un puerto de depuración: {consecuencia}. "
-            "Solo la prueba de humo debe ponerla; si no es esa prueba, quítela."
-        )
+    avisos.extend(_avisos_de_depuracion(fuentes, depuracion_permitida))
     for aviso in avisos:
         logger.warning("%s", aviso)
         salida(f"AVISO: {aviso}")
     if not puerto_libre(direccion, ajustes.puerto):
         salida(
             f"El puerto {ajustes.puerto} lo usa otro programa. Cierre ese programa "
-            f"o cambie el puerto en {ruta_ajustes}."
+            f"o cambie el puerto en {config.ruta_ajustes(entorno)}."
         )
         return 1
-    python = Path(sys.executable)
     env = entorno_hijos(ajustes, direccion, entorno)
-    ordenes = [("uvicorn", orden_uvicorn(python, direccion, ajustes.puerto))]
-    procesos = []
-    for nombre, orden in ordenes:
-        proceso = lanzar(orden, env, config.RAIZ)
-        procesos.append(proceso)
-        threading.Thread(
-            target=registro.copiar_salida,
-            args=(proceso.stdout, logger, logging.INFO, nombre),
-            daemon=True,
-        ).start()
+    ordenes = [("uvicorn", orden_uvicorn(Path(sys.executable), direccion, ajustes.puerto))]
+    procesos = _lanzar_procesos(ordenes, env, lanzar, logger)
     escribir_estado(
         EstadoServidor(
             (os.getpid(), *(p.pid for p in procesos)),
@@ -372,47 +524,29 @@ def arrancar(
     )
     url = _url(direccion, ajustes.puerto)
     try:
-        limite = reloj() + PLAZO_SALUD_S
-        while not sonda(url):
-            if reloj() >= limite or any(p.poll() is not None for p in procesos):
-                logger.error("Uvicorn no respondió en %s s", PLAZO_SALUD_S)
-                salida(
-                    f"Sílice no respondió en {PLAZO_SALUD_S} s. Mire el registro en "
-                    f"{config.carpeta_registros(entorno)}."
-                )
-                return 1
-            dormir(0.5)
+        if not _esperar_la_salud(
+            url, procesos, entorno, logger, sonda=sonda, reloj=reloj, dormir=dormir, salida=salida
+        ):
+            return 1
         salida(f"Sílice está en marcha: {url}{RUTA_INTERFAZ}")
 
         def vivo() -> bool:
             return all(p.poll() is None for p in procesos)
 
-        en_ventana = False
-        if not sin_navegador:
-            motivo = _motivo_del_navegador(ajustes, sin_ventana, motivo_sin_ventana)
-            if motivo is None and fuentes and not depuracion_permitida:
-                motivo = "algo pide a WebView2 un puerto de depuración (vea el aviso anterior)"
-            if motivo is None:
-                salida("Para detener Sílice, cierre la ventana de Sílice (o esta consola).")
-                try:
-                    abrir_ventana(  # bloquea hasta que se cierra
-                        url + RUTA_INTERFAZ, vivo, perfil=config.carpeta_perfil_ventana(entorno)
-                    )
-                    en_ventana = True
-                except ventana.VentanaNoDisponible as error:
-                    motivo = str(error)
-            if not en_ventana:
-                if motivo:
-                    aviso = (
-                        f"La ventana de Sílice no se abre: {motivo}. "
-                        "Sílice se abre en el navegador."
-                    )
-                    logger.warning("%s", aviso)
-                    salida(f"AVISO: {aviso}")
-                salida("Para detener Sílice, cierre esta ventana.")
-                abrir(url + RUTA_INTERFAZ)
-        else:
-            salida("Para detener Sílice, cierre esta ventana.")
+        en_ventana = _presentar(
+            url + RUTA_INTERFAZ,
+            ajustes,
+            vivo,
+            entorno,
+            logger,
+            salida,
+            sin_navegador=sin_navegador,
+            sin_ventana=sin_ventana,
+            motivo_sin_ventana=motivo_sin_ventana,
+            hay_depuracion_sin_permiso=bool(fuentes) and not depuracion_permitida,
+            abrir=abrir,
+            abrir_ventana=abrir_ventana,
+        )
         if en_ventana and vivo():
             salida("Se cerró la ventana de Sílice: Sílice se detuvo.")
             return 0

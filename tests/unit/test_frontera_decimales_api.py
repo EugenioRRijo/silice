@@ -19,7 +19,7 @@ RAIZ = Path(__file__).resolve().parents[2]
 PERMITIDOS: frozenset[str] = frozenset(
     {
         # el total exacto de la vista, que calculó `aplicacion.hoja_vista`
-        "api/esquemas_hoja.py:vista_presupuesto_a_respuesta",
+        "api/esquemas_hoja_vistas.py:vista_presupuesto_a_respuesta",
         # un texto que la propia presentación acaba de escribir
         "api/presentacion.py:_sin_signo_en_cero",
         "api/presentacion.py:cifra_presentada",

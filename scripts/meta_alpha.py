@@ -568,6 +568,31 @@ def _ramas_adaptador(base: str) -> list[tuple[str, list[str]]]:
     return ramas
 
 
+def _estado_de_pruebas(
+    meta: Meta,
+    resumenes: dict[str, ResumenArchivo],
+    corrida_rota: tuple[Estado, str] | None,
+) -> tuple[Estado, str]:
+    estado, evidencia = estado_pruebas(resumenes, meta.archivos)
+    # Un archivo faltante sigue siendo PENDIENTE aunque pytest se haya roto: la ausencia
+    # del archivo es un hecho independiente de esta corrida. Solo se sobreescribe el
+    # resultado de un archivo que sí existe (donde "sin resultados" ya dio FALLA) para
+    # dejar un mensaje mas especifico sobre por que no hay evidencia.
+    if corrida_rota is not None and estado is not Estado.PENDIENTE:
+        return corrida_rota
+    return estado, evidencia
+
+
+def _estado_de_cobertura(
+    cobertura: Decimal | float | None, umbral_cobertura: int, con_cobertura: bool
+) -> tuple[Estado, str]:
+    if not con_cobertura:
+        return Estado.PENDIENTE, "cobertura omitida (--sin-cobertura)"
+    if cobertura is None:
+        return Estado.PENDIENTE, "sin datos de cobertura de core/"
+    return estado_cobertura(cobertura, Decimal(umbral_cobertura))
+
+
 def _evaluar(
     base: str, umbral_cobertura: int, con_cobertura: bool, metas: Sequence[Meta] = METAS
 ) -> list[Fila]:
@@ -592,22 +617,11 @@ def _evaluar(
     filas: list[Fila] = []
     for meta in metas:
         if meta.tipo == "pruebas":
-            estado, evidencia = estado_pruebas(resumenes, meta.archivos)
-            # Un archivo faltante sigue siendo PENDIENTE aunque pytest se haya roto: la ausencia
-            # del archivo es un hecho independiente de esta corrida. Solo se sobreescribe el
-            # resultado de un archivo que sí existe (donde "sin resultados" ya dio FALLA) para
-            # dejar un mensaje mas especifico sobre por que no hay evidencia.
-            if corrida_rota is not None and estado is not Estado.PENDIENTE:
-                estado, evidencia = corrida_rota
+            estado, evidencia = _estado_de_pruebas(meta, resumenes, corrida_rota)
         elif meta.tipo == "git":
             estado, evidencia = estado_nucleo_intacto(commits, ramas)
         elif meta.tipo == "cobertura":
-            if not con_cobertura:
-                estado, evidencia = Estado.PENDIENTE, "cobertura omitida (--sin-cobertura)"
-            elif cobertura is None:
-                estado, evidencia = Estado.PENDIENTE, "sin datos de cobertura de core/"
-            else:
-                estado, evidencia = estado_cobertura(cobertura, Decimal(umbral_cobertura))
+            estado, evidencia = _estado_de_cobertura(cobertura, umbral_cobertura, con_cobertura)
         elif meta.tipo == "ruff":
             estado, evidencia = estado_ruff(codigo_check, codigo_format)
         elif corrida_rota is not None:  # "suite", corrida catastrofica de pytest

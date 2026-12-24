@@ -119,6 +119,15 @@ class PresupuestoPorFrentes:
     con_frentes: bool
 
 
+@dataclass(slots=True)
+class _Cuenta:
+    """Lo que se va sumando de un frente: renglones, pendientes y subtotal."""
+
+    renglones: int = 0
+    pendientes: int = 0
+    total: Decimal = Decimal(0)
+
+
 def por_frentes(resultado: hoja.ResultadoHoja) -> PresupuestoPorFrentes:
     """El presupuesto del cálculo de la Hoja agrupado por frente (ver la cabecera del módulo)."""
     presupuesto = resultado.elaboracion.presupuesto
@@ -130,25 +139,28 @@ def por_frentes(resultado: hoja.ResultadoHoja) -> PresupuestoPorFrentes:
         )
     )
     orden: list[str | None] = []
-    cuentas: dict[str | None, list] = {}
+    cuentas: dict[str | None, _Cuenta] = {}
     for clave, item in zip(hoja.claves_de_items(resultado.todos), resultado.todos, strict=True):
         frente = frente_de(item)
         if frente not in cuentas:
             orden.append(frente)
-            cuentas[frente] = [0, 0, Decimal(0)]
+            cuentas[frente] = _Cuenta()
         cuenta = cuentas[frente]
-        cuenta[0] += 1
+        cuenta.renglones += 1
         renglon = valorados.get(clave)
         if renglon is None:
-            cuenta[1] += 1
+            cuenta.pendientes += 1
         else:
-            cuenta[2] += renglon.total
-    nombrados = [f for f in orden if f is not None]
+            cuenta.total += renglon.total
+    nombrados: list[str | None] = [f for f in orden if f is not None]
     if None in cuentas or not orden:
         nombrados.append(None)
-        cuentas.setdefault(None, [0, 0, Decimal(0)])
+        cuentas.setdefault(None, _Cuenta())
     return PresupuestoPorFrentes(
-        frentes=tuple(FrenteDelPresupuesto(f, *cuentas[f]) for f in nombrados),
+        frentes=tuple(
+            FrenteDelPresupuesto(f, cuentas[f].renglones, cuentas[f].pendientes, cuentas[f].total)
+            for f in nombrados
+        ),
         total=presupuesto.total,
         con_frentes=any(f is not None for f in orden),
     )

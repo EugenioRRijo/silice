@@ -6,11 +6,18 @@ Se separa de `api/rutas/libros.py` para que ese módulo no pase el tope de líne
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
+from typing import TYPE_CHECKING
+
 from pydantic import BaseModel
 
 from api.presentacion import exacto_o_nada
 from aplicacion.causas_raiz import agrupar
 from aplicacion.nombres_reglas import nombre_de_regla
+
+if TYPE_CHECKING:
+    from adapters.hoja_empresa.modelo import FilaHallazgo
+    from core.contracts.verificacion import Hallazgo
 
 __all__ = ["CausaRaizRespuesta", "causas_de_tabla"]
 
@@ -33,7 +40,9 @@ class CausaRaizRespuesta(BaseModel):
     esperado: str | None = None
 
 
-def causas_de_tabla(tabla, informe=()) -> tuple[list[CausaRaizRespuesta], list[int]]:
+def causas_de_tabla(
+    tabla: Sequence[FilaHallazgo], informe: Iterable[Hallazgo] = ()
+) -> tuple[list[CausaRaizRespuesta], list[int]]:
     """`tabla` y `informe` (los `Hallazgo` del núcleo) van en el mismo orden
     (`fusion.proceso._tabla`)."""
     causas, no_aplicables = agrupar([(h.codigo, h.severidad, h.descripcion) for h in tabla])

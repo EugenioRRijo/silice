@@ -29,6 +29,9 @@ export interface Props {
   sinLista?: boolean;
   // El código no tiene forma de código (pulido F5, Tarea 1): el campo lo dice y el botón espera a que se corrija.
   codigoInvalido?: boolean;
+  // RF-168: el código escrito que no se eligió de la lista ni se confirmó como partida nueva; null si no hay. El botón espera
+  // y el motivo se ve, con el código, igual que los demás.
+  codigoSinConfirmar?: string | null;
   // El boton de guardar, para devolverle el foco al cerrarse el dialogo de las variantes.
   refBoton?: RefObject<HTMLButtonElement | null>;
   // El nivel de su titulo: h2 en la pantalla, h3 en el panel de «Agregar partida» (plan F4, Tarea 9).
@@ -46,6 +49,7 @@ export function Guardar({
   alGuardar,
   sinLista = false,
   codigoInvalido = false,
+  codigoSinConfirmar = null,
   refBoton,
   nivel = 2,
   siguiente = null,
@@ -90,12 +94,17 @@ export function Guardar({
           Para guardar, corrija el código de la cabecera: el campo «Código» dice cómo se escribe.
         </p>
       )}
+      {codigoSinConfirmar !== null && (
+        <p className="silice-componer__nota cds--type-body-compact-01">
+          {`Para guardar, elija en «Código» una partida de la lista o use «Usar «${codigoSinConfirmar}» como código» para crearla como partida nueva.`}
+        </p>
+      )}
       <div>
         <Button
           ref={refBoton}
           kind={conSiguiente ? "secondary" : "primary"}
           size="md"
-          disabled={sinCondiciones || guardando || sinLista || codigoInvalido}
+          disabled={sinCondiciones || guardando || sinLista || codigoInvalido || codigoSinConfirmar !== null}
           onClick={guardar}
         >
           Guardar composición

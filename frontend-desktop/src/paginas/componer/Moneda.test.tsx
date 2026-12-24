@@ -136,6 +136,8 @@ describe("Componer en la moneda de la carpeta de trabajo", () => {
       const metodo = init?.method ?? "GET";
       const cuerpo = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null;
       llamadas.push({ ruta, metodo, cuerpo });
+      if (ruta.startsWith("/v1/buscar/partidas?")) return json({ rotulo: "Partidas del catálogo", resultados: [], hay_mas: false });
+      if (ruta.startsWith("/v1/consulta/partidas_viales?")) return json({ tabla: "partidas_viales", resultados: [], hay_mas: false });
       if (ruta === "/v1/composicion/opciones") return json({ dominios: ["civil"], modalidades: ["jornal", "destajo"] });
       if (ruta === "/v1/composicion/evaluar") return evaluacion();
       if (ruta.startsWith("/v1/composicion/partidas/")) {
@@ -180,8 +182,10 @@ describe("Componer en la moneda de la carpeta de trabajo", () => {
     return { ...vista, valor };
   }
 
+  // RF-168: un código tecleado se guarda solo si se confirma como partida nueva («Usar «X» como código»).
   async function conCondiciones(u: ReturnType<typeof userEvent.setup>) {
     await u.type(screen.getByLabelText("Código"), "FIC-1");
+    await u.click(await screen.findByRole("option", { name: "Usar «FIC-1» como código" }, ESPERA));
     await u.type(screen.getByLabelText("Condiciones del rendimiento"), "Condiciones ficticias");
   }
 

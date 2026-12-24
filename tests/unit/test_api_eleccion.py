@@ -588,7 +588,7 @@ def test_si_no_se_puede_comprobar_la_obra_da_503_fijo_y_no_guarda(
     assert _elegir(navegador, ficha, "s1.db").status_code == 200
     assert _obra(navegador, ficha, "7").status_code == 204
     with monkeypatch.context() as parche:
-        parche.setattr(rutas_sesion, "obtener_motor", falla)
+        parche.setattr(rutas_sesion, "sesion_de_la_carpeta", falla)
         parche.setattr(rutas_sesion, "resolver_proyecto", falla)
         # otra obra que SÍ existe en s1.db: si el servidor la guardara, se vería abajo
         respuesta = _obra(navegador, ficha, "8")
@@ -609,7 +609,7 @@ def test_leer_la_sesion_conserva_la_obra_si_la_carpeta_no_se_puede_abrir(
     assert _obra(navegador, ficha, "7").status_code == 204
     esperado = {"caso": "s1.db", "proyecto": "7", "aviso": None}
     with monkeypatch.context() as parche:
-        parche.setattr(rutas_sesion, "obtener_motor", _carpeta_que_no_se_abre)
+        parche.setattr(rutas_sesion, "sesion_de_la_carpeta", _carpeta_que_no_se_abre)
         respuesta = navegador.get("/v1/sesion")
     assert respuesta.status_code == 200
     assert respuesta.json()["eleccion"] == esperado
@@ -623,7 +623,7 @@ def test_soltar_la_obra_con_null_no_necesita_mirar_la_carpeta(
     navegador, ficha = con_cuenta(app, "ana")
     assert _elegir(navegador, ficha, "s1.db").status_code == 200
     assert _obra(navegador, ficha, "7").status_code == 204
-    monkeypatch.setattr(rutas_sesion, "obtener_motor", _carpeta_que_no_se_abre)
+    monkeypatch.setattr(rutas_sesion, "sesion_de_la_carpeta", _carpeta_que_no_se_abre)
     assert _obra(navegador, ficha, None).status_code == 204
 
 
