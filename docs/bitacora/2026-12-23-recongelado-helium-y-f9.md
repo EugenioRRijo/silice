@@ -17,15 +17,17 @@ exactamente dos archivos de `archivos_del_auditor`, según `git diff --name-only
 
 | Archivo | Qué cambió | De dónde viene |
 |---|---|---|
-| `asistente/precios_ia.json` | La clave `gemini-4-hydrogen` pasa a `gemini-helium`, con las mismas tarifas (entrada 1,50, salida 7,50, caché 0,075, lotes 0,75 y 3,75 USD por millón), `fecha_verificacion` del 2026-12-21 y sus dos fuentes. Las tarifas de Claude no cambian | Helium sucede a Hydrogen (registro de cambios de Google, 2026-12-18). Commit `4c86ea30`; [bitácora](2026-12-21-modelo-helium.md); `test_asistente_tarifas` y las pruebas de Gemini |
+| `asistente/precios_ia.json` | La clave `gemini-4-hydrogen` pasa a `gemini-helium`, con las mismas tarifas (entrada 1,50, salida 7,50, lectura de caché 0,075 y escritura de caché 0 USD por millón), `fecha_verificacion` del 2026-12-21 y sus dos fuentes. Las tarifas de Claude no cambian | Helium sucede a Hydrogen (registro de cambios de Google, 2026-12-18). Commit `4c86ea30`, con el código y sus pruebas en el mismo commit; [bitácora](2026-12-21-modelo-helium.md); `test_asistente_tarifas` y las pruebas de Gemini |
 | `asistente/proveedores/base.py` | F9: `FichasPorAdjunto`, `fichas_por_adjunto` y `FIRMAS`. `fichas_de_entrada_cota` recibe `por_adjunto`, que por omisión es `fichas_en_base64`, la conducta de antes. Lista cerrada de tipos (PNG, JPEG, PDF), PDF sin páginas negado y firma de los bytes exigida | F9, la cota por imagen y por página (PR #256); [bitácora](2026-12-23-f9-imagenes.md); `test_asistente_cota_de_costo` y las de cotizaciones |
 
 **Ninguno toca el criterio de evaluación del experimento.** El experimento del auditor mide con Claude
 (`modelo_claude`, sin cambio en `protocolo.json`). Claude no declara cuenta por adjunto, así que su cota sigue siendo
 la de base64, como antes. El banco y el protocolo conservan sus huellas.
 
-Fuera de la lista, en `asistente/experimento/` solo cambió `mutaciones_viales.py`, que no está congelado: anotaciones
-de mypy (`feature/mypy-asistente`), sin cambio de conducta. La medición de abajo lo confirma.
+Fuera de la lista, en `asistente/experimento/` cambiaron dos archivos:
+- `mutaciones_viales.py`, que no está congelado: anotaciones de mypy (`cast` y `Any`, de `feature/mypy-asistente`),
+  sin cambio de conducta. La medición de abajo lo confirma.
+- el propio `congelado.json` del sexto re-congelado (`a05412f8`), que va después de su acta `a0af36b1`.
 
 ## El experimento no tuvo ninguna corrida de evaluación
 
@@ -78,7 +80,27 @@ Revisor de arquitectura independiente (`silice-rev-arquitectura`, en solo lectur
 cambio de la tabla viene de una tarea con su prueba, que ninguno toca el criterio de evaluación y que la medición
 controlada es la misma.
 
-**Veredicto:** pendiente. Se anota en esta acta antes del commit del congelado.
+**Veredicto (2026-12-23): APROBADO CON OBSERVACIONES, nada bloqueante.** El árbitro comprobó por su cuenta, sobre
+`d076e89f`:
+
+- la lista: sobre los 72 archivos de `archivos_del_auditor`, solo cambiaron `precios_ia.json` y `base.py`. `claude.py`,
+  `ollama_local.py`, `tarifas.py`, `config_ia.json` y `core/` no cambiaron, y la guardia del núcleo da «OK»;
+- el origen: F9 trae cada arreglo después de su commit de pruebas en rojo (`3cb32ab6`, `4ad75305`, `22ba9e0e`). El
+  diff de `base.py` solo agrega y no modifica tipos que ya existían;
+- el criterio: `protocolo.json`, el banco y `docs/resultados_asistente_controlado.json` no cambian.
+  `ProveedorClaude` no declara cuenta (`fichas_por_adjunto` da `None`, con `admite_adjuntos = False`). El valor por
+  omisión de la cota es la misma expresión de antes, y la cota no está en el camino del experimento
+  (`orquestador.py`, `experimento/ejecucion.py`);
+- las huellas: las mismas de la tabla, calculadas también en los dos árboles extraídos;
+- la medición: la reprodujo en sus propias copias de `a0af36b1` y `ef886ab1`, comprobando que ningún módulo se cargara
+  desde fuera del árbol. Los dos JSON son idénticos, con SHA-256 `0b27a444…270b`, y su contenido es el de
+  `docs/resultados_asistente_controlado.json`.
+
+Las observaciones, ya atendidas o anotadas: el acta decía por error que `precios_ia.json` tiene tarifas de lotes (O1,
+corregido); faltaba nombrar el `congelado.json` del sexto (O2, corregido); Helium trae el código y sus pruebas en un
+solo commit (O3, anotado en la tabla); la suite completa queda a cargo del orquestador (O4, abajo); y la deuda de
+`MotivoFin` (`asistente/orquestador.py:75-76`) no figura en la lista de abajo porque la decisión del 2026-12-17 la
+dejó para después de la corrida oficial, no para el próximo re-congelado (O5).
 
 ## Lo que este re-congelado NO arregla
 
