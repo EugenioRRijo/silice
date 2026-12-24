@@ -79,7 +79,7 @@ progreso.
 |---|---|---|
 | P1 (Media) | La `falla` del archivo de envíos lleva `recibida` (`ClienteUnoPorUno._enviar`), y `latencias_de_google` mide también las fallas (gana el último evento de una clave). `Corrida` recibe `cerradas`: esas claves no quedan pendientes ni cuentan como falla del día. `ProveedorGrabado` recibe `cortadas`: su turno adelanta el reloj lo que tardó Google y termina en `PeticionCortada`, sin quedar pendiente. En A se le dan solo las cortadas sin respuesta (la respuesta de 90 s o más ya la corta el servicio de lectura, que la registra); en B, todas (el revisor no corta por turno). `RondaDeSentido.cortadas` dice qué revisiones tuvieron un turno cortado. El progreso dice cuántas de A se cortaron y no las cuenta como repetidas | `test_p1_en_a_la_falla_de_90_segundos_o_mas_…` (corte a los 300 s, 503 a los 95 s y a los 90 s), `test_p1_en_a_la_falla_de_menos_de_90_segundos_…` (2 y 89,75 s: se repite), `test_p1_en_b_el_corte_a_los_300_segundos_…`, `test_p1_en_b_la_falla_rapida_…` y `test_p1_la_cortada_no_se_anuncia_como_falla_que_se_repite` |
 | P2 (Media) | `medir` sale con 2 («No se midió nada») si alguna respuesta no tiene su hora de llegada. La huella SHA-256 de `uno_por_uno.jsonl` (con LF, `huella_lf`) va en `informe.md` y en el `manifiesto` de los dos JSON de la IA (`sha256_envios`) | `test_p2_sin_el_archivo_de_envios_no_se_mide`, `test_p2_sin_las_latencias_de_b_tampoco_se_mide` y `test_p2_la_huella_del_archivo_de_envios_va_al_informe_y_a_los_json` |
-| P3 (Baja) | La cuenta de B dice cuántas revisiones pasaron un tope del producto: un turno de 90 s o más o los 120 s por revisión («Pasaron un tope del producto (un turno de 90 s o más, o 120 s por revisión)»; en el JSON, `segundos_por_turno: 90`). Ajustada la enmienda del diseño de la corrida | `test_p3_tres_revisiones_de_200_segundos_sin_rechazos_pasaron_el_tope` (antes daba 0) |
+| P3 (Baja) | La cuenta de B dice cuántas revisiones pasaron un tope del producto: un turno de 90 s o más o 120 s o más de revisión, aunque termine bien (lo completó M1 de la segunda vuelta: en la primera solo contaba el motivo `tope_de_tiempo`) («Pasaron un tope del producto (un turno de 90 s o más, o 120 s por revisión)»; en el JSON, `segundos_por_turno: 90`). Ajustada la enmienda del diseño de la corrida | `test_p3_tres_revisiones_de_200_segundos_sin_rechazos_pasaron_el_tope` (antes daba 0) |
 | P4 (Baja, pruebas) | La prueba del tope de B afirma, con el turno 1 de 90 s, que `progreso.md` dice «por enviar ahora: 0; turnos de corrección que pueden venir: 0». Con la decisión, su frontera pasa de 120 a 90 s (120 s ya no se alcanza con un solo turno: a los 90 s el producto lo corta) | Mutante «la cuenta sin latencias» en `_cuenta`: muere |
 | P5 | Adenda en `docs/bitacora/2026-12-23-plazo-300.md`: lo que quedaba por decidir sobre el corte de B ya está decidido | — |
 
@@ -115,3 +115,27 @@ no).
   `test_f10_…`) también vio caer `test_arranque_real`, una de las inestables conocidas, que sola pasa.
 - Cada commit se cruzó con los 72 `archivos_del_auditor`, `congelado.json`, `test_sellos_de_reglas.py` y `core/`: ningún
   cruce.
+
+## Segunda vuelta: la revisión independiente de #261 (APROBADO CON OBSERVACIONES)
+
+| Hallazgo | Qué cambió | Qué lo fija (mutante que muere) |
+|---|---|---|
+| M1 (Media) | `ronda_de_sentido` anota el reloj del `ProveedorGrabado` antes de cada revisión; `RondaDeSentido.pasaron_un_tope` (antes `cortadas`) lleva las revisiones con un turno cortado o de `topes.segundos` o más, aunque terminen bien. `medir_sentido` solo cuenta esa pertenencia. Enmienda del diseño de la corrida corregida | `test_b_no_pide_el_turno_2_…` con 89,75 s (179,5 s de revisión: cuenta), 60 s (120 s: cuenta) y 59,75 s (119,5 s: no). Mueren: sin los 120 s; `>` en vez de `>=`; sin el turno cortado |
+| M2 (Media, regresión de `51dae18d`) | Progreso e informe cuentan las repetidas con `fallas_con_hora` del diario (`_fallas_tecnicas`), no filtrando por clave | `test_m2_la_repetida_que_despues_se_corto_sigue_contando_como_repetida` (503 a los 2,5 s, repetido al día siguiente: 95 s o corte a los 300 s): 1 repetida. Mueren: repetidas en cero; informe sin repetidas |
+| M3 (Media, documento) | Enmienda fechada a la §3.6 del protocolo, marcada PENDIENTE DE RATIFICACIÓN DE EUGENIO, debajo del texto original, con el fundamento; la remisión del diseño de la corrida apunta a ella | — |
+| B1 (Baja) | El 429 ya no deja la petición «en vuelo». `reenviadas_tras_quedar_en_vuelo` da las claves que volvieron a salir sin respuesta, falla ni 429 anotados; `progreso.md` las cuenta con nombre y clave, y el informe tiene «Lo reenviado tras quedar en vuelo». La guía y la nota de RNF-32 lo anotan como límite | `test_b1_la_peticion_que_quedo_en_vuelo_…` (un `BaseException` a mitad, como un Ctrl+C) y `test_b1_sin_peticiones_en_vuelo_el_informe_lo_dice`. Mueren: sin contar; progreso sin la línea; informe sin la sección |
+| B2 (Baja) | `docs/guias/peldano-3.md`: la falla rápida se repite al día siguiente; la de 90 s o más no. Y el equipo no se debe suspender durante la corrida (configuración de energía), por B1 | — |
+| Nota: «N cortadas» | Una línea propia del progreso cuenta toda petición cortada: las de A (también la respuesta de 90 s o más) y los turnos de B | `test_p1_la_cortada_no_se_anuncia_…` y `test_medir_cuenta_como_fallida_…[90.0-3]` (3 de A y 3 de B). Mueren: B en cero; A sin las respondidas |
+| Nota: el 429 | El 429 anota un evento `cupo` con `recibida` (no es un resultado: la petición sigue por enviar); `latencias_de_google` lo lee y `cortadas()` le aplica los 90 s. La nota de RNF-32 dice que la latencia de todas queda anotada, salvo la de una petición que quedó en vuelo | `test_nota_un_429_de_90_segundos_o_mas_…` y la prueba unitaria de `cupo` y reenviadas. Mueren: 429 sin `cupo`; latencias sin `cupo` |
+
+El 429 no se anotó como `falla`, como sugería la revisión: una `falla` es un resultado de la corrida (se graba y cuenta
+para las 2 rondas de F7 b), y un 429 rápido es el cupo de Google, no una falla de la petición. Con el evento `cupo` el
+429 tiene su hora y la regla de los 90 s, y el 429 rápido sigue esperando el cupo como antes.
+
+Los mutantes de esta vuelta están en `mutantes_r2.py` del scratchpad (sobre `test_peldano_3.py` y
+`test_medicion_latencia.py`).
+
+Comprobación de la segunda vuelta, al final y con todo junto: `uv run ruff check .` da «All checks passed!»;
+`uv run python -m mypy` da «Success: no issues found in 336 source files»; `uv run python scripts/meta_datos.py` da
+«RESULTADO: 4/4 metas OK»; `uv run pytest -W error -q -n auto --dist loadfile` termina en «[100%]» sin ninguna falla:
+19.066 pasan (el `addopts -q` del repositorio suprime la línea de conteo; se contaron los puntos de progreso).
