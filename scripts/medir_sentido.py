@@ -48,8 +48,7 @@ if str(RAIZ) not in sys.path:
 
 from asistente.cotizaciones.casos_construidos import MARCA_DE_EVALUACION  # noqa: E402
 from asistente.experimento.metricas import wilson  # noqa: E402
-from asistente.orquestador import MotivoFin  # noqa: E402
-from asistente.sentido.revisor import ResultadoRevision, TopesDeRevision  # noqa: E402
+from asistente.sentido.revisor import TopesDeRevision  # noqa: E402
 from asistente.sentido.servicio import CostoDelLibro  # noqa: E402
 from scripts.medicion_ia import (  # noqa: E402
     TIPOS_SENTIDO,
@@ -318,17 +317,12 @@ def _costo(costo: CostoDelLibro) -> dict[str, object]:
 
 def _llegaron_al_tope(ronda: RondaDeSentido, r: int) -> int:
     """Las revisiones de la repetición `r` que pasaron un tope de tiempo del producto, medido con
-    lo que tardó Google (P3 de la revisión de plazo-300): un turno de `CORTE_DEL_PRODUCTO` s o más,
-    que el producto habría cortado (decisión del orquestador del 2026-12-24; sus avisos no
-    cuentan), o los 120 s por revisión de RNF-34 (no piden otro turno; sus avisos cuentan)."""
+    lo que tardó Google (`RondaDeSentido.pasaron_un_tope`; P3 de la revisión de plazo-300 y M1 de
+    la de #261): un turno de `CORTE_DEL_PRODUCTO` s o más, que el producto habría cortado
+    (decisión del orquestador del 2026-12-24; sus avisos no cuentan), o los 120 s por revisión de
+    RNF-34, aunque la revisión termine bien."""
     return sum(
-        (libro, de_r) in ronda.cortadas
-        or (
-            isinstance(resultado, ResultadoRevision)
-            and resultado.motivo_fin is MotivoFin.TOPE_DE_TIEMPO
-        )
-        for (libro, de_r), resultado in ronda.revisiones.items()
-        if de_r == r
+        (libro, de_r) in ronda.pasaron_un_tope for libro, de_r in ronda.revisiones if de_r == r
     )
 
 
