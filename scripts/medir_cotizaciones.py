@@ -197,7 +197,14 @@ PorLinea = Sequence[Mapping[str, bool] | None]
 
 
 def _proporcion(cuenta: int, total: int) -> dict[str, object]:
-    return {"cuenta": cuenta, "total": total, "proporcion": porcentaje_de(cuenta, total)}
+    """Una proporción con su intervalo de Wilson al 95 % (protocolo §6; nulo con n = 0, como en la
+    exactitud por campo)."""
+    return {
+        "cuenta": cuenta,
+        "total": total,
+        "proporcion": porcentaje_de(cuenta, total),
+        "intervalo_wilson_95": list(wilson(cuenta, total)) if total else None,
+    }
 
 
 def metricas_por_linea(detalle: Sequence[Mapping[str, object]]) -> dict[str, object]:
@@ -221,16 +228,39 @@ def metricas_por_linea(detalle: Sequence[Mapping[str, object]]) -> dict[str, obj
     }
 
 
+def _de_cada_formato(
+    detalle: Sequence[Mapping[str, object]],
+) -> dict[str, list[Mapping[str, object]]]:
+    """Las cotizaciones de `detalle` agrupadas por su formato, en el orden en que aparecen."""
+    grupos: dict[str, list[Mapping[str, object]]] = {}
+    for una in detalle:
+        grupos.setdefault(Formato(una["formato"]).value, []).append(una)
+    return grupos
+
+
+def _solo_texto(detalle: Sequence[Mapping[str, object]]) -> list[Mapping[str, object]]:
+    """Las cotizaciones en texto: el subconjunto donde compite la regla (protocolo §3.5)."""
+    return [una for una in detalle if Formato(una["formato"]) is Formato.TEXTO]
+
+
+def metricas_por_linea_por_formato(
+    detalle: Sequence[Mapping[str, object]],
+) -> dict[str, dict[str, object]]:
+    """`metricas_por_linea` de cada formato (protocolo §3.5: «todo se informa por formato»)."""
+    return {
+        formato: metricas_por_linea(grupo) for formato, grupo in _de_cada_formato(detalle).items()
+    }
+
+
 def por_campo_por_formato(detalle: Sequence[Mapping[str, object]]) -> dict[str, object]:
     """La exactitud por campo de cada formato (protocolo §3.5: «por formato y en total»)."""
-    sumas: dict[str, dict[str, list[int]]] = {}
-    for una in detalle:
-        formato = Formato(una["formato"]).value
-        _sumar(
-            sumas.setdefault(formato, {c: [0, 0] for c in CAMPOS}),
-            cast("Mapping[str, tuple[int, int]]", una["por_campo"]),
-        )  # fmt: skip
-    return {formato: _tabla(tabla) for formato, tabla in sumas.items()}
+    tablas: dict[str, object] = {}
+    for formato, grupo in _de_cada_formato(detalle).items():
+        sumas = {c: [0, 0] for c in CAMPOS}
+        for una in grupo:
+            _sumar(sumas, cast("Mapping[str, tuple[int, int]]", una["por_campo"]))
+        tablas[formato] = _tabla(sumas)
+    return tablas
 
 
 def discordancias(
@@ -313,6 +343,8 @@ def _carga(extractor: str, indice: dict, ruta_indice: Path, detalle: list[dict])
         "por_campo_solo_texto": _tabla(solo_texto),
         "por_campo_por_formato": por_campo_por_formato(detalle),
         **metricas_por_linea(detalle),
+        "lineas_por_formato": metricas_por_linea_por_formato(detalle),
+        "lineas_solo_texto": metricas_por_linea(_solo_texto(detalle)),
         "lineas_sobrantes": sum(una["lineas_sobrantes"] for una in detalle),
         "no_leidas": [
             {"id": u["id"], "formato": u["formato"], "motivo": u["motivo"] or ""}
@@ -430,7 +462,7 @@ def _una_corrida_ia(
         if entrada.formato is Formato.TEXTO:
             _sumar(solo_texto, una["por_campo"])  # type: ignore[arg-type]
         sobrantes += una["lineas_sobrantes"]  # type: ignore[operator]
-        lineas = aciertos_por_linea(extraccion.lineas, entrada.verdad)
+        lineas = cast("list[dict[str, bool] | None]", una["por_linea"])
         aciertos[entrada.id] = lineas
         # Un campo crítico mal en una línea que PASÓ el validador: llegaría al cálculo (§3.5). Una
         # línea que rechazó el validador no está en `lineas`: es omitida, no un error peligroso.
@@ -448,11 +480,15 @@ def _una_corrida_ia(
         "por_campo_solo_texto": _tabla(solo_texto),
         "por_campo_por_formato": por_campo_por_formato(resultados),
         **metricas_por_linea(resultados),
+        "lineas_por_formato": metricas_por_linea_por_formato(resultados),
+        "lineas_solo_texto": metricas_por_linea(_solo_texto(resultados)),
         "discordancias_con_la_regla": discordancias(
             aciertos, regla, {e.id: e.formato for e in entradas}
         ),
         "lineas_sobrantes": sobrantes,
-        "lineas_propuestas": sum(d.propuestas for d in lecturas),
+        # F7: las líneas que entraron al emparejamiento (las de una lectura completa), el mismo
+        # denominador de las inventadas; una lectura que no queda completa no propone ninguna.
+        "lineas_propuestas": sum(cast("int", una["lineas_propuestas"]) for una in resultados),
         "rechazadas_por_la_validacion": sum(len(d.rechazos) for d in lecturas),
         "errores_peligrosos": {
             "total": sum(peligrosos_por_campo.values()),
@@ -549,6 +585,10 @@ def _carga_ia(
         "corridas": corridas,
         "exactitud_media_pass_1": _media(corridas),
         "estabilidad_pass_k": _estabilidad(aciertos, entradas),
+        "estabilidad_pass_k_por_formato": {
+            formato: _estabilidad(aciertos, [e for e in entradas if e.formato.value == formato])
+            for formato in dict.fromkeys(e.formato.value for e in entradas)
+        },
         "rechazadas_por_la_validacion": {"por_corrida": rechazadas, "total": sum(rechazadas)},  # type: ignore[arg-type]
         "errores_peligrosos": {"por_corrida": peligrosos, "maximo": max(peligrosos, default=0)},
         "tope_de_tiempo": {

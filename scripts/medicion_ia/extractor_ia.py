@@ -95,7 +95,6 @@ class DetalleDeLectura:
     #: no se envió.
     motivo: str = ""
     rechazos: tuple[Rechazada, ...] = ()
-    propuestas: int = 0
     ilegibles: int = 0
     fichas_entrada: int = 0
     fichas_salida: int = 0
@@ -243,7 +242,6 @@ class ExtractorIA:
             rechazos=tuple(
                 Rechazada(r.rechazo.causa.value, r.rechazo.motivo) for r in resultado.rechazos
             ),
-            propuestas=len(resultado.propuestas),
             ilegibles=len(resultado.ilegibles),
             fichas_entrada=fichas_entrada,
             fichas_salida=fichas_salida,
