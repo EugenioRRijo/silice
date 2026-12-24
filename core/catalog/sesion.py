@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from sqlalchemy import Engine, create_engine, event
+from sqlalchemy import Connection, Engine, create_engine, event
+from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import ConnectionPoolEntry
 
 from core.models import Base
 
@@ -68,13 +70,13 @@ def _preparar_directorio(url: str) -> None:
     Path(ruta).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
 
 
-def _activar_claves_foraneas(conexion, _registro) -> None:
+def _activar_claves_foraneas(conexion: DBAPIConnection, _registro: ConnectionPoolEntry) -> None:
     cursor = conexion.cursor()
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.close()
 
 
-def _preparar_conexion(conexion, _registro) -> None:
+def _preparar_conexion(conexion: DBAPIConnection, _registro: ConnectionPoolEntry) -> None:
     # `isolation_level = None`: pysqlite deja de emitir el BEGIN implícito y lo emite `_comenzar`.
     conexion.isolation_level = None
     cursor = conexion.cursor()
@@ -83,6 +85,6 @@ def _preparar_conexion(conexion, _registro) -> None:
     cursor.close()
 
 
-def _comenzar(conexion) -> None:
+def _comenzar(conexion: Connection) -> None:
     inmediata = conexion.get_execution_options().get(OPCION_INMEDIATA, False)
     conexion.exec_driver_sql("BEGIN IMMEDIATE" if inmediata else "BEGIN")

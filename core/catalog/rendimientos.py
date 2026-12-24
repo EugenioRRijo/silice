@@ -213,7 +213,7 @@ def _dispersion_de(historico: list[Rendimiento]) -> DispersionRendimiento | None
     medidos = sum(1 for r in historico if r.tipo is TipoRendimiento.MEDIDO)
     return DispersionRendimiento(
         observaciones=len(valores),
-        media=sum(valores) / len(valores),
+        media=sum(valores, Decimal(0)) / len(valores),
         minimo=min(valores),
         maximo=max(valores),
         medidos=medidos,

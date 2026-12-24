@@ -297,7 +297,7 @@ class Catalogo:
         descripcion = descripcion.strip()
         if not descripcion:
             raise ValueError("la descripcion del insumo a dar de alta no puede estar vacia")
-        if tipo is not models.TipoInsumo.MATERIAL or not (unidad or "").strip():
+        if tipo is not models.TipoInsumo.MATERIAL or unidad is None or not unidad.strip():
             unidad = None
         else:
             unidad = normalizar_unidad(unidad)

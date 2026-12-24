@@ -218,8 +218,11 @@ def crear_lista_de_referencia(
     )
     for leido in leidos:
         clave = _identidad_alta(leido)
-        insumo = (indice.get(clave) or [None])[0] or catalogo.dar_de_alta_insumo(
-            leido.tipo, leido.descripcion, leido.unidad
+        existentes = indice.get(clave)
+        insumo = (
+            existentes[0]
+            if existentes
+            else catalogo.dar_de_alta_insumo(leido.tipo, leido.descripcion, leido.unidad)
         )
         indice[clave] = [insumo]
         fila = models.PrecioInsumo(lista_id=lista.id, insumo_id=insumo.id, precio=leido.precio)
@@ -271,7 +274,7 @@ def _heredados(
     fila = session.get(models.ListaEmpresa, lista.id)
     if fila is None:
         return None
-    base = session.get(models.ListaPrecios, fila.lista_base_id)
+    base = session.get_one(models.ListaPrecios, fila.lista_base_id)
     en_base = {p.insumo_id: p for p in base.precios}
     propios = origenes if origenes is not None else origenes_efectivos(session, lista)
     de_base = origenes_efectivos(session, base)
@@ -306,7 +309,9 @@ def _referencias(session: Session, lista: models.ListaPrecios) -> dict[int, str]
             select(models.ReferenciaPrecio.precio_id, models.ReferenciaPrecio.referencia)
             .join(models.PrecioInsumo, models.PrecioInsumo.id == models.ReferenciaPrecio.precio_id)
             .where(models.PrecioInsumo.lista_id == lista.id)
-        ).all()
+        )
+        .tuples()
+        .all()
     )
 
 
