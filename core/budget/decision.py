@@ -104,6 +104,7 @@ def aplicar_decision(
     fuente, responsable = _exigir_respaldo(fuente, responsable)
     if not opcion.aplica:
         raise ValueError(f"la opcion {opcion.nombre!r} no aplica: {opcion.motivo}")
+    assert opcion.termino is not None  # una opción que aplica trae su término (`_cerrar`)
     if opcion.requiere_declaracion and not declaracion_independencia.strip():
         raise ValueError(
             "las partidas en paralelo exigen declarar, con su fuente, que no dependen de las "
@@ -122,7 +123,6 @@ def aplicar_decision(
     informe = _declarar_externos(informe, _cargar_externos(session, origen, REGLAS))
     cambios = cambios_de_plan(plan_de_version(session, origen), opcion.plan)
     calendario = instantanea.calendario
-    assert opcion.termino is not None  # una opción que aplica trae su término (`_cerrar`)
     termino: date = dia_habil(
         calendario.fecha_inicio, opcion.termino, frozenset(calendario.feriados)
     )
