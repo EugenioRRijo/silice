@@ -17,6 +17,7 @@ import time
 import tracemalloc
 
 import pytest
+from pdfminer.pdftypes import PDFStream
 
 from adapters.hoja_empresa import pdf as modulo_pdf
 from adapters.hoja_empresa.guardia import ArchivoRechazado
@@ -27,7 +28,11 @@ from adapters.hoja_empresa.pdf import (
     leer_totales_impresos,
 )
 from tests.fixtures.pdf_hostil import inflado, pdf_con_flujos
-from tests.fixtures.pdf_paginas import pdf_con_flujo_de_objetos
+from tests.fixtures.pdf_paginas import (
+    pdf_con_flujo_de_objetos,
+    pdf_con_fuente_incrustada,
+    pdf_con_info_en_flujos_de_objetos,
+)
 
 NOMBRE = "cotizacion.pdf"
 MIB = 1024 * 1024
@@ -148,3 +153,69 @@ def test_un_flujo_de_objetos_dentro_del_presupuesto_se_lee(monkeypatch):
     texto, paginas = capa_de_texto(pdf_con_flujo_de_objetos(10_000), NOMBRE, paginas_maximas=10)
     assert paginas == 1
     assert texto is not None and "Pagina 1" in texto
+
+
+# --- D1 y D2 de la tercera revisión de seguridad: bombas donde las defensas no miraban ------------
+# D1: pdfplumber resuelve al abrir cada valor del `/Info`, y la pasada acotada solo inflaba los
+# flujos de objetos del árbol de páginas: un `/ObjStm` al que solo llega el `/Info` se inflaba sin
+# tope dentro de `pdfplumber.open`. D2: pdfminer decodifica al cargar los recursos de la página el
+# programa de una fuente (`/FontFile` de una Type1 sin `/Encoding`, `/FontFile2` de una CID), y
+# `vigilar_flujos` solo contaba su `ToUnicode`. Con un presupuesto de 20.000 bytes (monkeypatch)
+# basta una bomba de unos KiB; que se rechace no alcanza (en `capa_de_texto` el D1 ya se rechazaba,
+# tarde, en la pasada de reparación): pdfminer no debe haber inflado nada más grande que eso.
+
+BOMBAS_ESCONDIDAS = (
+    pytest.param(pdf_con_info_en_flujos_de_objetos, id="info_en_objstm"),
+    pytest.param(pdf_con_fuente_incrustada, id="fontfile_type1"),
+    pytest.param(lambda relleno: pdf_con_fuente_incrustada(relleno, cid=True), id="fontfile2_cid"),
+)
+
+
+@pytest.fixture
+def mayor_inflado_sin_tope(monkeypatch) -> list[int]:
+    """El flujo más grande que pdfminer decodificó de verdad (`PDFStream.decode`), en bytes."""
+    mayor = [0]
+    decodificar = PDFStream.decode
+
+    def decodificar_y_medir(flujo: PDFStream) -> None:
+        decodificar(flujo)
+        mayor[0] = max(mayor[0], len(flujo.data or b""))
+
+    monkeypatch.setattr(PDFStream, "decode", decodificar_y_medir)
+    return mayor
+
+
+@pytest.mark.parametrize("leer", LECTORES)
+@pytest.mark.parametrize("armar", BOMBAS_ESCONDIDAS)
+def test_una_bomba_escondida_se_rechaza_antes_de_inflarse(
+    monkeypatch, mayor_inflado_sin_tope, leer, armar
+):
+    monkeypatch.setattr(modulo_pdf, "MAX_BYTES_INFLADOS", 20_000)
+    datos = armar(30_000)
+    assert len(datos) < 2_000  # 30.000 bytes inflados en menos de 2 KB
+    with pytest.raises(ArchivoRechazado, match="se infla"):
+        leer(datos)
+    assert mayor_inflado_sin_tope[0] <= 20_000, "pdfminer la infló sin tope antes del rechazo"
+
+
+@pytest.mark.parametrize("leer", LECTORES)
+@pytest.mark.parametrize("armar", BOMBAS_ESCONDIDAS)
+def test_la_misma_bomba_dentro_del_presupuesto_se_lee(monkeypatch, leer, armar):
+    monkeypatch.setattr(modulo_pdf, "MAX_BYTES_INFLADOS", 20_000)
+    assert leer(armar(10_000)) is not None
+
+
+@pytest.mark.parametrize("armar", BOMBAS_ESCONDIDAS)
+def test_dentro_del_presupuesto_el_texto_de_la_pagina_sale(monkeypatch, armar):
+    monkeypatch.setattr(modulo_pdf, "MAX_BYTES_INFLADOS", 20_000)
+    texto, paginas = capa_de_texto(armar(10_000), NOMBRE, paginas_maximas=10)
+    assert paginas == 1
+    assert texto is not None and "Pagina 1" in texto
+
+
+def test_los_flujos_de_objetos_del_info_comparten_el_presupuesto(monkeypatch):
+    # Dos flujos de 12.000 bytes: cada uno pasa solo (12.000 < 20.000) y juntos no (24.000).
+    monkeypatch.setattr(modulo_pdf, "MAX_BYTES_INFLADOS", 20_000)
+    assert capa_de_texto(pdf_con_info_en_flujos_de_objetos(12_000), NOMBRE, paginas_maximas=10)
+    with pytest.raises(ArchivoRechazado, match="se infla"):
+        leer_totales_impresos(pdf_con_info_en_flujos_de_objetos(12_000, 12_000), NOMBRE)
