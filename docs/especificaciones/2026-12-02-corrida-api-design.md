@@ -303,6 +303,19 @@ cliente real vive ahí, la guardia de terceros lo controla; `scripts/` lo usa po
 **Los topes son los del ERS:**
 - por lectura de A, por mes en el producto y el de la corrida: RNF-32;
 - por revisión y por turno de B: RNF-34 (el de costo es por revisión, no por petición).
+
+> **Enmienda del 2026-12-23 (Eugenio: «espere 300 segundos»):** en la corrida oficial (peldaño 3) el transporte espera
+> hasta **300 s** cada respuesta (`PLAZO_DE_ESPERA`, `scripts/medicion_ia/peldano_3.py`). Google cuenta en el cupo del
+> día también la petición que el cliente corta, y en el peldaño 1c el transporte cortó a los 90 s dos de tres lecturas
+> ([bitácora del 2026-12-23](../bitacora/2026-12-23-peldano-1c.md)). Los topes de tiempo se aplican después, con lo
+> que tardó Google, que el archivo de envíos guarda por clave (`recibida - enviada`, `latencias_de_google`): el
+> `ProveedorGrabado` adelanta su reloj esa latencia en cada respuesta y se lo da al servicio de lectura y al revisor del
+> producto, que deciden como siempre. En A, una lectura de 90 s o más cuenta como `fallida` (`tope_de_tiempo`, RNF-32);
+> su respuesta queda grabada para un análisis secundario y no suma como correcta, y la medición dice cuántas pasaron el
+> tope (`tope_de_tiempo` en `medicion_cotizaciones_ia.json`). En B, una revisión que llegó a los 120 s de RNF-34 no
+> pide el turno de corrección, y `medicion_sentido_ia.json` dice cuántas. Es la práctica de los arneses de evaluación:
+> medir la distribución completa y aplicar el umbral después. El producto no cambia: sigue cortando a los 90 s
+> ([bitácora del 2026-12-23](../bitacora/2026-12-23-plazo-300.md)).
 - **El tope de la corrida de RNF-32 cubre todo lo que la medición paga:** el peldaño 1 si se paga (plan B), el piloto
   y la corrida oficial.
 - **El gasto de la corrida no cuenta para el tope mensual.** La medición no corre dentro de una instalación de la

@@ -76,7 +76,9 @@ quiera.
 uv run python -m scripts.medicion_ia.peldano_3 correr --carpeta C:\SiliceCorridas\peldano-3 --sello-a SELLO-A --sello-b SELLO-B
 ```
 
-- Entre un envío y otro espera 13 segundos: con 20 peticiones tarda unos 5 minutos.
+- Entre un envío y otro espera 13 segundos. Además, Sílice espera cada respuesta de Google hasta
+  5 minutos en vez de cortarla: un día de 20 peticiones puede tardar media hora o más. No cierre la
+  ventana mientras trabaja.
 - Primero van las cotizaciones; cuando están todas, empiezan los libros de sentido.
 - Al terminar escribe `progreso.md` en la carpeta y lo muestra en pantalla.
 
@@ -100,8 +102,9 @@ uv run python -m scripts.medicion_ia.peldano_3 medir --carpeta C:\SiliceCorridas
 ```
 
 No envía nada a Google: calcula las cifras con las respuestas guardadas. Escribe los resultados en
-`C:\SiliceCorridas\peldano-3\salida\medicion-…` (cuatro archivos `.json` y un `informe.md`). Escriba
-a Claude:
+`C:\SiliceCorridas\peldano-3\salida\medicion-…` (cuatro archivos `.json` y un `informe.md`). El
+informe dice cuántas lecturas de cotizaciones pasaron el tope de 90 s: cuentan como fallidas, igual
+que en Sílice. Escriba a Claude:
 
 > Terminé el peldaño 3. La carpeta es `C:\SiliceCorridas\peldano-3`.
 
