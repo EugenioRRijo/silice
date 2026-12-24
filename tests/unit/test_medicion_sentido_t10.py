@@ -122,12 +122,51 @@ def test_el_manifiesto_de_b_lleva_cada_huella_y_su_sello(banco):
                 "asistente/proveedores/gemini.py",
                 "asistente/cotizaciones/guarda_de_casos.py",
                 "asistente/sentido/revisor.py",
+                # R1 (revisión de #252 y #253): arma el esquema que sale desde 963cdbae
+                "asistente/esquema_gemini.py",
             )
         },
     }
     canonico = json.dumps(contenido, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     assert manifiesto["sha256"] == _sha(canonico.encode("utf-8"))
     BancoSellado.abrir(carpeta, manifiesto, str(manifiesto["sha256"]))  # abre el banco
+
+
+#: Lo que `manifiesto_de_b` lee del repositorio, con contenidos de mentira (R1).
+_REPO_DE_B = (
+    "scripts/medicion_ia/linea_base_sentido.py",
+    "asistente/sentido/validacion.py",
+    "aplicacion/cifras.py",
+    "asistente/precios_ia.json",
+    "asistente/proveedores/gemini.py",
+    "asistente/cotizaciones/guarda_de_casos.py",
+    "asistente/sentido/revisor.py",
+    "asistente/esquema_gemini.py",
+)
+
+
+def test_r1_cambiar_el_esquema_de_gemini_cambia_el_sello_de_b(banco, tmp_path):
+    """R1: `asistente/esquema_gemini.py` quita los topes del esquema y los escribe en la
+    `description` del cuerpo que sale; un cambio suyo tiene que cambiar el sello de B."""
+    _, carpeta, _ = banco
+    repo = tmp_path / "repo"
+    for relativa in _REPO_DE_B:
+        (repo / relativa).parent.mkdir(parents=True, exist_ok=True)
+        (repo / relativa).write_bytes(b"x\n")
+
+    def sello() -> dict[str, object]:
+        return manifiesto_de_b(
+            carpeta, None, modelo=MODELO, razonamiento=RAZONAMIENTO, temperatura=TEMPERATURA,
+            raiz=repo,
+        )  # fmt: skip
+
+    antes = sello()
+    (repo / "asistente/esquema_gemini.py").write_bytes(b"largo maximo cambiado\n")
+    despues = sello()
+    assert {k for k in antes if antes[k] != despues[k]} == {"sha256_adaptador", "sha256"}
+    adaptador = despues["sha256_adaptador"]
+    assert isinstance(adaptador, dict)
+    assert adaptador["asistente/esquema_gemini.py"] == _sha(b"largo maximo cambiado\n")
 
 
 def test_cambiar_un_libro_cambia_el_sello(banco, tmp_path):

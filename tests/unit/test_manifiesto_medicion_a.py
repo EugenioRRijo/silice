@@ -40,11 +40,15 @@ ARCHIVOS_DEL_REPO = {
     "asistente/proveedores/gemini.py": "adaptador\n",
     "asistente/cotizaciones/guarda_de_casos.py": "guarda\n",
     "asistente/cotizaciones/servicio.py": "servicio de lectura\n",
+    # R1 (revisión de #252 y #253): desde 963cdbae arma el esquema que sale (los topes, a la
+    # `description`)
+    "asistente/esquema_gemini.py": "esquema de gemini\n",
 }
 ADAPTADOR_DE_A = (
     "asistente/proveedores/gemini.py",
     "asistente/cotizaciones/guarda_de_casos.py",
     "asistente/cotizaciones/servicio.py",
+    "asistente/esquema_gemini.py",
 )
 
 
@@ -154,6 +158,7 @@ def test_dos_veces_da_lo_mismo(banco: Path, repo: Path):
         ("asistente/proveedores/gemini.py", "sha256_adaptador"),
         ("asistente/cotizaciones/guarda_de_casos.py", "sha256_adaptador"),
         ("asistente/cotizaciones/servicio.py", "sha256_adaptador"),
+        ("asistente/esquema_gemini.py", "sha256_adaptador"),
     ],
 )
 def test_cambiar_un_archivo_del_repositorio_cambia_su_huella_y_el_global(
