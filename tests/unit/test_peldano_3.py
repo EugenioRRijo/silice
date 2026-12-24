@@ -825,6 +825,34 @@ def test_p1_la_cortada_no_se_anuncia_como_falla_que_se_repite(
     assert "1 cortadas por pasar los 90 s del producto (no se repiten)." in salida
 
 
+@pytest.mark.parametrize(
+    ("error", "tarda"), [(_http(503), 95.0), (TimeoutError("timed out"), 300.0)]
+)
+def test_m2_la_repetida_que_despues_se_corto_sigue_contando_como_repetida(
+    tmp_path: Path, generado: Path, error: BaseException, tarda: float
+):
+    """M2 de la revisión de #261: un 503 a los 2,5 s se repite al día siguiente y la repetición
+    tarda 95 s (o se corta a los 300 s). La repetición sí ocurrió: progreso.md y el informe dicen 1
+    repetida, aunque la clave acabe cortada."""
+    carpeta = _sellar(tmp_path, generado)
+    reloj = Reloj()
+    google = Google(reloj, {1: _http(503), 4: error}, tardanzas={4: tarda})
+    assert _orden("correr", carpeta, reloj, google) == 1
+    reloj.ahora = INICIO + DIA + 600
+    assert _orden("correr", carpeta, reloj, google) == 0
+    assert google.pedidos == [("A", 1)] * 4 + [("B", 1)] * 3
+    progreso = (carpeta / "progreso.md").read_text(encoding="utf-8")
+    assert "- Peticiones repetidas por una falla técnica de Google: 1." in progreso
+    assert _orden("medir", carpeta, reloj) == 0
+    (salida,) = (carpeta / "salida").iterdir()
+    informe = (salida / "informe.md").read_text(encoding="utf-8")
+    repetidas = informe.split("## Lo repetido por falla técnica\n\n")[1].split("\n\n")[0]
+    assert re.fullmatch(
+        r"- COT-001, corrida [123]: 1 falla técnica de Google; se repitió al día siguiente\.",
+        repetidas,
+    )
+
+
 @pytest.mark.parametrize("tarda", [2.0, 89.75])
 def test_p1_en_a_la_falla_de_menos_de_90_segundos_se_repite_al_dia_siguiente(
     tmp_path: Path, generado: Path, tarda: float
