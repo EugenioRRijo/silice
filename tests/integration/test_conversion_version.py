@@ -128,3 +128,15 @@ def test_tasa_incompleta_se_rechaza_sin_escribir(clinica):
     with pytest.raises(ValueError):
         _convertir(sesion, nombre, tasa=replace(TASA, fuente=""))
     assert sesion.scalar(select(func.count()).select_from(models.MonedaProyecto)) == 0
+
+
+def test_la_conversion_registra_su_tasa_en_el_origen_de_cada_precio(clinica):
+    """La lista de la clínica está en USD y sus orígenes no traen tasa: al convertir a Bs, cada
+    precio nuevo cita la tasa de esta conversión (valor, fecha y fuente), no la de su origen."""
+    sesion, nombre = clinica
+    nueva = _convertir(sesion, nombre)
+    origenes = [sesion.get(models.PrecioOrigen, p.id) for p in nueva.lista_precios.precios]
+    assert origenes and None not in origenes
+    assert {(o.tasa, o.fecha_tasa, o.fuente_tasa) for o in origenes} == {
+        (D("860.18"), date(2026, 10, 1), "importacion:1")
+    }
