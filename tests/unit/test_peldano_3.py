@@ -989,7 +989,7 @@ def test_b1_sin_peticiones_en_vuelo_el_informe_lo_dice(tmp_path: Path, generado:
 
 @pytest.mark.parametrize(("codigo", "tarda"), [(403, 2.5), (403, 95.0), (400, 2.5), (400, 95.0)])
 def test_n1_un_rechazo_400_o_403_detiene_y_al_reanudar_no_es_tope_ni_quedo_en_vuelo(
-    tmp_path: Path, generado: Path, codigo: int, tarda: float
+    tmp_path: Path, generado: Path, codigo: int, tarda: float, capsys
 ):
     """N1 de la revisión de 07de7957..2fb8825f: un 400 o un 403 es un problema de configuración
     (la clave o el contrato), no una medida del modelo. Detiene la corrida y anota su cierre
@@ -1005,7 +1005,9 @@ def test_n1_un_rechazo_400_o_403_detiene_y_al_reanudar_no_es_tope_ni_quedo_en_vu
     ]
     (rechazo,) = [e for e in eventos if e["evento"] == "rechazo"]
     assert (rechazo["codigo"], rechazo["recibida"] - rechazo["enviada"]) == (codigo, tarda)
+    capsys.readouterr()
     assert _orden("correr", carpeta, reloj, google) == 0
+    assert "quedó en vuelo" not in capsys.readouterr().out  # el aviso de crear tampoco
     assert google.pedidos == [("A", 1)] * 4 + [("B", 1)] * 3  # la rechazada se reenvió
     progreso = (carpeta / "progreso.md").read_text(encoding="utf-8")
     assert "reenviadas tras quedar en vuelo" not in progreso
