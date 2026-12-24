@@ -96,9 +96,11 @@ hubo.
 **No deje que el equipo se suspenda mientras corre la orden.** En Windows, en Configuración →
 Sistema → Inicio/apagado y suspensión (o «Energía»), ponga «Suspender» en **Nunca** mientras dura la
 corrida, con el cargador conectado. Tampoco cierre la ventana de PowerShell ni pulse Ctrl+C mientras
-espera una respuesta. Si el equipo se suspende, se apaga o se cierra la ventana a mitad de una
-petición, esa petición se reenvía al repetir la orden, y no se sabe cuánto habría tardado Google:
-`progreso.md` y el informe la cuentan como «reenviada tras quedar en vuelo» (un límite de la medición).
+espera una respuesta. Si se apaga el equipo o se cierra la ventana a mitad de una petición, esa
+petición se reenvía al repetir la orden, y no se sabe cuánto habría tardado Google: `progreso.md` y el
+informe la cuentan como «reenviada tras quedar en vuelo» (un límite de la medición). Si el equipo se
+**suspende**, Sílice sigue esperando al despertar y cuenta todo ese tiempo: la petición puede quedar
+como fallida por el tope de tiempo, y **no se repite**.
 
 **Use siempre la misma carpeta.** Las 20 peticiones por día son de la clave, no de la carpeta:
 Sílice anota en el equipo cada carpeta que usó la clave y suma lo que salió de todas, así que otra
