@@ -910,6 +910,83 @@ def test_p1_en_b_la_falla_rapida_se_repite_al_dia_siguiente(tmp_path: Path, gene
     assert google.pedidos[6:] == [("B", 1)]
 
 
+def test_nota_un_429_de_90_segundos_o_mas_tambien_cuenta_como_cortada(
+    tmp_path: Path, generado: Path
+):
+    """Nota de la revisión de #261: el 429 también anota su hora de llegada (evento `cupo`). Si
+    llegó con 95 s, el producto la habría cortado: no se repite y cuenta como `tope_de_tiempo`."""
+    carpeta = _sellar(tmp_path, generado)
+    reloj = Reloj()
+    cuota = {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "quota"}}
+    google = Google(reloj, {1: _http(429, cuota)}, tardanzas={1: 95.0})
+    assert _orden("correr", carpeta, reloj, google) == 1  # en pausa por el cupo
+    eventos = [
+        json.loads(x)
+        for x in (carpeta / capa_gratuita.ENVIOS).read_text(encoding="utf-8").splitlines()
+    ]
+    (cupo,) = [e for e in eventos if e["evento"] == "cupo"]
+    assert cupo["recibida"] - cupo["enviada"] == 95.0
+    reloj.ahora = INICIO + DIA + 600
+    assert _orden("correr", carpeta, reloj, google) == 0
+    assert google.pedidos == [("A", 1)] * 3 + [("B", 1)] * 3  # la del 429 no se repitió
+    assert _orden("medir", carpeta, reloj) == 0
+    tope, estados, segundos = _tope_de_a(carpeta)
+    assert (tope["total"], sorted(tope["por_corrida"])) == (1, [0, 0, 1])
+    assert estados == [("completa", "fin_del_modelo")] * 2 + [("fallida", "tope_de_tiempo")]
+    assert segundos == [2.5, 2.5, 95.0]
+
+
+class _Corte(BaseException):
+    """Lo que hace un Ctrl+C, una ventana cerrada o un corte de luz: nada lo atrapa."""
+
+
+def test_b1_la_peticion_que_quedo_en_vuelo_y_se_reenvio_se_cuenta_con_su_clave(
+    tmp_path: Path, generado: Path
+):
+    """B1 de la revisión de #261: una petición queda en vuelo (sin respuesta ni falla anotada) y
+    `correr` la reenvía al reanudar. No se sabe cuánto habría tardado: progreso.md y el informe
+    la cuentan, con su clave, como un límite de la medición."""
+    carpeta = _sellar(tmp_path, generado)
+    reloj = Reloj()
+    google = Google(reloj, {1: _Corte()})
+    with pytest.raises(_Corte):
+        _orden("correr", carpeta, reloj, google)
+    assert _orden("correr", carpeta, reloj, google) == 0
+    assert google.pedidos == [("A", 1)] * 4 + [("B", 1)] * 3
+    eventos = [
+        json.loads(x)
+        for x in (carpeta / capa_gratuita.ENVIOS).read_text(encoding="utf-8").splitlines()
+    ]
+    clave = next(e["clave"] for e in eventos if e["evento"] == "enviando")
+    progreso = (carpeta / "progreso.md").read_text(encoding="utf-8")
+    assert re.search(
+        r"- Peticiones reenviadas tras quedar en vuelo \(sin respuesta ni falla registrada\): 1 "
+        rf"\(COT-001, corrida [123], {clave[:12]}…\)\.",
+        progreso,
+    )
+    assert _orden("medir", carpeta, reloj) == 0
+    (salida,) = (carpeta / "salida").iterdir()
+    informe = (salida / "informe.md").read_text(encoding="utf-8")
+    seccion = informe.split("## Lo reenviado tras quedar en vuelo\n\n")[1].split("\n\n")[0]
+    assert re.fullmatch(
+        rf"- COT-001, corrida [123] \(clave {clave}\): no se sabe cuánto habría tardado; su "
+        r"respuesta cuenta como las demás\.",
+        seccion,
+    )
+
+
+def test_b1_sin_peticiones_en_vuelo_el_informe_lo_dice(tmp_path: Path, generado: Path):
+    carpeta = _sellar(tmp_path, generado)
+    reloj = Reloj()
+    assert _orden("correr", carpeta, reloj, Google(reloj)) == 0
+    progreso = (carpeta / "progreso.md").read_text(encoding="utf-8")
+    assert "reenviadas tras quedar en vuelo" not in progreso
+    assert _orden("medir", carpeta, reloj) == 0
+    (salida,) = (carpeta / "salida").iterdir()
+    informe = (salida / "informe.md").read_text(encoding="utf-8")
+    assert "## Lo reenviado tras quedar en vuelo\n\nNinguna petición quedó en vuelo." in informe
+
+
 # --- P2: sin la latencia de una respuesta no se mide (cerrado ante la falla) ---------------------
 
 
