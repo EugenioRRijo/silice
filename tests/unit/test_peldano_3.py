@@ -723,6 +723,17 @@ def test_medir_cuenta_como_fallida_la_lectura_que_paso_el_tope_de_90_segundos(
     assert len(grabadas) == 6
     informe = (salida / "informe.md").read_text(encoding="utf-8")
     assert f"Pasaron el tope de 90 s por lectura (cuentan como fallidas): {pasaron}" in informe
+    # Nota de la revisión de #261: el progreso cuenta toda petición cortada, también la respuesta
+    # de 90 s o más y el turno de B (aquí, las 3 de A y los 3 turnos 1 de B)
+    linea = "- Peticiones que el producto habría cortado por pasar los 90 s"
+    progreso = (carpeta / "progreso.md").read_text(encoding="utf-8")
+    if pasaron:
+        assert (
+            f"{linea} (cuentan como fallidas y no se repiten): 3 de la lectura de cotizaciones y "
+            "3 de la revisión de sentido."
+        ) in progreso
+    else:
+        assert linea not in progreso
 
 
 @pytest.mark.parametrize(
@@ -822,7 +833,10 @@ def test_p1_la_cortada_no_se_anuncia_como_falla_que_se_repite(
     assert "EN PAUSA" in salida
     assert "se repiten solas" not in salida
     assert "Peticiones repetidas por una falla técnica de Google: 0." in salida
-    assert "1 cortadas por pasar los 90 s del producto (no se repiten)." in salida
+    assert (
+        "- Peticiones que el producto habría cortado por pasar los 90 s (cuentan como fallidas y "
+        "no se repiten): 1 de la lectura de cotizaciones y 0 de la revisión de sentido."
+    ) in salida
 
 
 @pytest.mark.parametrize(
