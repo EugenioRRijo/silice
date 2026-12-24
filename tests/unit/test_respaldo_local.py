@@ -150,6 +150,33 @@ def test_el_respaldo_toma_la_memoria_del_arbol_principal(repo: Path, destino: Pa
     assert vistos["extras"] == r._extras_por_omision(principal)
 
 
+def test_desde_otro_arbol_la_memoria_sigue_siendo_la_del_principal(repo: Path, destino: Path,
+                                                                   monkeypatch: pytest.MonkeyPatch):
+    """Revisión del PR #255 (H1): lanzado desde un árbol de trabajo, el respaldo toma la memoria del
+    árbol principal, que es el que da nombre a la carpeta del proyecto en Claude Code."""
+    arbol = repo / ".worktrees" / "w1"
+    _git(repo, "worktree", "add", "-q", str(arbol), "feature/sin-subir")
+    vistos: list[Path] = []
+    real = r._extras_por_omision
+    monkeypatch.setattr(r, "_extras_por_omision", lambda p: (vistos.append(p), real(p))[1])
+
+    def respaldar(principal: Path, destino_: Path, **_: object) -> Path:
+        carpeta = destino_ / "hecho"
+        carpeta.mkdir(parents=True)
+        (carpeta / r.MANIFIESTO).write_text("", encoding="utf-8")
+        return carpeta
+
+    monkeypatch.setattr(r, "respaldar", respaldar)
+    assert r.main(["--repo", str(arbol), "--destino", str(destino)]) == 0
+    assert [p.resolve() for p in vistos] == [repo.resolve()]
+
+
+def test_cada_signo_de_la_ruta_pasa_a_guion():
+    """Revisión del PR #255 (H2): todo lo que no es letra ni dígito (`_`, espacio, paréntesis,
+    tilde, punto) pasa a «-», como en Claude Code (`replace(/[^a-zA-Z0-9]/g, "-")`)."""
+    assert r.carpeta_de_proyecto(Path("C:/dev/Obra_1 (año).v2")) == "C--dev-Obra-1--a-o--v2"
+
+
 def test_el_manifiesto_lleva_el_sha256_de_cada_archivo(repo: Path, destino: Path):
     hecho = r.respaldar(repo, destino, prohibidas=(), sello="20261123-2000")
     lineas = (hecho / "MANIFIESTO.txt").read_text(encoding="utf-8").splitlines()
