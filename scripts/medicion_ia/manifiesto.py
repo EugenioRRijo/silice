@@ -16,8 +16,9 @@ del repositorio y `huella_de_caso` en las cotizaciones del banco, la misma huell
 - el nombre exacto del modelo, el nivel de razonamiento y la temperatura;
 - desde el peldaño 3 (F2), como en B: el esquema de la herramienta de lectura (lo que el modelo
   recibe) y lo que arma el cuerpo que sale: el adaptador `asistente/proveedores/gemini.py`, la
-  guarda `asistente/cotizaciones/guarda_de_casos.py` y el servicio de lectura
-  `asistente/cotizaciones/servicio.py`.
+  guarda `asistente/cotizaciones/guarda_de_casos.py`, el servicio de lectura
+  `asistente/cotizaciones/servicio.py` y, desde `963cdbae` (R1 de la revisión de #252 y #253),
+  `asistente/esquema_gemini.py`, que quita los topes del esquema y los escribe en la `description`.
 
 El `sha256` global es el de todo lo anterior en forma canónica (`huella_del_manifiesto`): si cambia
 cualquier cosa, cambia. Es el sello que `BancoSellado.abrir` recibe de fuera del banco (T12).
@@ -31,8 +32,8 @@ instrucciones (el texto de `asistente.sentido.revisor.INSTRUCCIONES`, que no viv
 propio) y el validador `asistente/sentido/validacion.py` con `aplicacion/cifras.py`, que lo lee;
 y, desde la revisión de seguridad de T10 (G6), los esquemas de sus dos herramientas (lo que el
 modelo recibe como funciones) y lo que arma el cuerpo que sale: el adaptador
-`asistente/proveedores/gemini.py`, la guarda `asistente/cotizaciones/guarda_de_casos.py` y el
-revisor `asistente/sentido/revisor.py` (G9).
+`asistente/proveedores/gemini.py`, la guarda `asistente/cotizaciones/guarda_de_casos.py`, el
+revisor `asistente/sentido/revisor.py` (G9) y `asistente/esquema_gemini.py` (R1, como en A).
 """
 
 from __future__ import annotations
@@ -54,12 +55,15 @@ __all__ = ["ARCHIVOS_DE_A", "manifiesto_de_a", "manifiesto_de_b"]
 RAIZ: Final = Path(__file__).resolve().parents[2]
 _VALIDADOR: Final = ("asistente/cotizaciones/validacion.py", "aplicacion/cifras.py")
 _VALIDADOR_DE_B: Final = ("asistente/sentido/validacion.py", "aplicacion/cifras.py")
-#: Lo que arma y guarda el cuerpo que sale en A (F2 del peldaño 3): el adaptador, la guarda de D2 y
-#: el servicio de lectura, que arma el pedido.
+#: El módulo que arma el esquema que sale (los topes, a la `description`; R1): lo comparten A y B.
+_ESQUEMA_QUE_SALE: Final = "asistente/esquema_gemini.py"
+#: Lo que arma y guarda el cuerpo que sale en A (F2 del peldaño 3): el adaptador, la guarda de D2,
+#: el servicio de lectura, que arma el pedido, y el esquema que sale.
 _ADAPTADOR_DE_A: Final = (
     "asistente/proveedores/gemini.py",
     "asistente/cotizaciones/guarda_de_casos.py",
     "asistente/cotizaciones/servicio.py",
+    _ESQUEMA_QUE_SALE,
 )
 _LINEA_BASE_DE_A: Final = "scripts/medicion_ia/linea_base_cotizaciones.py"
 _INSTRUCCIONES_DE_A: Final = "asistente/cotizaciones/instrucciones.txt"
@@ -69,11 +73,13 @@ _PRECIOS: Final = "asistente/precios_ia.json"
 ARCHIVOS_DE_A: Final = (
     _LINEA_BASE_DE_A, _INSTRUCCIONES_DE_A, *_VALIDADOR, _PRECIOS, *_ADAPTADOR_DE_A,
 )  # fmt: skip
-#: Lo que arma y guarda el cuerpo que sale (G9): el adaptador, la guarda de D2 y el revisor.
+#: Lo que arma y guarda el cuerpo que sale (G9): el adaptador, la guarda de D2, el revisor y el
+#: esquema que sale (R1).
 _ADAPTADOR_DE_B: Final = (
     "asistente/proveedores/gemini.py",
     "asistente/cotizaciones/guarda_de_casos.py",
     "asistente/sentido/revisor.py",
+    _ESQUEMA_QUE_SALE,
 )
 
 
