@@ -725,14 +725,18 @@ def test_medir_cuenta_como_fallida_la_lectura_que_paso_el_tope_de_90_segundos(
     assert f"Pasaron el tope de 90 s por lectura (cuentan como fallidas): {pasaron}" in informe
 
 
-@pytest.mark.parametrize(("tarda", "turnos_2", "cortadas"), [(90.0, 0, 3), (89.75, 3, 0)])
+@pytest.mark.parametrize(
+    ("tarda", "turnos_2", "cortadas"),
+    [(90.0, 0, 3), (89.75, 3, 3), (60.0, 3, 3), (59.75, 3, 0)],
+)
 def test_b_no_pide_el_turno_2_si_el_turno_1_paso_el_corte_de_90_segundos(
     tmp_path: Path, generado: Path, tarda: float, turnos_2: int, cortadas: int
 ):
     """Decisión del orquestador del 2026-12-24: el producto corta cada petición de B a los 90 s,
     así que un turno 1 de 90 s o más es una petición cortada (sin sus avisos ni turno de
-    corrección). Con 89,75 s el turno 1 llega, y la revisión de 179,5 s termina con
-    `terminar_revision` en el turno 2: no la cortó ningún tope del producto."""
+    corrección). Con 89,75 s el turno 1 llega y el turno 2 también, pero la revisión dura 179,5 s
+    y pasó los 120 s de RNF-34 (M1 de la revisión de #261): cuenta. Frontera de los 120 s: dos
+    turnos de 60 s (120 s) cuentan; dos de 59,75 s (119,5 s), no."""
     carpeta = _sellar(tmp_path, generado)
     reloj = Reloj()
     google = Google(reloj, fila=_fila(generado), turno_2=True, tarda=tarda)
