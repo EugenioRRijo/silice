@@ -240,7 +240,11 @@ def test_gemini_recibe_el_esquema_sin_topes_y_con_cada_tope_escrito():
         },
         "required": ["maximum", "texto", "lista", "codigo"],
         "additionalProperties": False,
-        "$defs": {"X": {"type": "string", "format": "date-time", "enum": ["a", "b"]}},
+        # R4: una definición que se llama como un tope es un nombre, no un tope
+        "$defs": {
+            "X": {"type": "string", "format": "date-time", "enum": ["a", "b"]},
+            "pattern": {"type": "string", "maxLength": 3},
+        },
     }
     original = json.loads(json.dumps(esquema))
     herramienta = EsquemaHerramienta("leer_cotizacion", "Lee.", esquema)
@@ -280,7 +284,8 @@ def test_gemini_recibe_el_esquema_sin_topes_y_con_cada_tope_escrito():
                 "type": "string",
                 "enum": ["a", "b"],
                 "description": "Debe cumplir: el formato date-time.",
-            }
+            },
+            "pattern": {"type": "string", "description": "Debe cumplir: largo máximo 3."},
         },
     }
     assert esquema == original, "el esquema de la herramienta no se toca"
