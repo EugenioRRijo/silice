@@ -189,3 +189,28 @@ def test_un_escenario_exige_composicion_para_todo_renglon_del_base():
     incompletas = {codigo: apu for codigo, apu in COMPOSICIONES.items() if codigo != CONCRETO}
     with pytest.raises(ValueError, match=CONCRETO):
         generar_escenario("sin-concreto", _base(), incompletas, linea_base.PARAMETROS_LINEA_BASE)
+
+
+def test_un_sueldo_igual_al_vigente_no_cuenta_como_insumo_variado():
+    """El escenario fija para un obrero su mismo sueldo vigente: no varía ningún insumo."""
+    obrero = linea_base.APU_CONCRETO.mano_obra[0]
+    vigentes = {
+        precio
+        for apu in linea_base.APUS_LINEA_BASE
+        for descripcion, precio in (
+            *((m.descripcion, m.precio) for m in apu.materiales),
+            *((e.descripcion, e.precio) for e in apu.equipos),
+            *((o.descripcion, o.sueldo) for o in apu.mano_obra),
+        )
+        if descripcion == obrero.descripcion
+    }
+    assert vigentes == {obrero.sueldo}  # el caso solo vale si el sueldo es el mismo en todas
+    assert obrero.cantidad != obrero.sueldo
+    escenario = generar_escenario(
+        "mismo sueldo",
+        _base(),
+        COMPOSICIONES,
+        linea_base.PARAMETROS_LINEA_BASE,
+        precios={obrero.descripcion: obrero.sueldo},
+    )
+    assert escenario.insumos_variados == 0
