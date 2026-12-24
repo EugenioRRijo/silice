@@ -32,6 +32,7 @@ from tests.fixtures.pdf_paginas import (
     pdf_con_flujo_de_objetos,
     pdf_con_fuente_incrustada,
     pdf_con_info_en_flujos_de_objetos,
+    pdf_con_tramo_negativo,
 )
 
 NOMBRE = "cotizacion.pdf"
@@ -219,3 +220,24 @@ def test_los_flujos_de_objetos_del_info_comparten_el_presupuesto(monkeypatch):
     assert capa_de_texto(pdf_con_info_en_flujos_de_objetos(12_000), NOMBRE, paginas_maximas=10)
     with pytest.raises(ArchivoRechazado, match="se infla"):
         leer_totales_impresos(pdf_con_info_en_flujos_de_objetos(12_000, 12_000), NOMBRE)
+
+
+@pytest.mark.parametrize("leer", LECTORES)
+def test_un_index_con_cuenta_negativa_se_rechaza_sin_inflar_lo_que_esconde(
+    monkeypatch, mayor_inflado_sin_tope, leer
+):
+    # `/Index [9 -2 9 1 0 9]`: pdfminer lee la entrada del valor del /Info desde el final de los
+    # datos, fuera de las que suman las cuentas. La norma no admite cuentas negativas.
+    monkeypatch.setattr(modulo_pdf, "MAX_BYTES_INFLADOS", 20_000)
+    with pytest.raises(ArchivoRechazado, match="no se pudo leer"):
+        leer(pdf_con_tramo_negativo(30_000))
+    assert mayor_inflado_sin_tope[0] <= 20_000, "pdfminer la infló sin tope antes del rechazo"
+
+
+def test_una_entrada_en_un_flujo_de_objetos_que_no_existe_no_impide_leer(monkeypatch):
+    # Un PDF descuidado: un objeto que nadie pide dice vivir en el flujo 99, que no existe.
+    monkeypatch.setattr(modulo_pdf, "MAX_BYTES_INFLADOS", 20_000)
+    datos = pdf_con_info_en_flujos_de_objetos(100, huerfana=True)
+    texto, paginas = capa_de_texto(datos, NOMBRE, paginas_maximas=10)
+    assert paginas == 1
+    assert texto is not None and "Pagina 1" in texto

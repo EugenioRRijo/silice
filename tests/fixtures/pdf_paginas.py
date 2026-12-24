@@ -150,7 +150,7 @@ def pdf_con_flujo_de_objetos(relleno: int, *, relleno_xref: int = 0) -> bytes:
     return bytes(salida)
 
 
-def pdf_con_info_en_flujos_de_objetos(*rellenos: int) -> bytes:
+def pdf_con_info_en_flujos_de_objetos(*rellenos: int, huerfana: bool = False) -> bytes:
     """Un PDF 1.5 de 1 página cuyo `/Info` (un objeto suelto) nombra un objeto por cada relleno,
     cada uno guardado en su propio flujo de objetos (`/Type /ObjStm`, `FlateDecode`) con ese
     número de espacios al final (D1 de la tercera revisión de seguridad). El árbol de páginas no
@@ -159,7 +159,9 @@ def pdf_con_info_en_flujos_de_objetos(*rellenos: int) -> bytes:
     Las referencias cruzadas son un flujo con dos tramos en `/Index`, y los valores del `/Info` van
     en el segundo. `PDFXRefStream.get_objids` de pdfminer relee cada tramo desde la primera entrada
     de los datos: para el primer valor mira la entrada 0, que está libre, y se lo salta. `get_pos`,
-    el que usa pdfplumber al resolver, cuenta los tramos uno tras otro y sí lo encuentra."""
+    el que usa pdfplumber al resolver, cuenta los tramos uno tras otro y sí lo encuentra. Con
+    `huerfana`, el segundo tramo lleva además un objeto que nadie nombra, guardado en un flujo de
+    objetos que no existe (el 99): un PDF descuidado, no hostil."""
     import struct
     import zlib
 
@@ -190,13 +192,51 @@ def pdf_con_info_en_flujos_de_objetos(*rellenos: int) -> bytes:
         agregar(7 + i, diccionario + b"\nstream\n" + comprimido + b"\nendstream")
     posiciones[xref] = len(salida)
     filas = [(0, 0, 65535)] + [(1, posiciones[n], 0) for n in range(1, xref + 1)]
-    filas += [(2, 7 + i, 0) for i in range(len(rellenos))]
+    filas += [(2, 7 + i, 0) for i in range(len(rellenos))] + [(2, 99, 0)] * huerfana
     tabla = zlib.compress(b"".join(struct.pack(">BIH", *f) for f in filas), 9)
     salida += _objeto(xref, b"<< /Type /XRef /Size %d /Index [0 %d %d %d] /W [1 4 2] /Root 1 0 R "
                       b"/Info 6 0 R /Filter /FlateDecode /Length %d >>\nstream\n"
-                      % (len(filas), xref + 1, xref + 1, len(rellenos), len(tabla))
+                      % (len(filas), xref + 1, xref + 1, len(filas) - xref - 1, len(tabla))
                       + tabla + b"\nendstream")  # fmt: skip
     salida += b"startxref\n%d\n%%%%EOF\n" % posiciones[xref]
+    return bytes(salida)
+
+
+def pdf_con_tramo_negativo(relleno: int) -> bytes:
+    """Un `/Info` cuyo único valor (el objeto 9) vive en un flujo de objetos con `relleno` espacios,
+    alcanzable solo con una cuenta negativa en el `/Index` de las referencias cruzadas en flujo:
+    `[9 -2 9 1 0 9]`. `get_pos` acumula el -2 y lee la entrada del 9 con el índice -2, la penúltima
+    de los datos contada desde el final; la suma de las cuentas (8) deja esa entrada fuera de las
+    que se recorren hacia adelante. Con el -1 del segundo tramo, el objeto `n` lee la entrada
+    `n - 1`. La norma no admite cuentas negativas."""
+    import struct
+    import zlib
+
+    salida = bytearray(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
+    posiciones: dict[int, int] = {}
+
+    def agregar(numero: int, cuerpo: bytes) -> None:
+        posiciones[numero] = len(salida)
+        salida.extend(_objeto(numero, cuerpo))
+
+    texto = b"BT /F1 24 Tf 72 700 Td (Pagina 1) Tj ET"
+    agregar(1, b"<< /Type /Catalog /Pages 2 0 R >>")
+    agregar(2, b"<< /Type /Pages /Kids [5 0 R] /Count 1 >>")
+    agregar(3, b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+    agregar(4, b"<< /Length %d >>\nstream\n" % len(texto) + texto + b"\nendstream")
+    agregar(5, b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources "
+            b"<< /Font << /F1 3 0 R >> >> /Contents 4 0 R >>")  # fmt: skip
+    agregar(6, b"<< /Valor9 9 0 R >>")
+    comprimido = zlib.compress(b"9 0 (Cotizacion) " + b" " * relleno, 9)
+    agregar(7, b"<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length %d >>\nstream\n"
+            % len(comprimido) + comprimido + b"\nendstream")  # fmt: skip
+    posiciones[8] = len(salida)
+    filas = [(1, posiciones[n], 0) for n in range(1, 9)] + [(2, 7, 0), (0, 0, 0)]
+    tabla = zlib.compress(b"".join(struct.pack(">BIH", *f) for f in filas), 9)
+    salida += _objeto(8, b"<< /Type /XRef /Size 10 /Index [9 -2 9 1 0 9] /W [1 4 2] /Root 1 0 R "
+                      b"/Info 6 0 R /Filter /FlateDecode /Length %d >>\nstream\n" % len(tabla)
+                      + tabla + b"\nendstream")  # fmt: skip
+    salida += b"startxref\n%d\n%%%%EOF\n" % posiciones[8]
     return bytes(salida)
 
 

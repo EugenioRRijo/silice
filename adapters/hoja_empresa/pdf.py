@@ -91,10 +91,13 @@ MAX_BYTES_PDF = MAX_BYTES
 MAX_PAGINAS_PDF = 60
 
 #: Lo máximo que pueden pesar, ya descomprimidos y sumados, los flujos que pdfminer leerá (el
-#: contenido de las páginas, los formularios que invocan y los mapas `ToUnicode`).
-#: SUPUESTO_DECLARADO (revisión T9, H1): el contenido de texto de una página pesa decenas de KiB,
-#: así que 32 MiB (del orden del tope del PDF crudo) deja holgura de sobra y acota la memoria y el
-#: tiempo, porque el tamaño del PDF crudo no dice cuánto se infla.
+#: contenido de las páginas, los formularios que invocan y, de sus fuentes, los mapas `ToUnicode` y
+#: los programas incrustados). Las referencias cruzadas en flujo y los flujos de objetos tienen otro
+#: presupuesto igual, el de la pasada acotada (`paginas_con_tope`).
+#: SUPUESTO_DECLARADO (revisión T9, H1): el contenido de texto de una página pesa decenas de KiB, y
+#: el programa de una fuente incrustada, de decenas de KiB (un subconjunto) a unos pocos MiB (la
+#: fuente completa), así que 32 MiB (del orden del tope del PDF crudo) deja holgura de sobra y acota
+#: la memoria y el tiempo, porque el tamaño del PDF crudo no dice cuánto se infla.
 MAX_BYTES_INFLADOS = 32 * 1024 * 1024
 
 #: Mensaje fijo cuando el PDF no se puede abrir o leer: el texto técnico de pdfminer no le dice
@@ -178,7 +181,7 @@ def _abrir(datos: bytes, nombre: str) -> Iterator[Any]:
         raise ArchivoRechazado(
             "Esta instalación no puede leer PDF: falta el componente pdf."
         ) from exc
-    try:  # lo que pdfminer infla al abrir, con tope, antes que cualquier lector (F9, C1)
+    try:  # lo que pdfminer infla al abrir y cada flujo de objetos, con tope, primero (C1 y D1)
         paginas_con_tope(datos, MAX_BYTES_INFLADOS)
     except FlujoDemasiadoGrande:
         raise _se_infla(nombre) from None
