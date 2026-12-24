@@ -191,7 +191,8 @@ en el proyecto con facturación, con el tope de la corrida de RNF-32.
 - **Una falla del modelo es un resultado.** Un rechazo, una respuesta fuera del esquema o `FinTurno.LIMITE` se graban
   y se miden como `fallida` o `incompleta` (RF-226; A §3.3). No se vuelven a pedir ni detienen la corrida. Por
   inferencia del protocolo: cuenta como omitida la propuesta rechazada (§3.5) y solo se repite ante una falla técnica
-  (§3.6).
+  (§3.6). Desde la enmienda del 2026-12-24 a la §3.6 del protocolo (pendiente de ratificación de Eugenio), solo se
+  repite la falla técnica que llega antes de los 90 s; la que llega con 90 s o más es `fallida` por `tope_de_tiempo`.
 - **El turno 2 de B no es un reintento**, es comportamiento del producto (RF-237: «un rechazo vuelve al modelo con su
   motivo»). La medición de B lo envía en una segunda ronda (§6).
 
@@ -314,7 +315,8 @@ cliente real vive ahí, la guardia de terceros lo controla; `scripts/` lo usa po
 > su respuesta queda grabada para un análisis secundario y no suma como correcta, y la medición dice cuántas pasaron el
 > tope (`tope_de_tiempo` en `medicion_cotizaciones_ia.json`). En B, una revisión que llegó a los 120 s de RNF-34 no
 > pide el turno de corrección, y `medicion_sentido_ia.json` dice cuántas revisiones pasaron un tope del producto: un
-> turno de 90 s o más (que el producto habría cortado; precisión del 2026-12-24) o los 120 s por revisión. Desde la
+> turno de 90 s o más (que el producto habría cortado; precisión del 2026-12-24) o 120 s o más de revisión, medidos
+> con lo que tardó Google, aunque la revisión termine bien (por ejemplo, dos turnos de 89,75 s). Desde la
 > misma precisión, también cuenta como `fallida` por `tope_de_tiempo`, sin repetirse a las 24 h, la falla que llega con
 > 90 s o más (el corte del transporte a los 300 s o un error de Google), y en B el turno de 90 s o más termina la
 > revisión como lo haría el corte del producto ([bitácora del 2026-12-24](../bitacora/2026-12-24-revisiones-cadena.md)).

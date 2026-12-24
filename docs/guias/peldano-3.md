@@ -87,8 +87,18 @@ uv run python -m scripts.medicion_ia.peldano_3 correr --carpeta C:\SiliceCorrida
 pantalla dice **desde qué día y hora** puede volver a correr **la misma orden**. Al repetirla no se
 reenvía nada de lo que ya contestó Google.
 
-Si una petición tuvo una falla de Google (por ejemplo, «sobrecargado»), Sílice la repite sola **al
-día siguiente**; no hace falta hacer nada.
+Si una petición tuvo una falla rápida de Google (por ejemplo, «sobrecargado» a los pocos segundos),
+Sílice la repite sola **al día siguiente**; no hace falta hacer nada. Si la falla llegó con **90
+segundos o más** (o Google no respondió en 300 segundos), **no se repite**: el producto la habría
+cortado a los 90 segundos, y cuenta como fallida por el tope de tiempo. `progreso.md` dice cuántas
+hubo.
+
+**No deje que el equipo se suspenda mientras corre la orden.** En Windows, en Configuración →
+Sistema → Inicio/apagado y suspensión (o «Energía»), ponga «Suspender» en **Nunca** mientras dura la
+corrida, con el cargador conectado. Tampoco cierre la ventana de PowerShell ni pulse Ctrl+C mientras
+espera una respuesta. Si el equipo se suspende, se apaga o se cierra la ventana a mitad de una
+petición, esa petición se reenvía al repetir la orden, y no se sabe cuánto habría tardado Google:
+`progreso.md` y el informe la cuentan como «reenviada tras quedar en vuelo» (un límite de la medición).
 
 **Use siempre la misma carpeta.** Las 20 peticiones por día son de la clave, no de la carpeta:
 Sílice anota en el equipo cada carpeta que usó la clave y suma lo que salió de todas, así que otra

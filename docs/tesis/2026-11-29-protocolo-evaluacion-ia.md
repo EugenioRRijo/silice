@@ -156,6 +156,18 @@ regla, los dos y ninguno. Es descriptiva: no se le aplica una prueba de hipótes
   ([guion del día de medición](2026-11-25-guion-dia-de-medicion.md), §3).
 - **Una sola tanda de evaluación.** No se repite para mejorar la cifra. Si una llamada falla por una causa técnica
   (tiempo de espera, caída del servicio), se repite **solo esa cotización**, se anota y se informa.
+  - **Enmienda del 2026-12-24, PENDIENTE DE RATIFICACIÓN DE EUGENIO** (propuesta del orquestador; el texto de
+    arriba queda como estaba hasta que Eugenio la ratifique o la rechace). La medición aplica los topes de tiempo del
+    producto (decisión de Eugenio del 2026-12-23: en la corrida oficial el transporte espera hasta 300 s, y los topes
+    se aplican después con lo que tardó Google), y el producto corta cada petición a los 90 s (RNF-32). Por eso:
+    - la petición que el producto habría cortado a los 90 s **cuenta como `fallida` por `tope_de_tiempo` y no se
+      repite**: la respuesta que llega con 90 s o más, el corte del transporte a los 300 s y el error de Google (también
+      un 429) que llega con 90 s o más. En B se aplica por turno;
+    - **se repiten solo las fallas técnicas que llegan antes de los 90 s** (un 503 rápido, la red), una vez por día y
+      como mucho en 2 días, y cada repetición se anota y se informa;
+    - una petición que quedó en vuelo (un corte del equipo a mitad de la espera) se reenvía al reanudar; no se sabe
+      cuánto habría tardado, así que se cuenta y se informa como límite.
+    Registro y fundamento: [bitácora del 2026-12-24](../bitacora/2026-12-24-revisiones-cadena.md).
 - **Ninguna corrida llama a la API** hasta que Eugenio decida D3 (gasto) y D2 (si la cotización puede ir a la nube).
   Si D2 es «no», A se mide con un modelo local y esa calidad es la que se informa (diseño, §12, pregunta 2).
 - **Nota del 2026-12-02, aprobada por Eugenio** («Los tres pasos finales con la API no esperan a D2. apruebo»). La
