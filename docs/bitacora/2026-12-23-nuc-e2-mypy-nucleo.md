@@ -314,3 +314,33 @@ Con la pasada 3 de `core/verification/precios.py` (de 37 de 37 a 40 de 40) la ci
 Con `_huella_de_core` (`tests/unit/test_sellos_de_reglas.py:161`) sobre el árbol en `1fa0e3ee`: 64 módulos,
 `8e8b23747a27766c476417795e4a8122357b4bdaa3f503f82d059f10823330b2`. Reemplaza a la de «Comprobaciones al cerrar»
 (`61e47fad…`): A1 y A2 cambian `core/`. No se escribió en el repositorio; el re-sellado es del orquestador.
+
+### Comprobaciones al cerrar las correcciones
+
+2026-12-24, en `.worktrees/sf`, sobre `8a496bdf`. Salidas literales:
+
+| Comprobación | Orden | Salida |
+|---|---|---|
+| mypy, configuración entera | `uv run --no-sync python -m mypy` | `Success: no issues found in 395 source files` |
+| mypy, solo el núcleo | `uv run --no-sync python -m mypy core` | `Success: no issues found in 64 source files` |
+| Estilo | `uv run --no-sync ruff check .` | `All checks passed!` |
+| Candado | `uv lock --check` | `Resolved 157 packages in 73ms` |
+| Medición controlada | `uv run --no-sync python scripts/evaluar_asistente.py mutaciones --salida <archivo temporal>` | `(detectados/n efectivo): E1 0/24, E2 24/24, E3 0/24, E4 24/24, E5 0/24, E6 0/24, E7 24/24, E8 2/2`; SHA-256 `0b27a444fa4faf35927ef698e2de2c3315434bc1416256c80e2eed0c35d4270b`, igual byte a byte (`cmp`) a `docs/resultados_asistente_controlado.json` |
+| Suite completa | `uv run --no-sync pytest -W error -n auto --dist loadfile -p no:cacheprovider` | `3 failed, 18768 passed in 4380.69s (1:13:00)`; salida 1 |
+
+- **Pruebas en rojo:**
+  1. `tests/unit/test_sellos_de_reglas.py::test_core_conserva_su_huella`, la esperada:
+     `assert (64, '8e8b237...9f10823330b2') == (64, '2c98ed4...855aadf70a4e')`.
+  2. `tests/unit/test_api_hoja_versiones.py::test_dos_peticiones_a_la_vez_obtienen_codigos_distintos_y_la_cadena_queda_sana[cotizar]`:
+     `assert [200, 503] == [200, 200]` (la segunda petición no pudo escribir el caso a tiempo).
+  3. `tests/unit/test_limites.py::test_una_pagina_ajena_no_deja_en_429_la_entrada_de_la_persona[https://ajena.example]`:
+     `assert 422 == 429` (el cupo cuenta por ventana de tiempo).
+
+  Las dos últimas dependen del reloj y del disco, y ninguna toca lo que cambió: la suite tardó 73 minutos, con el equipo
+  cargado. Solas, `uv run --no-sync pytest -W error -p no:cacheprovider` sobre las dos pruebas (todas sus variantes)
+  da `6 passed in 53.20s`, y sobre los dos archivos enteros, `83 passed in 268.95s (0:04:28)`. Las inestables conocidas
+  (`test_arranque_real`, `test_misma_entrada_mismos_bytes`, `test_api_hoja_guardado`) pasaron dentro de la suite.
+- **Sellos y congelado.** Ninguno de los 40 archivos de `SELLOS` ni de los 72 `archivos_del_auditor` está en
+  `git diff --name-only c0cbc26b..HEAD`.
+- **Queda para el orquestador:** re-sellar `HUELLA_DE_CORE` (`8e8b2374…`) con acta, árbitro y etiqueta, y volver a
+  encender la regla de hookify del núcleo.
