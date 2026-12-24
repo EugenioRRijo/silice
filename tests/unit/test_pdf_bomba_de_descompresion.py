@@ -217,7 +217,7 @@ def test_dentro_del_presupuesto_el_texto_de_la_pagina_sale(monkeypatch, armar):
 def test_los_flujos_de_objetos_del_info_comparten_el_presupuesto(monkeypatch):
     # Dos flujos de 12.000 bytes: cada uno pasa solo (12.000 < 20.000) y juntos no (24.000).
     monkeypatch.setattr(modulo_pdf, "MAX_BYTES_INFLADOS", 20_000)
-    assert capa_de_texto(pdf_con_info_en_flujos_de_objetos(12_000), NOMBRE, paginas_maximas=10)
+    assert leer_totales_impresos(pdf_con_info_en_flujos_de_objetos(12_000), NOMBRE).paginas == 1
     with pytest.raises(ArchivoRechazado, match="se infla"):
         leer_totales_impresos(pdf_con_info_en_flujos_de_objetos(12_000, 12_000), NOMBRE)
 
