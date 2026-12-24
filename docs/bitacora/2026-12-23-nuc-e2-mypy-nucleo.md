@@ -344,3 +344,11 @@ Con `_huella_de_core` (`tests/unit/test_sellos_de_reglas.py:161`) sobre el árbo
   `git diff --name-only c0cbc26b..HEAD`.
 - **Queda para el orquestador:** re-sellar `HUELLA_DE_CORE` (`8e8b2374…`) con acta, árbitro y etiqueta, y volver a
   encender la regla de hookify del núcleo.
+
+## Adenda del 2026-12-24 (árbitro del re-sellado)
+
+«El mismo JSON byte a byte», en las líneas 18 y 173 y en las comprobaciones, vale contra la copia de trabajo de Windows
+de `docs/resultados_asistente_controlado.json`, que va con fin de línea CRLF. No vale contra el blob del repositorio,
+que va con LF: su SHA-256 es `1427ee6877d8423d60c0d7aa6b4a96c9320c55d8e25571fa8a5c09e18db361e3`. Sin los CR, la salida
+da ese SHA, y como JSON son iguales. El SHA `0b27a444…` depende de la plataforma. Acta:
+[2026-12-24-resellado-nucleo-nuc-e2.md](2026-12-24-resellado-nucleo-nuc-e2.md).
