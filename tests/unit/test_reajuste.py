@@ -1,6 +1,7 @@
 # tests/unit/test_reajuste.py
 """Oráculos: memorias s1_reajuste.md y s1_reajuste_por_partida.md; fronteras de S1 §9.2."""
 
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal as D  # noqa: N817
 
@@ -235,3 +236,16 @@ def test_avisos_usd_con_indice_bs_nota_10_y_parcial_al_corte():
         ).estado
         is EstadoEstudio.CERRADO
     )
+
+
+def test_la_estructura_declarada_exige_el_peso_de_cada_componente():
+    """Dos pesos que suman 1 y un tercero sin declarar: falta un peso, aunque la suma cuadre."""
+    base = _clausula()
+    materiales, equipos, mano_obra = base.componentes
+    sin_un_peso = (
+        replace(materiales, peso=D("0.7")),
+        replace(equipos, peso=D("0.3")),
+        replace(mano_obra, peso=None),
+    )
+    with pytest.raises(ValueError, match="exige el peso de cada componente"):
+        replace(base, componentes=sin_un_peso)
