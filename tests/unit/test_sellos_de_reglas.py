@@ -5,12 +5,12 @@ dejaron intactos `core/`, las reglas, los umbrales, `aplicacion/causas_raiz.py`,
 circular, la taxonomía de plantilla, `api/rutas/libros.py` y la Hoja. El re-congelado único con
 acta del 2026-12-07 (`docs/bitacora/2026-12-07-recongelado-unico.md`) volvió a sellarlos tras la
 deuda D-1, AUD-E5, las particiones y el carril del núcleo: la etiqueta nueva la pone el
-orquestador después de la revisión. El re-sellado del núcleo del 2026-12-24
-(`docs/bitacora/2026-12-24-resellado-nucleo-nuc-e2.md`, carril NUC-E2: `core/` en mypy estricto con expediente)
-cambió solo `HUELLA_DE_CORE` y pasó a la etiqueta `reglas-congeladas-2026-12-24`; las huellas de `SELLOS` no
-cambian. Esta prueba compara la huella SHA-256 de cada uno (contenido
-con finales LF, como `aplicacion/manifiesto_corrida.py`) con la que tiene en la etiqueta. Las
-huellas se fijan aquí para no depender de que la etiqueta exista en el clon; si existe, otra
+orquestador después de la revisión. El re-sellado del núcleo del 2026-12-24 (carril NUC-E2, `core/`
+en mypy estricto con expediente; acta `docs/bitacora/2026-12-24-resellado-nucleo-nuc-e2.md`) cambió
+solo `HUELLA_DE_CORE` y pasó a la etiqueta `reglas-congeladas-2026-12-24`; las huellas de `SELLOS`
+no cambian. Esta prueba compara la huella SHA-256 de cada uno (contenido con finales LF, como
+`aplicacion/manifiesto_corrida.py`) con la que tiene en la etiqueta. Las huellas se fijan aquí para
+no depender de que la etiqueta exista en el clon; si existe, otra
 prueba comprueba que lo fijado es lo que la etiqueta dice.
 
 Una regla solo cambia con un acta de re-congelado: ese día se actualizan estas huellas junto con

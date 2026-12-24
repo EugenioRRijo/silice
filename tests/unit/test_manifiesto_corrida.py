@@ -105,9 +105,10 @@ def test_umbrales_estan_en_los_archivos_de_reglas() -> None:
     assert mc.RAIZ / "adapters" / "hoja_empresa" / "umbrales.py" in mc.ARCHIVOS_REGLAS
 
 
-# SHA-256 (contenido con finales LF) sellados en la etiqueta git `reglas-congeladas-2026-12-24`, iguales
-# a los de `reglas-congeladas-2026-12-07` (acta docs/bitacora/2026-12-07-recongelado-unico.md; el re-sellado
-# del núcleo del 2026-12-24 no los cambia; antes, `reglas-congeladas-2026-11-24`).
+# SHA-256 (contenido con finales LF) sellados en la etiqueta git `reglas-congeladas-2026-12-24`,
+# iguales a los de `reglas-congeladas-2026-12-07` (acta
+# docs/bitacora/2026-12-07-recongelado-unico.md; el re-sellado del núcleo del 2026-12-24 no los
+# cambia; antes, `reglas-congeladas-2026-11-24`).
 # Se fijan aquí para no depender de que la etiqueta exista en el clon (sin pruebas omitidas).
 SELLOS_ETIQUETA = {
     "adapters/hoja_empresa/reglas/__init__.py": (
