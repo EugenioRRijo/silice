@@ -347,8 +347,11 @@ class Cuenta:
     cotizaciones: int
     a_total: int
     a_respondidas: int
-    #: Las de A que el producto habría cortado por tiempo: no se repiten (P1).
-    a_cortadas: int
+    #: Las de A sin respuesta que el producto habría cortado por tiempo: no se repiten (P1).
+    a_cerradas: int
+    #: Toda petición que el producto habría cortado (90 s o más), de A y de B (nota de #261).
+    cortadas_a: int
+    cortadas_b: int
     negadas: tuple[tuple[str, str, int], ...]
     turnos: Mapping[int, tuple[int, int]]
     b_por_enviar: int
@@ -376,7 +379,9 @@ def _cuenta(plan: Plan, carpeta: Path, contexto: Contexto) -> Cuenta:
         cotizaciones=len(plan.formatos),
         a_total=len(plan.a.peticiones),
         a_respondidas=sum(c in respuestas for c in plan.de_a),
-        a_cortadas=sum(c in cerradas and c not in respuestas for c in plan.de_a),
+        a_cerradas=sum(c in cerradas and c not in respuestas for c in plan.de_a),
+        cortadas_a=sum(c in cerradas for c in plan.de_a),
+        cortadas_b=sum(c in cerradas for c in ronda.de_quien),
         negadas=tuple((f, m, n) for (f, m), n in sorted(negadas.items())),
         turnos=turnos,
         b_por_enviar=len(ronda.peticiones),
@@ -411,13 +416,7 @@ def _lineas(c: Cuenta) -> list[str]:
     pasa = c.fichas_maximas > FICHAS_POR_MINUTO
     return [
         f"- Lectura de cotizaciones: {m(c.a_respondidas)} de {m(c.a_total)} peticiones "
-        f"respondidas ({m(c.cotizaciones)} cotizaciones × {K} corridas)"
-        + (
-            f"; {m(c.a_cortadas)} cortadas por pasar los {CORTE_DEL_PRODUCTO} s del producto (no "
-            "se repiten)."
-            if c.a_cortadas
-            else "."
-        ),
+        f"respondidas ({m(c.cotizaciones)} cotizaciones × {K} corridas).",
         *(f"- Negadas antes de enviar: {n} de {f} («{t}»)." for f, t, n in c.negadas),
         "- Revisión de sentido: "
         + "; ".join(f"turnos {t}: {r} de {p} respondidos" for t, (r, p) in sorted(c.turnos.items()))
@@ -430,8 +429,19 @@ def _lineas(c: Cuenta) -> list[str]:
         f"{m(c.fichas_por_venir)} fichas (el peor caso; el turno real lleva lo que pide el "
         "revisor, y `correr` lo comprueba antes de enviarlo).",
         f"- En las últimas 24 horas salieron {c.enviadas} de {LIMITE_DIARIO} peticiones.",
+        *_cortadas(c),
         f"- Peticiones repetidas por una falla técnica de Google: {c.repetidas}.",
         _dias(c),
+    ]
+
+
+def _cortadas(c: Cuenta) -> list[str]:
+    if not (c.cortadas_a or c.cortadas_b):
+        return []
+    return [
+        f"- Peticiones que el producto habría cortado por pasar los {CORTE_DEL_PRODUCTO} s "
+        f"(cuentan como fallidas y no se repiten): {entero_con_miles(c.cortadas_a)} de la "
+        f"lectura de cotizaciones y {entero_con_miles(c.cortadas_b)} de la revisión de sentido."
     ]
 
 
@@ -442,7 +452,7 @@ def _dias(c: Cuenta) -> str:
             f"- El {FIN_DE_LA_CORRIDA:%d/%m/%Y}, último día de la corrida, ya pasó (hace "
             f"{-faltan} días). Avise a Claude."
         )
-    quedan = c.a_total - c.a_respondidas - c.a_cortadas + c.b_por_enviar
+    quedan = c.a_total - c.a_respondidas - c.a_cerradas + c.b_por_enviar
     fin = f"- Faltan {faltan} días para el {FIN_DE_LA_CORRIDA:%d/%m/%Y}"
     if quedan == 0 and c.b_por_venir == 0:
         return f"{fin}; no queda ninguna petición por enviar."
