@@ -126,3 +126,14 @@ Para revertir, se revierte el commit del congelado.
 - **Antes de re-congelar:** la suite completa de la cadena tiene en rojo solo la prueba que esta acta resuelve
   (`test_experimento_congelado_vigente`), más las inestables conocidas, que pasan solas.
 - **Después:** la suite completa debe quedar en verde. La salida se anota en la bitácora.
+
+## Adenda (2026-12-24): el modelo ya no ve los topes como restricción del esquema
+
+La pide `docs/bitacora/2026-12-21-peldano-1-esquema-sin-topes.md` («para el acta del 7.º re-congelado») y la anotó la
+revisión de #252 y #253 (R3). Desde `8701e7a3` y `963cdbae`, los topes del esquema (largos, cantidades, rangos,
+`pattern` y `format`) no salen como restricción: `asistente/esquema_gemini.py` los quita del esquema que recibe Gemini y
+los escribe en la `description` de cada subesquema («Debe cumplir: largo máximo 30.»). La validación de Sílice sigue
+rechazando lo que los viole (`validar_lectura` en A y `AvisarSentido` en B, con sus modelos Pydantic completos); el
+revisor de #252 y #253 lo comprobó con 7 casos. `esquema_gemini.py` no es archivo del auditor, así que este cambio no
+mueve el congelado; sí entra, desde la R1 de la misma revisión, en el sello de A y de B (`sha256_adaptador` de
+`scripts/medicion_ia/manifiesto.py`).

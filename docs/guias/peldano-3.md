@@ -31,7 +31,8 @@ uv run python -m scripts.medicion_ia.peldano_3 guardar-clave
 ## Paso 1. Poner los bancos de Nicolaz en su sitio
 
 Nicolaz le entrega **dos carpetas** (las cotizaciones y los libros de sentido) y **dos listas de
-huellas** (un archivo de texto por carpeta, con una línea por archivo). Cópielas así:
+huellas** (un archivo de texto por carpeta, con una línea por archivo; cómo las saca él está en
+[huellas-del-banco.md](huellas-del-banco.md)). Cópielas así:
 
 - `C:\SiliceCorridas\bancos\cotizaciones` (la carpeta de cotizaciones, tal cual);
 - `C:\SiliceCorridas\bancos\sentido` (la carpeta de los libros, tal cual);

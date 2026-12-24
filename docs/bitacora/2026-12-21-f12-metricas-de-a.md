@@ -34,3 +34,12 @@ emparejar dos veces:
 
 `sha256_metrica`, la huella de `medir_cotizaciones.py` en el manifiesto, cambia con esto. Por eso tenía que entrar
 antes del sello.
+
+## Adenda (2026-12-24): «sin emparejar dos veces» no era cierto, y ya lo es (F6)
+
+La revisión de #254 (F6) vio que `_una_corrida_ia` volvía a llamar a `aciertos_por_linea` con lo que `_resultado` ya
+había guardado en `una["por_linea"]`. Desde `fix/revisiones-cadena` usa `una["por_linea"]`: una sola cuenta por línea por
+cotización, como decía esta bitácora. El comportamiento no cambia (las pruebas de `tests/unit/test_extractor_ia.py`
+siguen igual). En la misma rama, las métricas por línea salen también por formato y solo en texto, omitidas e inventadas
+llevan su intervalo de Wilson y `lineas_propuestas` de la corrida es el mismo denominador de las inventadas
+(`docs/bitacora/2026-12-24-revisiones-cadena.md`).

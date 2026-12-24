@@ -75,12 +75,14 @@ La clave queda guardada en Windows (no en un archivo). Sílice nunca la muestra.
 ## Paso 3. Correr la prueba
 
 ```powershell
-uv run python -m scripts.medicion_ia.peldano_1 correr --carpeta C:\SiliceCorridas\peldano-1b
+uv run python -m scripts.medicion_ia.peldano_1 correr --carpeta C:\SiliceCorridas\peldano-1e
 ```
 
-- La carpeta `C:\SiliceCorridas\peldano-1b` se crea sola. (`peldano-1` quedó con el intento del
-  2026-12-21 con Hydrogen, que no respondió: no la borre ni la reuse.) Tiene que estar **fuera** de la carpeta de
-  la tesis: si elige una dentro, Sílice se niega y no envía nada.
+- **Cada intento nuevo va en una carpeta nueva, que no exista todavía**, y la carpeta se crea sola. Ya están usadas
+  `peldano-1` (el intento del 2026-12-21 con Hydrogen, que no respondió), `peldano-1b` (el del 400 por el esquema),
+  `peldano-1c` y `peldano-1d`: no las borre ni las reuse. El que sigue es `peldano-1e`; si ese también se usa, siga
+  con `peldano-1f`. **Para reanudar un intento cortado, repita la orden con la misma carpeta**, no con una nueva.
+  Tiene que estar **fuera** de la carpeta de la tesis: si elige una dentro, Sílice se niega y no envía nada.
 - Tarda uno o dos minutos: entre un envío y otro espera 13 segundos, para respetar el límite de
   Google. Como mucho salen 5 peticiones: 3 de A y 2 de B.
 - La primera vez arma el libro de B dentro de la carpeta (`banco-b`), y antes de enviar comprueba
@@ -111,8 +113,8 @@ Al repetirla **no se reenvía** lo que ya contestó Google. Si aparece un aviso 
 |---|---|
 | «La corrida se detuvo» | No la repita. Avise a Claude: el informe dice qué rechazó Google. |
 | «No hay una clave guardada» | Haga el paso 2. |
-| «Hay otra corrida abierta en esta carpeta (corrida.lock)» | Cierre las otras ventanas de PowerShell. Si no hay ninguna corriendo, borre el archivo `C:\SiliceCorridas\peldano-1b\corrida.lock` y repita la orden. |
-| «ya tiene archivos que no son de esta prueba» | Elija otra carpeta, nueva o vacía (por ejemplo `C:\SiliceCorridas\peldano-1b`). |
+| «Hay otra corrida abierta en esta carpeta (corrida.lock)» | Cierre las otras ventanas de PowerShell. Si no hay ninguna corriendo, borre el archivo `corrida.lock` de esa carpeta (por ejemplo `C:\SiliceCorridas\peldano-1e\corrida.lock`) y repita la orden. |
+| «ya tiene archivos que no son de esta prueba» | Elija una carpeta nueva, que no exista (por ejemplo `C:\SiliceCorridas\peldano-1f`). |
 | «Falta el componente que guarda la clave» | Haga el paso 0 y repita la orden. |
 | «Falla inesperada» | Copie todo el texto de la pantalla y páseselo a Claude (la clave sale tapada). |
 
@@ -120,7 +122,7 @@ Al repetirla **no se reenvía** lo que ya contestó Google. Si aparece un aviso 
 
 Cuando diga «completa» (o si se detuvo), escriba a Claude:
 
-> Terminé el peldaño 1. La carpeta es `C:\SiliceCorridas\peldano-1b`.
+> Terminé el peldaño 1. La carpeta es `C:\SiliceCorridas\peldano-1e` (o la que haya usado).
 
 Claude lee el informe y las respuestas de esa carpeta, y decide lo que sigue. **No le mande la
 clave.**
