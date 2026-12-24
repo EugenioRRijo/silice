@@ -926,7 +926,10 @@ class ClienteUnoPorUno:
             if not error.pasajera:
                 raise
             falla = str(error)[:_FALLA_MAXIMA] or "falla sin texto"
-            self._anotar("falla", **base, fichas=fichas, error=falla)
+            # P1 de la revisión de plazo-300: la falla también lleva su hora de llegada, para que
+            # la medición sepa si el producto la habría cortado (`latencias_de_google`).
+            recibida = self._reloj()
+            self._anotar("falla", **base, fichas=fichas, recibida=recibida, error=falla)
             return True
         # `recibida` (F10 del peldaño 3): la latencia de Google es `recibida - enviada`.
         recibida = self._reloj()

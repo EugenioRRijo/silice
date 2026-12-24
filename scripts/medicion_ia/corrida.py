@@ -24,6 +24,10 @@ red, con un cliente inyectado (`ClienteDeLotes`, y uno de mentira en las pruebas
   (b) del 2026-12-18), cada `recogido` anota su hora y las claves que fallaron: la clave que
   falló no se repite hasta 24 horas después (la corrida queda `EN_PAUSA`) y dos fallas a menos de
   24 horas cuentan como una ronda. El tope sigue en 2 rondas, en días distintos.
+- **`cerradas`** (P1 de la revisión de plazo-300, decisión del orquestador del 2026-12-24) dice
+  qué claves no se repiten aunque su grabación sea una falla: las que el producto habría cortado
+  por tiempo, que cuentan como `fallida` por `tope_de_tiempo`. No quedan pendientes ni cuentan
+  como falla del día.
 """
 
 from __future__ import annotations
@@ -31,7 +35,7 @@ from __future__ import annotations
 import json
 import os
 import time
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
@@ -79,6 +83,7 @@ __all__ = [
     "EstadoDeTrabajo",
     "LectorDeRespuesta",
     "LotePreparado",
+    "PeticionCortada",
     "PorVenir",
     "ProveedorGrabado",
     "ResultadoDeCorrida",
@@ -127,6 +132,15 @@ class SinGrabacion(ErrorDeProveedor):
         self.clave = clave
 
 
+class PeticionCortada(ErrorDeProveedor):
+    """La petición que el producto habría cortado por tiempo (`cortadas` de `ProveedorGrabado`):
+    se reproduce como el corte del transporte, después de lo que tardó Google."""
+
+    def __init__(self, clave: str) -> None:
+        super().__init__("otro", f"la petición {clave[:12]}… pasó del plazo del producto")
+        self.clave = clave
+
+
 class ProveedorGrabado:
     """Reproduce las respuestas de la corrida: cumple `ProveedorIA` como el guionado, pero busca por
     la CLAVE de la petición y no por el orden (`ProveedorGuionado` reproduce en orden y no mira la
@@ -142,6 +156,10 @@ class ProveedorGrabado:
     al revisor, sus topes de tiempo se miden con lo que tardó Google y no con lo que tarda la
     reproducción (decisión de Eugenio del 2026-12-23: en la corrida oficial el transporte espera
     hasta 300 s, y la medición aplica los 90 s de RNF-32 y los 120 s de RNF-34).
+
+    `cortadas` son las claves que el producto habría cortado (P1 de la revisión de plazo-300): su
+    turno avanza el reloj lo que tardó Google y termina en `PeticionCortada`, sin quedar pendiente,
+    tenga o no respuesta grabada. Cada una se anota en `vistas_cortadas`.
     """
 
     nombre = "grabado"
@@ -158,9 +176,12 @@ class ProveedorGrabado:
         r: int,
         modelo: str = "grabado",
         latencias: Mapping[str, float] | None = None,
+        cortadas: Collection[str] = (),
     ) -> None:
         self.modelo = modelo
         self.pendientes: list[str] = []
+        self.vistas_cortadas: list[str] = []
+        self._cortadas = frozenset(cortadas)
         self._respuestas = respuestas
         self._constructor = constructor
         self._lector = lector
@@ -182,6 +203,10 @@ class ProveedorGrabado:
         herramientas: Sequence[EsquemaHerramienta],
     ) -> Turno:
         clave = clave_de_peticion(self._constructor(sistema, mensajes, herramientas), self._r)
+        if clave in self._cortadas:
+            self._ahora += self._latencias.get(clave, 0.0)
+            self.vistas_cortadas.append(clave)
+            raise PeticionCortada(clave)
         grabada = self._respuestas.get(clave)
         if grabada is None or grabada.respuesta_cruda is None:
             if clave not in self.pendientes:
@@ -337,6 +362,7 @@ class Corrida:
         esperar: Callable[[float], None] = time.sleep,
         reloj: Callable[[], float] = time.time,
         una_falla_por_dia: bool = False,
+        cerradas: Callable[[], Collection[str]] = frozenset,
     ) -> None:
         _combinacion_permitida(cliente, clave_de_google, peldano_1_del_plan_b)
         self.carpeta = carpeta
@@ -348,6 +374,7 @@ class Corrida:
         self._esperar = esperar
         self._reloj = reloj
         self.una_falla_por_dia = una_falla_por_dia
+        self._cerradas = cerradas
         self.diario = Diario(carpeta / "diario.jsonl")
         self._grabaciones = carpeta / "grabaciones.jsonl"
         self._cerrojo = False
@@ -496,7 +523,10 @@ class Corrida:
         """Con `una_falla_por_dia`, cuándo se recogió y qué claves fallaron (F7 b)."""
         if not self.una_falla_por_dia:
             return {}
-        fallas = [r.clave for r in resultados if r.falla_tecnica is not None]
+        cerradas = self._cerradas()
+        fallas = [
+            r.clave for r in resultados if r.falla_tecnica is not None and r.clave not in cerradas
+        ]
         return {"cuando": self._reloj(), "fallas": fallas}
 
     def _grabar(
@@ -600,10 +630,11 @@ class Corrida:
         return respuestas_por_clave(leer_grabaciones(self._grabaciones))
 
     def _pendientes(self, plan: Mapping[str, Peticion]) -> list[Peticion]:
-        """Las claves sin respuesta grabada y sin trabajo vivo: lo que enviaría una reanudación."""
-        respondidas = self._respondidas()
+        """Las claves sin respuesta grabada, sin trabajo vivo y sin cerrar (`cerradas`): lo que
+        enviaría una reanudación."""
+        hechas = {*self._respondidas(), *self._cerradas()}
         en_vuelo = {c for t in self.diario.vivos() for c in t.claves}
-        return [p for c, p in plan.items() if c not in respondidas and c not in en_vuelo]
+        return [p for c, p in plan.items() if c not in hechas and c not in en_vuelo]
 
     def _rondas_fallidas(self) -> dict[str, int]:
         """Las rondas en que falló cada clave: una por falla grabada o, con `una_falla_por_dia`,

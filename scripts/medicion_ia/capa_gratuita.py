@@ -38,6 +38,7 @@ from asistente.clave import (
     almacen_del_sistema,
     es_bucle_local,
 )
+from asistente.cotizaciones.servicio import TOPES
 from asistente.jsonl import anexar_linea, lineas_del_archivo
 from asistente.proveedores.base import a_json
 from asistente.proveedores.gemini import LIMITE_DIARIO, ClienteUnoPorUno, Transporte
@@ -80,6 +81,9 @@ __all__ = [
 SEGUNDOS_ENTRE_ENVIOS: Final = 13.0
 ERRORES: Final = "errores_de_google.jsonl"
 ENVIOS: Final = "uno_por_uno.jsonl"
+#: Lo que el producto espera cada petición a Gemini antes de cortarla: el plazo de `TransporteHTTP`
+#: fuera de la corrida (RNF-32), en A y en cada turno de B.
+CORTE_DEL_PRODUCTO: Final = TOPES.segundos
 #: Donde `ClaveDeIA` dejaría la clave cifrada si el almacén del sistema fallara. Los peldaños no dan
 #: contraseña de respaldo, así que nunca se escribe: si `keyring` falla, la clave no se guarda.
 RESPALDO: Final = Path.home() / ".silice-medicion" / f"{GRATIS}.cifrada"
@@ -366,16 +370,27 @@ def errores_de_google(carpeta: Path) -> list[dict[str, Any]]:
 
 
 def latencias_de_google(carpeta: Path) -> dict[str, float]:
-    """Lo que tardó Google en cada respuesta de la carpeta, por clave: `recibida - enviada` del
-    evento `respuesta` del archivo de envíos (F10). Como `respuestas_por_clave`, gana la última
-    respuesta de una clave; una `falla` no midió a Google. Con ellas la medición aplica los topes
-    de tiempo del producto (decisión de Eugenio del 2026-12-23: el transporte espera 300 s)."""
+    """Lo que tardó Google en cada petición de la carpeta, por clave: `recibida - enviada` del
+    evento `respuesta` del archivo de envíos (F10) y, desde P1 de la revisión de plazo-300, también
+    de la `falla` (un corte del transporte o un error de Google). Gana el último evento de una
+    clave: una falla técnica repetida que respondió se mide por su respuesta. Con ellas la
+    medición aplica los topes de tiempo del producto (decisión de Eugenio del 2026-12-23: el
+    transporte espera 300 s)."""
     latencias: dict[str, float] = {}
     for _, texto in lineas_del_archivo(carpeta / ENVIOS):
         evento = json.loads(texto)
-        if evento.get("evento") == "respuesta" and "recibida" in evento:
+        if evento.get("evento") in ("respuesta", "falla") and "recibida" in evento:
             latencias[str(evento["clave"])] = float(evento["recibida"]) - float(evento["enviada"])
     return latencias
+
+
+def cortadas(latencias: Mapping[str, float]) -> frozenset[str]:
+    """Las peticiones que el producto habría cortado: las que tardaron `CORTE_DEL_PRODUCTO`
+    segundos o más (decisión del orquestador del 2026-12-24). Cuentan como `fallida` por
+    `tope_de_tiempo` y no se repiten, aunque su grabación sea una falla."""
+    return frozenset(
+        clave for clave, segundos in latencias.items() if segundos >= CORTE_DEL_PRODUCTO
+    )
 
 
 # --- el cupo --------------------------------------------------------------------------------------

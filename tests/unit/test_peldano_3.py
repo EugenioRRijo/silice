@@ -803,6 +803,24 @@ def test_p1_en_a_la_falla_de_90_segundos_o_mas_cuenta_como_fallida_y_no_se_repit
     assert segundos == [2.5, 2.5, tarda]  # la latencia de la falla queda anotada
 
 
+def test_p1_la_cortada_no_se_anuncia_como_falla_que_se_repite(
+    tmp_path: Path, generado: Path, capsys
+):
+    """Un corte a los 300 s y después un 429: el día queda en pausa por el cupo, y el aviso de lo
+    que se repite a las 24 h no nombra la cortada, que ya no se repite."""
+    carpeta = _sellar(tmp_path, generado)
+    reloj = Reloj()
+    cuota = {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "quota"}}
+    google = Google(reloj, {1: TimeoutError("timed out"), 2: _http(429, cuota)},
+                    tardanzas={1: 300.0})  # fmt: skip
+    assert _orden("correr", carpeta, reloj, google) == 1
+    salida = capsys.readouterr().out
+    assert "EN PAUSA" in salida
+    assert "se repiten solas" not in salida
+    assert "Peticiones repetidas por una falla técnica de Google: 0." in salida
+    assert "1 cortadas por pasar los 90 s del producto (no se repiten)." in salida
+
+
 @pytest.mark.parametrize("tarda", [2.0, 89.75])
 def test_p1_en_a_la_falla_de_menos_de_90_segundos_se_repite_al_dia_siguiente(
     tmp_path: Path, generado: Path, tarda: float

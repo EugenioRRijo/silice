@@ -67,6 +67,7 @@ from scripts.medicion_ia.banco_sentido import (  # noqa: E402
     BancoInvalido,
     cargar_banco,
 )
+from scripts.medicion_ia.capa_gratuita import CORTE_DEL_PRODUCTO  # noqa: E402
 from scripts.medicion_ia.linea_base_sentido import RevisorPorPalabrasClave  # noqa: E402
 from scripts.medicion_ia.sentido_ia import RondaDeSentido  # noqa: E402
 from scripts.medir_auditoria_libro import (  # noqa: E402
@@ -316,12 +317,17 @@ def _costo(costo: CostoDelLibro) -> dict[str, object]:
 
 
 def _llegaron_al_tope(ronda: RondaDeSentido, r: int) -> int:
-    """Las revisiones de la repetición `r` que terminaron por el tope de tiempo de RNF-34, medido
-    con lo que tardó Google (decisión del 2026-12-23): no piden otro turno; sus avisos cuentan."""
+    """Las revisiones de la repetición `r` que pasaron un tope de tiempo del producto, medido con
+    lo que tardó Google (P3 de la revisión de plazo-300): un turno de `CORTE_DEL_PRODUCTO` s o más,
+    que el producto habría cortado (decisión del orquestador del 2026-12-24; sus avisos no
+    cuentan), o los 120 s por revisión de RNF-34 (no piden otro turno; sus avisos cuentan)."""
     return sum(
-        isinstance(resultado, ResultadoRevision)
-        and resultado.motivo_fin is MotivoFin.TOPE_DE_TIEMPO
-        for (_, de_r), resultado in ronda.revisiones.items()
+        (libro, de_r) in ronda.cortadas
+        or (
+            isinstance(resultado, ResultadoRevision)
+            and resultado.motivo_fin is MotivoFin.TOPE_DE_TIEMPO
+        )
+        for (libro, de_r), resultado in ronda.revisiones.items()
         if de_r == r
     )
 
@@ -347,6 +353,7 @@ def _carga_ia(cargado: BancoCargado, ronda: RondaDeSentido, manifiesto: Mapping[
         "costo_por_libro": {libro: _costo(c) for libro, c in sorted(ronda.costos.items())},
         "tope_de_tiempo": {
             "segundos": TopesDeRevision().segundos,
+            "segundos_por_turno": CORTE_DEL_PRODUCTO,
             "por_corrida": tope,
             "total": sum(tope),
         },
@@ -388,7 +395,9 @@ def resumen_ia(carga: Mapping, *, destino: Path) -> str:
         f"Estabilidad (pass^k): {estable['aciertos']} de {estable['total']} "
         f"({estable['porcentaje']}); Wilson 95 %: "
         f"{intervalo_wilson(estable['aciertos'], estable['total'])}",
-        f"Llegaron al tope de {carga['tope_de_tiempo']['segundos']:g} s por revisión: "
+        f"Pasaron un tope del producto (un turno de "
+        f"{carga['tope_de_tiempo']['segundos_por_turno']:g} s o más, o "
+        f"{carga['tope_de_tiempo']['segundos']:g} s por revisión): "
         f"{carga['tope_de_tiempo']['total']} {carga['tope_de_tiempo']['por_corrida']}",
         f"Costo registrado: {str(costo).replace('.', ',')} USD",
         f"Informe JSON: {destino}",

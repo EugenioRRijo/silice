@@ -75,8 +75,9 @@ from asistente.proveedores.gemini import (
 from asistente.sentido.revisor import TopesDeRevision
 from asistente.tarifas import tarifa_de
 from scripts import medir_cotizaciones, medir_sentido
-from scripts.medicion_ia import BancoInvalido, DestinoInvalido, Formato, banco_sentido
+from scripts.medicion_ia import BancoInvalido, DestinoInvalido, Formato, banco_sentido, huella_lf
 from scripts.medicion_ia.capa_gratuita import (
+    CORTE_DEL_PRODUCTO,
     ENVIOS,
     ERRORES,
     SEGUNDOS_ENTRE_ENVIOS,
@@ -91,6 +92,7 @@ from scripts.medicion_ia.capa_gratuita import (
     carpeta_de_la_corrida,
     carpetas_de_onedrive,
     clave_guardada,
+    cortadas,
     cuando_reintentar,
     envios_de_la_clave,
     errores_de_google,
@@ -234,10 +236,11 @@ class Plan:
         self, respuestas: Mapping[str, Grabacion], latencias: Mapping[str, float] | None = None
     ) -> RondaDeSentido:
         """La ronda de B con lo ya grabado (sin red): lo que falta por enviar. El revisor mide su
-        tope de tiempo con lo que tardó Google en cada respuesta (`latencias`, por clave)."""
+        tope de tiempo con lo que tardó Google en cada respuesta (`latencias`, por clave), y el
+        turno que el producto habría cortado (`cortadas`) termina su revisión (P1)."""
         return ronda_de_sentido(
             self.libros, respuestas, constructor=peticion_gemini, lector=turno_de_llamadas,
-            tarifa=tarifa_de(MODELO), k=K, latencias=latencias,
+            tarifa=tarifa_de(MODELO), k=K, latencias=latencias, cortadas=cortadas(latencias or {}),
         )  # fmt: skip
 
     def nombre_de(self, clave: str, ronda: RondaDeSentido) -> str:
@@ -344,6 +347,8 @@ class Cuenta:
     cotizaciones: int
     a_total: int
     a_respondidas: int
+    #: Las de A que el producto habría cortado por tiempo: no se repiten (P1).
+    a_cortadas: int
     negadas: tuple[tuple[str, str, int], ...]
     turnos: Mapping[int, tuple[int, int]]
     b_por_enviar: int
@@ -357,19 +362,26 @@ class Cuenta:
 
 def _cuenta(plan: Plan, carpeta: Path, contexto: Contexto) -> Cuenta:
     respuestas = _respuestas(carpeta)
-    ronda = plan.ronda(respuestas, latencias_de_google(carpeta))
+    latencias = latencias_de_google(carpeta)
+    ronda = plan.ronda(respuestas, latencias)
+    cerradas = cortadas(latencias)
     turnos: dict[int, tuple[int, int]] = {}
     for clave, (_, _, turno) in ronda.de_quien.items():
         respondidos, pedidos = turnos.get(turno, (0, 0))
         turnos[turno] = (respondidos + (clave in respuestas), pedidos + 1)
     negadas = Counter((plan.formatos[caso].value, motivo) for caso, motivo in plan.a.negadas)
     fichas = [p.fichas for p in plan.a.peticiones] + [p.fichas for p in ronda.peticiones]
-    fallidas = {g.clave for g in leer_grabaciones(carpeta / "grabaciones.jsonl") if g.falla_tecnica}
+    fallidas = {
+        g.clave
+        for g in leer_grabaciones(carpeta / "grabaciones.jsonl")
+        if g.falla_tecnica and g.clave not in cerradas
+    }
     contador = _cliente_que_cuenta(carpeta, contexto.reloj, _otros(contexto, carpeta, anotar=False))
     return Cuenta(
         cotizaciones=len(plan.formatos),
         a_total=len(plan.a.peticiones),
         a_respondidas=sum(c in respuestas for c in plan.de_a),
+        a_cortadas=sum(c in cerradas and c not in respuestas for c in plan.de_a),
         negadas=tuple((f, m, n) for (f, m), n in sorted(negadas.items())),
         turnos=turnos,
         b_por_enviar=len(ronda.peticiones),
@@ -404,7 +416,13 @@ def _lineas(c: Cuenta) -> list[str]:
     pasa = c.fichas_maximas > FICHAS_POR_MINUTO
     return [
         f"- Lectura de cotizaciones: {m(c.a_respondidas)} de {m(c.a_total)} peticiones "
-        f"respondidas ({m(c.cotizaciones)} cotizaciones × {K} corridas).",
+        f"respondidas ({m(c.cotizaciones)} cotizaciones × {K} corridas)"
+        + (
+            f"; {m(c.a_cortadas)} cortadas por pasar los {CORTE_DEL_PRODUCTO} s del producto (no "
+            "se repiten)."
+            if c.a_cortadas
+            else "."
+        ),
         *(f"- Negadas antes de enviar: {n} de {f} («{t}»)." for f, t, n in c.negadas),
         "- Revisión de sentido: "
         + "; ".join(f"turnos {t}: {r} de {p} respondidos" for t, (r, p) in sorted(c.turnos.items()))
@@ -429,7 +447,7 @@ def _dias(c: Cuenta) -> str:
             f"- El {FIN_DE_LA_CORRIDA:%d/%m/%Y}, último día de la corrida, ya pasó (hace "
             f"{-faltan} días). Avise a Claude."
         )
-    quedan = c.a_total - c.a_respondidas + c.b_por_enviar
+    quedan = c.a_total - c.a_respondidas - c.a_cortadas + c.b_por_enviar
     fin = f"- Faltan {faltan} días para el {FIN_DE_LA_CORRIDA:%d/%m/%Y}"
     if quedan == 0 and c.b_por_venir == 0:
         return f"{fin}; no queda ninguna petición por enviar."
@@ -543,6 +561,7 @@ def correr(contexto: Contexto, *, clave: str, abrir: Abrir = abrir_sin_redirecci
         with Corrida(
             destino, cliente, clave_de_google=GRATIS, tarifas={MODELO: tarifa_de(MODELO)},
             esperar=contexto.esperar, reloj=reloj, una_falla_por_dia=True,
+            cerradas=lambda: cortadas(latencias_de_google(destino)),
         ) as corrida:  # fmt: skip
             completa = _correr_a_y_b(corrida, plan, destino, cliente)
     except CorridaEnCurso:
@@ -629,8 +648,19 @@ def medir(contexto: Contexto) -> int:
         salida(f"No se midió nada: {tapar(str(error))}")
         return 2
     respuestas = _respuestas(destino)
-    ronda = plan.ronda(respuestas, latencias_de_google(destino))
-    faltan = sum(c not in respuestas for c in plan.de_a) + len(ronda.peticiones)
+    latencias = latencias_de_google(destino)
+    if sin_latencia := set(respuestas) - set(latencias):
+        salida(
+            f"No se midió nada: a {len(sin_latencia)} respuestas les falta lo que tardó Google "
+            f"(su hora de llegada en {ENVIOS}), y sin eso no se aplican los topes de tiempo del "
+            "producto. No mueva ni edite los archivos de la carpeta; avise a Claude."
+        )
+        return 2
+    ronda = plan.ronda(respuestas, latencias)
+    cerradas = cortadas(latencias)
+    faltan = sum(c not in respuestas and c not in cerradas for c in plan.de_a) + len(
+        ronda.peticiones
+    )
     if faltan:
         salida(
             f"No se midió nada: la corrida no está completa (faltan {faltan} peticiones). Corra "
@@ -669,10 +699,19 @@ def _medir_todo(  # noqa: PLR0913 (lo que se mide y dónde)
     grabaciones = carpeta / "grabaciones.jsonl"
     tarifa = tarifa_de(MODELO)
     latencias = latencias_de_google(carpeta)
+    # P1: la falla que el producto habría cortado se reproduce como su corte; la respuesta de 90 s
+    # o más ya la corta el servicio de lectura (RNF-32), que la registra y la cuenta como fallida.
+    sin_respuesta = cortadas(latencias) - set(respuestas)
+    envios = {"sha256_envios": huella_lf(carpeta / ENVIOS)}
     grabados = [
         ProveedorGrabado(
-            respuestas, constructor=peticion_gemini, lector=_lector_de_a, r=r, latencias=latencias
-        )
+            respuestas,
+            constructor=peticion_gemini,
+            lector=_lector_de_a,
+            r=r,
+            latencias=latencias,
+            cortadas=sin_respuesta,
+        )  # fmt: skip
         for r in range(1, K + 1)
     ]
     with ExitStack() as pila:
@@ -684,17 +723,17 @@ def _medir_todo(  # noqa: PLR0913 (lo que se mide y dónde)
         ]
         _, ia_a = medir_cotizaciones.ejecutar_ia(
             banco_a, medicion, extractores=extractores, raiz_repo=raiz_repo,
-            manifiesto=manifiesto_de_a(
+            manifiesto={**manifiesto_de_a(
                 banco_a, grabaciones, modelo=MODELO, razonamiento=RAZONAMIENTO,
                 temperatura=TEMPERATURA, raiz=raiz_repo,
-            ),
+            ), **envios},
         )  # fmt: skip
     _, ia_b = medir_sentido.ejecutar_ia(
         banco_b, medicion, ronda=ronda, raiz_repo=raiz_repo,
-        manifiesto=manifiesto_de_b(
+        manifiesto={**manifiesto_de_b(
             banco_b, grabaciones, modelo=MODELO, razonamiento=RAZONAMIENTO,
             temperatura=TEMPERATURA, raiz=raiz_repo,
-        ),
+        ), **envios},
     )  # fmt: skip
     _, base_a = medir_cotizaciones.ejecutar(banco_a, medicion, raiz_repo=raiz_repo)
     _, base_b = medir_sentido.ejecutar(banco_b, medicion, raiz_repo=raiz_repo)
@@ -739,8 +778,11 @@ def _informe(
 
 
 def _repetidas(plan: Plan, ronda: RondaDeSentido, carpeta: Path) -> list[str]:
+    cerradas = cortadas(latencias_de_google(carpeta))
     fallas = Counter(
-        g.clave for g in leer_grabaciones(carpeta / "grabaciones.jsonl") if g.falla_tecnica
+        g.clave
+        for g in leer_grabaciones(carpeta / "grabaciones.jsonl")
+        if g.falla_tecnica and g.clave not in cerradas
     )
     if not fallas:
         return ["Ninguna petición se repitió."]
@@ -752,19 +794,26 @@ def _repetidas(plan: Plan, ronda: RondaDeSentido, carpeta: Path) -> list[str]:
 
 
 def _latencias(plan: Plan, ronda: RondaDeSentido, carpeta: Path) -> list[str]:
-    """F10: `recibida - enviada` de cada respuesta del archivo de envíos, por capacidad."""
+    """F10: `recibida - enviada` de cada petición del archivo de envíos (respuestas y, desde P1,
+    fallas), por capacidad, y la huella del archivo (P2)."""
     segundos: dict[str, list[float]] = {"Lectura de cotizaciones": [], "Revisión de sentido": []}
     for clave, latencia in latencias_de_google(carpeta).items():
         capacidad = "Lectura de cotizaciones" if clave in plan.de_a else "Revisión de sentido"
         segundos[capacidad].append(latencia)
-    return [_latencia(capacidad, valores) for capacidad, valores in segundos.items()]
+    return [
+        *(_latencia(capacidad, valores) for capacidad, valores in segundos.items()),
+        f"- SHA-256 de {ENVIOS}: {huella_lf(carpeta / ENVIOS)}",
+    ]
 
 
 def _latencia(capacidad: str, valores: Sequence[float]) -> str:
     if not valores:
-        return f"- {capacidad}: sin respuestas con hora de llegada."
+        return f"- {capacidad}: sin peticiones con hora de llegada."
     mediana, maxima = (_segundos(x) for x in (statistics.median(valores), max(valores)))
-    return f"- {capacidad}: {len(valores)} respuestas; mediana {mediana}; máxima {maxima}."
+    return (
+        f"- {capacidad}: {len(valores)} peticiones con hora de llegada (respuestas y fallas); "
+        f"mediana {mediana}; máxima {maxima}."
+    )
 
 
 def _segundos(valor: float) -> str:
