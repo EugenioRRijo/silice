@@ -318,3 +318,10 @@ def test_un_equipo_con_dos_unidades_y_precios_distintos_se_rechaza(sesion, tmp_p
         _crear(sesion, archivo, dar_de_alta=insumos_desconocidos(sesion, archivo))
 
     assert _contar(sesion, models.Insumo) == insumos
+
+
+def test_un_material_con_la_unidad_en_blanco_se_da_de_alta_sin_unidad(sesion):
+    insumo = Catalogo(sesion).dar_de_alta_insumo(
+        models.TipoInsumo.MATERIAL, "Material ficticio", "   "
+    )
+    assert insumo.unidad is None
