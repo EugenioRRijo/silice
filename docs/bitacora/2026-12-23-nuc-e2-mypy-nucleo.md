@@ -249,3 +249,68 @@ pruebas no cambian. La pasada 3 se corrió solo sobre `precios.py`; el porcentaj
   añadidos son los dos de «Otras invariantes que mypy no ve».
 - **Queda para el orquestador:** re-sellar `HUELLA_DE_CORE` con acta, árbitro y etiqueta; volver a encender la regla
   de hookify del núcleo, y los revisores independientes de arquitectura y pruebas que pide el expediente.
+
+## Revisiones independientes (2026-12-24)
+
+Dos revisiones independientes, en solo lectura, sobre `c0cbc26b`: la de arquitectura y la de pruebas que pide el
+expediente. **Las dos dieron APROBADO CON OBSERVACIONES.** Las observaciones se corrigieron en esta rama, de
+`f01086e5` a `1fa0e3ee`. Las líneas citadas son de `c0cbc26b`.
+
+### Observaciones de código
+
+| | Observación | Lo hecho | Commit |
+|---|---|---|---|
+| A1 | `core/budget/decision.py:125`: el `assert opcion.termino is not None` estaba después de `cargar_elaboracion`, `auditar` y `_cargar_externos` | Sube junto a `if not opcion.aplica` (`:105`): el estado imposible falla antes de leer la base. Con datos válidos nada cambia | `f01086e5` |
+| A2 | `core/budget/valuaciones.py:274` y `:289`: `tuple[Any, ...]` dejaba abierta la firma pública de `registrar_valuacion` | Alias `TuplaDeLinea` con los campos posicionales de `LineaValuacion` (`core/verification/valuaciones.py:60`): `(str, Decimal)`, con `date \| None` y con `str`. Cierra con mypy estricto sin `cast` ni `type: ignore`. Un guion aparte con `("A", 1.5)` y `("A", Decimal(1), "mal")` da dos errores de mypy | `f660fa42` |
+| A3 | `pyproject.toml:10`: `sqlalchemy>=2.0` admite versiones sin `Session.get_one` | `sqlalchemy>=2.0.22`, la primera con `get_one`. El especificador de `uv.lock` se cambió a mano; `uv lock --check` da `Resolved 157 packages` | `62a877b3` |
+
+### Huecos de prueba
+
+Líneas que el carril reescribió y que ninguna prueba vigilaba (los huecos ya existían antes del carril). Cada prueba
+nueva mata su mutante: se aplicó a mano, la prueba cayó (salida 1) y, revertido, volvió a pasar (salida 0). Las
+pruebas parten de las que el revisor escribió y verificó en una copia; los oráculos se revisaron a mano.
+
+| | Línea | Mutante que ahora muere | Prueba | Commit |
+|---|---|---|---|---|
+| T1 | `core/catalog/moneda.py:122` y `:126` | `conversion = None`; `tasa=o.tasa` | `test_conversion_version.py::test_la_conversion_registra_su_tasa_en_el_origen_de_cada_precio`: cada `PrecioOrigen` nuevo tiene `(860.18, 2026-10-01, "importacion:1")` | `ee15c36f` |
+| T2 | `core/budget/comparacion.py:252` | el equipo sin revalorar (`e`) | `test_comparacion.py::test_revalorar_cambia_el_precio_de_un_equipo`: MAT-001 14,00, MO-001 10,25 y EQU-001 81,00 dan un PU de 41,998000 (1 x 10 x 0,10 / 8 = 0,125; x 1,15 x 1,10 = 0,158125; más 41,839875) | `91fcfcc0` |
+| T3 | `core/budget/reajuste.py:123` | `!=` por `>` | `test_reajuste.py::test_la_estructura_declarada_exige_el_peso_de_cada_componente`: pesos 0,7, 0,3 y `None` dan `ValueError` «exige el peso» | `6207470c` |
+| T4 | `core/budget/escenarios.py:203` | `sueldo` por `cantidad` | `test_escenarios.py::test_un_sueldo_igual_al_vigente_no_cuenta_como_insumo_variado`: con el sueldo vigente, `insumos_variados == 0` | `c0c98143` |
+| T5 | `core/catalog/repositorio.py:300` | sin `or not unidad.strip()` | `test_alta_desconocidos.py::test_un_material_con_la_unidad_en_blanco_se_da_de_alta_sin_unidad`: unidad `"   "` da `insumo.unidad is None` | `bd2b1d05` |
+| T6 | `core/budget/comparacion.py:145` | `vigente = antes` | `test_comparacion.py::test_la_descripcion_de_una_partida_que_sigue_es_la_de_la_version_nueva` | `91fcfcc0` |
+| T7 | `core/budget/canonico.py:494` | sin el valor por defecto; `DESTAJO` por defecto | `test_canonico.py::test_una_mano_de_obra_sin_modalidad_se_lee_como_jornal`: sin `modalidad`, MIN-001 se lee igual a `RELLENO` | `ab5752c1` |
+| T8 | `core/verification/precios.py:106` y `:110` | `[::-1]` en el tramo de equipos y en el de mano de obra | `test_precios_mutantes.py::test_r12_cada_equipo_y_cada_obrero_toma_su_insumo_en_orden`: impactos R12 `[6.325, 177.1]` | `1fa0e3ee` |
+
+Cuenta a mano de T8 (partida de cantidad 1, rendimiento 1; administración y utilidad en cascada, 1,15 x 1,10 =
+1,265; factor de costos asociados al salario 6): el insumo 20 es el equipo de 1 x 100 con depreciación 0,5, así que
+1 x 10 x 0,5 / 1 = 5 y 5 x 1,265 = 6,325. El insumo 30 son los 2 obreros a 20, así que 2 x 10 x (1 + 6) / 1 = 140 y
+140 x 1,265 = 177,1. Con el tramo invertido la erosión caería en el equipo de 3 (18,975) y en los 5 obreros (442,75).
+
+### Lo que dijeron las revisiones sobre la equivalencia
+
+- **La medición controlada no prueba estas líneas.** No ejecuta ninguna de las 79 sentencias que el carril tocó, así
+  que su SHA-256 idéntico no dice nada de su equivalencia. La equivalencia descansa en la suite: los 149 archivos de
+  prueba que importan los módulos cambiados las ejecutan todas, salvo `core/budget/instantanea.py:577` y `:580`, un
+  cambio de nombre de variable que vigila mypy.
+- **`_con_delta`, la vieja contra la nueva:** 20.000 casos aleatorios, la misma salida en todos.
+- **Dos caminos inalcanzables cambian la respuesta HTTP.** `NoResultFound` (de `get_one`) es un `SQLAlchemyError` y
+  `manejar_error_de_base` (`api/errores.py:131`) lo responde con 503 en lugar del 500 del `AttributeError` de antes.
+  El `KeyError` de `comparacion.py:127` (`dos[codigo]`) da 404. Ninguno de los dos se alcanza con una base íntegra.
+- **Se aceptan** las cinco reestructuraciones que el expediente no nombraba (`_con_delta`, `_revalorada`,
+  `importacion._leer_composiciones` y `_linea`, `reajuste.calcular_estudio` y `Clausula`), `get_one` y `.tuples()`.
+
+### Mutación recalculada
+
+Con la pasada 3 de `core/verification/precios.py` (de 37 de 37 a 40 de 40) la cifra global de `core/costing/` y
+`core/verification/` pasa de 209 de 212 a **212 de 215, 98,6 %**.
+
+### Deuda para después del sello
+
+- El rearmado por grupos está duplicado en `verification/precios._con_delta` y `budget/comparacion._revalorada`.
+- Las cinco copias de `_contexto` (§«Hallazgos de proceso»).
+
+### Huella de `core/` tras las correcciones
+
+Con `_huella_de_core` (`tests/unit/test_sellos_de_reglas.py:161`) sobre el árbol en `1fa0e3ee`: 64 módulos,
+`8e8b23747a27766c476417795e4a8122357b4bdaa3f503f82d059f10823330b2`. Reemplaza a la de «Comprobaciones al cerrar»
+(`61e47fad…`): A1 y A2 cambian `core/`. No se escribió en el repositorio; el re-sellado es del orquestador.
