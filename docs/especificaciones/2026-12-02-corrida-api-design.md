@@ -313,7 +313,12 @@ cliente real vive ahí, la guardia de terceros lo controla; `scripts/` lo usa po
 > producto, que deciden como siempre. En A, una lectura de 90 s o más cuenta como `fallida` (`tope_de_tiempo`, RNF-32);
 > su respuesta queda grabada para un análisis secundario y no suma como correcta, y la medición dice cuántas pasaron el
 > tope (`tope_de_tiempo` en `medicion_cotizaciones_ia.json`). En B, una revisión que llegó a los 120 s de RNF-34 no
-> pide el turno de corrección, y `medicion_sentido_ia.json` dice cuántas. Es la práctica de los arneses de evaluación:
+> pide el turno de corrección, y `medicion_sentido_ia.json` dice cuántas revisiones pasaron un tope del producto: un
+> turno de 90 s o más (que el producto habría cortado; precisión del 2026-12-24) o los 120 s por revisión. Desde la
+> misma precisión, también cuenta como `fallida` por `tope_de_tiempo`, sin repetirse a las 24 h, la falla que llega con
+> 90 s o más (el corte del transporte a los 300 s o un error de Google), y en B el turno de 90 s o más termina la
+> revisión como lo haría el corte del producto ([bitácora del 2026-12-24](../bitacora/2026-12-24-revisiones-cadena.md)).
+> Es la práctica de los arneses de evaluación:
 > medir la distribución completa y aplicar el umbral después. El producto no cambia: sigue cortando a los 90 s
 > ([bitácora del 2026-12-23](../bitacora/2026-12-23-plazo-300.md)).
 - **El tope de la corrida de RNF-32 cubre todo lo que la medición paga:** el peldaño 1 si se paga (plan B), el piloto
