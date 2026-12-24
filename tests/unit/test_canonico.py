@@ -159,3 +159,12 @@ def test_contar_filas_no_valida_y_tolera_formas_raras() -> None:
     assert canonico.contar_filas(EJEMPLO_V1) == 1 + 3
     assert canonico.contar_filas({"renglones": [1, 2], "composiciones": [{"lineas": "x"}]}) == 2
     assert canonico.contar_filas({"composiciones": ["no", {"lineas": [1]}]}) == 1
+
+
+def test_una_mano_de_obra_sin_modalidad_se_lee_como_jornal() -> None:
+    """Un documento anterior a la modalidad no la trae: la línea del obrero es jornal."""
+    objeto = copy.deepcopy(EJEMPLO_V1)
+    obrero = objeto["composiciones"][0]["lineas"][2]
+    assert obrero["tipo"] == "mano_obra"
+    del obrero["modalidad"]
+    assert canonico.leer(objeto).composiciones["MIN-001"] == RELLENO
