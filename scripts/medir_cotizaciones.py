@@ -39,7 +39,9 @@ if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
 from asistente.cotizaciones.casos_construidos import MARCA_DE_EVALUACION  # noqa: E402
+from asistente.cotizaciones.servicio import TOPES  # noqa: E402
 from asistente.experimento.metricas import wilson  # noqa: E402
+from asistente.orquestador import MotivoFin  # noqa: E402
 from scripts.medicion_ia import (  # noqa: E402
     BancoInvalido,
     DestinoInvalido,
@@ -95,6 +97,7 @@ CRITICOS = ("precio", "moneda", "tasa_declarada")
 _LINEA_BASE = RAIZ / "scripts" / "medicion_ia" / "linea_base_cotizaciones.py"
 _NOMBRE_FORMATO = {Formato.TEXTO: "texto", Formato.PDF: "PDF", Formato.PNG: "imagen"}
 _CLAVES_INDICE = ("id", "formato", "archivo", "verdad")
+_TOPE_DE_TIEMPO = MotivoFin.TOPE_DE_TIEMPO.value
 
 
 # --- la entrada: el banco se valida una vez, al cargarlo -----------------------------------------
@@ -394,6 +397,7 @@ def _cotizacion_ia(
         "formato": entrada.formato,
         "leida": una["leida"],
         "estado": detalle.estado,
+        "motivo": detalle.motivo,
         "lineas_verdad": una["lineas_verdad"],
         "lineas_propuestas": una["lineas_propuestas"],
         "rechazos": [{"causa": r.causa, "motivo": r.motivo} for r in detalle.rechazos],
@@ -461,6 +465,11 @@ def _una_corrida_ia(
             if not c["leida"]
         ],
         "pendientes": [c["id"] for c in cotizaciones if c["pendiente"]],
+        # RNF-32 (decisión del 2026-12-23): el transporte de la corrida espera hasta 300 s, y la
+        # lectura que tardó 90 s o más cuenta como `fallida` aunque su respuesta llegara.
+        "pasaron_el_tope_de_tiempo": [
+            c["id"] for c in cotizaciones if c["motivo"] == _TOPE_DE_TIEMPO
+        ],
         "costo_usd": str(sum((d.costo for d in lecturas), Decimal(0))),
         "segundos": sum(d.segundos for d in lecturas),
         "fichas_de_entrada": sum(d.fichas_entrada for d in lecturas),
@@ -520,6 +529,7 @@ def _carga_ia(
         aciertos.append(por_linea)
     peligrosos = [c["errores_peligrosos"]["total"] for c in corridas]  # type: ignore[index]
     rechazadas = [c["rechazadas_por_la_validacion"] for c in corridas]
+    pasaron = [len(c["pasaron_el_tope_de_tiempo"]) for c in corridas]  # type: ignore[arg-type]
     costo = sum((Decimal(str(c["costo_usd"])) for c in corridas), Decimal(0))
     return {
         "extractor": "ia",
@@ -541,6 +551,11 @@ def _carga_ia(
         "estabilidad_pass_k": _estabilidad(aciertos, entradas),
         "rechazadas_por_la_validacion": {"por_corrida": rechazadas, "total": sum(rechazadas)},  # type: ignore[arg-type]
         "errores_peligrosos": {"por_corrida": peligrosos, "maximo": max(peligrosos, default=0)},
+        "tope_de_tiempo": {
+            "segundos": TOPES.segundos,
+            "por_corrida": pasaron,
+            "total": sum(pasaron),
+        },
         "costo_y_tiempo": {
             "costo_usd": str(costo),
             "segundos": sum(c["segundos"] for c in corridas),  # type: ignore[misc]
@@ -576,6 +591,11 @@ def resumen_ia(carga: Mapping, *, destino: Path) -> str:
     lineas.append(
         f"Errores peligrosos por corrida: {peligrosos['por_corrida']} "
         f"(máximo {peligrosos['maximo']})"
+    )
+    tope = carga["tope_de_tiempo"]
+    lineas.append(
+        f"Pasaron el tope de {tope['segundos']} s por lectura (cuentan como fallidas): "
+        f"{tope['total']} {tope['por_corrida']}"
     )
     gasto = carga["costo_y_tiempo"]
     costo = str(gasto["costo_usd"]).replace(".", ",")

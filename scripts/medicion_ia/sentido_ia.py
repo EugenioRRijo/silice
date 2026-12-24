@@ -194,9 +194,14 @@ def ronda_de_sentido(  # noqa: PLR0913 (lo que inyecta la corrida)
     k: int,
     nombres: NombresConocidos | None = None,
     topes: TopesDeRevision = TopesDeRevision(),  # noqa: B008 (inmutable)
+    latencias: Mapping[str, float] | None = None,
 ) -> RondaDeSentido:
     """Reproduce las `k` revisiones de cada libro con las `respuestas` grabadas (por clave) y dice
-    qué falta. Sin red: es el ensayo en seco de la ronda y, completa, la medición."""
+    qué falta. Sin red: es el ensayo en seco de la ronda y, completa, la medición.
+
+    `latencias` es lo que tardó Google en cada respuesta (por clave): el revisor mide su tope de
+    tiempo (`topes.segundos`, RNF-34) con ellas, así que un turno 1 con rechazos que llegó al tope
+    no pide el turno de corrección, como en el producto (decisión del 2026-12-23)."""
     sentidos = _sentidos(libros, topes, nombres or NombresConocidos())
     de_libro = {proyecto_del_libro(caso.datos): libro for libro, caso in libros.items()}
     faltan: list[PeticionDeSentido] = []
@@ -209,7 +214,9 @@ def ronda_de_sentido(  # noqa: PLR0913 (lo que inyecta la corrida)
         with motor.connect() as conexion:
             registro = RegistroIA(conexion, confirmar=True)
             for r in range(1, k + 1):
-                grabado = ProveedorGrabado(respuestas, constructor=constructor, lector=lector, r=r)
+                grabado = ProveedorGrabado(
+                    respuestas, constructor=constructor, lector=lector, r=r, latencias=latencias
+                )
                 proveedor = _ProveedorDeLaRonda(grabado, constructor, r=r, tope_salida=topes.salida)
                 for libro, sentido in sentidos.items():
                     if isinstance(sentido, RevisionNegada):
@@ -223,6 +230,7 @@ def ronda_de_sentido(  # noqa: PLR0913 (lo que inyecta la corrida)
                         registro=registro,
                         proyecto=proyecto_del_libro(libros[libro].datos),
                         topes=topes,
+                        reloj=grabado.reloj,
                     )
                     revisiones[(libro, r)] = revisor.revisar_con_detalle(sentido.vista)
                     for peticion, turno in proveedor.pedidas[antes:]:

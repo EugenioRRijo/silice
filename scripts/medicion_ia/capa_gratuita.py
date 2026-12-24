@@ -11,7 +11,8 @@ conducta (diseño del peldaño 3, archivo a).
   lo copia a su error a propósito (podría repetir la clave); aquí se lee del `abrir` y se tapa todo
   formato de clave antes de escribirlo en `errores_de_google.jsonl`.
 - **El cupo** (`enviadas_en_24_horas`, `cuando_reintentar`): lo cuenta el archivo de
-  `ClienteUnoPorUno`; el aviso dice cuándo volver a correr la misma orden.
+  `ClienteUnoPorUno`; el aviso dice cuándo volver a correr la misma orden. El mismo archivo dice lo
+  que tardó Google en cada respuesta (`latencias_de_google`).
 - **La carpeta de la corrida** (`carpeta_de_la_corrida`): fuera de todo repositorio, fuera de las
   carpetas `nubes` que se le den (OneDrive, en el peldaño 3: sube sus archivos a internet) y, si ya
   existe, vacía o con la marca del peldaño que la usa.
@@ -69,6 +70,7 @@ __all__ = [
     "errores_de_google",
     "guardar_clave",
     "hora",
+    "latencias_de_google",
     "otra_corrida_abierta",
     "registro_de_envios",
     "tapar",
@@ -361,6 +363,19 @@ class Envio:
 def errores_de_google(carpeta: Path) -> list[dict[str, Any]]:
     """Los errores de Google anotados (tapados) en la carpeta de la corrida."""
     return [json.loads(texto) for _, texto in lineas_del_archivo(carpeta / ERRORES)]
+
+
+def latencias_de_google(carpeta: Path) -> dict[str, float]:
+    """Lo que tardó Google en cada respuesta de la carpeta, por clave: `recibida - enviada` del
+    evento `respuesta` del archivo de envíos (F10). Como `respuestas_por_clave`, gana la última
+    respuesta de una clave; una `falla` no midió a Google. Con ellas la medición aplica los topes
+    de tiempo del producto (decisión de Eugenio del 2026-12-23: el transporte espera 300 s)."""
+    latencias: dict[str, float] = {}
+    for _, texto in lineas_del_archivo(carpeta / ENVIOS):
+        evento = json.loads(texto)
+        if evento.get("evento") == "respuesta" and "recibida" in evento:
+            latencias[str(evento["clave"])] = float(evento["recibida"]) - float(evento["enviada"])
+    return latencias
 
 
 # --- el cupo --------------------------------------------------------------------------------------

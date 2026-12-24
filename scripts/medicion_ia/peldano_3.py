@@ -39,7 +39,6 @@ from __future__ import annotations
 
 import argparse
 import getpass
-import json
 import math
 import os
 import statistics
@@ -59,7 +58,6 @@ from aplicacion.cifras import entero_con_miles, texto_de_cifra
 from asistente.clave import almacen_del_sistema
 from asistente.cotizaciones.casos_construidos import BancoSellado, CasoConstruido, CasoInvalido
 from asistente.cotizaciones.servicio import HERRAMIENTA_DE_LECTURA
-from asistente.jsonl import lineas_del_archivo
 from asistente.proveedores.base import Turno
 from asistente.proveedores.gemini import (
     FICHAS_POR_MINUTO,
@@ -98,6 +96,7 @@ from scripts.medicion_ia.capa_gratuita import (
     errores_de_google,
     guardar_clave,
     hora,
+    latencias_de_google,
     otra_corrida_abierta,
     registro_de_envios,
     tapar,
@@ -164,6 +163,13 @@ PROGRESO: Final = "progreso.md"
 INFORME: Final = "informe.md"
 #: El último día de la corrida oficial (cronograma del 2026-12-12: del 9 al 23 de enero).
 FIN_DE_LA_CORRIDA: Final = date(2027, 1, 23)
+#: Cuánto espera el transporte cada respuesta (decisión de Eugenio del 2026-12-23: «espere 300
+#: segundos»). Google cuenta en el cupo del día también la petición que el cliente corta, y en el
+#: peldaño 1c el transporte cortó a los 90 s dos de tres lecturas. La medición sigue aplicando el
+#: tope de 90 s por lectura de RNF-32 (`TOPES.segundos`) y el de 120 s por revisión de RNF-34 con
+#: lo que tardó Google (`latencias_de_google`): una lectura que tardó 90 s o más cuenta como
+#: `fallida` (`tope_de_tiempo`), como la habría contado el producto, que sigue cortando a los 90 s.
+PLAZO_DE_ESPERA: Final = 300
 
 Salida = Callable[[str], None]
 Git = Callable[[], EstadoDeGit]
@@ -224,11 +230,14 @@ class Plan:
     def __post_init__(self) -> None:
         object.__setattr__(self, "de_a", {c: k for k, c in self.a.clave_de.items()})
 
-    def ronda(self, respuestas: Mapping[str, Grabacion]) -> RondaDeSentido:
-        """La ronda de B con lo ya grabado (sin red): lo que falta por enviar."""
+    def ronda(
+        self, respuestas: Mapping[str, Grabacion], latencias: Mapping[str, float] | None = None
+    ) -> RondaDeSentido:
+        """La ronda de B con lo ya grabado (sin red): lo que falta por enviar. El revisor mide su
+        tope de tiempo con lo que tardó Google en cada respuesta (`latencias`, por clave)."""
         return ronda_de_sentido(
             self.libros, respuestas, constructor=peticion_gemini, lector=turno_de_llamadas,
-            tarifa=tarifa_de(MODELO), k=K,
+            tarifa=tarifa_de(MODELO), k=K, latencias=latencias,
         )  # fmt: skip
 
     def nombre_de(self, clave: str, ronda: RondaDeSentido) -> str:
@@ -263,6 +272,11 @@ def plan_de_la_tanda(tanda: Tanda) -> Plan:
 
 def _respuestas(carpeta: Path) -> dict[str, Grabacion]:
     return respuestas_por_clave(leer_grabaciones(carpeta / "grabaciones.jsonl"))
+
+
+def _ronda(plan: Plan, carpeta: Path) -> RondaDeSentido:
+    """La ronda de B con lo grabado en la carpeta y lo que tardó Google en cada respuesta."""
+    return plan.ronda(_respuestas(carpeta), latencias_de_google(carpeta))
 
 
 def _tanda_sin_cambios(contexto: Contexto) -> tuple[Path, Tanda]:
@@ -310,7 +324,7 @@ def _exigir_cota(plan: Plan, ronda: RondaDeSentido, peticiones: Sequence[_ConFic
 
 def _exigir_plan(plan: Plan, carpeta: Path) -> None:
     """Antes de anotar nada: ninguna grabación ajena al plan y ninguna cota que pase el tope."""
-    ronda = plan.ronda(_respuestas(carpeta))
+    ronda = _ronda(plan, carpeta)
     propias = set(plan.de_a) | set(ronda.de_quien)
     if ajenas := claves_ajenas(propias, leer_grabaciones(carpeta / "grabaciones.jsonl")):
         raise TandaNegada(
@@ -343,7 +357,7 @@ class Cuenta:
 
 def _cuenta(plan: Plan, carpeta: Path, contexto: Contexto) -> Cuenta:
     respuestas = _respuestas(carpeta)
-    ronda = plan.ronda(respuestas)
+    ronda = plan.ronda(respuestas, latencias_de_google(carpeta))
     turnos: dict[int, tuple[int, int]] = {}
     for clave, (_, _, turno) in ronda.de_quien.items():
         respondidos, pedidos = turnos.get(turno, (0, 0))
@@ -513,7 +527,7 @@ def correr(contexto: Contexto, *, clave: str, abrir: Abrir = abrir_sin_redirecci
         plan = plan_de_la_tanda(tanda)
         _exigir_plan(plan, destino)
         cuerpos = CuerpoDelError(abrir)
-        http = TransporteHTTP(clave, abrir=cuerpos)
+        http = TransporteHTTP(clave, abrir=cuerpos, segundos=PLAZO_DE_ESPERA)
     except (CarpetaNoPermitida, TandaNegada, CasoInvalido, BancoInvalido, ValueError) as error:
         salida(f"No se envió nada: {tapar(str(error))}")
         return 2
@@ -550,13 +564,13 @@ def _correr_a_y_b(corrida: Corrida, plan: Plan, carpeta: Path, cliente: ClienteU
     en pausa o no avance. `True` si la tanda quedó completa. A se corre conociendo las peticiones
     de B que faltan: un corte a mitad de B se reconcilia con ellas al día siguiente (S3)."""
     # `PeticionDeCaso` y `PeticionDeSentido` tienen los campos que la corrida lee de una `Peticion`.
-    pendientes_de_b = cast("list[Peticion]", list(plan.ronda(_respuestas(carpeta)).peticiones))
+    pendientes_de_b = cast("list[Peticion]", list(_ronda(plan, carpeta).peticiones))
     a = corrida.correr(cast("list[Peticion]", list(plan.a.peticiones)), conocidas=pendientes_de_b)
     if a.estado is not EstadoDeCorrida.COMPLETA:
         return False
     anteriores: frozenset[str] | None = None
     for _ in range(TopesDeRevision().turnos + 1):
-        ronda = plan.ronda(_respuestas(carpeta))
+        ronda = _ronda(plan, carpeta)
         claves = frozenset(p.clave for p in ronda.peticiones)
         if ronda.completa:
             return True
@@ -566,7 +580,7 @@ def _correr_a_y_b(corrida: Corrida, plan: Plan, carpeta: Path, cliente: ClienteU
         if correr_ronda(corrida, ronda)[1].estado is not EstadoDeCorrida.COMPLETA:
             return False
         anteriores = claves
-    return plan.ronda(_respuestas(carpeta)).completa
+    return _ronda(plan, carpeta).completa
 
 
 def _cerrar_el_dia(  # noqa: PLR0913 (lo que dice cómo quedó el día)
@@ -615,7 +629,7 @@ def medir(contexto: Contexto) -> int:
         salida(f"No se midió nada: {tapar(str(error))}")
         return 2
     respuestas = _respuestas(destino)
-    ronda = plan.ronda(respuestas)
+    ronda = plan.ronda(respuestas, latencias_de_google(destino))
     faltan = sum(c not in respuestas for c in plan.de_a) + len(ronda.peticiones)
     if faltan:
         salida(
@@ -647,22 +661,26 @@ def _medir_todo(  # noqa: PLR0913 (lo que se mide y dónde)
     medicion: Path,
     raiz_repo: Path,
 ) -> list[str]:
-    """Las cuatro mediciones: A y B con la IA (reproduciendo lo grabado) y sus líneas base."""
+    """Las cuatro mediciones: A y B con la IA (reproduciendo lo grabado) y sus líneas base. Cada
+    lectura de A se mide con el reloj de su `ProveedorGrabado`, que avanza lo que tardó Google: el
+    servicio del producto aplica así el tope de 90 s de RNF-32 aunque el transporte haya esperado
+    hasta `PLAZO_DE_ESPERA`."""
     banco_a, banco_b = Path(plan.tanda.banco_a), Path(plan.tanda.banco_b)
     grabaciones = carpeta / "grabaciones.jsonl"
     tarifa = tarifa_de(MODELO)
+    latencias = latencias_de_google(carpeta)
+    grabados = [
+        ProveedorGrabado(
+            respuestas, constructor=peticion_gemini, lector=_lector_de_a, r=r, latencias=latencias
+        )
+        for r in range(1, K + 1)
+    ]
     with ExitStack() as pila:
         extractores = [
             pila.enter_context(
-                ExtractorIA(
-                    ProveedorGrabado(
-                        respuestas, constructor=peticion_gemini, lector=_lector_de_a, r=r
-                    ),
-                    tarifa=tarifa,
-                    banco=plan.sellado_a,
-                )
+                ExtractorIA(grabado, tarifa=tarifa, banco=plan.sellado_a, reloj=grabado.reloj)
             )
-            for r in range(1, K + 1)
+            for grabado in grabados
         ]
         _, ia_a = medir_cotizaciones.ejecutar_ia(
             banco_a, medicion, extractores=extractores, raiz_repo=raiz_repo,
@@ -736,14 +754,9 @@ def _repetidas(plan: Plan, ronda: RondaDeSentido, carpeta: Path) -> list[str]:
 def _latencias(plan: Plan, ronda: RondaDeSentido, carpeta: Path) -> list[str]:
     """F10: `recibida - enviada` de cada respuesta del archivo de envíos, por capacidad."""
     segundos: dict[str, list[float]] = {"Lectura de cotizaciones": [], "Revisión de sentido": []}
-    for _, texto in lineas_del_archivo(carpeta / ENVIOS):
-        evento = json.loads(texto)
-        if evento.get("evento") != "respuesta" or "recibida" not in evento:
-            continue
-        capacidad = "Lectura de cotizaciones" if evento["clave"] in plan.de_a else (
-            "Revisión de sentido"
-        )  # fmt: skip
-        segundos[capacidad].append(float(evento["recibida"]) - float(evento["enviada"]))
+    for clave, latencia in latencias_de_google(carpeta).items():
+        capacidad = "Lectura de cotizaciones" if clave in plan.de_a else "Revisión de sentido"
+        segundos[capacidad].append(latencia)
     return [_latencia(capacidad, valores) for capacidad, valores in segundos.items()]
 
 

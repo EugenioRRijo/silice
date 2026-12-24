@@ -48,6 +48,8 @@ if str(RAIZ) not in sys.path:
 
 from asistente.cotizaciones.casos_construidos import MARCA_DE_EVALUACION  # noqa: E402
 from asistente.experimento.metricas import wilson  # noqa: E402
+from asistente.orquestador import MotivoFin  # noqa: E402
+from asistente.sentido.revisor import ResultadoRevision, TopesDeRevision  # noqa: E402
 from asistente.sentido.servicio import CostoDelLibro  # noqa: E402
 from scripts.medicion_ia import (  # noqa: E402
     TIPOS_SENTIDO,
@@ -313,10 +315,22 @@ def _costo(costo: CostoDelLibro) -> dict[str, object]:
     }
 
 
+def _llegaron_al_tope(ronda: RondaDeSentido, r: int) -> int:
+    """Las revisiones de la repetición `r` que terminaron por el tope de tiempo de RNF-34, medido
+    con lo que tardó Google (decisión del 2026-12-23): no piden otro turno; sus avisos cuentan."""
+    return sum(
+        isinstance(resultado, ResultadoRevision)
+        and resultado.motivo_fin is MotivoFin.TOPE_DE_TIEMPO
+        for (_, de_r), resultado in ronda.revisiones.items()
+        if de_r == r
+    )
+
+
 def _carga_ia(cargado: BancoCargado, ronda: RondaDeSentido, manifiesto: Mapping[str, object]):
     repeticiones = sorted({r for _, r in ronda.revisiones})
     por_corrida = [ronda.avisos(r) for r in repeticiones]
     medidas = [medir(cargado.libros, cargado.clave, avisos) for avisos in por_corrida]
+    tope = [_llegaron_al_tope(ronda, r) for r in repeticiones]
     return {
         "revisor": "ia",
         "k": len(repeticiones),
@@ -331,6 +345,11 @@ def _carga_ia(cargado: BancoCargado, ronda: RondaDeSentido, manifiesto: Mapping[
         ),
         "estabilidad_pass_k": _proporcion(*estabilidad(cargado.libros, cargado.clave, por_corrida)),
         "costo_por_libro": {libro: _costo(c) for libro, c in sorted(ronda.costos.items())},
+        "tope_de_tiempo": {
+            "segundos": TopesDeRevision().segundos,
+            "por_corrida": tope,
+            "total": sum(tope),
+        },
     }
 
 
@@ -369,6 +388,8 @@ def resumen_ia(carga: Mapping, *, destino: Path) -> str:
         f"Estabilidad (pass^k): {estable['aciertos']} de {estable['total']} "
         f"({estable['porcentaje']}); Wilson 95 %: "
         f"{intervalo_wilson(estable['aciertos'], estable['total'])}",
+        f"Llegaron al tope de {carga['tope_de_tiempo']['segundos']:g} s por revisión: "
+        f"{carga['tope_de_tiempo']['total']} {carga['tope_de_tiempo']['por_corrida']}",
         f"Costo registrado: {str(costo).replace('.', ',')} USD",
         f"Informe JSON: {destino}",
     ]

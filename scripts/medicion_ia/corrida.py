@@ -136,6 +136,12 @@ class ProveedorGrabado:
     Si la clave no está (o solo tiene una falla técnica), se anota en `pendientes`, que es la
     entrada de la ronda siguiente, y se lanza `SinGrabacion`, un `ErrorDeProveedor`: el servicio de
     lectura la cierra como falla del proveedor y la medición la cuenta como no leída.
+
+    `reloj` es el reloj de la reproducción: en cada respuesta grabada avanza lo que tardó Google en
+    darla (`latencias`, por clave; sin latencia, nada). Dado como `reloj` al servicio de lectura o
+    al revisor, sus topes de tiempo se miden con lo que tardó Google y no con lo que tarda la
+    reproducción (decisión de Eugenio del 2026-12-23: en la corrida oficial el transporte espera
+    hasta 300 s, y la medición aplica los 90 s de RNF-32 y los 120 s de RNF-34).
     """
 
     nombre = "grabado"
@@ -151,6 +157,7 @@ class ProveedorGrabado:
         lector: LectorDeRespuesta,
         r: int,
         modelo: str = "grabado",
+        latencias: Mapping[str, float] | None = None,
     ) -> None:
         self.modelo = modelo
         self.pendientes: list[str] = []
@@ -158,6 +165,12 @@ class ProveedorGrabado:
         self._constructor = constructor
         self._lector = lector
         self._r = r
+        self._latencias: Mapping[str, float] = latencias or {}
+        self._ahora = 0.0
+
+    def reloj(self) -> float:
+        """Los segundos que tardó Google en todo lo reproducido hasta ahora."""
+        return self._ahora
 
     def disponible(self) -> Disponibilidad:
         return Disponibilidad(True)
@@ -174,6 +187,7 @@ class ProveedorGrabado:
             if clave not in self.pendientes:
                 self.pendientes.append(clave)
             raise SinGrabacion(clave)
+        self._ahora += self._latencias.get(clave, 0.0)
         return self._lector(grabada.respuesta_cruda)
 
 
