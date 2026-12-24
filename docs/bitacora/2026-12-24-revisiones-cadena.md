@@ -139,3 +139,29 @@ Comprobación de la segunda vuelta, al final y con todo junto: `uv run ruff chec
 `uv run python -m mypy` da «Success: no issues found in 336 source files»; `uv run python scripts/meta_datos.py` da
 «RESULTADO: 4/4 metas OK»; `uv run pytest -W error -q -n auto --dist loadfile` termina en «[100%]» sin ninguna falla:
 19.066 pasan (el `addopts -q` del repositorio suprime la línea de conteo; se contaron los puntos de progreso).
+
+## Tercera vuelta: la revisión de 07de7957..2fb8825f (APROBADO CON OBSERVACIONES)
+
+| Hallazgo | Qué cambió | Qué lo fija (mutante que muere) |
+|---|---|---|
+| N1 (Baja) | `ClienteUnoPorUno` anota un evento `rechazo` (con `recibida`, el código y el aviso) antes de lanzar un 400, 401 o 403. Cierra la petición para `reenviadas_tras_quedar_en_vuelo` (`_CIERRAN_LA_PETICION`) y para el aviso de `crear` (junto al `cupo`), pero no entra en `_CON_HORA_DE_LLEGADA` | `test_n1_un_rechazo_400_o_403_…` (403 y 400, a los 2,5 y a los 95 s, reanudando) y la unitaria del `rechazo`. Mueren: sin evento `rechazo`; el `rechazo` mide a Google; el `rechazo` no cierra; `crear` avisa de petición en vuelo |
+| N2 (Baja) | `docs/guias/peldano-3.md`: si se apaga el equipo o se cierra la ventana, la petición se reenvía; si se suspende, puede quedar fallida por el tope de tiempo y no se repite | — |
+| N3 (Baja) | La enmienda de la §3.6 describe la conducta exacta: la falla técnica de menos de 90 s se repite una sola vez, no antes de 24 h, y si vuelve a fallar se detiene toda la corrida; el 429 rápido espera cupo y no cuenta como repetición; el 400, 401 o 403 detiene la corrida y al reanudar no cuenta como tope ni repetición; la suspensión del equipo. Sigue marcada PENDIENTE DE RATIFICACIÓN DE EUGENIO | — |
+
+**La decisión de N1.** Un 400, 401 o 403 es un rechazo por la clave o por el contrato de la petición: un problema de
+configuración, no una medida del modelo, y por eso detiene la corrida (`Corrida`, «un 400, 401 o 403 detiene la
+corrida de una vez»). Su hora se anota para cerrar la petición, pero no cuenta como latencia: un 403 que llega con 95 s
+no queda `fallida` por `tope_de_tiempo`. Al reanudar, la petición se envía de nuevo, como cualquier pendiente, y no
+figura como «reenviada tras quedar en vuelo». El código de antes no hacía otra cosa por un motivo del protocolo:
+simplemente no anotaba nada, y la §3.6 no habla de estos errores (la enmienda ahora sí).
+
+Los mutantes de esta vuelta están en `mutantes_r3.py` del scratchpad. `test_n1_…` también afirma que al reanudar no
+sale el aviso de petición en vuelo; esa línea se escribió después del código, para el cuarto mutante.
+
+Comprobación de la tercera vuelta. A la vez, en procesos separados: `uv run ruff check .` da «All checks passed!»;
+`uv run python -m mypy`, «Success: no issues found in 336 source files»; y las pruebas dirigidas (`test_peldano_3`,
+`test_medicion_latencia`, `test_capa_gratuita`, `test_cliente_uno_por_uno`, `test_medicion_corrida` y
+`test_proveedor_gemini`), «283 passed». Después, la suite completa una vez (`uv run pytest -W error -q -n auto --dist
+loadfile`): pasan 19.070 y falla 1, `tests/unit/test_api_hoja_guardado.py::test_dos_personas_que_confirman_a_la_vez_obtienen_codigos_distintos`
+(`[503, 200] == [200, 200]`: dos peticiones simultáneas bajo carga, una de las inestables conocidas, fuera de lo tocado).
+Sola, `tests/unit/test_api_hoja_guardado.py` da «61 passed».
