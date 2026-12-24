@@ -23,7 +23,7 @@ from asistente.proveedores.base import Uso
 from asistente.proveedores.gemini import FICHAS_POR_MINUTO, MODELO
 from scripts.medicion_ia import capa_gratuita, peldano_1, peldano_3
 from scripts.medicion_ia.banco_sentido import cargar_banco
-from scripts.medicion_ia.grabaciones import GRATIS, Grabacion, anexar_grabacion
+from scripts.medicion_ia.grabaciones import GRATIS, Grabacion, anexar_grabacion, leer_grabaciones
 from scripts.medicion_ia.tanda import TANDA, EstadoDeGit, leer_tanda
 from tests.fixtures.pdf_paginas import pdf_de_paginas
 from tests.fixtures.peldano_3_falso import (
@@ -675,3 +675,68 @@ def test_despues_del_23_de_enero_el_estado_dice_que_la_fecha_ya_paso(
     salida = capsys.readouterr().out
     assert "El 23/01/2027, último día de la corrida, ya pasó (hace 2 días)" in salida
     assert "Faltan" not in salida
+
+
+# --- «espere 300 segundos» (decisión de Eugenio del 2026-12-23) ----------------------------------
+# En el peldaño 1c el transporte cortó a los 90 s dos de tres lecturas, que Google cuenta igual en
+# el cupo del día. En la corrida oficial el transporte espera hasta 300 s cada respuesta, y la
+# medición sigue aplicando los topes del producto con lo que tardó Google: 90 s por lectura de A
+# (RNF-32) y 120 s por revisión de B (RNF-34). El producto sigue cortando a los 90 s.
+
+
+def test_la_corrida_oficial_espera_hasta_300_segundos_cada_respuesta(
+    tmp_path: Path, generado: Path
+):
+    carpeta = _sellar(tmp_path, generado)
+    reloj = Reloj()
+    google = Google(reloj)
+    plazos: list[float] = []
+
+    def con_plazo(pedido: object, *, timeout: float) -> object:
+        plazos.append(timeout)
+        return google(pedido, timeout=timeout)
+
+    assert _orden("correr", carpeta, reloj, con_plazo) == 0  # type: ignore[arg-type]
+    assert len(plazos) == len(google.pedidos) == 6  # 3 de A y 3 de B
+    assert set(plazos) == {300}
+
+
+@pytest.mark.parametrize(("tarda", "pasaron"), [(90.0, 3), (89.75, 0)])
+def test_medir_cuenta_como_fallida_la_lectura_que_paso_el_tope_de_90_segundos(
+    tmp_path: Path, generado: Path, tarda: float, pasaron: int
+):
+    carpeta = _sellar(tmp_path, generado)  # 1 cotización × 3 corridas de A
+    reloj = Reloj()
+    google = Google(reloj, tarda=tarda)
+    assert _orden("correr", carpeta, reloj, google) == 0
+    assert _orden("medir", carpeta, reloj) == 0
+    (salida,) = (carpeta / "salida").iterdir()
+    a = json.loads((salida / "medicion_cotizaciones_ia.json").read_text(encoding="utf-8"))
+    assert a["tope_de_tiempo"] == {"segundos": 90, "por_corrida": [pasaron // 3] * 3,
+                                   "total": pasaron}  # fmt: skip
+    estados = {(c["estado"], c["motivo"]) for x in a["corridas"] for c in x["cotizaciones"]}
+    assert estados == {("fallida", "tope_de_tiempo") if pasaron else ("completa", "fin_del_modelo")}
+    assert [c["segundos"] for c in a["corridas"]] == [tarda] * 3  # la latencia queda anotada
+    # La respuesta que pasó el tope sigue grabada (para un análisis secundario).
+    grabadas = [g for g in leer_grabaciones(carpeta / "grabaciones.jsonl") if g.respuesta_cruda]
+    assert len(grabadas) == 6
+    informe = (salida / "informe.md").read_text(encoding="utf-8")
+    assert f"Pasaron el tope de 90 s por lectura (cuentan como fallidas): {pasaron}" in informe
+
+
+@pytest.mark.parametrize(("tarda", "turnos_2", "cortadas"), [(120.0, 0, 3), (119.75, 3, 0)])
+def test_b_no_pide_el_turno_2_si_el_turno_1_llego_a_su_tope_de_120_segundos(
+    tmp_path: Path, generado: Path, tarda: float, turnos_2: int, cortadas: int
+):
+    carpeta = _sellar(tmp_path, generado)
+    reloj = Reloj()
+    google = Google(reloj, fila=_fila(generado), turno_2=True, tarda=tarda)
+    assert _orden("correr", carpeta, reloj, google) == 0
+    assert google.de("B") == [("B", 1)] * 3 + [("B", 2)] * turnos_2
+    assert _orden("medir", carpeta, reloj) == 0
+    (salida,) = (carpeta / "salida").iterdir()
+    b = json.loads((salida / "medicion_sentido_ia.json").read_text(encoding="utf-8"))
+    assert b["tope_de_tiempo"] == {"segundos": 120, "por_corrida": [cortadas // 3] * 3,
+                                   "total": cortadas}  # fmt: skip
+    informe = (salida / "informe.md").read_text(encoding="utf-8")
+    assert f"Llegaron al tope de 120 s por revisión: {cortadas}" in informe

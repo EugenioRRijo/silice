@@ -566,3 +566,83 @@ def test_la_linea_base_sigue_midiendo_igual_con_la_ia_registrada(tmp_path: Path)
     informe = json.loads(destino.read_text(encoding="utf-8"))
     assert informe["extractor"] == "reglas"
     assert "corridas" not in informe  # el informe de la línea base no cambió de forma
+
+
+# --- el tope de 90 s de RNF-32, medido con lo que tardó Google (decisión del 2026-12-23) ---------
+# En la corrida oficial el transporte espera hasta 300 s cada respuesta («espere 300 segundos»),
+# y la medición sigue aplicando el tope de 90 s por lectura de RNF-32 con el mismo servicio del
+# producto: `ProveedorGrabado` adelanta su reloj lo que tardó cada respuesta grabada, y
+# `leer_cotizacion` decide con `segundos >= TOPES.segundos` (servicio.py). A los 90,0 s justos la
+# lectura ya es `fallida` (`tope_de_tiempo`), como en el producto.
+
+
+def _extractores_con_latencias(
+    carpeta: Path, tmp_path: Path, latencias: dict[str, float]
+) -> list[ExtractorIA]:
+    respuestas = respuestas_por_clave(leer_grabaciones(carpeta / "grabaciones.jsonl"))
+    extractores = []
+    for r in range(1, K + 1):
+        grabado = ProveedorGrabado(
+            respuestas, constructor=cuerpo_de_mentira, lector=lector_de_mentira, r=r,
+            latencias=latencias,
+        )  # fmt: skip
+        extractores.append(
+            ExtractorIA(
+                grabado,
+                tarifa=TARIFA,
+                carpeta_de_trabajo=tmp_path / f"registro-{r}",
+                reloj=grabado.reloj,
+            )  # fmt: skip
+        )
+    return extractores
+
+
+def test_la_lectura_que_tardo_90_segundos_o_mas_cuenta_como_fallida_por_el_tope(
+    corrida_grabada, tmp_path: Path
+):
+    carpeta, lote = corrida_grabada
+    latencias = {
+        lote.clave_de[("COT-001", 1)]: 90.5,
+        lote.clave_de[("COT-003", 1)]: 89.75,
+        lote.clave_de[("COT-007", 1)]: 90.0,
+        lote.clave_de[("COT-001", 2)]: 12.25,
+    }
+    destino, resumen = ejecutar_ia(
+        BANCO, tmp_path / "m", extractores=_extractores_con_latencias(carpeta, tmp_path, latencias),
+        ids=IDS, raiz_repo=RAIZ_REAL,
+    )  # fmt: skip
+    informe = json.loads(destino.read_text(encoding="utf-8"))
+    primera, segunda = informe["corridas"]
+    assert {c["id"]: (c["estado"], c["motivo"]) for c in primera["cotizaciones"]} == {
+        "COT-001": ("fallida", "tope_de_tiempo"),
+        "COT-003": ("completa", "fin_del_modelo"),
+        "COT-007": ("fallida", "tope_de_tiempo"),
+    }
+    assert {c["motivo"] for c in segunda["cotizaciones"]} == {"fin_del_modelo"}
+    assert primera["pasaron_el_tope_de_tiempo"] == ["COT-001", "COT-007"]
+    assert segunda["pasaron_el_tope_de_tiempo"] == []
+    assert informe["tope_de_tiempo"] == {
+        "segundos": TOPES.segundos, "por_corrida": [2, 0], "total": 2,
+    }  # fmt: skip
+    # La respuesta llegó: se registra y se paga (3 · 0,0023 USD), pero no propone nada. Solo
+    # COT-003 suma sus 6 líneas, y la del cemento Portland de COT-001 ya no llega al validador.
+    assert Decimal(primera["costo_usd"]) == Decimal("0.0069")
+    assert primera["lineas_propuestas"] == 6
+    assert primera["rechazadas_por_la_validacion"] == 0
+    # La latencia de todas queda anotada: 90,5 + 89,75 + 90,0 en r = 1; 12,25 en r = 2.
+    assert (primera["segundos"], segunda["segundos"]) == (270.25, 12.25)
+    assert "Pasaron el tope de 90 s por lectura (cuentan como fallidas): 2 [2, 0]" in resumen
+
+
+def test_sin_latencias_grabadas_ninguna_lectura_pasa_el_tope(corrida_grabada, tmp_path: Path):
+    carpeta, _ = corrida_grabada
+    destino, resumen = ejecutar_ia(
+        BANCO, tmp_path / "m", extractores=_extractores_con_latencias(carpeta, tmp_path, {}),
+        ids=IDS, raiz_repo=RAIZ_REAL,
+    )  # fmt: skip
+    informe = json.loads(destino.read_text(encoding="utf-8"))
+    assert informe["tope_de_tiempo"] == {
+        "segundos": TOPES.segundos, "por_corrida": [0, 0], "total": 0,
+    }  # fmt: skip
+    assert [c["segundos"] for c in informe["corridas"]] == [0.0, 0.0]
+    assert "Pasaron el tope de 90 s por lectura (cuentan como fallidas): 0 [0, 0]" in resumen

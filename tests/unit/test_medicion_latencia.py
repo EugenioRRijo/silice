@@ -70,3 +70,40 @@ def test_f10_la_respuesta_guarda_cuando_se_recibio(tmp_path: Path, monkeypatch):
     assert respuesta["recibida"] - respuesta["enviada"] == 7.5
     falla = next(e for e in eventos if e["evento"] == "falla")
     assert "recibida" not in falla  # solo la respuesta: una falla no mide a Google
+
+
+# --- lo que tardó Google en cada respuesta, por clave (decisión del 2026-12-23) -------------------
+
+
+def _anotar(archivo: Path, *eventos: dict[str, Any]) -> None:
+    archivo.write_text("".join(json.dumps(e) + "\n" for e in eventos), encoding="utf-8")
+
+
+def test_la_latencia_de_cada_clave_es_la_de_su_ultima_respuesta(tmp_path: Path):
+    """`recibida - enviada` de cada `respuesta`, por clave. Como `respuestas_por_clave`, gana la
+    última respuesta de una clave; una `falla` no tiene latencia (no midió a Google). Los
+    instantes son exactos en binario: 190,5 - 100 = 90,5 y 1.089,75 - 1.000 = 89,75."""
+    from scripts.medicion_ia.capa_gratuita import ENVIOS, latencias_de_google
+
+    _anotar(
+        tmp_path / ENVIOS,
+        {"evento": "trabajo", "trabajo": "t1"},
+        {"evento": "enviando", "trabajo": "t1", "clave": "a", "enviada": 100.0, "fichas": 1},
+        {"evento": "respuesta", "trabajo": "t1", "clave": "a", "enviada": 100.0,
+         "recibida": 190.5, "fichas": 1, "respuesta": {}},
+        {"evento": "enviando", "trabajo": "t1", "clave": "b", "enviada": 200.0, "fichas": 1},
+        {"evento": "falla", "trabajo": "t1", "clave": "b", "enviada": 200.0, "fichas": 1,
+         "error": "Gemini respondió 503."},
+        {"evento": "respuesta", "trabajo": "t1", "clave": "c", "enviada": 300.0,
+         "recibida": 350.0, "fichas": 1, "respuesta": {}},
+        {"evento": "respuesta", "trabajo": "t2", "clave": "c", "enviada": 1000.0,
+         "recibida": 1089.75, "fichas": 1, "respuesta": {}},
+        {"evento": "fin", "trabajo": "t1"},
+    )  # fmt: skip
+    assert latencias_de_google(tmp_path) == {"a": 90.5, "c": 89.75}
+
+
+def test_sin_archivo_de_envios_no_hay_latencias(tmp_path: Path):
+    from scripts.medicion_ia.capa_gratuita import latencias_de_google
+
+    assert latencias_de_google(tmp_path) == {}
