@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import calendar
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import ROUND_HALF_EVEN, Decimal, localcontext
+from decimal import ROUND_HALF_EVEN, Context, Decimal, localcontext
 from enum import StrEnum
 
 from sqlalchemy import select
@@ -67,7 +68,7 @@ class EstadoEstudio(StrEnum):
     PARCIAL = "parcial al corte"
 
 
-def _contexto():
+def _contexto() -> AbstractContextManager[Context]:
     return localcontext(prec=28, rounding=ROUND_HALF_EVEN)
 
 
@@ -118,9 +119,10 @@ class Clausula:
             if sorted(nombres) != sorted(COMPONENTES):
                 raise ValueError("por_partida exige materiales, equipos y mano_obra con su serie")
         else:
-            if any(c.peso is None for c in self.componentes):
+            pesos = [c.peso for c in self.componentes if c.peso is not None]
+            if len(pesos) != len(self.componentes):
                 raise ValueError("la estructura declarada exige el peso de cada componente")
-            suma = sum((c.peso for c in self.componentes), CERO)
+            suma = sum(pesos, CERO)
             if suma != 1:
                 raise ValueError(f"los pesos de la estructura declarada suman {suma}, no 1 (§8.1)")
 
@@ -196,12 +198,21 @@ class ResultadoEstudio:
     avisos: tuple[str, ...]
 
 
-def coeficiente(pesos, base, periodo) -> Decimal:
+def coeficiente(
+    pesos: Mapping[str, Decimal], base: Mapping[str, Decimal], periodo: Mapping[str, Decimal]
+) -> Decimal:
     with _contexto():
         return sum((pesos[c] * periodo[c] / base[c] for c in pesos), CERO)
 
 
-def coeficiente_de_partida(resultado: ResultadoAPU, base, periodo) -> Decimal:
+def _pesos_declarados(clausula: Clausula) -> dict[str, Decimal]:
+    """Componente → peso de la estructura declarada (`Clausula` exige el peso de cada uno)."""
+    return {c.componente: c.peso for c in clausula.componentes if c.peso is not None}
+
+
+def coeficiente_de_partida(
+    resultado: ResultadoAPU, base: Mapping[str, Decimal], periodo: Mapping[str, Decimal]
+) -> Decimal:
     if resultado.costo_directo <= 0:
         raise ValueError("una partida con costo directo cero no tiene pesos por componente")
     montos = dict(
@@ -216,10 +227,16 @@ def coeficiente_de_partida(resultado: ResultadoAPU, base, periodo) -> Decimal:
         )
 
 
-def reajuste_escalatorio(clausula, contrato, reajustables, base, periodo) -> Decimal:
+def reajuste_escalatorio(
+    clausula: Clausula,
+    contrato: Mapping[str, PartidaContrato],
+    reajustables: Mapping[str, Decimal],
+    base: Mapping[str, Decimal],
+    periodo: Mapping[str, Decimal],
+) -> Decimal:
     with _contexto():
         if clausula.estructura is Estructura.DECLARADA:
-            pesos = {c.componente: c.peso for c in clausula.componentes}
+            pesos = _pesos_declarados(clausula)
             vo = sum((q * contrato[c].pu for c, q in reajustables.items()), CERO)
             return vo * (coeficiente(pesos, base, periodo) - 1) * (1 - clausula.r)
         return sum(
@@ -234,18 +251,29 @@ def reajuste_escalatorio(clausula, contrato, reajustables, base, periodo) -> Dec
         )
 
 
-def reajuste_por_comprobacion(reajustables, pu_contrato, pu_comprobado, r=CERO) -> Decimal:
+def reajuste_por_comprobacion(
+    reajustables: Mapping[str, Decimal],
+    pu_contrato: Mapping[str, Decimal],
+    pu_comprobado: Mapping[str, Decimal],
+    r: Decimal = CERO,
+) -> Decimal:
     with _contexto():
         return sum(
             (q * (pu_comprobado[c] - pu_contrato[c]) for c, q in reajustables.items()), CERO
         ) * (1 - r)
 
 
-def comparar_reajustes(escalatoria, comprobacion, *, moneda, tasa) -> Comparacion:
+def comparar_reajustes(
+    escalatoria: Decimal | None,
+    comprobacion: Decimal | None,
+    *,
+    moneda: str,
+    tasa: Decimal | None,
+) -> Comparacion:
     otra = "USD" if moneda == "Bs" else "Bs"
     diferencia = None if escalatoria is None or comprobacion is None else escalatoria - comprobacion
 
-    def a_otra(x):
+    def a_otra(x: Decimal | None) -> Decimal | None:
         return None if x is None or tasa is None else convertir(x, moneda, otra, tasa)
 
     return Comparacion(
@@ -268,10 +296,13 @@ def _aniversario(d: date) -> date:
         return date(d.year + 1, 3, 1)
 
 
-def _reajustables(contrato, periodos):
+def _reajustables(
+    contrato: Mapping[str, PartidaContrato], periodos: Iterable[PeriodoDeclarado]
+) -> Iterator[tuple[dict[str, Decimal], tuple[str, ...]]]:
     acumulado = dict.fromkeys(contrato, CERO)
     for periodo in periodos:
-        cantidades, excesos = {}, []
+        cantidades: dict[str, Decimal] = {}
+        excesos: list[str] = []
         for e in periodo.ejecutado:
             if e.codigo not in contrato:
                 raise ValueError(f"la partida {e.codigo} no esta en la version del contrato")
@@ -284,17 +315,17 @@ def _reajustables(contrato, periodos):
 
 
 def calcular_estudio(
-    clausula,
-    contrato,
-    periodos,
-    indices,
+    clausula: Clausula,
+    contrato: Mapping[str, PartidaContrato],
+    periodos: Sequence[PeriodoDeclarado],
+    indices: Mapping[tuple[str, date], ValorFechado],
     *,
-    moneda,
-    tasas,
-    pu_comprobados,
-    monto_original,
-    fecha_calculo,
-    series_en_bs=frozenset(),
+    moneda: str,
+    tasas: Sequence[Decimal | None],
+    pu_comprobados: Sequence[Mapping[str, Decimal] | None],
+    monto_original: Decimal,
+    fecha_calculo: date,
+    series_en_bs: frozenset[str] = frozenset(),
 ) -> ResultadoEstudio:
     periodos = list(periodos)
     if not periodos:
@@ -324,14 +355,20 @@ def calcular_estudio(
                 congelado = not periodo.excepcion.strip()
                 marcas.append(MARCA_EXCEPCION if not congelado else MARCA_PRIMER_ANIO)
         mes = date(periodo.hasta.year, periodo.hasta.month, 1)
-        base, actual, citas, provisional, km, coefs = {}, {}, {}, False, None, {}
+        base: dict[str, Decimal] = {}
+        actual: dict[str, Decimal] = {}
+        citas: dict[str, int] = {}
+        provisional = False
+        km: Decimal | None = None
+        coefs: dict[str, Decimal] = {}
+        indice_faltante = False
         for comp in clausula.componentes:
             i0, im = (
                 indices.get((comp.serie, clausula.fecha_base_indices)),
                 indices.get((comp.serie, mes)),
             )
             if i0 is None or im is None:
-                base = None
+                indice_faltante = True
                 break
             base[comp.componente], actual[comp.componente] = i0.valor, im.valor
             citas[f"{comp.serie}@{i0.fecha.isoformat()}"] = i0.importacion_id
@@ -339,13 +376,13 @@ def calcular_estudio(
             provisional = provisional or i0.provisional or im.provisional
         if congelado:
             escalatoria = CERO
-        elif base is None:
+        elif indice_faltante:
             escalatoria = None
             marcas.append(MARCA_INDICE_FALTANTE)
         else:
             escalatoria = reajuste_escalatorio(clausula, contrato, cantidades, base, actual)
             if clausula.estructura is Estructura.DECLARADA:
-                km = coeficiente({c.componente: c.peso for c in clausula.componentes}, base, actual)
+                km = coeficiente(_pesos_declarados(clausula), base, actual)
             else:
                 coefs = {
                     c: coeficiente_de_partida(contrato[c].resultado, base, actual)
@@ -691,7 +728,7 @@ def guardar_estudio(
 
 
 def _clausula_de(session: Session, clausula_id: int) -> Clausula:
-    fila = session.get(models.ClausulaReajuste, clausula_id)
+    fila = session.get_one(models.ClausulaReajuste, clausula_id)
     componentes = session.execute(
         select(models.ComponenteClausula, models.SerieIndice.codigo)
         .join(models.SerieIndice, models.SerieIndice.id == models.ComponenteClausula.serie_id)
@@ -727,7 +764,7 @@ def cargar_estudio(session: Session, estudio_id: int) -> EstudioCargado:
     estudio = session.get(models.EstudioReajuste, estudio_id)
     if estudio is None:
         raise ValueError(f"no hay ningun estudio de reajuste {estudio_id}")
-    version = session.get(models.Presupuesto, estudio.presupuesto_id)
+    version = session.get_one(models.Presupuesto, estudio.presupuesto_id)
     clausula = _clausula_de(session, estudio.clausula_id)
     filas = list(
         session.scalars(

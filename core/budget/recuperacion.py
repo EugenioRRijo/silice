@@ -23,8 +23,9 @@ supuestos de cada resultado se listan con su naturaleza.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
-from decimal import ROUND_HALF_EVEN, Decimal, localcontext
+from decimal import ROUND_HALF_EVEN, Context, Decimal, localcontext
 
 from core.budget.curva import PeriodoPlan, generar_curva
 from core.budget.equilibrio import PuntoEquilibrio
@@ -86,7 +87,7 @@ NATURALEZA_SUPUESTO = "SUPUESTO_DECLARADO"
 PERMISO_ART_182 = "permiso de la Inspectoria del Trabajo (LOTTT art. 182) para las horas extra"
 
 
-def _contexto():
+def _contexto() -> AbstractContextManager[Context]:
     return localcontext(prec=28, rounding=ROUND_HALF_EVEN)
 
 

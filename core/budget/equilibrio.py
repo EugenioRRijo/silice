@@ -78,8 +78,13 @@ def equilibrio(
     utilidad = venta - costo_variable - costo_fijo
 
     def resultado(
-        estado, mensaje, margen=None, punto=None, porcentaje=None, ubicacion=(None, None)
-    ):
+        estado: EstadoEquilibrio,
+        mensaje: str,
+        margen: Decimal | None = None,
+        punto: Decimal | None = None,
+        porcentaje: Decimal | None = None,
+        ubicacion: tuple[str | None, Decimal | None] = (None, None),
+    ) -> PuntoEquilibrio:
         return PuntoEquilibrio(
             estado=estado,
             venta=venta,

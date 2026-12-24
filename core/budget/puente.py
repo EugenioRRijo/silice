@@ -51,7 +51,7 @@ class PeriodoDelEstudio:
 
 def _declarar(
     session: Session, proyecto_nombre: str, periodos: Sequence[PeriodoDelEstudio]
-) -> tuple[list[PeriodoDelEstudio], list[PeriodoDeclarado], list[EjecutadoDelPeriodo]]:
+) -> tuple[list[PeriodoDelEstudio], list[PeriodoDeclarado], tuple[EjecutadoDelPeriodo, ...]]:
     ordenados = sorted(periodos, key=lambda p: (p.desde, p.hasta))
     ejecutados = ejecutado_por_periodo(
         session, proyecto_nombre, [(p.desde, p.hasta) for p in ordenados]

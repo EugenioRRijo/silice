@@ -14,6 +14,7 @@ de decidir. Sin fuente o sin responsable se rechaza. No confirma la transacción
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from decimal import Decimal
@@ -62,7 +63,7 @@ def cambios_de_plan(
     anterior (0 si la celda no existía) y la nueva. La clave es `<período>|<partida>`, con el
     período por su etiqueta: primero los del plan nuevo y luego los que solo tenía el anterior."""
 
-    def celdas(plan) -> dict[tuple[str, str], Decimal]:
+    def celdas(plan: Sequence[PeriodoPlan] | None) -> dict[tuple[str, str], Decimal]:
         valores: dict[tuple[str, str], Decimal] = {}
         for etiqueta, reparto in plan or ():
             for codigo, fraccion in reparto:
@@ -121,6 +122,7 @@ def aplicar_decision(
     informe = _declarar_externos(informe, _cargar_externos(session, origen, REGLAS))
     cambios = cambios_de_plan(plan_de_version(session, origen), opcion.plan)
     calendario = instantanea.calendario
+    assert opcion.termino is not None  # una opción que aplica trae su término (`_cerrar`)
     termino: date = dia_habil(
         calendario.fecha_inicio, opcion.termino, frozenset(calendario.feriados)
     )
@@ -202,7 +204,7 @@ class Decision:
     version: str
     fecha_corte: date
     opcion: str
-    detalle: dict
+    detalle: dict[str, object]
     costo_directo_adicional: Decimal
     costo_indirecto: Decimal
     penalizacion: Decimal
@@ -211,7 +213,7 @@ class Decision:
     cpi: Decimal | None
     eac: Decimal | None
     pe: Decimal | None
-    supuestos: tuple[dict, ...]
+    supuestos: tuple[dict[str, object], ...]
     fuente: str
     responsable: str
     fecha_hora: datetime
