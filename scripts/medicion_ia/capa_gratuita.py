@@ -369,16 +369,19 @@ def errores_de_google(carpeta: Path) -> list[dict[str, Any]]:
     return [json.loads(texto) for _, texto in lineas_del_archivo(carpeta / ERRORES)]
 
 
-#: Los eventos del archivo de envíos que cierran una petición con su hora de llegada: la respuesta,
-#: la falla (P1) y el 429 (`cupo`, nota de la revisión de #261).
+#: Los eventos del archivo de envíos que miden a Google con su hora de llegada: la respuesta, la
+#: falla (P1) y el 429 (`cupo`, nota de la revisión de #261). El 400 o 403 (`rechazo`, N1) cierra
+#: la petición pero no la mide: es un problema de configuración, que detiene la corrida, y al
+#: reanudar se reenvía sin contar como tope.
 _CON_HORA_DE_LLEGADA: Final = ("respuesta", "falla", "cupo")
+_CIERRAN_LA_PETICION: Final = (*_CON_HORA_DE_LLEGADA, "rechazo")
 
 
 def reenviadas_tras_quedar_en_vuelo(carpeta: Path) -> list[str]:
     """Las claves que salieron (`enviando`) y volvieron a salir sin que la vez anterior quedara
-    cerrada por una respuesta, una falla o un 429 (B1 de la revisión de #261: un Ctrl+C, una
-    ventana cerrada o un corte de luz a mitad de la espera). No se sabe cuánto habría tardado
-    Google en esa vez: la medición lo declara como límite."""
+    cerrada por una respuesta, una falla, un 429 o un rechazo (B1 de la revisión de #261: un
+    Ctrl+C, una ventana cerrada o un corte de luz a mitad de la espera). No se sabe cuánto habría
+    tardado Google en esa vez: la medición lo declara como límite."""
     abiertas: set[str] = set()
     reenviadas: list[str] = []
     for _, texto in lineas_del_archivo(carpeta / ENVIOS):
@@ -388,7 +391,7 @@ def reenviadas_tras_quedar_en_vuelo(carpeta: Path) -> list[str]:
             if clave in abiertas and clave not in reenviadas:
                 reenviadas.append(clave)
             abiertas.add(clave)
-        elif evento.get("evento") in _CON_HORA_DE_LLEGADA:
+        elif evento.get("evento") in _CIERRAN_LA_PETICION:
             abiertas.discard(clave)
     return reenviadas
 

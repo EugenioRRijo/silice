@@ -893,11 +893,11 @@ class ClienteUnoPorUno:
             self._anotar("trabajo", display_name=display_name, nombre=nombre)
         del_trabajo = [e for e in eventos if e.get("trabajo") == nombre]
         hechas = {e["clave"] for e in del_trabajo if e["evento"] in ("respuesta", "falla")}
-        # Un 429 anota `cupo` (no es un resultado: la petición sigue por enviar), pero tampoco
-        # quedó en vuelo.
-        con_cupo = {e["clave"] for e in del_trabajo if e["evento"] == "cupo"}
+        # Un 429 anota `cupo` y un 400 o 403 anota `rechazo` (N1): ninguno es un resultado (la
+        # petición sigue por enviar), pero tampoco quedó en vuelo.
+        sin_resultado = {e["clave"] for e in del_trabajo if e["evento"] in ("cupo", "rechazo")}
         enviando = {e["clave"] for e in del_trabajo if e["evento"] == "enviando"}
-        en_vuelo = enviando - hechas - con_cupo
+        en_vuelo = enviando - hechas - sin_resultado
         for peticion in unicas.values():
             if peticion.clave in hechas:
                 continue
@@ -931,6 +931,14 @@ class ClienteUnoPorUno:
                 self._anotar("cupo", **base, fichas=fichas, recibida=self._reloj())
                 return False
             if not error.pasajera:
+                # N1: un 400, 401 o 403 detiene la corrida (la clave o el contrato, no el modelo).
+                # Se anota su cierre para que al reanudar no pase por una petición en vuelo.
+                recibida = self._reloj()
+                aviso = str(error)[:_FALLA_MAXIMA]
+                self._anotar(
+                    "rechazo", **base, fichas=fichas, recibida=recibida, codigo=error.codigo,
+                    error=aviso,
+                )  # fmt: skip
                 raise
             falla = str(error)[:_FALLA_MAXIMA] or "falla sin texto"
             # P1 de la revisión de plazo-300: la falla también lleva su hora de llegada, para que
