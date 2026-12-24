@@ -69,7 +69,8 @@ def test_f10_la_respuesta_guarda_cuando_se_recibio(tmp_path: Path, monkeypatch):
     respuesta = next(e for e in eventos if e["evento"] == "respuesta")
     assert respuesta["recibida"] - respuesta["enviada"] == 7.5
     falla = next(e for e in eventos if e["evento"] == "falla")
-    assert "recibida" not in falla  # solo la respuesta: una falla no mide a Google
+    # P1 de la revisión de plazo-300: la falla también guarda cuándo llegó (7,5 s después)
+    assert falla["recibida"] - falla["enviada"] == 7.5
 
 
 # --- lo que tardó Google en cada respuesta, por clave (decisión del 2026-12-23) -------------------
@@ -101,6 +102,36 @@ def test_la_latencia_de_cada_clave_es_la_de_su_ultima_respuesta(tmp_path: Path):
         {"evento": "fin", "trabajo": "t1"},
     )  # fmt: skip
     assert latencias_de_google(tmp_path) == {"a": 90.5, "c": 89.75}
+
+
+def test_p1_la_falla_con_hora_de_llegada_tiene_latencia_y_gana_el_ultimo_evento(tmp_path: Path):
+    """P1: la falla que trae `recibida` mide a Google (un corte a los 300 s: d); la que no la trae
+    (archivos de antes) no. Gana el último evento de la clave: la falla rápida de e que se repitió
+    al día siguiente se mide por su respuesta (86.410 - 86.400 = 10)."""
+    from scripts.medicion_ia.capa_gratuita import ENVIOS, latencias_de_google
+
+    _anotar(
+        tmp_path / ENVIOS,
+        {"evento": "falla", "trabajo": "t1", "clave": "d", "enviada": 0.0, "recibida": 300.0,
+         "fichas": 1, "error": "Sin conexión con Gemini (o no respondió a tiempo)."},
+        {"evento": "falla", "trabajo": "t1", "clave": "e", "enviada": 0.0, "recibida": 2.0,
+         "fichas": 1, "error": "Gemini respondió 503."},
+        {"evento": "falla", "trabajo": "t1", "clave": "f", "enviada": 0.0, "fichas": 1,
+         "error": "Gemini respondió 503."},
+        {"evento": "respuesta", "trabajo": "t2", "clave": "e", "enviada": 86400.0,
+         "recibida": 86410.0, "fichas": 1, "respuesta": {}},
+    )  # fmt: skip
+    assert latencias_de_google(tmp_path) == {"d": 300.0, "e": 10.0}
+
+
+def test_p1_cortadas_son_las_de_90_segundos_o_mas():
+    from scripts.medicion_ia.capa_gratuita import CORTE_DEL_PRODUCTO, cortadas
+
+    assert CORTE_DEL_PRODUCTO == 90
+    assert cortadas({"justo": 90.0, "antes": 89.75, "corte": 300.0, "rapida": 2.0}) == {
+        "justo",
+        "corte",
+    }
 
 
 def test_sin_archivo_de_envios_no_hay_latencias(tmp_path: Path):
