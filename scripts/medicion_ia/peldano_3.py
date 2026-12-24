@@ -371,11 +371,6 @@ def _cuenta(plan: Plan, carpeta: Path, contexto: Contexto) -> Cuenta:
         turnos[turno] = (respondidos + (clave in respuestas), pedidos + 1)
     negadas = Counter((plan.formatos[caso].value, motivo) for caso, motivo in plan.a.negadas)
     fichas = [p.fichas for p in plan.a.peticiones] + [p.fichas for p in ronda.peticiones]
-    fallidas = {
-        g.clave
-        for g in leer_grabaciones(carpeta / "grabaciones.jsonl")
-        if g.falla_tecnica and g.clave not in cerradas
-    }
     contador = _cliente_que_cuenta(carpeta, contexto.reloj, _otros(contexto, carpeta, anotar=False))
     return Cuenta(
         cotizaciones=len(plan.formatos),
@@ -389,7 +384,7 @@ def _cuenta(plan: Plan, carpeta: Path, contexto: Contexto) -> Cuenta:
         fichas_maximas=max(fichas, default=0),
         fichas_por_venir=max((p.fichas for p in ronda.por_venir), default=0),
         enviadas=contador.enviadas_en_24_horas(),
-        repetidas=len(fallidas),
+        repetidas=len(_fallas_tecnicas(carpeta)),
         hoy=datetime.fromtimestamp(contexto.reloj()).date(),
     )
 
@@ -777,13 +772,15 @@ def _informe(
     return "\n".join(secciones) + "\n"
 
 
+def _fallas_tecnicas(carpeta: Path) -> dict[str, int]:
+    """Las fallas técnicas de cada clave, como las anotó la corrida al recogerlas (F7 b): sin las
+    que el producto habría cortado, que no se repiten, pero con las que se repitieron aunque la
+    repetición se cortara después (M2 de la revisión de #261)."""
+    return {c: len(h) for c, h in fallas_con_hora(Diario(carpeta / "diario.jsonl")).items() if h}
+
+
 def _repetidas(plan: Plan, ronda: RondaDeSentido, carpeta: Path) -> list[str]:
-    cerradas = cortadas(latencias_de_google(carpeta))
-    fallas = Counter(
-        g.clave
-        for g in leer_grabaciones(carpeta / "grabaciones.jsonl")
-        if g.falla_tecnica and g.clave not in cerradas
-    )
+    fallas = _fallas_tecnicas(carpeta)
     if not fallas:
         return ["Ninguna petición se repitió."]
     return [
