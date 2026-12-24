@@ -138,3 +138,27 @@ def test_sin_archivo_de_envios_no_hay_latencias(tmp_path: Path):
     from scripts.medicion_ia.capa_gratuita import latencias_de_google
 
     assert latencias_de_google(tmp_path) == {}
+
+
+def test_el_429_tiene_latencia_y_no_deja_la_peticion_en_vuelo(tmp_path: Path):
+    """Nota y B1 de la revisión de #261: el `cupo` (un 429) cierra la petición con su hora; solo
+    se cuenta como reenviada tras quedar en vuelo la que salió otra vez sin nada que la cerrara."""
+    from scripts.medicion_ia.capa_gratuita import (
+        ENVIOS,
+        latencias_de_google,
+        reenviadas_tras_quedar_en_vuelo,
+    )
+
+    _anotar(
+        tmp_path / ENVIOS,
+        {"evento": "enviando", "trabajo": "t1", "clave": "g", "enviada": 0.0, "fichas": 1},
+        {"evento": "cupo", "trabajo": "t1", "clave": "g", "enviada": 0.0, "recibida": 95.0,
+         "fichas": 1},
+        {"evento": "enviando", "trabajo": "t1", "clave": "h", "enviada": 100.0, "fichas": 1},
+        {"evento": "enviando", "trabajo": "t2", "clave": "g", "enviada": 86400.0, "fichas": 1},
+        {"evento": "enviando", "trabajo": "t2", "clave": "h", "enviada": 86410.0, "fichas": 1},
+        {"evento": "respuesta", "trabajo": "t2", "clave": "h", "enviada": 86410.0,
+         "recibida": 86420.0, "fichas": 1, "respuesta": {}},
+    )  # fmt: skip
+    assert latencias_de_google(tmp_path) == {"g": 95.0, "h": 10.0}
+    assert reenviadas_tras_quedar_en_vuelo(tmp_path) == ["h"]

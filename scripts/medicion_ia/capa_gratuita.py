@@ -369,17 +369,42 @@ def errores_de_google(carpeta: Path) -> list[dict[str, Any]]:
     return [json.loads(texto) for _, texto in lineas_del_archivo(carpeta / ERRORES)]
 
 
+#: Los eventos del archivo de envíos que cierran una petición con su hora de llegada: la respuesta,
+#: la falla (P1) y el 429 (`cupo`, nota de la revisión de #261).
+_CON_HORA_DE_LLEGADA: Final = ("respuesta", "falla", "cupo")
+
+
+def reenviadas_tras_quedar_en_vuelo(carpeta: Path) -> list[str]:
+    """Las claves que salieron (`enviando`) y volvieron a salir sin que la vez anterior quedara
+    cerrada por una respuesta, una falla o un 429 (B1 de la revisión de #261: un Ctrl+C, una
+    ventana cerrada o un corte de luz a mitad de la espera). No se sabe cuánto habría tardado
+    Google en esa vez: la medición lo declara como límite."""
+    abiertas: set[str] = set()
+    reenviadas: list[str] = []
+    for _, texto in lineas_del_archivo(carpeta / ENVIOS):
+        evento = json.loads(texto)
+        clave = str(evento.get("clave"))
+        if evento.get("evento") == "enviando":
+            if clave in abiertas and clave not in reenviadas:
+                reenviadas.append(clave)
+            abiertas.add(clave)
+        elif evento.get("evento") in _CON_HORA_DE_LLEGADA:
+            abiertas.discard(clave)
+    return reenviadas
+
+
 def latencias_de_google(carpeta: Path) -> dict[str, float]:
     """Lo que tardó Google en cada petición de la carpeta, por clave: `recibida - enviada` del
     evento `respuesta` del archivo de envíos (F10) y, desde P1 de la revisión de plazo-300, también
-    de la `falla` (un corte del transporte o un error de Google). Gana el último evento de una
-    clave: una falla técnica repetida que respondió se mide por su respuesta. Con ellas la
+    de la `falla` (un corte del transporte o un error de Google) y del 429 (`cupo`). Gana el
+    último evento de una clave: una falla técnica repetida que respondió se mide por su
+    respuesta. Con ellas la
     medición aplica los topes de tiempo del producto (decisión de Eugenio del 2026-12-23: el
     transporte espera 300 s)."""
     latencias: dict[str, float] = {}
     for _, texto in lineas_del_archivo(carpeta / ENVIOS):
         evento = json.loads(texto)
-        if evento.get("evento") in ("respuesta", "falla") and "recibida" in evento:
+        if evento.get("evento") in _CON_HORA_DE_LLEGADA and "recibida" in evento:
             latencias[str(evento["clave"])] = float(evento["recibida"]) - float(evento["enviada"])
     return latencias
 

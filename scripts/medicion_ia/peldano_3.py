@@ -100,6 +100,7 @@ from scripts.medicion_ia.capa_gratuita import (
     hora,
     latencias_de_google,
     otra_corrida_abierta,
+    reenviadas_tras_quedar_en_vuelo,
     registro_de_envios,
     tapar,
 )
@@ -360,6 +361,8 @@ class Cuenta:
     fichas_por_venir: int
     enviadas: int
     repetidas: int
+    #: Las reenviadas tras quedar en vuelo (B1), como «COT-001, corrida 2, 0a1b2c3d4e5f…».
+    en_vuelo: tuple[str, ...]
     hoy: date
 
 
@@ -390,6 +393,10 @@ def _cuenta(plan: Plan, carpeta: Path, contexto: Contexto) -> Cuenta:
         fichas_por_venir=max((p.fichas for p in ronda.por_venir), default=0),
         enviadas=contador.enviadas_en_24_horas(),
         repetidas=len(_fallas_tecnicas(carpeta)),
+        en_vuelo=tuple(
+            f"{plan.nombre_de(clave, ronda)}, {clave[:12]}…"
+            for clave in reenviadas_tras_quedar_en_vuelo(carpeta)
+        ),
         hoy=datetime.fromtimestamp(contexto.reloj()).date(),
     )
 
@@ -431,6 +438,14 @@ def _lineas(c: Cuenta) -> list[str]:
         f"- En las últimas 24 horas salieron {c.enviadas} de {LIMITE_DIARIO} peticiones.",
         *_cortadas(c),
         f"- Peticiones repetidas por una falla técnica de Google: {c.repetidas}.",
+        *(
+            [
+                "- Peticiones reenviadas tras quedar en vuelo (sin respuesta ni falla "
+                f"registrada): {len(c.en_vuelo)} ({'; '.join(c.en_vuelo)})."
+            ]
+            if c.en_vuelo
+            else []
+        ),
         _dias(c),
     ]
 
@@ -775,6 +790,10 @@ def _informe(
         "",
         *_repetidas(plan, ronda, carpeta),
         "",
+        "## Lo reenviado tras quedar en vuelo",
+        "",
+        *_reenviadas(plan, ronda, carpeta),
+        "",
         "## Lo que tardó Google en responder",
         "",
         *_latencias(plan, ronda, carpeta),
@@ -797,6 +816,19 @@ def _repetidas(plan: Plan, ronda: RondaDeSentido, carpeta: Path) -> list[str]:
         f"- {plan.nombre_de(clave, ronda)}: {n} {'falla técnica' if n == 1 else 'fallas técnicas'}"
         " de Google; se repitió al día siguiente."
         for clave, n in sorted(fallas.items(), key=lambda par: plan.nombre_de(par[0], ronda))
+    ]
+
+
+def _reenviadas(plan: Plan, ronda: RondaDeSentido, carpeta: Path) -> list[str]:
+    """B1: las peticiones que quedaron en vuelo (un corte a mitad de la espera) y se reenviaron.
+    No se sabe cuánto habría tardado Google la primera vez: es un límite de la medición."""
+    claves = reenviadas_tras_quedar_en_vuelo(carpeta)
+    if not claves:
+        return ["Ninguna petición quedó en vuelo."]
+    return [
+        f"- {plan.nombre_de(clave, ronda)} (clave {clave}): no se sabe cuánto habría tardado; "
+        "su respuesta cuenta como las demás."
+        for clave in claves
     ]
 
 

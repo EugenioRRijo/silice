@@ -893,7 +893,11 @@ class ClienteUnoPorUno:
             self._anotar("trabajo", display_name=display_name, nombre=nombre)
         del_trabajo = [e for e in eventos if e.get("trabajo") == nombre]
         hechas = {e["clave"] for e in del_trabajo if e["evento"] in ("respuesta", "falla")}
-        en_vuelo = {e["clave"] for e in del_trabajo if e["evento"] == "enviando"} - hechas
+        # Un 429 anota `cupo` (no es un resultado: la petición sigue por enviar), pero tampoco
+        # quedó en vuelo.
+        con_cupo = {e["clave"] for e in del_trabajo if e["evento"] == "cupo"}
+        enviando = {e["clave"] for e in del_trabajo if e["evento"] == "enviando"}
+        en_vuelo = enviando - hechas - con_cupo
         for peticion in unicas.values():
             if peticion.clave in hechas:
                 continue
@@ -922,6 +926,9 @@ class ClienteUnoPorUno:
             respuesta = self._transporte(modelo, cuerpo)
         except ErrorDeTransporte as error:
             if error.codigo == 429:
+                # Nota de la revisión de #261: también el 429 anota cuándo llegó, para que la
+                # medición sepa si el producto lo habría cortado (`latencias_de_google`).
+                self._anotar("cupo", **base, fichas=fichas, recibida=self._reloj())
                 return False
             if not error.pasajera:
                 raise
