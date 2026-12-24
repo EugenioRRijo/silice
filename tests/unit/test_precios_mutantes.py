@@ -284,3 +284,32 @@ def test_r12_la_erosion_se_suma_al_precio_de_un_equipo_mas_barato_que_ella():
             valor_esperado=D("30"),
         )
     ]
+
+
+def test_r12_cada_equipo_y_cada_obrero_toma_su_insumo_en_orden():
+    """Mata 106 y 110 (`[::-1]` en el tramo de equipos y en el de mano de obra). Dos equipos y dos
+    obreros de cantidades distintas: si el tramo se invierte, la erosión cae en la otra línea.
+
+    APU O (rendimiento 1, partida de cantidad 1), sin materiales; insumos (20, 21, 30, 31):
+      equipos: 1 x 100 con depreciación 0,5 (insumo 20) y 3 x 40 con depreciación 0,5 (21);
+      obreros: 2 x 20 (insumo 30) y 5 x 30 (31). Erosión de 10 en los insumos 20 y 30.
+      Insumo 20: 1 x 10 x 0,5 / 1 = 5 -> PU +5 x 1,265 = 6,325 (invertido: 3 x 10 x 0,5 = 15).
+      Insumo 30: 2 x 10 x (1 + 6) / 1 = 140 -> PU +140 x 1,265 = 177,1 (invertido: 5 x 10 x 7).
+    """
+    composicion = ComposicionAPU(
+        "O",
+        "Obra",
+        "m3",
+        D("1"),
+        equipos=(_MEZCLADORA, LineaEquipo("Vibrador", D("3"), D("40"), D("0.5"))),
+        mano_obra=(
+            LineaManoObra("Obrero", D("2"), D("20")),
+            LineaManoObra("Ayudante", D("5"), D("30")),
+        ),
+    )
+    inst = instantanea_precios(
+        precio_auditado(insumo_id=20, descripcion="MEZCLADORA", fecha_precio=VENCIDO, erosion="10"),
+        precio_auditado(insumo_id=30, descripcion="OBRERO", fecha_precio=VENCIDO, erosion="10"),
+        partidas=(PartidaPrecios("O", D("1"), composicion, (20, 21, 30, 31)),),
+    )
+    assert [h.impacto for h in _regla(inst, "R12")] == [D("6.325"), D("177.1")]
