@@ -254,7 +254,99 @@ def test_f12_linea_completa_omitidas_inventadas_y_discordancias_de_cada_corrida(
         tablas = corrida["discordancias_con_la_regla"]
         assert set(tablas) == {"total", "solo_texto"}
         assert all(sum(c.values()) == 15 for c in tablas["total"].values())
-    assert "Línea completa correcta por corrida" in resumen
+    # F5: el resumen dice cada cifra por corrida, con coma decimal (13/15 = 86,7 %; 1/15 = 6,7 %)
+    assert "Línea completa correcta por corrida: 86,7 %, 100,0 %" in resumen
+    assert "Omitidas por corrida: 6,7 %, 0,0 %; inventadas: 0,0 %, 0,0 %" in resumen
+    # F5: con n > 0 el intervalo de la línea completa está; las tres cotizaciones son de texto
+    assert primera["linea_completa_correcta"]["intervalo_wilson_95"] is not None
+    # F1: el desglose por formato de las métricas por línea (aquí, solo texto)
+    for corrida, esperado in (
+        (primera, ((13, 15), (1, 15), (0, 14))),
+        (segunda, ((15, 15), (0, 15), (0, 15))),
+    ):
+        assert _tres(corrida["lineas_solo_texto"]) == esperado
+        assert set(corrida["lineas_por_formato"]) == {"texto"}
+        assert _tres(corrida["lineas_por_formato"]["texto"]) == esperado
+
+
+def _tres(metricas: dict) -> tuple[tuple[int, int], tuple[int, int], tuple[int, int]]:
+    completa, omitidas, inventadas = (
+        metricas[c] for c in ("linea_completa_correcta", "lineas_omitidas", "lineas_inventadas")
+    )
+    return (
+        (completa["aciertos"], completa["total"]),
+        (omitidas["cuenta"], omitidas["total"]),
+        (inventadas["cuenta"], inventadas["total"]),
+    )
+
+
+def test_f4_las_discordancias_cuadran_con_la_ia_y_con_la_regla_sobre_las_mismas_lineas(
+    corrida_grabada, tmp_path: Path
+):
+    """Oráculo cruzado (F4): por campo crítico, «ambos + solo IA» son los aciertos de la IA en esa
+    corrida y «ambos + solo regla», los de la regla medida aparte (`ejecutar`, su propio JSON)
+    sobre las mismas cotizaciones; igual solo en texto."""
+    informe, _ = _medir(corrida_grabada, tmp_path, "uno")
+    destino, _ = ejecutar(BANCO, tmp_path / "regla", extractor="reglas", raiz_repo=RAIZ_REAL)
+    de_la_regla = json.loads(destino.read_text(encoding="utf-8"))
+    por_id = {c["id"]: c for c in de_la_regla["cotizaciones"]}
+    regla = {campo: sum(por_id[i]["por_campo"][campo][0] for i in IDS) for campo in CRITICOS}
+    regla_texto = {
+        campo: sum(por_id[i]["por_campo"][campo][0] for i in IDS if por_id[i]["formato"] == "texto")
+        for campo in CRITICOS
+    }
+    assert any(regla.values()), "la regla acierta algo en estas tres: el oráculo no es trivial"
+    for corrida in informe["corridas"]:
+        tablas = corrida["discordancias_con_la_regla"]
+        for alcance, ia, de_regla in (
+            ("total", corrida["por_campo"], regla),
+            ("solo_texto", corrida["por_campo_solo_texto"], regla_texto),
+        ):
+            for campo in CRITICOS:
+                casillas = tablas[alcance][campo]
+                assert casillas["ambos"] + casillas["solo_ia"] == ia[campo]["aciertos"], campo
+                assert casillas["ambos"] + casillas["solo_regla"] == de_regla[campo], campo
+
+
+def test_f1_la_estabilidad_pass_k_se_desglosa_por_formato(corrida_grabada, tmp_path: Path):
+    """Las tres cotizaciones son de texto: el desglose tiene solo «texto» y es la misma tabla."""
+    informe, _ = _medir(corrida_grabada, tmp_path, "uno")
+    assert informe["estabilidad_pass_k_por_formato"] == {"texto": informe["estabilidad_pass_k"]}
+
+
+def test_f7_una_lectura_que_no_queda_completa_no_suma_lineas_propuestas(
+    corrida_grabada, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """F7 (protocolo §3.5: lo que no entra al emparejamiento es omitido, no propuesto): si la
+    lectura termina `incompleta` aunque traiga propuestas ya validadas, el extractor devuelve cero
+    líneas, y `lineas_propuestas` de la corrida tiene que ser 0, el mismo denominador de las
+    inventadas. Se simula con el servicio real envuelto: su resultado pasa a `limite_de_salida`
+    con sus propuestas intactas (el tipo `ResultadoLectura` lo admite)."""
+    import dataclasses
+
+    from asistente.cotizaciones.servicio import EstadoLectura
+    from asistente.orquestador import MotivoFin
+    from scripts.medicion_ia import extractor_ia
+
+    real = extractor_ia.leer_cotizacion
+
+    def cortada(*args, **kwargs):
+        resultado = real(*args, **kwargs)
+        assert resultado.propuestas, "la simulación necesita propuestas parciales"
+        return dataclasses.replace(
+            resultado, estado=EstadoLectura.INCOMPLETA, motivo=MotivoFin.LIMITE_DE_SALIDA
+        )
+
+    monkeypatch.setattr(extractor_ia, "leer_cotizacion", cortada)
+    informe, _ = _medir(corrida_grabada, tmp_path, "uno")
+    for corrida in informe["corridas"]:
+        assert corrida["lineas_propuestas"] == 0
+        assert corrida["lineas_propuestas"] == corrida["lineas_inventadas"]["total"]
+        assert (corrida["lineas_omitidas"]["cuenta"], corrida["lineas_omitidas"]["total"]) == (
+            15,
+            15,
+        )
+        assert [c["lineas_propuestas"] for c in corrida["cotizaciones"]] == [0, 0, 0]
 
 
 def test_la_estabilidad_pass_k_cuenta_los_campos_correctos_en_las_k_corridas(

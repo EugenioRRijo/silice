@@ -535,6 +535,9 @@ def test_medir_escribe_el_json_con_sus_claves(banco_en_disco: Path, tmp_path: Pa
         "linea_completa_correcta",
         "lineas_omitidas",
         "lineas_inventadas",
+        # F1 de la revisión de #254: las métricas por línea, también por formato y solo en texto
+        "lineas_por_formato",
+        "lineas_solo_texto",
         "lineas_sobrantes",
         "no_leidas",
         "cotizaciones",
