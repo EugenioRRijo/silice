@@ -2,7 +2,7 @@
 §3, §4 y §6; requisitos de la revisión de T11 en la fila T12).
 
 La clave de Google de la tesis es solo de la capa gratuita, con los límites de AI Studio para
-Hydrogen: 5 peticiones por minuto, 250.000 fichas de entrada por minuto y 20 peticiones por día. El
+Helium: 5 peticiones por minuto, 250.000 fichas de entrada por minuto y 20 peticiones por día. El
 cliente:
 - persiste cada respuesta al recibirla, en un archivo local de la carpeta de la corrida, y `listar`
   y `resultados` leen de ese archivo (un corte no pierde lo ya pagado ni lo ya contestado);
@@ -48,7 +48,7 @@ from asistente.proveedores.trabajos import ErrorDeTransporte, EstadoDeTrabajo
 from scripts.medicion_ia.corrida import Corrida, CorridaDetenida, EstadoDeCorrida
 from scripts.medicion_ia.grabaciones import GRATIS, Peticion, leer_grabaciones
 
-NORMAL = "gemini-4-hydrogen"
+NORMAL = "gemini-helium"
 TARIFAS = {NORMAL: Tarifa(Decimal("1.5"), Decimal("7.5"), Decimal("0.075"))}
 CLAVE = "AIzaFICTICIA-de-prueba_0123456789abcdefghij"
 DIA = 24 * 60 * 60.0
@@ -162,7 +162,8 @@ def _grabadas(tmp_path: Path) -> list[Any]:
 # --- los límites ----------------------------------------------------------------------------------
 
 
-def test_los_limites_son_los_de_la_capa_gratuita_de_hydrogen():
+def test_los_limites_son_los_de_la_capa_gratuita_de_helium():
+    """Los que ve Eugenio en AI Studio para Gemini Helium con su proyecto gratuito (2026-12-21)."""
     assert (PETICIONES_POR_MINUTO, FICHAS_POR_MINUTO, LIMITE_DIARIO) == (5, 250_000, 20)
 
 

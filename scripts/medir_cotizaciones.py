@@ -32,12 +32,16 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
+from typing import cast
 
 RAIZ = Path(__file__).resolve().parents[1]
 if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
+from asistente.cotizaciones.casos_construidos import MARCA_DE_EVALUACION  # noqa: E402
+from asistente.cotizaciones.servicio import TOPES  # noqa: E402
 from asistente.experimento.metricas import wilson  # noqa: E402
+from asistente.orquestador import MotivoFin  # noqa: E402
 from scripts.medicion_ia import (  # noqa: E402
     BancoInvalido,
     DestinoInvalido,
@@ -73,9 +77,10 @@ class AdaptadorDeIANoDisponible(RuntimeError):  # noqa: N818 (nombre de dominio)
 
 def _ia_sin_adaptador() -> Extractor:
     raise AdaptadorDeIANoDisponible(
-        "La IA se mide con las grabaciones del adaptador real de Gemini (`peticion_gemini` y "
-        "`turno_de_respuesta`, de T12), que todavía no existe. Con grabaciones propias, use "
-        "`ejecutar_ia` con un `ExtractorIA` por repetición."
+        "La IA se mide con las grabaciones de la corrida oficial, que hace el adaptador de Gemini "
+        "de T12: corra «uv run python -m scripts.medicion_ia.peldano_3 medir --carpeta <carpeta "
+        "de la corrida>» (o, con grabaciones propias, `ejecutar_ia` con un `ExtractorIA` por "
+        "repetición)."
     )
 
 
@@ -92,6 +97,7 @@ CRITICOS = ("precio", "moneda", "tasa_declarada")
 _LINEA_BASE = RAIZ / "scripts" / "medicion_ia" / "linea_base_cotizaciones.py"
 _NOMBRE_FORMATO = {Formato.TEXTO: "texto", Formato.PDF: "PDF", Formato.PNG: "imagen"}
 _CLAVES_INDICE = ("id", "formato", "archivo", "verdad")
+_TOPE_DE_TIEMPO = MotivoFin.TOPE_DE_TIEMPO.value
 
 
 # --- la entrada: el banco se valida una vez, al cargarlo -----------------------------------------
@@ -185,6 +191,110 @@ def _tabla(sumas: Mapping[str, list[int]]) -> dict[str, dict[str, object]]:
     }
 
 
+# --- las métricas por línea de la §3.5 (F12 del peldaño 3) ----------------------------------------
+
+PorLinea = Sequence[Mapping[str, bool] | None]
+
+
+def _proporcion(cuenta: int, total: int) -> dict[str, object]:
+    """Una proporción con su intervalo de Wilson al 95 % (protocolo §6; nulo con n = 0, como en la
+    exactitud por campo)."""
+    return {
+        "cuenta": cuenta,
+        "total": total,
+        "proporcion": porcentaje_de(cuenta, total),
+        "intervalo_wilson_95": list(wilson(cuenta, total)) if total else None,
+    }
+
+
+def metricas_por_linea(detalle: Sequence[Mapping[str, object]]) -> dict[str, object]:
+    """Línea completa correcta, líneas omitidas y líneas inventadas (protocolo §3.5) de un
+    `detalle` de cotizaciones, cada una con `por_linea` (la de `aciertos_por_linea`),
+    `lineas_propuestas` y `lineas_sobrantes`.
+
+    - Completa: emparejada y con los tres campos críticos bien, sobre las líneas de la verdad.
+    - Omitida: sin pareja, sobre las líneas de la verdad (una rechazada por el validador no llega a
+      las propuestas: cuenta aquí).
+    - Inventada: propuesta sin pareja en la verdad, sobre las propuestas."""
+    lineas = [linea for una in detalle for linea in cast("PorLinea", una["por_linea"])]
+    completas = sum(1 for ln in lineas if ln is not None and all(ln[c] for c in CRITICOS))
+    omitidas = sum(1 for ln in lineas if ln is None)
+    propuestas = sum(cast("int", una["lineas_propuestas"]) for una in detalle)
+    sobrantes = sum(cast("int", una["lineas_sobrantes"]) for una in detalle)
+    return {
+        "linea_completa_correcta": _tabla({"linea": [completas, len(lineas)]})["linea"],
+        "lineas_omitidas": _proporcion(omitidas, len(lineas)),
+        "lineas_inventadas": _proporcion(sobrantes, propuestas),
+    }
+
+
+def _de_cada_formato(
+    detalle: Sequence[Mapping[str, object]],
+) -> dict[str, list[Mapping[str, object]]]:
+    """Las cotizaciones de `detalle` agrupadas por su formato, en el orden en que aparecen."""
+    grupos: dict[str, list[Mapping[str, object]]] = {}
+    for una in detalle:
+        grupos.setdefault(Formato(una["formato"]).value, []).append(una)
+    return grupos
+
+
+def _solo_texto(detalle: Sequence[Mapping[str, object]]) -> list[Mapping[str, object]]:
+    """Las cotizaciones en texto: el subconjunto donde compite la regla (protocolo §3.5)."""
+    return [una for una in detalle if Formato(una["formato"]) is Formato.TEXTO]
+
+
+def metricas_por_linea_por_formato(
+    detalle: Sequence[Mapping[str, object]],
+) -> dict[str, dict[str, object]]:
+    """`metricas_por_linea` de cada formato (protocolo §3.5: «todo se informa por formato»)."""
+    return {
+        formato: metricas_por_linea(grupo) for formato, grupo in _de_cada_formato(detalle).items()
+    }
+
+
+def por_campo_por_formato(detalle: Sequence[Mapping[str, object]]) -> dict[str, object]:
+    """La exactitud por campo de cada formato (protocolo §3.5: «por formato y en total»)."""
+    tablas: dict[str, object] = {}
+    for formato, grupo in _de_cada_formato(detalle).items():
+        sumas = {c: [0, 0] for c in CAMPOS}
+        for una in grupo:
+            _sumar(sumas, cast("Mapping[str, tuple[int, int]]", una["por_campo"]))
+        tablas[formato] = _tabla(sumas)
+    return tablas
+
+
+def discordancias(
+    ia: Mapping[str, PorLinea], regla: Mapping[str, PorLinea], formatos: Mapping[str, Formato]
+) -> dict[str, dict[str, dict[str, int]]]:
+    """La tabla 2×2 de cada campo crítico (protocolo §3.5): las líneas de la verdad que acierta
+    solo la IA, solo la regla, las dos o ninguna, en todo el banco y solo en texto (la regla solo
+    lee texto). Una línea sin pareja no acierta ningún campo. Es descriptiva: sin prueba de
+    hipótesis (§6). `ValueError` si las dos no miden la misma verdad."""
+    if ia.keys() != regla.keys() or any(len(ia[c]) != len(regla[c]) for c in ia):
+        raise ValueError("la IA y la regla tienen que medir la misma verdad (mismas líneas)")
+
+    def acierta(linea: Mapping[str, bool] | None, campo: str) -> bool:
+        return linea is not None and linea[campo]
+
+    tablas: dict[str, dict[str, dict[str, int]]] = {}
+    for alcance in ("total", "solo_texto"):
+        tabla = {
+            c: dict.fromkeys(("solo_ia", "solo_regla", "ambos", "ninguno"), 0) for c in CRITICOS
+        }
+        for cot, lineas_ia in ia.items():
+            if alcance == "solo_texto" and formatos[cot] is not Formato.TEXTO:
+                continue
+            for de_ia, de_regla in zip(lineas_ia, regla[cot], strict=True):
+                for campo in CRITICOS:
+                    a, b = acierta(de_ia, campo), acierta(de_regla, campo)
+                    casilla = (
+                        "ambos" if a and b else "solo_ia" if a else "solo_regla" if b else "ninguno"
+                    )
+                    tabla[campo][casilla] += 1
+        tablas[alcance] = tabla
+    return tablas
+
+
 def _medir_una(motor: Extractor, entrada: Entrada) -> dict[str, object]:
     """Lo que el extractor propone para una cotización, comparado con su verdad."""
     return _resultado(entrada, motor.extraer(entrada.archivo, entrada.formato))
@@ -200,6 +310,7 @@ def _resultado(entrada: Entrada, extraccion: Extraccion) -> dict[str, object]:
         "lineas_propuestas": len(extraccion.lineas),
         "lineas_sobrantes": lineas_sobrantes(extraccion.lineas, entrada.verdad),
         "por_campo": exactitud_por_campo(extraccion.lineas, entrada.verdad),
+        "por_linea": aciertos_por_linea(extraccion.lineas, entrada.verdad),
     }
 
 
@@ -218,6 +329,7 @@ def _carga(extractor: str, indice: dict, ruta_indice: Path, detalle: list[dict])
         "extractor": extractor,
         "manifiesto": {
             "semilla_banco": indice.get("semilla"),
+            "marca_del_banco": indice.get("banco"),
             "sha256_indice": huella_lf(ruta_indice),
             "sha256_linea_base": huella_lf(_LINEA_BASE),
             "sha256_metrica": huella_lf(Path(__file__)),
@@ -229,6 +341,10 @@ def _carga(extractor: str, indice: dict, ruta_indice: Path, detalle: list[dict])
         },
         "por_campo": _tabla(todo),
         "por_campo_solo_texto": _tabla(solo_texto),
+        "por_campo_por_formato": por_campo_por_formato(detalle),
+        **metricas_por_linea(detalle),
+        "lineas_por_formato": metricas_por_linea_por_formato(detalle),
+        "lineas_solo_texto": metricas_por_linea(_solo_texto(detalle)),
         "lineas_sobrantes": sum(una["lineas_sobrantes"] for una in detalle),
         "no_leidas": [
             {"id": u["id"], "formato": u["formato"], "motivo": u["motivo"] or ""}
@@ -237,7 +353,7 @@ def _carga(extractor: str, indice: dict, ruta_indice: Path, detalle: list[dict])
         ],  # fmt: skip
         "cotizaciones": [
             {
-                **{k: v for k, v in u.items() if k != "motivo"},
+                **{k: v for k, v in u.items() if k not in {"motivo", "por_linea"}},
                 "por_campo": {c: list(v) for c, v in u["por_campo"].items()},
             }
             for u in detalle
@@ -265,9 +381,17 @@ def resumen_pantalla(carga: Mapping, *, destino: Path) -> str:
                 f"- {campo}: {fila['aciertos']} de {fila['total']} ({fila['exactitud']}); "
                 f"Wilson 95 %: {intervalo_wilson(fila['aciertos'], fila['total'])}"
             )
-    lineas.append("Banco de desarrollo: es una referencia, no la cifra de la tesis.")
+    lineas.append(aviso_del_banco(carga["manifiesto"].get("marca_del_banco")))
     lineas.append(f"Informe JSON: {destino}")
     return "\n".join(lineas)
+
+
+def aviso_del_banco(marca: object) -> str:
+    """Lo que vale la cifra según el banco (F6 del peldaño 3): el de desarrollo es una referencia;
+    el de evaluación, el que se sella antes de la corrida."""
+    if marca == MARCA_DE_EVALUACION:
+        return "Banco de evaluación, sellado antes de la corrida."
+    return "Banco de desarrollo: es una referencia, no la cifra de la tesis."
 
 
 def ejecutar(
@@ -305,6 +429,7 @@ def _cotizacion_ia(
         "formato": entrada.formato,
         "leida": una["leida"],
         "estado": detalle.estado,
+        "motivo": detalle.motivo,
         "lineas_verdad": una["lineas_verdad"],
         "lineas_propuestas": una["lineas_propuestas"],
         "rechazos": [{"causa": r.causa, "motivo": r.motivo} for r in detalle.rechazos],
@@ -318,7 +443,7 @@ def _cotizacion_ia(
 
 
 def _una_corrida_ia(
-    r: int, motor: ExtractorIA, entradas: Sequence[Entrada]
+    r: int, motor: ExtractorIA, entradas: Sequence[Entrada], regla: Mapping[str, PorLinea]
 ) -> tuple[dict[str, object], dict[str, list[dict[str, bool] | None]]]:
     """Una repetición: la tabla por campo, lo propio de la IA y, por cotización, qué línea acertó
     cada campo (para la estabilidad pass^k)."""
@@ -328,14 +453,16 @@ def _una_corrida_ia(
     sobrantes = 0
     cotizaciones: list[dict[str, object]] = []
     aciertos: dict[str, list[dict[str, bool] | None]] = {}
+    resultados: list[dict[str, object]] = []
     for entrada in entradas:
         extraccion = motor.extraer(entrada.archivo, entrada.formato)
         una = _resultado(entrada, extraccion)
+        resultados.append(una)
         _sumar(todo, una["por_campo"])  # type: ignore[arg-type]
         if entrada.formato is Formato.TEXTO:
             _sumar(solo_texto, una["por_campo"])  # type: ignore[arg-type]
         sobrantes += una["lineas_sobrantes"]  # type: ignore[operator]
-        lineas = aciertos_por_linea(extraccion.lineas, entrada.verdad)
+        lineas = cast("list[dict[str, bool] | None]", una["por_linea"])
         aciertos[entrada.id] = lineas
         # Un campo crítico mal en una línea que PASÓ el validador: llegaría al cálculo (§3.5). Una
         # línea que rechazó el validador no está en `lineas`: es omitida, no un error peligroso.
@@ -351,8 +478,17 @@ def _una_corrida_ia(
         "r": r,
         "por_campo": _tabla(todo),
         "por_campo_solo_texto": _tabla(solo_texto),
+        "por_campo_por_formato": por_campo_por_formato(resultados),
+        **metricas_por_linea(resultados),
+        "lineas_por_formato": metricas_por_linea_por_formato(resultados),
+        "lineas_solo_texto": metricas_por_linea(_solo_texto(resultados)),
+        "discordancias_con_la_regla": discordancias(
+            aciertos, regla, {e.id: e.formato for e in entradas}
+        ),
         "lineas_sobrantes": sobrantes,
-        "lineas_propuestas": sum(d.propuestas for d in lecturas),
+        # F7: las líneas que entraron al emparejamiento (las de una lectura completa), el mismo
+        # denominador de las inventadas; una lectura que no queda completa no propone ninguna.
+        "lineas_propuestas": sum(cast("int", una["lineas_propuestas"]) for una in resultados),
         "rechazadas_por_la_validacion": sum(len(d.rechazos) for d in lecturas),
         "errores_peligrosos": {
             "total": sum(peligrosos_por_campo.values()),
@@ -365,6 +501,11 @@ def _una_corrida_ia(
             if not c["leida"]
         ],
         "pendientes": [c["id"] for c in cotizaciones if c["pendiente"]],
+        # RNF-32 (decisión del 2026-12-23): el transporte de la corrida espera hasta 300 s, y la
+        # lectura que tardó 90 s o más cuenta como `fallida` aunque su respuesta llegara.
+        "pasaron_el_tope_de_tiempo": [
+            c["id"] for c in cotizaciones if c["motivo"] == _TOPE_DE_TIEMPO
+        ],
         "costo_usd": str(sum((d.costo for d in lecturas), Decimal(0))),
         "segundos": sum(d.segundos for d in lecturas),
         "fichas_de_entrada": sum(d.fichas_entrada for d in lecturas),
@@ -412,18 +553,26 @@ def _carga_ia(
 ) -> dict[str, object]:
     corridas: list[dict[str, object]] = []
     aciertos: list[dict[str, list[dict[str, bool] | None]]] = []
+    # La regla sobre el mismo banco, una vez: la otra mitad de las discordancias (§3.5).
+    regla_por_reglas = ExtractorPorReglas()
+    regla = {
+        e.id: aciertos_por_linea(regla_por_reglas.extraer(e.archivo, e.formato).lineas, e.verdad)
+        for e in entradas
+    }
     for r, motor in enumerate(motores, start=1):
-        corrida, por_linea = _una_corrida_ia(r, motor, entradas)
+        corrida, por_linea = _una_corrida_ia(r, motor, entradas, regla)
         corridas.append(corrida)
         aciertos.append(por_linea)
     peligrosos = [c["errores_peligrosos"]["total"] for c in corridas]  # type: ignore[index]
     rechazadas = [c["rechazadas_por_la_validacion"] for c in corridas]
+    pasaron = [len(c["pasaron_el_tope_de_tiempo"]) for c in corridas]  # type: ignore[arg-type]
     costo = sum((Decimal(str(c["costo_usd"])) for c in corridas), Decimal(0))
     return {
         "extractor": "ia",
         "k": len(motores),
         "manifiesto": {
             "semilla_banco": indice.get("semilla"),
+            "marca_del_banco": indice.get("banco"),
             "sha256_indice": huella_lf(ruta_indice),
             "sha256_linea_base": huella_lf(_LINEA_BASE),
             "sha256_metrica": huella_lf(Path(__file__)),
@@ -436,8 +585,17 @@ def _carga_ia(
         "corridas": corridas,
         "exactitud_media_pass_1": _media(corridas),
         "estabilidad_pass_k": _estabilidad(aciertos, entradas),
+        "estabilidad_pass_k_por_formato": {
+            formato: _estabilidad(aciertos, [e for e in entradas if e.formato.value == formato])
+            for formato in dict.fromkeys(e.formato.value for e in entradas)
+        },
         "rechazadas_por_la_validacion": {"por_corrida": rechazadas, "total": sum(rechazadas)},  # type: ignore[arg-type]
         "errores_peligrosos": {"por_corrida": peligrosos, "maximo": max(peligrosos, default=0)},
+        "tope_de_tiempo": {
+            "segundos": TOPES.segundos,
+            "por_corrida": pasaron,
+            "total": sum(pasaron),
+        },
         "costo_y_tiempo": {
             "costo_usd": str(costo),
             "segundos": sum(c["segundos"] for c in corridas),  # type: ignore[misc]
@@ -458,6 +616,13 @@ def resumen_ia(carga: Mapping, *, destino: Path) -> str:
             f"- {campo}: media {media['aciertos']} de {media['total']} ({media['exactitud']}); "
             f"pass^k {estable['aciertos']} de {estable['total']} ({estable['exactitud']})"
         )
+    completas = [c["linea_completa_correcta"]["exactitud"] for c in carga["corridas"]]
+    omitidas = [c["lineas_omitidas"]["proporcion"] for c in carga["corridas"]]
+    inventadas = [c["lineas_inventadas"]["proporcion"] for c in carga["corridas"]]
+    lineas.append(f"Línea completa correcta por corrida: {', '.join(completas)}")
+    lineas.append(
+        f"Omitidas por corrida: {', '.join(omitidas)}; inventadas: {', '.join(inventadas)}"
+    )
     rechazadas = carga["rechazadas_por_la_validacion"]
     lineas.append(
         f"Rechazadas por la validación: {rechazadas['total']} {rechazadas['por_corrida']}"
@@ -467,11 +632,16 @@ def resumen_ia(carga: Mapping, *, destino: Path) -> str:
         f"Errores peligrosos por corrida: {peligrosos['por_corrida']} "
         f"(máximo {peligrosos['maximo']})"
     )
+    tope = carga["tope_de_tiempo"]
+    lineas.append(
+        f"Pasaron el tope de {tope['segundos']} s por lectura (cuentan como fallidas): "
+        f"{tope['total']} {tope['por_corrida']}"
+    )
     gasto = carga["costo_y_tiempo"]
     costo = str(gasto["costo_usd"]).replace(".", ",")
     segundos = f"{gasto['segundos']:.1f}".replace(".", ",")
     lineas.append(f"Costo registrado: {costo} USD; tiempo: {segundos} s")
-    lineas.append("Banco de desarrollo: es una referencia, no la cifra de la tesis.")
+    lineas.append(aviso_del_banco(carga["manifiesto"].get("marca_del_banco")))
     lineas.append(f"Informe JSON: {destino}")
     return "\n".join(lineas)
 

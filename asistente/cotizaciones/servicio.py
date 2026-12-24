@@ -13,7 +13,10 @@ RNF-32).
    envía. Si al reemplazar los nombres pasa de 20.000 caracteres, se niega aquí, porque el
    validador lo rechazaría después de pagar.
 3. **La cota de costo** (§3.11; diseño de la corrida, §5): `tarifa.cota(fichas_de_entrada_cota(…),
-   4.096)`. Si pasa de 0,10 USD, no se envía (422).
+   4.096)`. Si pasa de 0,10 USD, no se envía (422). Cada adjunto cuenta lo que declara el
+   proveedor (`FichasPorAdjunto`, F9): por imagen, o por página de un PDF más su texto nativo, que
+   se leen en el equipo con las defensas del lector de PDF. Un PDF que no se puede contar no tiene
+   cota y no se envía. Sin cuenta declarada, sus bytes en base64.
 4. **La sesión** `ia_*` con `capacidad="cotizaciones"` (RF-231), `proyecto=""` y
    `version_partida=""`. Se abre antes de llamar al proveedor: una lectura que falla antes de
    responder también la deja (`docs/ERS.md`, RF-231).
@@ -44,6 +47,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from enum import StrEnum
+from functools import partial
 from pathlib import Path
 from string import Template
 from typing import Final, Literal
@@ -51,6 +55,8 @@ from typing import Final, Literal
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
+from adapters.hoja_empresa.guardia import ArchivoRechazado
+from adapters.hoja_empresa.pdf import capa_de_texto
 from asistente.cotizaciones.envio import (
     EnvioNegado,
     MotivoDeNoEnvio,
@@ -76,6 +82,7 @@ from asistente.privacidad import DELIMITADOR_FIN, DELIMITADOR_INICIO, delimitar
 from asistente.propuestas import EstadoPropuesta, TipoPropuesta
 from asistente.proveedores.base import (
     Adjunto,
+    AdjuntoSinCota,
     ErrorDeProveedor,
     EsquemaHerramienta,
     FinTurno,
@@ -86,6 +93,8 @@ from asistente.proveedores.base import (
     Turno,
     a_json,
     fichas_de_entrada_cota,
+    fichas_en_base64,
+    fichas_por_adjunto,
 )
 from asistente.registro import CapacidadIA, RegistroIA
 from asistente.validacion import Rechazo
@@ -338,11 +347,9 @@ def tope_mensual_alcanzado(gastado: Decimal, topes: TopesDeLectura = TOPES) -> b
     return gastado >= topes.mensual
 
 
-def _al_recibir(
-    documento: Documento, gastado: Decimal, topes: TopesDeLectura
-) -> LecturaNegada | None:
-    if tope_mensual_alcanzado(gastado, topes):
-        return negativa(MotivoDeNegativa.TOPE_MENSUAL)
+def _documento_admitido(documento: Documento, topes: TopesDeLectura) -> LecturaNegada | None:
+    """Los topes del documento al recibir (§3.11). Los exige `armar_pedido`, así valen también en
+    la corrida, que arma el pedido sin `leer_cotizacion` (B2 de la revisión de seguridad de F9)."""
     if len(documento.datos) > topes.bytes:
         return negativa(MotivoDeNegativa.DOCUMENTO_GRANDE)
     if documento.formato is Formato.PDF and documento.paginas > topes.paginas:
@@ -503,6 +510,25 @@ class PedidoDeLectura:
     fichas: int
 
 
+def _por_adjunto(proveedor: ProveedorIA, topes: TopesDeLectura) -> Callable[[Adjunto], int]:
+    """Cómo cuenta la cota cada adjunto (F9): con la cuenta que declara el proveedor, leyendo en el
+    equipo las páginas y el texto nativo de un PDF; sin cuenta declarada, sus bytes en base64."""
+    cuenta = fichas_por_adjunto(proveedor)
+    if cuenta is None:
+        return fichas_en_base64
+
+    def leer_pdf(datos: bytes) -> tuple[int, str]:
+        try:
+            texto, paginas = capa_de_texto(datos, "cotización", paginas_maximas=topes.paginas)
+        except ArchivoRechazado:
+            raise AdjuntoSinCota("el PDF no se puede leer") from None
+        if texto is None:
+            raise AdjuntoSinCota(f"el PDF pasa de {topes.paginas} páginas")
+        return paginas, texto
+
+    return partial(cuenta.fichas, leer_pdf=leer_pdf)
+
+
 def armar_pedido(
     documento: Documento,
     proveedor: ProveedorIA,
@@ -516,6 +542,9 @@ def armar_pedido(
 
     La usan `leer_cotizacion` y el ensayo en seco de la medición (`preparar_lote`), así el pedido
     que se prueba es el que se enviaría."""
+    admitido = _documento_admitido(documento, topes)
+    if admitido is not None:
+        return admitido
     preparado = preparar(documento.texto or "", _adjuntos(documento), proveedor, nombres)
     if isinstance(preparado, EnvioNegado):
         return LecturaNegada(preparado.motivo, preparado.mensaje)
@@ -528,7 +557,15 @@ def armar_pedido(
     # `replace` conserva el tipo del mensaje: si la preparación lo marcó (caso construido), la marca
     # llega al proveedor.
     mensaje = replace(preparado, texto=delimitar(enviado) if enviado else "")
-    fichas = fichas_de_entrada_cota(INSTRUCCIONES, (mensaje,), (HERRAMIENTA_DE_LECTURA,))
+    try:
+        fichas = fichas_de_entrada_cota(
+            INSTRUCCIONES,
+            (mensaje,),
+            (HERRAMIENTA_DE_LECTURA,),
+            por_adjunto=_por_adjunto(proveedor, topes),
+        )
+    except AdjuntoSinCota:
+        return negativa(MotivoDeNegativa.COSTO_ESTIMADO)
     if tarifa.cota(fichas, topes.fichas_de_salida) > topes.costo:
         return negativa(MotivoDeNegativa.COSTO_ESTIMADO)
     return PedidoDeLectura(mensaje, enviado, fichas)
@@ -554,9 +591,8 @@ def leer_cotizacion(
     `gastado_en_el_mes` es `gasto_del_mes` de la instalación (`asistente/gasto.py`). `reloj` se
     llama dos veces, antes y después del turno. `preparar` es la preparación del envío: el producto
     no la pasa (usa `preparar_envio`, con D2); solo la medición con casos construidos."""
-    negada = _al_recibir(documento, gastado_en_el_mes, topes)
-    if negada is not None:
-        return negada
+    if tope_mensual_alcanzado(gastado_en_el_mes, topes):  # antes que nada (D3, 503)
+        return negativa(MotivoDeNegativa.TOPE_MENSUAL)
     pedido = armar_pedido(
         documento, proveedor, tarifa=tarifa, nombres=nombres, topes=topes, preparar=preparar
     )

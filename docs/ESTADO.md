@@ -1,6 +1,6 @@
 # Estado técnico del proyecto
 
-**Actualizado:** 2026-12-09 · lo mantiene el orquestador (Claude) al fusionar un PR o cerrar una fase.
+**Actualizado:** 2026-12-21 · lo mantiene el orquestador (Claude) al fusionar un PR o cerrar una fase.
 
 Los pendientes de Eugenio, el calendario de la tesis y las decisiones con personas viven fuera del repositorio, en el documento de Drive de Eugenio. Este archivo solo tiene el estado técnico.
 
@@ -111,12 +111,19 @@ y #212, que solo cambiaban `requirements.txt`, se cerraron sin fusionar. Los lot
 - **Validación, ronda 3:** los lotes 4 a 11 están fusionados (#214 a #221). Quedan:
   - **Lote 12** (#223): `api/` entero en mypy estricto; solo queda fuera `api.rutas.libros`, sellado (y `openpyxl`, sin tipos). La guardia `tests/unit/test_mypy_estricto.py` compara todos los overrides con una lista cerrada que solo se achica.
   - **Lotes 13A (#224) y 13B:** `aplicacion/` entero en mypy estricto (271 archivos con `api/` y `seguridad/`). Excepciones vigiladas por `tests/unit/test_mypy_estricto.py`: los sellados de `aplicacion/hoja/` (`trabajo`, `espacio`, `versiones`, `elaborar`, `plan`) y los congelados de `aplicacion/composicion/` (`ayudas`, `tablas`, `guardado`) hasta el re-congelado; y `openpyxl`, `reportlab`, `defusedxml` y `pandas`, sin tipos, hasta añadir sus paquetes de tipos al grupo `dev`.
-  - **mypy estricto pendiente:** `core/` (160 errores, con expediente) y `asistente/`.
+  - **mypy estricto pendiente:** `core/`: 154 errores en 25 archivos, con el expediente NUC-E2 (`docs/expedientes/2026-12-18-expediente-mypy-nucleo.md`), que Eugenio aprobó para antes del sello. `asistente/` ya entró entero (PR #250), con 11 congelados en una lista cerrada.
   - **Complejidad fuera de `adapters/espacio/`:** lo que falta, por encima de 10, está en `operacion/lanzador.py`, y `adapters/espacio/` espera al próximo re-congelado (§7).
 - **Trazabilidad:** RF-226 a RF-242 tienen fila en el plan de pruebas en el carril; `RF_SIN_PRUEBA` queda vacía.
 - **Capacidades A (cotizaciones) y B (sentido de los APU):** especificaciones aprobadas en `docs/especificaciones/` ([A](especificaciones/2026-12-02-capacidad-a-design.md), [B](especificaciones/2026-12-02-capacidad-b-design.md)). Construidas en el carril `feature/capacidad-a-carril` (§3): A y B enteras en código; falta solo la corrida real (peldaños 1 a 3), que corre Eugenio con su clave. Con D2 = «No» (2026-12-12) nada de la empresa sale a la nube: Gemini solo recibe casos construidos. Tocan nueve archivos de `archivos_del_auditor`, que entraron en el sexto re-congelado del 2026-12-17. Si el peldaño 1 obliga a tocar uno congelado (la tarifa de Gemini, la lista blanca de B o la cota del puerto), hace falta otra acta antes del peldaño 3.
 - **Front:** reabierto solo para las pantallas de A y B y la de miembros. El resto del plan del front está en §7.
-- **Corrida con la API real:** es el último paso, en la capa gratuita de Gemini. Diseño en [corrida-api-design](especificaciones/2026-12-02-corrida-api-design.md). El peldaño 1 (contrato del adaptador con 3 casos ficticios) tiene su guion y su [guía](guias/peldano-1.md).
+- **Corrida con la API real:** es el último paso, en la capa gratuita de Gemini. Diseño en [corrida-api-design](especificaciones/2026-12-02-corrida-api-design.md). Al 2026-12-21:
+  - **Modelo: Gemini Helium (`gemini-helium`)**, decidido por Eugenio el 2026-12-21 (PR #252; [bitácora](bitacora/2026-12-21-modelo-helium.md)). Sucede a Hydrogen, que respondió 503 a las 6 peticiones del primer intento del peldaño 1. Toca `asistente/precios_ia.json`, que está congelado: `test_experimento_congelado_vigente` queda en rojo hasta el **séptimo re-congelado**.
+  - **Séptimo re-congelado:** una sola acta, con su árbitro, antes del sello del 2027-01-08. Lleva Helium, F9 (la cota cuenta los adjuntos en base64 y niega las PNG de más de ~34 KB; se pasa a la cuenta por imagen y por página que publica Google) y lo que obligue a cambiar el peldaño 1. F9 se construye después del informe del peldaño 1.
+  - **Peldaño 1** ([guía](guias/peldano-1.md)): A (3 cotizaciones) y, desde F11, B (`LIB-01`, como mucho 2 turnos; PR #253, con revisión de seguridad independiente). Lo corre Eugenio desde `.worktrees/sf`.
+  - **Peldaño 3**, la corrida oficial del 9 al 23 de enero: la orden está en el PR #251 ([guía](guias/peldano-3.md)). F7(b), decidido sin consulta y anotado en el diseño: una falla técnica cuenta como máximo una vez por clave y por día de 24 horas. Google descuenta del cupo diario también las peticiones fallidas, y el cliente ya las cuenta (`asistente/proveedores/gemini.py:796`).
+  - **F12:** las métricas de la §3.5 que faltaban en el JSON de A (PR #254).
+  - **Cadena de PR en borrador:** #247 (carril) ← #250 ← #251 ← #252 ← #253 ← #254. Se fusiona en ese orden.
+  - **Deudas que esperan al fin de la corrida oficial (2027-01-23):** la complejidad de `adapters/espacio`, mypy de `aplicacion/composicion`, las tildes, `_num` de `core` y la copia de `destinos.py`.
 - **Hallazgos H01 a H22** de la auditoría técnica: su estado al 2026-12-09 está en la [bitácora del cierre](bitacora/2026-12-09-cierre-hallazgos-tutor.md). Ninguno queda vigente sin razón: H08 pasa a después de defender, H20 queda declarado por diseño, CodeQL (H12) está activo sin bloquear y H21 quitó las pausas de reloj (#229).
 - **Pruebas de navegador (e2e):** sin fecha.
 

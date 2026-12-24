@@ -2,7 +2,8 @@
 
 Mismo guion, mismas propuestas, mismo orden, mismo registro. Guarda lo que recibe (`recibidos`)
 para que las pruebas comprueben el historial, las herramientas y los adjuntos enviados. Si lee
-adjuntos lo dice `admite_adjuntos`: por omision `False`, como en los adaptadores de hoy.
+adjuntos lo dice `admite_adjuntos`: por omision `False`, como en los adaptadores de hoy. Como
+cuenta la cota sus adjuntos lo dice `fichas_por_adjunto` (F9): por omision ninguna (base64).
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from typing import Any, cast
 from asistente.proveedores.base import (
     Disponibilidad,
     EsquemaHerramienta,
+    FichasPorAdjunto,
     FinTurno,
     LlamadaHerramienta,
     Mensaje,
@@ -34,11 +36,13 @@ class ProveedorGuionado:
         modelo: str = "guion-1",
         envia_fuera_del_equipo: bool = False,
         admite_adjuntos: bool = False,
+        fichas_por_adjunto: FichasPorAdjunto | None = None,
     ) -> None:
         self.nombre = nombre
         self.modelo = modelo
         self.envia_fuera_del_equipo = envia_fuera_del_equipo
         self.admite_adjuntos = admite_adjuntos
+        self.fichas_por_adjunto = fichas_por_adjunto
         self._guion = list(guion)
         self.recibidos: list[tuple[str, tuple[Mensaje, ...], tuple[EsquemaHerramienta, ...]]] = []
 

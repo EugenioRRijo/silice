@@ -1,0 +1,154 @@
+{
+ "origen": "GRABADA en el peldaño 1d (2026-12-23, carpeta local peldano-1d) con gemini-helium: lectura (A) del caso construido COT-001 del banco de desarrollo, con el esquema que lleva los topes escritos (963cdbae). El esperado se calculó aparte: entrada = promptTokenCount − caché; salida = candidatesTokenCount + thoughtsTokenCount.",
+ "herramienta": "leer_cotizacion",
+ "respuesta": {
+  "candidates": [
+   {
+    "content": {
+     "parts": [
+      {
+       "text": "{\n  \"transcripcion\": null,\n  \"lineas\": [\n    {\n      \"insumo\": \"Cabilla de 1/2\\\"\",\n      \"unidad\": \"kg\",\n      \"precio\": \"1,15\",\n      \"moneda\": \"USD\",\n      \"tasa_declarada\": null,\n      \"fecha\": \"2026-10-25\",\n      \"validez_dias\": 3,\n      \"proveedor\": \"Agregados Turbián C.A.\",\n      \"iva_incluido\": true,\n      \"flete_aparte\": true,\n      \"condiciones\": \"Precios a tasa BCV. IVA incluido. flete aparte. válido por 3 días\",\n      \"cita\": {\n        \"fragmento\": \"• Cabilla de 1/2\\\" $ 1,15 x kg\",\n        \"fragmento_moneda\": null,\n        \"fragmento_tasa\": null\n      }\n    },\n    {\n      \"insumo\": \"Cemento asfáltico AC-20\",\n      \"unidad\": \"kilo\",\n      \"precio\": \"1,00\",\n      \"moneda\": \"USD\",\n      \"tasa_declarada\": null,\n      \"fecha\": \"2026-10-25\",\n      \"validez_dias\": 3,\n      \"proveedor\": \"Agregados Turbián C.A.\",\n      \"iva_incluido\": true,\n      \"flete_aparte\": true,\n      \"condiciones\": \"Precios a tasa BCV. IVA incluido. flete aparte. válido por 3 días\",\n      \"cita\": {\n        \"fragmento\": \"2) Cemento asfáltico AC-20 (kilo) ..... $1,00\",\n        \"fragmento_moneda\": null,\n        \"fragmento_tasa\": null\n      }\n    },\n    {\n      \"insumo\": \"Mezcla asfáltica en caliente\",\n      \"unidad\": \"tonelada\",\n      \"precio\": \"91,90\",\n      \"moneda\": \"USD\",\n      \"tasa_declarada\": null,\n      \"fecha\": \"2026-10-25\",\n      \"validez_dias\": 3,\n      \"proveedor\": \"Agregados Turbián C.A.\",\n      \"iva_incluido\": true,\n      \"flete_aparte\": true,\n      \"condiciones\": \"Precios a tasa BCV. IVA incluido. flete aparte. válido por 3 días\",\n      \"cita\": {\n        \"fragmento\": \"Mezcla asfáltica en caliente tonelada: 91,90 $\",\n        \"fragmento_moneda\": null,\n        \"fragmento_tasa\": null\n      }\n    },\n    {\n      \"insumo\": \"Tubo de concreto de 36\\\"\",\n      \"unidad\": \"metro lineal\",\n      \"precio\": \"114,35\",\n      \"moneda\": \"USD\",\n      \"tasa_declarada\": null,\n      \"fecha\": \"2026-10-25\",\n      \"validez_dias\": 3,\n      \"proveedor\": \"Agregados Turbián C.A.\",\n      \"iva_incluido\": true,\n      \"flete_aparte\": true,\n      \"condiciones\": \"Precios a tasa BCV. IVA incluido. flete aparte. válido por 3 días\",\n      \"cita\": {\n        \"fragmento\": \"* Tubo de concreto de 36\\\" a 114,35 USD por metro lineal\",\n        \"fragmento_moneda\": null,\n        \"fragmento_tasa\": null\n      }\n    },\n    {\n      \"insumo\": \"Cemento Portland tipo I\",\n      \"unidad\": \"saco\",\n      \"precio\": \"10,22\",\n      \"moneda\": \"USD\",\n      \"tasa_declarada\": null,\n      \"fecha\": \"2026-10-25\",\n      \"validez_dias\": 3,\n      \"proveedor\": \"Agregados Turbián C.A.\",\n      \"iva_incluido\": true,\n      \"flete_aparte\": true,\n      \"condiciones\": \"Precios a tasa BCV. IVA incluido. flete aparte. válido por 3 días\",\n      \"cita\": {\n        \"fragmento\": \"- Cemento Portland tipo I: USD 10,22 el saco\",\n        \"fragmento_moneda\": null,\n        \"fragmento_tasa\": null\n      }\n    }\n  ],\n  \"ilegibles\": []\n}",
+       "thoughtSignature": "EsgBCsUBAVjVB3ssek6Tk5iU/L4RsZVxuuylqP9BDO1AMyow9eOXBVW4gK8eT3lv943NVCCJvb+7arhbtVpf03QjguyCjl0X90K6gUMlV989Zc717WWeGJQ1nse0xBPtjhgZcHZkQfcKN94gqgEVIEo0WBLF4i90396UGr8faLaq0ya+lJkvXjDJPzVvG1wwjO2URzjEDBgh6eQF+7eDa0T434InHeFlQx/eIhaz3bmMwJXEXYYL865Hw3RsD2Bid837P0mGtQyKrsA="
+      }
+     ],
+     "role": "model"
+    },
+    "finishReason": "STOP",
+    "index": 0
+   }
+  ],
+  "modelVersion": "gemini-helium",
+  "responseId": "_zUsa6S0HcHb0_gPotjW0AQ",
+  "usageMetadata": {
+   "candidatesTokenCount": 1095,
+   "candidatesTokensDetails": [
+    {
+     "modality": "TEXT",
+     "tokenCount": 1095
+    }
+   ],
+   "promptTokenCount": 2255,
+   "promptTokensDetails": [
+    {
+     "modality": "TEXT",
+     "tokenCount": 2255
+    }
+   ],
+   "serviceTier": "standard",
+   "totalTokenCount": 3350
+  }
+ },
+ "esperado": {
+  "fin": "herramientas",
+  "llamadas": [
+   {
+    "id": "_zUsa6S0HcHb0_gPotjW0AQ",
+    "nombre": "leer_cotizacion",
+    "argumentos": {
+     "transcripcion": null,
+     "lineas": [
+      {
+       "insumo": "Cabilla de 1/2\"",
+       "unidad": "kg",
+       "precio": "1,15",
+       "moneda": "USD",
+       "tasa_declarada": null,
+       "fecha": "2026-10-25",
+       "validez_dias": 3,
+       "proveedor": "Agregados Turbián C.A.",
+       "iva_incluido": true,
+       "flete_aparte": true,
+       "condiciones": "Precios a tasa BCV. IVA incluido. flete aparte. válido por 3 días",
+       "cita": {
+        "fragmento": "• Cabilla de 1/2\" $ 1,15 x kg",
+        "fragmento_moneda": null,
+        "fragmento_tasa": null
+       }
+      },
+      {
+       "insumo": "Cemento asfáltico AC-20",
+       "unidad": "kilo",
+       "precio": "1,00",
+       "moneda": "USD",
+       "tasa_declarada": null,
+       "fecha": "2026-10-25",
+       "validez_dias": 3,
+       "proveedor": "Agregados Turbián C.A.",
+       "iva_incluido": true,
+       "flete_aparte": true,
+       "condiciones": "Precios a tasa BCV. IVA incluido. flete aparte. válido por 3 días",
+       "cita": {
+        "fragmento": "2) Cemento asfáltico AC-20 (kilo) ..... $1,00",
+        "fragmento_moneda": null,
+        "fragmento_tasa": null
+       }
+      },
+      {
+       "insumo": "Mezcla asfáltica en caliente",
+       "unidad": "tonelada",
+       "precio": "91,90",
+       "moneda": "USD",
+       "tasa_declarada": null,
+       "fecha": "2026-10-25",
+       "validez_dias": 3,
+       "proveedor": "Agregados Turbián C.A.",
+       "iva_incluido": true,
+       "flete_aparte": true,
+       "condiciones": "Precios a tasa BCV. IVA incluido. flete aparte. válido por 3 días",
+       "cita": {
+        "fragmento": "Mezcla asfáltica en caliente tonelada: 91,90 $",
+        "fragmento_moneda": null,
+        "fragmento_tasa": null
+       }
+      },
+      {
+       "insumo": "Tubo de concreto de 36\"",
+       "unidad": "metro lineal",
+       "precio": "114,35",
+       "moneda": "USD",
+       "tasa_declarada": null,
+       "fecha": "2026-10-25",
+       "validez_dias": 3,
+       "proveedor": "Agregados Turbián C.A.",
+       "iva_incluido": true,
+       "flete_aparte": true,
+       "condiciones": "Precios a tasa BCV. IVA incluido. flete aparte. válido por 3 días",
+       "cita": {
+        "fragmento": "* Tubo de concreto de 36\" a 114,35 USD por metro lineal",
+        "fragmento_moneda": null,
+        "fragmento_tasa": null
+       }
+      },
+      {
+       "insumo": "Cemento Portland tipo I",
+       "unidad": "saco",
+       "precio": "10,22",
+       "moneda": "USD",
+       "tasa_declarada": null,
+       "fecha": "2026-10-25",
+       "validez_dias": 3,
+       "proveedor": "Agregados Turbián C.A.",
+       "iva_incluido": true,
+       "flete_aparte": true,
+       "condiciones": "Precios a tasa BCV. IVA incluido. flete aparte. válido por 3 días",
+       "cita": {
+        "fragmento": "- Cemento Portland tipo I: USD 10,22 el saco",
+        "fragmento_moneda": null,
+        "fragmento_tasa": null
+       }
+      }
+     ],
+     "ilegibles": []
+    }
+   }
+  ],
+  "uso": {
+   "entrada": 2255,
+   "salida": 1095,
+   "cache_lectura": 0,
+   "cache_escritura": 0
+  },
+  "modelo": "gemini-helium",
+  "motivo": ""
+ }
+}

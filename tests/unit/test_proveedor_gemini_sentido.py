@@ -39,6 +39,7 @@ from asistente.cotizaciones.casos_construidos import (
     preparar_sentido_de_caso,
 )
 from asistente.cotizaciones.envio import D2, D2_VIGENTE
+from asistente.esquema_gemini import esquema_para_gemini
 from asistente.orquestador import MotivoFin
 from asistente.proveedores.base import (
     ErrorDeProveedor,
@@ -48,6 +49,7 @@ from asistente.proveedores.base import (
     ResultadoHerramienta,
     Tarifa,
     Turno,
+    Uso,
 )
 from asistente.proveedores.gemini import (
     MODELO,
@@ -75,6 +77,14 @@ from tests.fixtures.medicion_ia.bancos import sellado
 TARIFA = Tarifa(entrada=Decimal(2), salida=Decimal(10))
 FIRMA = "ZmlybWEtZGUtcmF6b25hbWllbnRvLWZpY3RpY2lh"
 SALIDA_DE_B = 16_384
+#: El turno 1 de B grabado en el peldaño 1d (2026-12-23): libro construido LIB-01, gemini-helium.
+GRABADA_B = (
+    Path(__file__).resolve().parents[1]
+    / "fixtures"
+    / "medicion_ia"
+    / "respuestas_gemini_sentido"
+    / "grabada_peldano_1d_lib_01_turno_1.json"
+)
 
 
 # --- el caso construido --------------------------------------------------------------------------
@@ -177,12 +187,12 @@ def test_el_turno_1_de_b_lleva_las_dos_herramientas_como_funciones_y_ninguna_sal
                         {
                             "name": "avisar_sentido",
                             "description": avisar.descripcion,
-                            "parametersJsonSchema": dict(avisar.esquema),
+                            "parametersJsonSchema": esquema_para_gemini(avisar.esquema),
                         },
                         {
                             "name": "terminar_revision",
                             "description": terminar.descripcion,
-                            "parametersJsonSchema": dict(terminar.esquema),
+                            "parametersJsonSchema": esquema_para_gemini(terminar.esquema),
                         },
                     ]
                 }
@@ -302,6 +312,42 @@ def test_el_turno_2_reenvia_el_turno_del_modelo_tal_como_llego_y_responde_cada_l
             },
         ],
     }
+
+
+def test_la_respuesta_grabada_de_helium_trae_un_id_por_llamada_y_el_turno_2_los_devuelve():
+    """Peldaño 1d (2026-12-23), respuesta grabada: cuatro `functionCall`, cada una con su `id`, y
+    la `thoughtSignature` solo en la primera parte. El turno 2 reenvía el turno del modelo tal como
+    llegó y responde cada llamada en su orden, con su `id`.
+    Oráculo del uso, a mano: entrada = 3.477; salida = 400 de respuesta + 1.287 de razonamiento."""
+    respuesta = json.loads(GRABADA_B.read_text(encoding="utf-8"))["respuesta"]
+    ids = [
+        "call_1347169663105950303",
+        "call_1347169663105950772",
+        "call_1347169663105951241",
+        "call_1347169663105951710",
+    ]
+    turno = turno_de_llamadas(respuesta)
+    assert turno.fin is FinTurno.HERRAMIENTAS
+    assert [ll.nombre for ll in turno.llamadas] == ["avisar_sentido"] * 4
+    assert [ll.id for ll in turno.llamadas] == ids
+    assert turno.uso == Uso(entrada=3477, salida=1687, cache_lectura=0, cache_escritura=0)
+    partes = respuesta["candidates"][0]["content"]["parts"]
+    assert ["thoughtSignature" in p for p in partes] == [True, False, False, False]
+    resultados = tuple(
+        ResultadoHerramienta(id_, f"aviso {n} registrado") for n, id_ in enumerate(ids, 1)
+    )
+    cuerpo = peticion_gemini(INSTRUCCIONES, _turno_2(respuesta, resultados), HERRAMIENTAS)["cuerpo"]
+    assert cuerpo["contents"][1] == {"role": "model", "parts": partes}
+    assert cuerpo["contents"][2]["parts"] == [
+        {
+            "functionResponse": {
+                "id": id_,
+                "name": "avisar_sentido",
+                "response": {"output": f"aviso {n} registrado"},
+            }
+        }
+        for n, id_ in enumerate(ids, 1)
+    ]
 
 
 def test_un_turno_2_al_que_le_falta_la_respuesta_de_una_llamada_no_se_arma():

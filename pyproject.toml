@@ -38,7 +38,7 @@ ml = ["scikit-learn>=1.4", "sentence-transformers>=3.0", "xgboost>=2.0"]
 informes = ["reportlab>=4.0", "matplotlib>=3.8"]
 bcv = ["xlrd>=2.0"]
 ia = ["anthropic>=1.0", "ollama>=0.6", "keyring>=25"]
-pdf = ["pdfplumber>=0.11"]  # 1.5: PDF simples y PDF impresos de la empresa (spec 1.5 L10, L11)
+pdf = ["pdfplumber>=0.11", "pypdfium2>=5.9.0"]  # 1.5: PDF de la empresa (L10, L11); pypdfium2, F9
 escritorio = [
     "pywebview==6.2.1; sys_platform == 'win32'",
     "pythonnet==3.2.1; sys_platform == 'win32'",
@@ -82,6 +82,11 @@ files = [
     "asistente",
     # peldaño 1 de la medición (2026-12-17): el único guion que maneja la clave de Google
     "scripts/medicion_ia/peldano_1.py",
+    # peldaño 3, la corrida oficial (2026-12-18): lo que comparte con el peldaño 1
+    "scripts/medicion_ia/capa_gratuita.py",
+    "scripts/medicion_ia/tanda.py",
+    "scripts/medicion_ia/peldano_3.py",
+    "scripts/medicion_ia/corrida.py",
     "scripts/destinos.py",
 ]
 

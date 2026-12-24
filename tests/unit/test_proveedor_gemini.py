@@ -8,10 +8,10 @@ Contrato verificado el 2026-12-14 en la documentación oficial (bitácora del ca
 - `usageMetadata` trae `promptTokenCount`, `cachedContentTokenCount`, `candidatesTokenCount` y
   `thoughtsTokenCount`; `finishReason` es `STOP`, `MAX_TOKENS`, `SAFETY`…
 
-Las respuestas de `tests/fixtures/medicion_ia/respuestas_gemini/` son SINTÉTICAS (construidas a
-mano con esa forma). Las grabadas del peldaño 1 se suman a la carpeta y pasan por las mismas
-pruebas de contrato. Los oráculos de `Uso` son cuentas a mano: entrada = prompt − caché y salida =
-candidatos + razonamiento.
+En `tests/fixtures/medicion_ia/respuestas_gemini/`, las `sintetica_*` son SINTÉTICAS (construidas
+a mano con esa forma) y las `grabada_*` son respuestas reales de gemini-helium a casos construidos
+(peldaño 1d, 2026-12-23); todas pasan por las mismas pruebas de contrato. Los oráculos de `Uso`
+son cuentas a mano: entrada = prompt − caché y salida = candidatos + razonamiento.
 """
 
 from __future__ import annotations
@@ -80,7 +80,7 @@ def test_la_peticion_es_el_cuerpo_de_generate_content_con_el_modelo_aparte():
         (HERRAMIENTA,),
     )
     assert peticion == {
-        "modelo": "gemini-4-hydrogen",
+        "modelo": "gemini-helium",
         "cuerpo": {
             "systemInstruction": {"parts": [{"text": "Las instrucciones."}]},
             "contents": [
@@ -108,7 +108,9 @@ def test_la_peticion_es_el_cuerpo_de_generate_content_con_el_modelo_aparte():
 
 
 def test_el_modelo_y_el_razonamiento_son_los_decididos():
-    assert (MODELO, RAZONAMIENTO) == ("gemini-4-hydrogen", "LOW")
+    """Helium sucede a Hydrogen (registro de cambios de Google, 2026-12-18); Eugenio decidió el
+    cambio el 2026-12-21, antes de que el peldaño 1 recibiera una sola respuesta."""
+    assert (MODELO, RAZONAMIENTO) == ("gemini-helium", "LOW")
 
 
 def test_el_maximo_de_salida_es_el_tope_de_la_lectura_y_entra_en_la_clave():
@@ -165,7 +167,160 @@ def test_la_peticion_de_la_lectura_lleva_su_esquema_y_sus_instrucciones():
     cuerpo = peticion["cuerpo"]
     assert cuerpo["systemInstruction"] == {"parts": [{"text": INSTRUCCIONES}]}  # type: ignore[index]
     formato = cuerpo["generationConfig"]["responseFormat"]["text"]  # type: ignore[index]
-    assert formato["schema"] == dict(HERRAMIENTA_DE_LECTURA.esquema)
+    esquema = formato["schema"]
+    assert esquema["required"] == ["transcripcion", "lineas", "ilegibles"]
+    assert esquema["properties"]["lineas"]["items"] == {"$ref": "#/$defs/LineaDeCotizacion"}
+    linea = esquema["$defs"]["LineaDeCotizacion"]
+    assert linea["properties"]["moneda"]["enum"] == ["Bs", "USD"]
+    assert linea["properties"]["cita"] == {"$ref": "#/$defs/CitaDeLinea"}
+    assert linea["additionalProperties"] is False
+
+
+# --- El esquema que Gemini sí sirve (peldaño 1, 2026-12-21) ---------------------------------------
+#
+# La primera petición a gemini-helium volvió con 400 INVALID_ARGUMENT: «The specified schema
+# produces a constraint that has too many states for serving… long array length limits…, integers
+# or numbers with minimum/maximum bounds or strings with complex formats». Gemini recibe el
+# esquema sin topes de largo, de cantidad, de rango ni de forma; Sílice los sigue exigiendo al
+# validar la respuesta (`cotizaciones/validacion.py` y `sentido/validacion.py`).
+
+#: Lo que Google no sirve. `maximum` también puede ser el nombre de una propiedad: ahí no se toca.
+_TOPES = {
+    "maxLength",
+    "minLength",
+    "maxItems",
+    "minItems",
+    "minimum",
+    "maximum",
+    "exclusiveMinimum",
+    "exclusiveMaximum",
+    "multipleOf",
+    "pattern",
+    "format",
+}
+
+
+def _palabras(nodo: Any) -> set[str]:
+    """Las palabras clave de un esquema y de sus subesquemas (sin los nombres de propiedad)."""
+    if isinstance(nodo, list):
+        return {p for n in nodo for p in _palabras(n)}
+    if not isinstance(nodo, dict):
+        return set()
+    palabras = set(nodo)
+    for clave, valor in nodo.items():
+        if clave in {"properties", "$defs"} and isinstance(valor, dict):
+            palabras |= {p for sub in valor.values() for p in _palabras(sub)}
+        else:
+            palabras |= _palabras(valor)
+    return palabras
+
+
+def test_gemini_recibe_el_esquema_sin_topes_y_con_cada_tope_escrito():
+    """Oráculo escrito a mano: la misma forma, sin los topes como restricción y con cada uno escrito
+    al final de la `description` de su subesquema (peldaño 1c: sin el `pattern`, el modelo copió la
+    fecha del documento, 18/11/26). Los nombres de propiedad quedan."""
+    esquema = {
+        "type": "object",
+        "properties": {
+            "maximum": {"type": "integer", "minimum": 1, "maximum": 365},
+            "texto": {
+                "anyOf": [
+                    {"type": "string", "maxLength": 30, "minLength": 1, "pattern": "^a$"},
+                    {"type": "null"},
+                ],
+                "title": "Texto",
+            },
+            "lista": {
+                "type": "array",
+                "maxItems": 60,
+                "minItems": 1,
+                "items": {"$ref": "#/$defs/X"},
+            },
+            "codigo": {"type": "string", "maxLength": 5, "description": "El código."},
+        },
+        "required": ["maximum", "texto", "lista", "codigo"],
+        "additionalProperties": False,
+        # R4: una definición que se llama como un tope es un nombre, no un tope
+        "$defs": {
+            "X": {"type": "string", "format": "date-time", "enum": ["a", "b"]},
+            "pattern": {"type": "string", "maxLength": 3},
+        },
+    }
+    original = json.loads(json.dumps(esquema))
+    herramienta = EsquemaHerramienta("leer_cotizacion", "Lee.", esquema)
+    peticion = peticion_gemini("s", (Mensaje("usuario", "t"),), (herramienta,))
+    generacion = peticion["cuerpo"]["generationConfig"]  # type: ignore[index]
+    assert generacion["responseFormat"]["text"]["schema"] == {
+        "type": "object",
+        "properties": {
+            "maximum": {
+                "type": "integer",
+                "description": "Debe cumplir: valor mínimo 1; valor máximo 365.",
+            },
+            "texto": {
+                "anyOf": [
+                    {
+                        "type": "string",
+                        "description": (
+                            "Debe cumplir: largo mínimo 1; largo máximo 30; "
+                            "la expresión regular ^a$."
+                        ),
+                    },
+                    {"type": "null"},
+                ],
+                "title": "Texto",
+            },
+            "lista": {
+                "type": "array",
+                "items": {"$ref": "#/$defs/X"},
+                "description": "Debe cumplir: cantidad mínima 1; cantidad máxima 60.",
+            },
+            "codigo": {"type": "string", "description": "El código. Debe cumplir: largo máximo 5."},
+        },
+        "required": ["maximum", "texto", "lista", "codigo"],
+        "additionalProperties": False,
+        "$defs": {
+            "X": {
+                "type": "string",
+                "enum": ["a", "b"],
+                "description": "Debe cumplir: el formato date-time.",
+            },
+            "pattern": {"type": "string", "description": "Debe cumplir: largo máximo 3."},
+        },
+    }
+    assert esquema == original, "el esquema de la herramienta no se toca"
+
+
+def test_la_fecha_de_la_lectura_llega_a_gemini_con_su_forma_escrita():
+    """La única pista del formato de la fecha era su `pattern` (las instrucciones no lo dicen)."""
+    peticion = peticion_gemini("s", (Mensaje("usuario", "t"),), (HERRAMIENTA_DE_LECTURA,))
+    generacion = peticion["cuerpo"]["generationConfig"]  # type: ignore[index]
+    linea = generacion["responseFormat"]["text"]["schema"]["$defs"]["LineaDeCotizacion"]
+    texto, nulo = linea["properties"]["fecha"]["anyOf"]
+    assert texto == {
+        "type": "string",
+        "description": "Debe cumplir: la expresión regular ^[0-9]{4}-[0-9]{2}-[0-9]{2}$.",
+    }
+    assert nulo == {"type": "null"}
+
+
+def test_el_esquema_de_la_lectura_sale_sin_topes_y_el_de_silice_los_conserva():
+    peticion = peticion_gemini("s", (Mensaje("usuario", "t"),), (HERRAMIENTA_DE_LECTURA,))
+    generacion = peticion["cuerpo"]["generationConfig"]  # type: ignore[index]
+    assert _palabras(generacion["responseFormat"]["text"]["schema"]) & _TOPES == set()
+    propio = _palabras(dict(HERRAMIENTA_DE_LECTURA.esquema))
+    assert {"maxLength", "maxItems", "minimum", "maximum", "pattern"} <= propio
+
+
+def test_las_funciones_de_b_tambien_salen_sin_topes():
+    from asistente.sentido.revisor import HERRAMIENTAS
+
+    peticion = peticion_gemini("s", (Mensaje("usuario", "t"),), HERRAMIENTAS)
+    funciones = peticion["cuerpo"]["tools"][0]["functionDeclarations"]  # type: ignore[index]
+    assert [f["name"] for f in funciones] == ["avisar_sentido", "terminar_revision"]
+    for funcion in funciones:
+        assert _palabras(funcion["parametersJsonSchema"]) & _TOPES == set()
+    assert {"maxLength", "maxItems", "minItems"} <= _palabras(dict(HERRAMIENTAS[0].esquema))
 
 
 # --- turno_de_respuesta: el contrato sobre las respuestas -----------------------------------------
@@ -330,11 +485,11 @@ class _Abrir:
 
 def test_el_transporte_envia_la_clave_en_la_cabecera_y_no_en_el_url():
     abrir = _Abrir(b'{"candidates": []}')
-    respuesta = TransporteHTTP(CLAVE, abrir=abrir)("gemini-4-hydrogen", {"contents": []})
+    respuesta = TransporteHTTP(CLAVE, abrir=abrir)("gemini-helium", {"contents": []})
     assert respuesta == {"candidates": []}
     ((pedido, timeout),) = abrir.pedidos
     assert pedido.full_url == (
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent"
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent"
     )
     assert CLAVE not in pedido.full_url
     assert pedido.get_method() == "POST"
@@ -531,3 +686,24 @@ def test_h4_el_cuerpo_de_un_error_se_lee_con_tope():
     error_http = urllib.error.HTTPError("https://x.invalido/", 503, "no", None, cuerpo)  # type: ignore[arg-type]
     with pytest.raises(ErrorDeTransporte, match="UNAVAILABLE"):
         TransporteHTTP(CLAVE, abrir=_Abrir(error_http))("m", {})
+
+
+# --- F9: la cuenta por imagen y por página que cobra Google --------------------------------------
+
+
+def test_gemini_declara_la_cuenta_de_google_por_imagen_y_por_pagina():
+    """aistudio.google.com/docs/media-resolution (consultada el 2026-12-18): en Gemini 3 y 4, 1.120
+    fichas por imagen por omisión y 560 por página de PDF más su texto nativo. La de 2.240
+    (`ultra_high`) se pide por objeto; la petición no pide ninguna resolución (el cuerpo exacto de
+    `test_la_peticion_es_el_cuerpo_de_generate_content_con_el_modelo_aparte`), así que vale la de
+    por omisión. Claude no declara cuenta: no admite adjuntos y conserva la de antes."""
+    from asistente.proveedores.base import FichasPorAdjunto, fichas_por_adjunto
+    from asistente.proveedores.claude import ProveedorClaude
+
+    google = FichasPorAdjunto(imagen=1_120, pagina_pdf=560)
+    assert ProveedorGemini.fichas_por_adjunto == google
+    assert fichas_por_adjunto(ProveedorGemini(None)) == google
+    assert fichas_por_adjunto(ProveedorClaude("clave-de-prueba")) is None
+    pdf = Adjunto("application/pdf", b"%PDF-1.7")
+    cuerpo = peticion_gemini("s", (Mensaje("usuario", "t", adjuntos=(pdf,)),), (HERRAMIENTA,))
+    assert "esolution" not in json.dumps(cuerpo)

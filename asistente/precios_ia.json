@@ -10,9 +10,9 @@
         "cache_escritura": "5.00"
       }
     },
-    "gemini-4-hydrogen": {
-      "fecha_verificacion": "2026-12-14",
-      "fuente": "https://aistudio.google.com/docs/pricing (Gemini 4 Hydrogen, nivel de pago Standard: entrada 1,50; salida, con el razonamiento, 7,50; cache 0,075 USD por MTok; solo cache implicita, sin escritura ni almacenamiento). La capa gratuita no cobra: lo gastado no la suma y el informe la muestra con esta tarifa como referencia",
+    "gemini-helium": {
+      "fecha_verificacion": "2026-12-21",
+      "fuente": "https://aistudio.google.com/docs/pricing y https://aistudio.google.com/docs/models/gemini-helium (Gemini Helium, nivel de pago Standard: entrada 1,50; salida, con el razonamiento, 7,50; cache 0,075 USD por MTok; solo cache implicita, sin escritura ni almacenamiento; las mismas de Gemini 4 Hydrogen, al que sucede). La capa gratuita no cobra: lo gastado no la suma y el informe la muestra con esta tarifa como referencia",
       "usd_por_millon_de_fichas": {
         "entrada": "1.50",
         "salida": "7.50",

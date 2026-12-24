@@ -63,17 +63,18 @@ def test_armar_sigue_cargando_sus_tarifas_igual():
     assert tarifa_de("cualquiera", local=True) == Tarifa(
         Decimal(0), Decimal(0), Decimal(0), Decimal(0)
     )
-    assert set(cargar_tarifas()) == {"claude-opus-5-5", "gemini-4-hydrogen", "local"}
+    assert set(cargar_tarifas()) == {"claude-opus-5-5", "gemini-helium", "local"}
 
 
 def test_la_tarifa_de_gemini_es_la_verificada_en_la_pagina_oficial():
-    """Verificada el 2026-12-14 en https://aistudio.google.com/docs/pricing (T12): entrada 1,50,
-    salida 7,50 (con el razonamiento) y caché 0,075 USD por millón; Gemini 4 Hydrogen solo tiene
+    """Verificada el 2026-12-21 en https://aistudio.google.com/docs/pricing y en la ficha de
+    https://aistudio.google.com/docs/models/gemini-helium: entrada 1,50, salida 7,50 (con el
+    razonamiento) y caché 0,075 USD por millón, las mismas de Hydrogen; Gemini Helium solo tiene
     caché implícita, que no cobra escritura. La capa gratuita no cobra: lo gastado no la cuenta
     (diseño de la corrida, §7), pero el informe la muestra con esta tarifa como referencia."""
-    precio = cargar_precios()["gemini-4-hydrogen"]
+    precio = cargar_precios()["gemini-helium"]
     assert precio.tarifa == Tarifa(Decimal("1.50"), Decimal("7.50"), Decimal("0.075"), Decimal(0))
-    assert precio.fecha.isoformat() == "2026-12-14"
+    assert precio.fecha.isoformat() == "2026-12-21"
     assert "https://aistudio.google.com/docs/pricing" in precio.fuente
 
 

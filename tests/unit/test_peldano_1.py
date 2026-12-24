@@ -96,7 +96,7 @@ def _respuesta(argumentos: Mapping[str, Any] = LECTURA, fin: str = "STOP") -> di
             "thoughtsTokenCount": 64,
             "totalTokenCount": 1684,
         },
-        "modelVersion": "gemini-4-hydrogen",
+        "modelVersion": "gemini-helium",
         "responseId": "respuesta-de-prueba",
     }
 
@@ -180,12 +180,14 @@ def _con_clave() -> Almacen:
 
 
 def _correr(carpeta: Path, abrir: Abrir, reloj: Reloj, almacen: Almacen | None = None) -> int:
+    """Solo A: este `Abrir` contesta lecturas. B en el peldaño 1 está en `test_peldano_1_b.py`."""
     return main(
         ["correr", "--carpeta", str(carpeta)],
         almacen=almacen or _con_clave(),
         abrir=abrir,
         reloj=reloj,
         esperar=reloj.esperar,
+        con_b=False,
     )
 
 
@@ -331,7 +333,7 @@ def test_las_peticiones_son_de_casos_construidos_con_el_cuerpo_de_gemini():
     assert len(lote.peticiones) == len(RUTAS)
     assert lote.negadas == ()
     assert all(type(p).__name__ == "PeticionDeCaso" for p in lote.peticiones)
-    assert {p.cuerpo["modelo"] for p in lote.peticiones} == {"gemini-4-hydrogen"}
+    assert {p.cuerpo["modelo"] for p in lote.peticiones} == {"gemini-helium"}
 
 
 # --- el ritmo y el máximo -------------------------------------------------------------------------
@@ -354,6 +356,23 @@ def test_entre_un_envio_y_otro_pasan_13_segundos_o_mas(tmp_path: Path):
     pausas = [b - a for a, b in zip(abrir.instantes, abrir.instantes[1:], strict=False)]
     assert len(pausas) == len(RUTAS) - 1
     assert all(p >= SEGUNDOS_ENTRE_ENVIOS for p in pausas)
+
+
+def test_el_contrato_espera_hasta_300_segundos_cada_respuesta(tmp_path: Path):
+    """Peldaño 1c (2026-12-23): Helium tardó 60 s en una lectura y más de 90 en otras dos, que el
+    transporte cortó a los 90 s del tope de RNF-32 (y Google las cuenta igual en el cupo del día).
+    El peldaño 1 prueba el contrato, no ese tope: espera hasta 300 s para que la respuesta llegue
+    y B pueda salir. El plazo de la corrida oficial no cambia aquí."""
+    reloj = Reloj()
+    abrir = Abrir(reloj)
+    plazos: list[float] = []
+
+    def con_plazo(pedido: Any, *, timeout: float) -> io.BytesIO:
+        plazos.append(timeout)
+        return abrir(pedido, timeout=timeout)
+
+    assert _correr(tmp_path / "corrida", con_plazo, reloj) == 0
+    assert plazos == [300] * len(RUTAS)
 
 
 # --- el 429 y la reanudación ----------------------------------------------------------------------

@@ -46,7 +46,9 @@ RAIZ = Path(__file__).resolve().parents[1]
 if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
+from asistente.cotizaciones.casos_construidos import MARCA_DE_EVALUACION  # noqa: E402
 from asistente.experimento.metricas import wilson  # noqa: E402
+from asistente.sentido.revisor import TopesDeRevision  # noqa: E402
 from asistente.sentido.servicio import CostoDelLibro  # noqa: E402
 from scripts.medicion_ia import (  # noqa: E402
     TIPOS_SENTIDO,
@@ -64,6 +66,7 @@ from scripts.medicion_ia.banco_sentido import (  # noqa: E402
     BancoInvalido,
     cargar_banco,
 )
+from scripts.medicion_ia.capa_gratuita import CORTE_DEL_PRODUCTO  # noqa: E402
 from scripts.medicion_ia.linea_base_sentido import RevisorPorPalabrasClave  # noqa: E402
 from scripts.medicion_ia.sentido_ia import RondaDeSentido  # noqa: E402
 from scripts.medir_auditoria_libro import (  # noqa: E402
@@ -92,9 +95,10 @@ class MedicionIncompleta(RuntimeError):  # noqa: N818 (nombre de dominio)
 
 def _ia_con_grabaciones() -> Revisor:
     raise RevisorConGrabaciones(
-        "El revisor «ia» se mide con las grabaciones de la corrida: arme la ronda con "
-        "`ronda_de_sentido` (scripts/medicion_ia/sentido_ia.py) y, completa, mídala con "
-        "`ejecutar_ia`. Así no se llama a ninguna IA al medir."
+        "El revisor «ia» se mide con las grabaciones de la corrida oficial: corra «uv run python "
+        "-m scripts.medicion_ia.peldano_3 medir --carpeta <carpeta de la corrida>» (o arme la "
+        "ronda con `ronda_de_sentido`, scripts/medicion_ia/sentido_ia.py, y, completa, mídala "
+        "con `ejecutar_ia`). Así no se llama a ninguna IA al medir."
     )
 
 
@@ -241,6 +245,7 @@ def _proporcion(aciertos: int, total: int) -> dict[str, object]:
 def _manifiesto(cargado: BancoCargado) -> dict[str, object]:
     return {
         "semilla_banco": cargado.semilla,
+        "marca_del_banco": cargado.marca,
         "sha256_indice": huella_lf(cargado.ruta_indice),
         "sha256_clave": huella_lf(cargado.ruta_clave),
         "sha256_linea_base": huella_lf(_LINEA_BASE),
@@ -310,10 +315,22 @@ def _costo(costo: CostoDelLibro) -> dict[str, object]:
     }
 
 
+def _llegaron_al_tope(ronda: RondaDeSentido, r: int) -> int:
+    """Las revisiones de la repetición `r` que pasaron un tope de tiempo del producto, medido con
+    lo que tardó Google (`RondaDeSentido.pasaron_un_tope`; P3 de la revisión de plazo-300 y M1 de
+    la de #261): un turno de `CORTE_DEL_PRODUCTO` s o más, que el producto habría cortado
+    (decisión del orquestador del 2026-12-24; sus avisos no cuentan), o los 120 s por revisión de
+    RNF-34, aunque la revisión termine bien."""
+    return sum(
+        (libro, de_r) in ronda.pasaron_un_tope for libro, de_r in ronda.revisiones if de_r == r
+    )
+
+
 def _carga_ia(cargado: BancoCargado, ronda: RondaDeSentido, manifiesto: Mapping[str, object]):
     repeticiones = sorted({r for _, r in ronda.revisiones})
     por_corrida = [ronda.avisos(r) for r in repeticiones]
     medidas = [medir(cargado.libros, cargado.clave, avisos) for avisos in por_corrida]
+    tope = [_llegaron_al_tope(ronda, r) for r in repeticiones]
     return {
         "revisor": "ia",
         "k": len(repeticiones),
@@ -328,6 +345,12 @@ def _carga_ia(cargado: BancoCargado, ronda: RondaDeSentido, manifiesto: Mapping[
         ),
         "estabilidad_pass_k": _proporcion(*estabilidad(cargado.libros, cargado.clave, por_corrida)),
         "costo_por_libro": {libro: _costo(c) for libro, c in sorted(ronda.costos.items())},
+        "tope_de_tiempo": {
+            "segundos": TopesDeRevision().segundos,
+            "segundos_por_turno": CORTE_DEL_PRODUCTO,
+            "por_corrida": tope,
+            "total": sum(tope),
+        },
     }
 
 
@@ -366,6 +389,10 @@ def resumen_ia(carga: Mapping, *, destino: Path) -> str:
         f"Estabilidad (pass^k): {estable['aciertos']} de {estable['total']} "
         f"({estable['porcentaje']}); Wilson 95 %: "
         f"{intervalo_wilson(estable['aciertos'], estable['total'])}",
+        f"Pasaron un tope del producto (un turno de "
+        f"{carga['tope_de_tiempo']['segundos_por_turno']:g} s o más, o "
+        f"{carga['tope_de_tiempo']['segundos']:g} s por revisión): "
+        f"{carga['tope_de_tiempo']['total']} {carga['tope_de_tiempo']['por_corrida']}",
         f"Costo registrado: {str(costo).replace('.', ',')} USD",
         f"Informe JSON: {destino}",
     ]
@@ -422,11 +449,20 @@ def resumen_pantalla(carga: Mapping, *, destino: Path) -> str:
         f"Avisos fuera de toda partida: {falsos['fuera_de_partida']}",
         f"Kappa por partida contra la clave: {k['kappa'] or 'sin dato'} (prevalencia "
         f"{k['prevalencia']}, acuerdo bruto {k['acuerdo_bruto']})",
-        "Banco de DESARROLLO: su cifra es una COTA OPTIMISTA (el mismo autor escribió la siembra y "
-        "las palabras clave); la cifra de la tesis sale de la siembra a ciegas (protocolo §4.3).",
+        _aviso_del_banco(carga["manifiesto"].get("marca_del_banco")),
         f"Informe JSON: {destino}",
     ]
     return "\n".join(lineas)
+
+
+def _aviso_del_banco(marca: object) -> str:
+    """Lo que vale la cifra según el banco (F6 del peldaño 3)."""
+    if marca == MARCA_DE_EVALUACION:
+        return "Banco de evaluación, sellado antes de la corrida (la siembra a ciegas, §4.3)."
+    return (
+        "Banco de DESARROLLO: su cifra es una COTA OPTIMISTA (el mismo autor escribió la siembra y "
+        "las palabras clave); la cifra de la tesis sale de la siembra a ciegas (protocolo §4.3)."
+    )
 
 
 def ejecutar(

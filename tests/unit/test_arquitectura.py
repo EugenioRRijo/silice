@@ -44,7 +44,11 @@ TERCEROS_POR_ADAPTADOR: dict[str, frozenset[str]] = {
     "espacio": frozenset(
         {"sqlalchemy", "ezdxf", "ifcopenshell", "shapely", "ifctester", "xmlschema"}
     ),
-    "hoja_empresa": frozenset({"openpyxl", "defusedxml", "xlsxwriter", "pdfplumber", "pdfminer"}),
+    # pypdfium2 (dependencia de pdfplumber, extra `pdf`): cuenta las páginas de una cotización
+    # en PDF como un segundo lector (F9, A1 de la revisión de seguridad; `pdf.capa_de_texto`).
+    "hoja_empresa": frozenset(
+        {"openpyxl", "defusedxml", "xlsxwriter", "pdfplumber", "pdfminer", "pypdfium2"}
+    ),
     "industrial": frozenset(),
     "sistemas": frozenset(),
     "telecom": frozenset(),

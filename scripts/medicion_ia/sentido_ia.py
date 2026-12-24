@@ -26,7 +26,7 @@ reanudación y lo gastado); aquí solo está lo propio de B.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
@@ -150,13 +150,18 @@ class RondaDeSentido:
       posible de cada turno 1 por enviar).
     - `de_quien`: cada clave pedida, con su libro, su repetición r y su turno.
     - `revisiones`: el resultado de cada (libro, r), o por qué no se revisó.
-    - `costos`: el informe de costo por libro (RF-242) de lo ya grabado."""
+    - `costos`: el informe de costo por libro (RF-242) de lo ya grabado.
+    - `pasaron_un_tope`: las revisiones (libro, r) que pasaron un tope de tiempo del producto,
+      medido con lo que tardó Google: un turno que el producto habría cortado (P1 y P3 de la
+      revisión de plazo-300) o los `topes.segundos` por revisión de RNF-34, aunque la revisión
+      termine bien (M1 de la revisión de #261)."""
 
     peticiones: tuple[PeticionDeSentido, ...]
     por_venir: tuple[PorVenir, ...]
     de_quien: Mapping[str, tuple[str, int, int]]
     revisiones: Mapping[tuple[str, int], ResultadoRevision | RevisionNegada]
     costos: Mapping[str, CostoDelLibro]
+    pasaron_un_tope: frozenset[tuple[str, int]] = frozenset()
 
     @property
     def completa(self) -> bool:
@@ -194,37 +199,54 @@ def ronda_de_sentido(  # noqa: PLR0913 (lo que inyecta la corrida)
     k: int,
     nombres: NombresConocidos | None = None,
     topes: TopesDeRevision = TopesDeRevision(),  # noqa: B008 (inmutable)
+    latencias: Mapping[str, float] | None = None,
+    cortadas: Collection[str] = (),
 ) -> RondaDeSentido:
     """Reproduce las `k` revisiones de cada libro con las `respuestas` grabadas (por clave) y dice
-    qué falta. Sin red: es el ensayo en seco de la ronda y, completa, la medición."""
+    qué falta. Sin red: es el ensayo en seco de la ronda y, completa, la medición.
+
+    `latencias` es lo que tardó Google en cada respuesta (por clave): el revisor mide su tope de
+    tiempo (`topes.segundos`, RNF-34) con ellas, así que un turno 1 con rechazos que llegó al tope
+    no pide el turno de corrección, como en el producto (decisión del 2026-12-23). `cortadas` son
+    los turnos que el producto habría cortado a los 90 s (decisión del orquestador del 2026-12-24):
+    terminan la revisión como el corte del transporte, sin sus avisos y sin turno de corrección."""
     sentidos = _sentidos(libros, topes, nombres or NombresConocidos())
     de_libro = {proyecto_del_libro(caso.datos): libro for libro, caso in libros.items()}
     faltan: list[PeticionDeSentido] = []
     por_venir: list[PorVenir] = []
     de_quien: dict[str, tuple[str, int, int]] = {}
     revisiones: dict[tuple[str, int], ResultadoRevision | RevisionNegada] = {}
+    pasaron_un_tope: set[tuple[str, int]] = set()
     motor = create_engine("sqlite://")
     crear_esquema_ia(motor)
     try:
         with motor.connect() as conexion:
             registro = RegistroIA(conexion, confirmar=True)
             for r in range(1, k + 1):
-                grabado = ProveedorGrabado(respuestas, constructor=constructor, lector=lector, r=r)
+                grabado = ProveedorGrabado(
+                    respuestas, constructor=constructor, lector=lector, r=r, latencias=latencias,
+                    cortadas=cortadas,
+                )  # fmt: skip
                 proveedor = _ProveedorDeLaRonda(grabado, constructor, r=r, tope_salida=topes.salida)
                 for libro, sentido in sentidos.items():
                     if isinstance(sentido, RevisionNegada):
                         revisiones[(libro, r)] = sentido
                         continue
                     proveedor.sentido = sentido
-                    antes = len(proveedor.pedidas)
+                    antes, cortes = len(proveedor.pedidas), len(grabado.vistas_cortadas)
+                    inicio = grabado.reloj()
                     revisor = RevisorIA(
                         proveedor,
                         tarifa,
                         registro=registro,
                         proyecto=proyecto_del_libro(libros[libro].datos),
                         topes=topes,
+                        reloj=grabado.reloj,
                     )
                     revisiones[(libro, r)] = revisor.revisar_con_detalle(sentido.vista)
+                    cortada = len(grabado.vistas_cortadas) > cortes
+                    if cortada or grabado.reloj() - inicio >= topes.segundos:
+                        pasaron_un_tope.add((libro, r))
                     for peticion, turno in proveedor.pedidas[antes:]:
                         de_quien[peticion.clave] = (libro, r, turno)
                 for peticion in proveedor.faltan:
@@ -234,7 +256,9 @@ def ronda_de_sentido(  # noqa: PLR0913 (lo que inyecta la corrida)
             costos = {de_libro[p]: c for p, c in costo_por_libro(conexion).items()}
     finally:
         motor.dispose()
-    return RondaDeSentido(tuple(faltan), tuple(por_venir), de_quien, revisiones, costos)
+    return RondaDeSentido(
+        tuple(faltan), tuple(por_venir), de_quien, revisiones, costos, frozenset(pasaron_un_tope)
+    )
 
 
 def _turnos_por_venir(turno_1: PeticionDeSentido, topes: TopesDeRevision) -> list[PorVenir]:

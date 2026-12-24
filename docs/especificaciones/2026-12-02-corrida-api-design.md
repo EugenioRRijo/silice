@@ -33,6 +33,15 @@ no los fija; los cita solo para calcular (§8) o para registrar decisiones de Eu
 
 ## 2. El modelo
 
+> **Enmienda del 2026-12-21 (Eugenio: «haz el cambio si»):** el modelo pasa a ser **Gemini Helium (`gemini-helium`)**,
+> con el mismo razonamiento `low`. Google lo publicó el 2026-12-18 como sucesor de Hydrogen, con capa gratuita, los
+> mismos precios y los mismos límites (5 por minuto, 250.000 fichas por minuto y 20 por día, con cupo propio). El
+> 2026-12-21, Hydrogen respondió 503 a las 6 peticiones del peldaño 1, que no recibió ninguna respuesta: no se pierde
+> nada, porque las instrucciones aún no están congeladas. Cambiar ahora evita que Google redirija Hydrogen a mitad de la
+> corrida oficial, como hizo con Argon el 2026-12-15. La tarifa nueva toca `asistente/precios_ia.json`, que está
+> congelado: entra en el acta del séptimo re-congelado, junto con F9, antes del peldaño 3. Fuentes y datos:
+> [bitácora del 2026-12-21](../bitacora/2026-12-21-modelo-helium.md). El texto de abajo queda como estaba el 2026-12-02.
+
 - **Gemini 4 Hydrogen, con el razonamiento en `low`**, decidido por Eugenio el 2026-12-02, el mismo para A y B.
   - En el producto se usa en modo normal; en la medición, por el camino de la §3.
   - El identificador (`gemini-4-hydrogen`) y la tarifa se verifican en la documentación oficial el día del peldaño 1
@@ -182,7 +191,8 @@ en el proyecto con facturación, con el tope de la corrida de RNF-32.
 - **Una falla del modelo es un resultado.** Un rechazo, una respuesta fuera del esquema o `FinTurno.LIMITE` se graban
   y se miden como `fallida` o `incompleta` (RF-226; A §3.3). No se vuelven a pedir ni detienen la corrida. Por
   inferencia del protocolo: cuenta como omitida la propuesta rechazada (§3.5) y solo se repite ante una falla técnica
-  (§3.6).
+  (§3.6). Desde la enmienda del 2026-12-24 a la §3.6 del protocolo (pendiente de ratificación de Eugenio), solo se
+  repite la falla técnica que llega antes de los 90 s; la que llega con 90 s o más es `fallida` por `tope_de_tiempo`.
 - **El turno 2 de B no es un reintento**, es comportamiento del producto (RF-237: «un rechazo vuelve al modelo con su
   motivo»). La medición de B lo envía en una segunda ronda (§6).
 
@@ -294,6 +304,25 @@ cliente real vive ahí, la guardia de terceros lo controla; `scripts/` lo usa po
 **Los topes son los del ERS:**
 - por lectura de A, por mes en el producto y el de la corrida: RNF-32;
 - por revisión y por turno de B: RNF-34 (el de costo es por revisión, no por petición).
+
+> **Enmienda del 2026-12-23 (Eugenio: «espere 300 segundos»):** en la corrida oficial (peldaño 3) el transporte espera
+> hasta **300 s** cada respuesta (`PLAZO_DE_ESPERA`, `scripts/medicion_ia/peldano_3.py`). Google cuenta en el cupo del
+> día también la petición que el cliente corta, y en el peldaño 1c el transporte cortó a los 90 s dos de tres lecturas
+> ([bitácora del 2026-12-23](../bitacora/2026-12-23-peldano-1c.md)). Los topes de tiempo se aplican después, con lo
+> que tardó Google, que el archivo de envíos guarda por clave (`recibida - enviada`, `latencias_de_google`): el
+> `ProveedorGrabado` adelanta su reloj esa latencia en cada respuesta y se lo da al servicio de lectura y al revisor del
+> producto, que deciden como siempre. En A, una lectura de 90 s o más cuenta como `fallida` (`tope_de_tiempo`, RNF-32);
+> su respuesta queda grabada para un análisis secundario y no suma como correcta, y la medición dice cuántas pasaron el
+> tope (`tope_de_tiempo` en `medicion_cotizaciones_ia.json`). En B, una revisión que llegó a los 120 s de RNF-34 no
+> pide el turno de corrección, y `medicion_sentido_ia.json` dice cuántas revisiones pasaron un tope del producto: un
+> turno de 90 s o más (que el producto habría cortado; precisión del 2026-12-24) o 120 s o más de revisión, medidos
+> con lo que tardó Google, aunque la revisión termine bien (por ejemplo, dos turnos de 89,75 s). Desde la
+> misma precisión, también cuenta como `fallida` por `tope_de_tiempo`, sin repetirse a las 24 h, la falla que llega con
+> 90 s o más (el corte del transporte a los 300 s o un error de Google), y en B el turno de 90 s o más termina la
+> revisión como lo haría el corte del producto ([bitácora del 2026-12-24](../bitacora/2026-12-24-revisiones-cadena.md)).
+> Es la práctica de los arneses de evaluación:
+> medir la distribución completa y aplicar el umbral después. El producto no cambia: sigue cortando a los 90 s
+> ([bitácora del 2026-12-23](../bitacora/2026-12-23-plazo-300.md)).
 - **El tope de la corrida de RNF-32 cubre todo lo que la medición paga:** el peldaño 1 si se paga (plan B), el piloto
   y la corrida oficial.
 - **El gasto de la corrida no cuenta para el tope mensual.** La medición no corre dentro de una instalación de la

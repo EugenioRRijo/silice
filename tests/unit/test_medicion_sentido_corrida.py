@@ -31,6 +31,7 @@ import pytest
 from adapters.hoja_empresa.lector import leer_libro
 from asistente.cotizaciones.casos_construidos import CasoConstruido
 from asistente.cotizaciones.envio import NombresConocidos
+from asistente.orquestador import MotivoFin
 from asistente.proveedores.base import Mensaje, Tarifa, fichas_de_entrada_cota
 from asistente.sentido.revisor import HERRAMIENTAS, INSTRUCCIONES, mensaje_de_la_vista
 from asistente.sentido.servicio import CostoDelLibro
@@ -49,7 +50,7 @@ from tests.fixtures.medicion_ia.bancos import sellado
 from tests.fixtures.medicion_ia.clientes import ClienteDeLotesDeMentira
 from tests.fixtures.medicion_ia.peticiones import cuerpo_de_mentira, lector_de_mentira
 
-LOTES = "gemini-4-hydrogen:lotes"
+LOTES = "gemini-helium:lotes"
 TARIFA = Tarifa(entrada=Decimal(2), salida=Decimal(10))
 TARIFAS = {LOTES: TARIFA}
 SALIDA = 16_384
@@ -321,3 +322,38 @@ def test_la_ronda_final_se_mide_con_la_clave(corrida_completa, banco):
         medicion = medir(vistas, construido.clave, rondas[2].avisos(r))
         assert medicion.total == (len(construido.clave), len(construido.clave))
         assert medicion.falsos == 0
+
+
+# --- el tope de 120 s de B (RNF-34), medido con lo que tardó Google (decisión del 2026-12-23) ----
+# B tiene su propio tope de tiempo: `TopesDeRevision.segundos` = 120 por revisión, que el
+# `RevisorIA` mira entre turnos (`>=`). La ronda le da el reloj del `ProveedorGrabado`, que avanza
+# lo que tardó cada respuesta grabada: un turno 1 con rechazos que tardó 120 s ya no pide el turno
+# de corrección, como en el producto.
+
+
+@pytest.mark.parametrize(
+    ("segundos", "turnos_2", "motivo"),
+    [(120.0, 0, MotivoFin.TOPE_DE_TIEMPO), (119.75, 2, MotivoFin.ERROR_DE_PROVEEDOR)],
+)
+def test_un_turno_1_que_tardo_120_segundos_no_pide_el_turno_2(
+    banco, tmp_path, segundos, turnos_2, motivo
+):
+    construido, libros = banco
+    carpeta = tmp_path / "corrida"
+    guion = Guion(construido)
+    with _corrida(carpeta, ClienteDeLotesDeMentira(guion)) as corrida:
+        primera = _ronda(libros, carpeta, guion)
+        correr_ronda(corrida, primera)
+    latencias = {c: segundos for c, (libro, _, _) in primera.de_quien.items() if libro == "LIB-01"}
+
+    segunda = _ronda(libros, carpeta, guion, latencias=latencias)
+
+    assert (
+        sorted(segunda.de_quien[p.clave] for p in segunda.peticiones)
+        == [("LIB-01", r, 2) for r in range(1, K + 1)][:turnos_2]
+    )
+    # Con 119,75 s el turno 2 se pide y todavía no está grabado: falla del proveedor grabado.
+    assert {segunda.revisiones[("LIB-01", r)].motivo_fin for r in range(1, K + 1)} == {motivo}
+    assert {segunda.revisiones[("LIB-02", r)].motivo_fin for r in range(1, K + 1)} == {
+        MotivoFin.TERMINAR
+    }

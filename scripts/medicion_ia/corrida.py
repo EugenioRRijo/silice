@@ -20,6 +20,14 @@ red, con un cliente inyectado (`ClienteDeLotes`, y uno de mentira en las pruebas
   por `display_name` antes de decidir. Un 400, 401 o 403 detiene la corrida de una vez.
 - **Una falla del modelo es un resultado**; una falla técnica de una línea deja su clave pendiente
   y vuelve en la ronda siguiente, con un tope de 2 rondas por clave.
+- **Con `una_falla_por_dia`** (la corrida oficial en la capa gratuita, F7 del peldaño 3, decisión
+  (b) del 2026-12-18), cada `recogido` anota su hora y las claves que fallaron: la clave que
+  falló no se repite hasta 24 horas después (la corrida queda `EN_PAUSA`) y dos fallas a menos de
+  24 horas cuentan como una ronda. El tope sigue en 2 rondas, en días distintos.
+- **`cerradas`** (P1 de la revisión de plazo-300, decisión del orquestador del 2026-12-24) dice
+  qué claves no se repiten aunque su grabación sea una falla: las que el producto habría cortado
+  por tiempo, que cuentan como `fallida` por `tope_de_tiempo`. No quedan pendientes ni cuentan
+  como falla del día.
 """
 
 from __future__ import annotations
@@ -27,7 +35,7 @@ from __future__ import annotations
 import json
 import os
 import time
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
@@ -43,6 +51,7 @@ from asistente.proveedores.base import (
     Tarifa,
     Turno,
 )
+from asistente.proveedores.gemini import ProveedorGemini
 from asistente.proveedores.trabajos import (
     ErrorDeTransporte,
     EstadoDeTrabajo,
@@ -74,6 +83,7 @@ __all__ = [
     "EstadoDeTrabajo",
     "LectorDeRespuesta",
     "LotePreparado",
+    "PeticionCortada",
     "PorVenir",
     "ProveedorGrabado",
     "ResultadoDeCorrida",
@@ -81,6 +91,7 @@ __all__ = [
     "SinGrabacion",
     "TopeExcedido",
     "TrabajoListado",
+    "fallas_con_hora",
     "gastado_en",
 ]
 
@@ -96,6 +107,8 @@ CONSULTAS: Final = 360
 REINTENTOS: Final = 2
 RONDAS_POR_CLAVE: Final = 2
 CERROJO: Final = "corrida.lock"
+#: El día de 24 horas de `una_falla_por_dia` (F7 b del peldaño 3).
+DIA: Final = 24 * 60 * 60.0
 _FALLA_MAXIMA: Final = 200
 
 T = TypeVar("T")
@@ -119,6 +132,15 @@ class SinGrabacion(ErrorDeProveedor):
         self.clave = clave
 
 
+class PeticionCortada(ErrorDeProveedor):
+    """La petición que el producto habría cortado por tiempo (`cortadas` de `ProveedorGrabado`):
+    se reproduce como el corte del transporte, después de lo que tardó Google."""
+
+    def __init__(self, clave: str) -> None:
+        super().__init__("otro", f"la petición {clave[:12]}… pasó del plazo del producto")
+        self.clave = clave
+
+
 class ProveedorGrabado:
     """Reproduce las respuestas de la corrida: cumple `ProveedorIA` como el guionado, pero busca por
     la CLAVE de la petición y no por el orden (`ProveedorGuionado` reproduce en orden y no mira la
@@ -128,11 +150,22 @@ class ProveedorGrabado:
     Si la clave no está (o solo tiene una falla técnica), se anota en `pendientes`, que es la
     entrada de la ronda siguiente, y se lanza `SinGrabacion`, un `ErrorDeProveedor`: el servicio de
     lectura la cierra como falla del proveedor y la medición la cuenta como no leída.
+
+    `reloj` es el reloj de la reproducción: en cada respuesta grabada avanza lo que tardó Google en
+    darla (`latencias`, por clave; sin latencia, nada). Dado como `reloj` al servicio de lectura o
+    al revisor, sus topes de tiempo se miden con lo que tardó Google y no con lo que tarda la
+    reproducción (decisión de Eugenio del 2026-12-23: en la corrida oficial el transporte espera
+    hasta 300 s, y la medición aplica los 90 s de RNF-32 y los 120 s de RNF-34).
+
+    `cortadas` son las claves que el producto habría cortado (P1 de la revisión de plazo-300): su
+    turno avanza el reloj lo que tardó Google y termina en `PeticionCortada`, sin quedar pendiente,
+    tenga o no respuesta grabada. Cada una se anota en `vistas_cortadas`.
     """
 
     nombre = "grabado"
     envia_fuera_del_equipo = True  # reproduce a Gemini: pasa por la misma tabla de D2 que él
     admite_adjuntos = True
+    fichas_por_adjunto: Final = ProveedorGemini.fichas_por_adjunto  # y su cota cuenta igual (F9)
 
     def __init__(
         self,
@@ -142,13 +175,23 @@ class ProveedorGrabado:
         lector: LectorDeRespuesta,
         r: int,
         modelo: str = "grabado",
+        latencias: Mapping[str, float] | None = None,
+        cortadas: Collection[str] = (),
     ) -> None:
         self.modelo = modelo
         self.pendientes: list[str] = []
+        self.vistas_cortadas: list[str] = []
+        self._cortadas = frozenset(cortadas)
         self._respuestas = respuestas
         self._constructor = constructor
         self._lector = lector
         self._r = r
+        self._latencias: Mapping[str, float] = latencias or {}
+        self._ahora = 0.0
+
+    def reloj(self) -> float:
+        """Los segundos que tardó Google en todo lo reproducido hasta ahora."""
+        return self._ahora
 
     def disponible(self) -> Disponibilidad:
         return Disponibilidad(True)
@@ -160,11 +203,16 @@ class ProveedorGrabado:
         herramientas: Sequence[EsquemaHerramienta],
     ) -> Turno:
         clave = clave_de_peticion(self._constructor(sistema, mensajes, herramientas), self._r)
+        if clave in self._cortadas:
+            self._ahora += self._latencias.get(clave, 0.0)
+            self.vistas_cortadas.append(clave)
+            raise PeticionCortada(clave)
         grabada = self._respuestas.get(clave)
         if grabada is None or grabada.respuesta_cruda is None:
             if clave not in self.pendientes:
                 self.pendientes.append(clave)
             raise SinGrabacion(clave)
+        self._ahora += self._latencias.get(clave, 0.0)
         return self._lector(grabada.respuesta_cruda)
 
 
@@ -312,6 +360,9 @@ class Corrida:
         tope: Decimal = TOPE_DE_LA_CORRIDA,
         peldano_1_del_plan_b: bool = False,
         esperar: Callable[[float], None] = time.sleep,
+        reloj: Callable[[], float] = time.time,
+        una_falla_por_dia: bool = False,
+        cerradas: Callable[[], Collection[str]] = frozenset,
     ) -> None:
         _combinacion_permitida(cliente, clave_de_google, peldano_1_del_plan_b)
         self.carpeta = carpeta
@@ -321,6 +372,9 @@ class Corrida:
         self.tope = tope
         self.peldano_1 = peldano_1_del_plan_b
         self._esperar = esperar
+        self._reloj = reloj
+        self.una_falla_por_dia = una_falla_por_dia
+        self._cerradas = cerradas
         self.diario = Diario(carpeta / "diario.jsonl")
         self._grabaciones = carpeta / "grabaciones.jsonl"
         self._cerrojo = False
@@ -403,12 +457,13 @@ class Corrida:
         except ErrorDeTransporte as error:
             if not error.pasajera:
                 raise _detener("crear el trabajo", error) from error
-            nombre = self._buscar(display)
-            if nombre is None:
+            encontrado = self._buscar(display)
+            if encontrado is None:
                 raise CorridaDetenida(
                     f"No se pudo crear el trabajo {display[:12]}…: {error}. "
                     "Reanudar lo vuelve a buscar por su nombre antes de crear otro."
                 ) from error
+            nombre = encontrado
         self.diario.anotar("creado", display_name=display, nombre=nombre)
 
     def _buscar(self, display: str) -> str | None:
@@ -456,8 +511,23 @@ class Corrida:
         )
         if self.cliente.uno_por_uno and len(resultados) < len(trabajo.claves):
             self._se_detuvo_el_limite = True
-        self.diario.anotar("recogido", display_name=trabajo.display_name, lineas=len(resultados))
+        self.diario.anotar(
+            "recogido",
+            display_name=trabajo.display_name,
+            lineas=len(resultados),
+            **self._hora_y_fallas(resultados),
+        )
         return nuevas
+
+    def _hora_y_fallas(self, resultados: Sequence[ResultadoDeLinea]) -> dict[str, object]:
+        """Con `una_falla_por_dia`, cuándo se recogió y qué claves fallaron (F7 b)."""
+        if not self.una_falla_por_dia:
+            return {}
+        cerradas = self._cerradas()
+        fallas = [
+            r.clave for r in resultados if r.falla_tecnica is not None and r.clave not in cerradas
+        ]
+        return {"cuando": self._reloj(), "fallas": fallas}
 
     def _grabar(
         self, resultado: ResultadoDeLinea, peticion: Peticion, *, omitir_repetida: bool
@@ -477,7 +547,11 @@ class Corrida:
     # --- reanudar ---
 
     def correr(
-        self, peticiones: Iterable[Peticion], *, consultas: int = CONSULTAS
+        self,
+        peticiones: Iterable[Peticion],
+        *,
+        consultas: int = CONSULTAS,
+        conocidas: Iterable[Peticion] = (),
     ) -> ResultadoDeCorrida:
         """Lleva `peticiones` hasta tener respuesta de cada una, sin pagar dos veces.
 
@@ -486,16 +560,21 @@ class Corrida:
         `COMPLETA`; `EN_ESPERA` si un trabajo sigue vivo tras `consultas` consultas; `EN_PAUSA` si
         una ronda no trajo nada (el límite diario de la capa gratuita). Se detiene con
         `CorridaDetenida` ante un error de clave o si una clave falla 2 rondas. Toma el cerrojo al
-        entrar, antes de leer el diario o de consultar a Google."""
+        entrar, antes de leer el diario o de consultar a Google.
+
+        `conocidas` son peticiones de otro plan que comparte la carpeta (las de B mientras corre
+        A, S3 del peldaño 3): solo sirven para reconciliar un trabajo suyo que un corte dejó vivo;
+        no se envían ni cuentan para el resultado."""
         self._tomar_cerrojo()
         plan = {p.clave: p for p in _sin_repetir(peticiones)}
+        reconocibles = {**{p.clave: p for p in conocidas}, **plan}
         creados = 0
         restantes = consultas
         lineas_antes_de_enviar: int | None = None
         self._se_detuvo_el_limite = False
         while True:
             while True:
-                self._reconciliar(plan)
+                self._reconciliar(reconocibles)
                 if not self.diario.vivos():
                     break
                 if restantes == 0:
@@ -506,12 +585,15 @@ class Corrida:
             if not pendientes:
                 return self._resultado(EstadoDeCorrida.COMPLETA, plan, creados)
             self._comprobar_rondas(pendientes)
-            if self._se_detuvo_el_limite or (
-                lineas_antes_de_enviar == len(leer_grabaciones(self._grabaciones))
+            listas = self._sin_falla_reciente(pendientes)
+            if (
+                not listas
+                or self._se_detuvo_el_limite
+                or lineas_antes_de_enviar == len(leer_grabaciones(self._grabaciones))
             ):
                 return self._resultado(EstadoDeCorrida.EN_PAUSA, plan, creados)
             lineas_antes_de_enviar = len(leer_grabaciones(self._grabaciones))
-            self.enviar(pendientes)
+            self.enviar(listas)
             creados += 1
 
     def _reconciliar(self, plan: Mapping[str, Peticion]) -> None:
@@ -548,16 +630,34 @@ class Corrida:
         return respuestas_por_clave(leer_grabaciones(self._grabaciones))
 
     def _pendientes(self, plan: Mapping[str, Peticion]) -> list[Peticion]:
-        """Las claves sin respuesta grabada y sin trabajo vivo: lo que enviaría una reanudación."""
-        respondidas = self._respondidas()
+        """Las claves sin respuesta grabada, sin trabajo vivo y sin cerrar (`cerradas`): lo que
+        enviaría una reanudación."""
+        hechas = {*self._respondidas(), *self._cerradas()}
         en_vuelo = {c for t in self.diario.vivos() for c in t.claves}
-        return [p for c, p in plan.items() if c not in respondidas and c not in en_vuelo]
+        return [p for c, p in plan.items() if c not in hechas and c not in en_vuelo]
 
-    def _comprobar_rondas(self, pendientes: Sequence[Peticion]) -> None:
+    def _rondas_fallidas(self) -> dict[str, int]:
+        """Las rondas en que falló cada clave: una por falla grabada o, con `una_falla_por_dia`,
+        una por día de 24 horas con fallas (F7 b)."""
+        if self.una_falla_por_dia:
+            return {c: _dias_con_falla(h) for c, h in fallas_con_hora(self.diario).items()}
         fallas: dict[str, int] = {}
         for g in leer_grabaciones(self._grabaciones):
             if g.falla_tecnica is not None:
                 fallas[g.clave] = fallas.get(g.clave, 0) + 1
+        return fallas
+
+    def _sin_falla_reciente(self, pendientes: Sequence[Peticion]) -> list[Peticion]:
+        """Con `una_falla_por_dia`, las pendientes sin una falla en las últimas 24 horas: la que
+        falló se repite al día siguiente (F7 b). Sin él, todas."""
+        if not self.una_falla_por_dia:
+            return list(pendientes)
+        ahora = self._reloj()
+        horas = fallas_con_hora(self.diario)
+        return [p for p in pendientes if all(ahora - h >= DIA for h in horas.get(p.clave, ()))]
+
+    def _comprobar_rondas(self, pendientes: Sequence[Peticion]) -> None:
+        fallas = self._rondas_fallidas()
         for p in pendientes:
             if fallas.get(p.clave, 0) >= RONDAS_POR_CLAVE:
                 raise CorridaDetenida(
@@ -634,6 +734,28 @@ def _detener(que: str, error: ErrorDeTransporte) -> CorridaDetenida:
         f"Error {error.codigo} al {que}: {error}. No se arregla esperando; corrija la causa "
         "(la clave o la petición) y reanude."
     )
+
+
+def fallas_con_hora(diario: Diario) -> dict[str, list[float]]:
+    """Las horas en que se recogió una falla técnica de cada clave (los `recogido` que las anotan,
+    con `una_falla_por_dia`)."""
+    horas: dict[str, list[float]] = {}
+    for evento in diario.eventos():
+        cuando, fallas = evento.get("cuando"), evento.get("fallas")
+        if evento["evento"] != "recogido" or not isinstance(cuando, int | float):
+            continue
+        for clave in fallas if isinstance(fallas, list) else []:
+            horas.setdefault(str(clave), []).append(float(cuando))
+    return horas
+
+
+def _dias_con_falla(horas: Sequence[float]) -> int:
+    """Las fallas que cuentan: como máximo una por día de 24 horas (F7 b)."""
+    contadas, ultima = 0, None
+    for hora in sorted(horas):
+        if ultima is None or hora - ultima >= DIA:
+            contadas, ultima = contadas + 1, hora
+    return contadas
 
 
 def _sin_repetir(peticiones: Iterable[Peticion]) -> list[Peticion]:

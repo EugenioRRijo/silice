@@ -5,8 +5,10 @@ diseño de la corrida, §2 a §7). Solo biblioteca estándar: `urllib`, sin SDK.
 dice cada una están en la bitácora del carril, sección «T12»):
 - `POST https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent`, con la
   clave en la cabecera `x-goog-api-key`. La clave nunca va en el URL, en un error ni en un archivo.
-- La salida estructurada va en `generationConfig.responseFormat.text` (`mimeType` y `schema`, la
-  forma REST de la página de salida estructurada para `gemini-4-hydrogen`); el razonamiento en
+- La salida estructurada va en `generationConfig.responseFormat.text` (`mimeType` y `schema`, con
+  los topes escritos y no exigidos: `asistente/esquema_gemini.py`, peldaño 1, 2026-12-21; la
+  forma REST de la página de salida estructurada; verificada para `gemini-4-hydrogen`, el modelo
+  hasta el 2026-12-21, y que el peldaño 1 confirma para `gemini-helium`); el razonamiento en
   `generationConfig.thinkingConfig.thinkingLevel`.
 - `usageMetadata` trae `promptTokenCount`, `cachedContentTokenCount`, `candidatesTokenCount` y
   `thoughtsTokenCount`; el razonamiento se cobra como salida.
@@ -22,8 +24,9 @@ dice cada una están en la bitácora del carril, sección «T12»):
   (`tools.functionDeclarations`, modo `ANY`) y `turno_de_llamadas` lee cada `functionCall`. El
   turno 2 lleva el turno del modelo tal como llegó (`crudo`, con su `thoughtSignature`) y una
   `functionResponse` por llamada, en su orden: lo que agrega el `RevisorIA`
-  (`historial_de_correccion`). [verificar en el peldaño 1: `parametersJsonSchema` con los `$defs`
-  de Pydantic, `functionCall.id` y que la firma se reenvía en la misma parte.]
+  (`historial_de_correccion`). Verificado en el peldaño 1d (2026-12-23): Google acepta
+  `parametersJsonSchema` con los `$defs` de Pydantic, cada `functionCall` trae su `id` y la firma
+  va en la primera parte. Falta ver un turno 2 de verdad (en el 1d no hubo aviso rechazado).
 - `ProveedorGemini`, el adaptador (`ProveedorIA`). Su `turno` **nunca reintenta** (RNF-32: un 503
   deja la lectura `fallida`) y, mientras D2 sea «No», **rechaza todo mensaje sin la marca de caso
   construido** (`MensajeDeCaso`): una cotización de la empresa no sale aunque alguien lo llame
@@ -68,11 +71,13 @@ from asistente.cotizaciones.guarda_de_casos import (
     revision_rehecha,
 )
 from asistente.cotizaciones.servicio import HERRAMIENTA_DE_LECTURA, INSTRUCCIONES, TOPES
+from asistente.esquema_gemini import esquema_para_gemini
 from asistente.jsonl import anexar_linea, lineas_del_archivo
 from asistente.proveedores.base import (
     Disponibilidad,
     ErrorDeProveedor,
     EsquemaHerramienta,
+    FichasPorAdjunto,
     FinTurno,
     LlamadaHerramienta,
     Mensaje,
@@ -116,21 +121,25 @@ __all__ = [
     "uso_de_respuesta",
 ]
 
-#: Decidido por Eugenio el 2026-12-02 (diseño de la corrida, §2), el mismo para A y B.
-MODELO: Final = "gemini-4-hydrogen"
+#: Decidido por Eugenio el 2026-12-02 (diseño de la corrida, §2), el mismo para A y B. El 2026-12-21
+#: Eugenio lo cambió a Gemini Helium, que sucede a Hydrogen (registro de cambios de Google del
+#: 2026-12-18): Hydrogen respondió 503 a las 6 peticiones del peldaño 1, que no llegó a tener una
+#: respuesta (bitácora 2026-12-21-modelo-helium).
+MODELO: Final = "gemini-helium"
 #: El nivel de razonamiento, con el valor del enum `thinkingLevel` de la referencia de la API.
 RAZONAMIENTO: Final = "LOW"
 #: La temperatura fija de las k corridas (protocolo §3.6). 1,0 es el valor por omisión de Gemini 3
 #: en adelante; la página de Gemini 3.6 dice que los modelos nuevos la ignoran y que una generación
-#: futura dará error con ella. El peldaño 1 confirma que Hydrogen la acepta; si no, se quita del
+#: futura dará error con ella. El peldaño 1 confirma que Helium la acepta; si no, se quita del
 #: cuerpo (cambia todas las claves, y por eso se decide ahí, antes de congelar).
 TEMPERATURA: Final = 1.0
 #: El máximo de salida de una petición con funciones: el de la revisión de sentido (RNF-34).
 SALIDA_CON_FUNCIONES: Final = TopesDeRevision().salida
 URL_BASE: Final = "https://generativelanguage.googleapis.com/v1beta"
-#: Los límites de la capa gratuita para Hydrogen en AI Studio (los que ve Eugenio con su clave,
-#: 2026-12-12): 5 peticiones y 250.000 fichas de entrada por minuto, y 20 peticiones por día. La
-#: página de límites dice que el día se reinicia a medianoche del Pacífico y que van por proyecto.
+#: Los límites de la capa gratuita para Helium en AI Studio (los que ve Eugenio con su clave,
+#: 2026-12-21; los mismos que tenía Hydrogen el 2026-12-12): 5 peticiones y 250.000 fichas de
+#: entrada por minuto, y 20 peticiones por día. La página de límites dice que el día se reinicia a
+#: medianoche del Pacífico y que van por proyecto y por modelo.
 PETICIONES_POR_MINUTO: Final = 5
 FICHAS_POR_MINUTO: Final = 250_000
 LIMITE_DIARIO: Final = 20
@@ -239,9 +248,8 @@ def peticion_gemini(
     if len(herramientas) == 1:
         (herramienta,) = herramientas
         generacion = _generacion(temperatura, TOPES.fichas_de_salida)
-        generacion["responseFormat"] = {
-            "text": {"mimeType": "APPLICATION_JSON", "schema": dict(herramienta.esquema)}
-        }
+        esquema = esquema_para_gemini(herramienta.esquema)
+        generacion["responseFormat"] = {"text": {"mimeType": "APPLICATION_JSON", "schema": esquema}}
         return {
             "modelo": MODELO,
             "cuerpo": {
@@ -251,7 +259,11 @@ def peticion_gemini(
             },
         }
     funciones = [
-        {"name": h.nombre, "description": h.descripcion, "parametersJsonSchema": dict(h.esquema)}
+        {
+            "name": h.nombre,
+            "description": h.descripcion,
+            "parametersJsonSchema": esquema_para_gemini(h.esquema),
+        }
         for h in herramientas
     ]
     return {
@@ -584,6 +596,8 @@ class ProveedorGemini:
     nombre = "gemini"
     envia_fuera_del_equipo = True
     admite_adjuntos = True
+    # F9: aistudio.google.com/docs/media-resolution (2026-12-18), sin pedir `mediaResolution`.
+    fichas_por_adjunto: Final = FichasPorAdjunto(imagen=1_120, pagina_pdf=560)
 
     def __init__(
         self,
@@ -710,13 +724,25 @@ def _con_miles(numero: int) -> str:
     return f"{numero:,}".replace(",", ".")
 
 
+def _eventos_del_archivo(archivo: Path) -> list[dict[str, Any]]:
+    """Los eventos del archivo de un `ClienteUnoPorUno` (ninguno si no existe)."""
+    eventos = []
+    for numero, texto in lineas_del_archivo(archivo):
+        evento = json.loads(texto)
+        if not isinstance(evento, dict) or "evento" not in evento:
+            raise ValueError(f"{archivo.name}, línea {numero}: no es un evento")
+        eventos.append(evento)
+    return eventos
+
+
 class ClienteUnoPorUno:
     """Envía cada petición en modo normal, una por una, con el ritmo y el límite de la capa
     gratuita. Cumple `ClienteDeLotes` (`scripts/medicion_ia/corrida.py`) con `uno_por_uno = True`.
 
     Su archivo (`archivo`, en la carpeta de la corrida; uno por clave de Google) solo crece, con
     `asistente/jsonl.py`. Cada trabajo deja `trabajo` al empezar; por petición, `enviando` ANTES de
-    llamar a Google y una `respuesta` o una `falla` al recibirla; y `fin` al terminar. Así:
+    llamar a Google y una `respuesta` (con el instante en que llegó, `recibida`) o una `falla` al
+    recibirla; y `fin` al terminar. Así:
     - el ritmo y el límite diario cuentan los `enviando`: una petición cortada en vuelo (Google
       pudo recibirla) cuenta, y al reanudar se avisa antes de reenviarla (H5);
     - con D2 = «No», solo sale una `PeticionDeCaso` con el cuerpo de la lectura de sus mensajes
@@ -746,10 +772,14 @@ class ClienteUnoPorUno:
         reloj: Callable[[], float] = time.time,
         esperar: Callable[[float], None] = time.sleep,
         avisar: Callable[[str], None] = _REGISTRO.warning,
+        otros: Sequence[Path] = (),
     ) -> None:
         self._transporte = transporte
         self._avisar = avisar
         self._archivo = archivo
+        #: Los archivos de otras carpetas que enviaron con la misma clave: sus `enviando` cuentan
+        #: para el ritmo y el límite diario, que son de la clave y no de la carpeta (S4).
+        self._otros = tuple(otros)
         self._limite_diario = limite_diario
         self._por_minuto = por_minuto
         self._fichas_por_minuto = fichas_por_minuto
@@ -765,13 +795,7 @@ class ClienteUnoPorUno:
     # --- el archivo ---
 
     def _eventos(self) -> list[dict[str, Any]]:
-        eventos = []
-        for numero, texto in lineas_del_archivo(self._archivo):
-            evento = json.loads(texto)
-            if not isinstance(evento, dict) or "evento" not in evento:
-                raise ValueError(f"{self._archivo.name}, línea {numero}: no es un evento")
-            eventos.append(evento)
-        return eventos
+        return _eventos_del_archivo(self._archivo)
 
     def _anotar(self, evento: str, **datos: object) -> None:
         anexar_linea(self._archivo, a_json({"evento": evento, **datos}))
@@ -781,13 +805,21 @@ class ClienteUnoPorUno:
         cortadas en vuelo, que Google pudo recibir."""
         return sorted(
             (float(e["enviada"]), int(e["fichas"]))
-            for e in self._eventos()
+            for archivo in (self._archivo, *self._otros)
+            for e in _eventos_del_archivo(archivo)
             if e["evento"] == "enviando" and float(e["enviada"]) > desde
         )
 
     def enviadas_en_24_horas(self) -> int:
         """Las peticiones que cuentan hoy para el límite diario."""
         return len(self._enviadas(self._reloj() - _DIA))
+
+    def cabe_otra_desde(self) -> float | None:
+        """El instante en que el límite diario vuelve a dejar salir una petición (cuando la más
+        vieja que sobra sale de las últimas 24 horas); `None` si ya cabe."""
+        recientes = self._enviadas(self._reloj() - _DIA)
+        sobran = len(recientes) - self._limite_diario
+        return None if sobran < 0 else recientes[sobran][0] + _DIA
 
     def _terminados(self) -> dict[str, str]:
         """`{nombre: display_name}` de los trabajos con `fin`."""
@@ -861,7 +893,11 @@ class ClienteUnoPorUno:
             self._anotar("trabajo", display_name=display_name, nombre=nombre)
         del_trabajo = [e for e in eventos if e.get("trabajo") == nombre]
         hechas = {e["clave"] for e in del_trabajo if e["evento"] in ("respuesta", "falla")}
-        en_vuelo = {e["clave"] for e in del_trabajo if e["evento"] == "enviando"} - hechas
+        # Un 429 anota `cupo` y un 400 o 403 anota `rechazo` (N1): ninguno es un resultado (la
+        # petición sigue por enviar), pero tampoco quedó en vuelo.
+        sin_resultado = {e["clave"] for e in del_trabajo if e["evento"] in ("cupo", "rechazo")}
+        enviando = {e["clave"] for e in del_trabajo if e["evento"] == "enviando"}
+        en_vuelo = enviando - hechas - sin_resultado
         for peticion in unicas.values():
             if peticion.clave in hechas:
                 continue
@@ -890,13 +926,31 @@ class ClienteUnoPorUno:
             respuesta = self._transporte(modelo, cuerpo)
         except ErrorDeTransporte as error:
             if error.codigo == 429:
+                # Nota de la revisión de #261: también el 429 anota cuándo llegó, para que la
+                # medición sepa si el producto lo habría cortado (`latencias_de_google`).
+                self._anotar("cupo", **base, fichas=fichas, recibida=self._reloj())
                 return False
             if not error.pasajera:
+                # N1: un 400, 401 o 403 detiene la corrida (la clave o el contrato, no el modelo).
+                # Se anota su cierre para que al reanudar no pase por una petición en vuelo.
+                recibida = self._reloj()
+                aviso = str(error)[:_FALLA_MAXIMA]
+                self._anotar(
+                    "rechazo", **base, fichas=fichas, recibida=recibida, codigo=error.codigo,
+                    error=aviso,
+                )  # fmt: skip
                 raise
             falla = str(error)[:_FALLA_MAXIMA] or "falla sin texto"
-            self._anotar("falla", **base, fichas=fichas, error=falla)
+            # P1 de la revisión de plazo-300: la falla también lleva su hora de llegada, para que
+            # la medición sepa si el producto la habría cortado (`latencias_de_google`).
+            recibida = self._reloj()
+            self._anotar("falla", **base, fichas=fichas, recibida=recibida, error=falla)
             return True
-        self._anotar("respuesta", **base, fichas=fichas, respuesta=dict(respuesta))
+        # `recibida` (F10 del peldaño 3): la latencia de Google es `recibida - enviada`.
+        recibida = self._reloj()
+        self._anotar(
+            "respuesta", **base, fichas=fichas, recibida=recibida, respuesta=dict(respuesta)
+        )
         return True
 
     def estado(self, nombre: str) -> EstadoDeTrabajo:

@@ -41,8 +41,8 @@ from tests.fixtures.medicion_ia.clientes import (
 )
 from tests.fixtures.medicion_ia.peticiones import respuesta_de_lineas
 
-NORMAL = "gemini-4-hydrogen"
-LOTES = "gemini-4-hydrogen:lotes"
+NORMAL = "gemini-helium"
+LOTES = "gemini-helium:lotes"
 TARIFAS = {
     NORMAL: Tarifa(Decimal("1.5"), Decimal("7.5")),
     LOTES: Tarifa(Decimal("0.75"), Decimal("3.75")),

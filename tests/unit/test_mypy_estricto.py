@@ -30,6 +30,12 @@ MYPY_ESTRICTO_MINIMO = {
     "asistente/jsonl.py",
     "asistente",  # validación antes del sello (2026-12-18): asistente/ entero
     "core",  # NUC-E2 (expediente del 2026-12-18, carril del 2026-12-23): el núcleo entero
+    "scripts/medicion_ia/peldano_1.py",
+    # peldaño 3 (2026-12-18): la capa gratuita compartida con el peldaño 1
+    "scripts/medicion_ia/capa_gratuita.py",
+    "scripts/medicion_ia/tanda.py",
+    "scripts/medicion_ia/peldano_3.py",
+    "scripts/medicion_ia/corrida.py",
 }
 
 #: Los pares (módulo, clave) de los `[[tool.mypy.overrides]]`, cada uno con su porqué y su fin en

@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 
+from asistente.cotizaciones.servicio import HERRAMIENTA_DE_LECTURA
 from scripts.medicion_ia.manifiesto import manifiesto_de_a
 
 FIPS_ABC = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
@@ -35,7 +36,20 @@ ARCHIVOS_DEL_REPO = {
     "asistente/cotizaciones/validacion.py": "validador\n",
     "aplicacion/cifras.py": "cifras\n",
     "asistente/precios_ia.json": '{"modelos": {}}\n',
+    # F2 del peldaño 3: lo que arma el cuerpo que sale, como en B (G9)
+    "asistente/proveedores/gemini.py": "adaptador\n",
+    "asistente/cotizaciones/guarda_de_casos.py": "guarda\n",
+    "asistente/cotizaciones/servicio.py": "servicio de lectura\n",
+    # R1 (revisión de #252 y #253): desde 963cdbae arma el esquema que sale (los topes, a la
+    # `description`)
+    "asistente/esquema_gemini.py": "esquema de gemini\n",
 }
+ADAPTADOR_DE_A = (
+    "asistente/proveedores/gemini.py",
+    "asistente/cotizaciones/guarda_de_casos.py",
+    "asistente/cotizaciones/servicio.py",
+    "asistente/esquema_gemini.py",
+)
 
 
 @pytest.fixture
@@ -71,7 +85,7 @@ def banco(tmp_path: Path) -> Path:
 
 def _manifiesto(banco: Path, repo: Path, grabaciones: Path | None = None, **extra):
     datos = {
-        "modelo": "gemini-4-hydrogen",
+        "modelo": "gemini-helium",
         "razonamiento": "low",
         "temperatura": 0,
         "raiz": repo,
@@ -89,7 +103,7 @@ def test_trae_cada_elemento_de_la_lista_unica_con_su_huella(
 
     m = _manifiesto(banco, repo, grabaciones.parent / "grabaciones.jsonl")
 
-    assert (m["modelo"], m["razonamiento"], m["temperatura"]) == ("gemini-4-hydrogen", "low", 0)
+    assert (m["modelo"], m["razonamiento"], m["temperatura"]) == ("gemini-helium", "low", 0)
     assert m["sha256_linea_base"] == FIPS_ABC
     assert m["sha256_instrucciones"] == _sha("instrucciones al modelo\n")
     assert m["sha256_validador"] == {
@@ -141,6 +155,10 @@ def test_dos_veces_da_lo_mismo(banco: Path, repo: Path):
         ("asistente/cotizaciones/validacion.py", "sha256_validador"),
         ("aplicacion/cifras.py", "sha256_validador"),
         ("asistente/precios_ia.json", "sha256_precios"),
+        ("asistente/proveedores/gemini.py", "sha256_adaptador"),
+        ("asistente/cotizaciones/guarda_de_casos.py", "sha256_adaptador"),
+        ("asistente/cotizaciones/servicio.py", "sha256_adaptador"),
+        ("asistente/esquema_gemini.py", "sha256_adaptador"),
     ],
 )
 def test_cambiar_un_archivo_del_repositorio_cambia_su_huella_y_el_global(
@@ -206,3 +224,24 @@ def test_con_el_repositorio_real_las_huellas_son_las_de_sus_archivos():
         "aplicacion/cifras.py",
     }
     assert len(m["casos"]) == 36  # las 36 cotizaciones en texto; los PDF y las PNG no se versionan
+    assert set(m["sha256_adaptador"]) == set(ADAPTADOR_DE_A)
+
+
+def test_f2_lleva_el_adaptador_y_el_esquema_de_la_herramienta_de_lectura(banco: Path, repo: Path):
+    """F2 del peldaño 3: como el de B (G6 y G9), el de A sella lo que arma el cuerpo que sale
+    (el adaptador, la guarda de D2 y el servicio de lectura) y el esquema que recibe el modelo."""
+    m = _manifiesto(banco, repo)
+    assert m["sha256_adaptador"] == {ruta: _sha(ARCHIVOS_DEL_REPO[ruta]) for ruta in ADAPTADOR_DE_A}
+    herramientas = json.dumps(
+        [
+            {
+                "descripcion": HERRAMIENTA_DE_LECTURA.descripcion,
+                "esquema": dict(HERRAMIENTA_DE_LECTURA.esquema),
+                "nombre": HERRAMIENTA_DE_LECTURA.nombre,
+            }
+        ],
+        sort_keys=True,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    assert m["sha256_herramientas"] == _sha(herramientas)

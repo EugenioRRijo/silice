@@ -22,7 +22,7 @@
       "thoughtsTokenCount": 96,
       "totalTokenCount": 4896
     },
-    "modelVersion": "gemini-4-hydrogen",
+    "modelVersion": "gemini-helium",
     "responseId": "sintetica-2"
   },
   "esperado": {
@@ -34,7 +34,7 @@
       "cache_lectura": 0,
       "cache_escritura": 0
     },
-    "modelo": "gemini-4-hydrogen",
+    "modelo": "gemini-helium",
     "motivo": "max_tokens"
   }
 }
