@@ -162,3 +162,23 @@ def test_el_429_tiene_latencia_y_no_deja_la_peticion_en_vuelo(tmp_path: Path):
     )  # fmt: skip
     assert latencias_de_google(tmp_path) == {"g": 95.0, "h": 10.0}
     assert reenviadas_tras_quedar_en_vuelo(tmp_path) == ["h"]
+
+
+def test_n1_el_rechazo_cierra_la_peticion_pero_no_mide_a_google(tmp_path: Path):
+    """N1: un 400 o 403 (`rechazo`) cierra la petición, así que su reenvío no es «en vuelo»; pero
+    no es una medida del modelo: no tiene latencia y no puede quedar cortada por el tope."""
+    from scripts.medicion_ia.capa_gratuita import (
+        ENVIOS,
+        latencias_de_google,
+        reenviadas_tras_quedar_en_vuelo,
+    )
+
+    _anotar(
+        tmp_path / ENVIOS,
+        {"evento": "enviando", "trabajo": "t1", "clave": "r", "enviada": 0.0, "fichas": 1},
+        {"evento": "rechazo", "trabajo": "t1", "clave": "r", "enviada": 0.0, "recibida": 95.0,
+         "fichas": 1, "codigo": 403, "error": "Google rechazó la clave."},
+        {"evento": "enviando", "trabajo": "t2", "clave": "r", "enviada": 600.0, "fichas": 1},
+    )  # fmt: skip
+    assert latencias_de_google(tmp_path) == {}
+    assert reenviadas_tras_quedar_en_vuelo(tmp_path) == []

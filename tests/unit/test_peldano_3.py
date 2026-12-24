@@ -987,6 +987,38 @@ def test_b1_sin_peticiones_en_vuelo_el_informe_lo_dice(tmp_path: Path, generado:
     assert "## Lo reenviado tras quedar en vuelo\n\nNinguna petición quedó en vuelo." in informe
 
 
+@pytest.mark.parametrize(("codigo", "tarda"), [(403, 2.5), (403, 95.0), (400, 2.5), (400, 95.0)])
+def test_n1_un_rechazo_400_o_403_detiene_y_al_reanudar_no_es_tope_ni_quedo_en_vuelo(
+    tmp_path: Path, generado: Path, codigo: int, tarda: float
+):
+    """N1 de la revisión de 07de7957..2fb8825f: un 400 o un 403 es un problema de configuración
+    (la clave o el contrato), no una medida del modelo. Detiene la corrida y anota su cierre
+    (`rechazo`); al reanudar la petición se reenvía, no cuenta como tope aunque llegue con 95 s y
+    no figura como «reenviada tras quedar en vuelo»."""
+    carpeta = _sellar(tmp_path, generado)
+    reloj = Reloj()
+    google = Google(reloj, {1: _http(codigo)}, tardanzas={1: tarda})
+    assert _orden("correr", carpeta, reloj, google) == 1  # se detuvo
+    eventos = [
+        json.loads(x)
+        for x in (carpeta / capa_gratuita.ENVIOS).read_text(encoding="utf-8").splitlines()
+    ]
+    (rechazo,) = [e for e in eventos if e["evento"] == "rechazo"]
+    assert (rechazo["codigo"], rechazo["recibida"] - rechazo["enviada"]) == (codigo, tarda)
+    assert _orden("correr", carpeta, reloj, google) == 0
+    assert google.pedidos == [("A", 1)] * 4 + [("B", 1)] * 3  # la rechazada se reenvió
+    progreso = (carpeta / "progreso.md").read_text(encoding="utf-8")
+    assert "reenviadas tras quedar en vuelo" not in progreso
+    assert "habría cortado" not in progreso
+    assert _orden("medir", carpeta, reloj) == 0
+    tope, estados, _ = _tope_de_a(carpeta)
+    assert tope["total"] == 0
+    assert estados == [("completa", "fin_del_modelo")] * 3
+    (salida,) = (carpeta / "salida").iterdir()
+    informe = (salida / "informe.md").read_text(encoding="utf-8")
+    assert "## Lo reenviado tras quedar en vuelo\n\nNinguna petición quedó en vuelo." in informe
+
+
 # --- P2: sin la latencia de una respuesta no se mide (cerrado ante la falla) ---------------------
 
 
