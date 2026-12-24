@@ -137,3 +137,11 @@ rechazando lo que los viole (`validar_lectura` en A y `AvisarSentido` en B, con 
 revisor de #252 y #253 lo comprobó con 7 casos. `esquema_gemini.py` no es archivo del auditor, así que este cambio no
 mueve el congelado; sí entra, desde la R1 de la misma revisión, en el sello de A y de B (`sha256_adaptador` de
 `scripts/medicion_ia/manifiesto.py`).
+
+**Precisión sobre el SHA-256 de la medición controlada (2026-12-24).** El
+`0b27a444fa4faf35927ef698e2de2c3315434bc1416256c80e2eed0c35d4270b` de arriba es el SHA de la salida escrita en
+Windows, con fin de línea CRLF, y coincide con la copia de trabajo de `docs/resultados_asistente_controlado.json`. El
+blob del repositorio va con LF y su SHA es `1427ee6877d8423d60c0d7aa6b4a96c9320c55d8e25571fa8a5c09e18db361e3`. Como
+JSON, las dos son iguales. El SHA `0b27…` depende de la plataforma. Lo encontró el árbitro del re-sellado del núcleo
+(`docs/bitacora/2026-12-24-resellado-nucleo-nuc-e2.md`, rama `feature/nucleo-mypy`); comprobado aquí con `sha256sum`
+de la copia de trabajo y de `git show HEAD:docs/resultados_asistente_controlado.json`, y comparando los dos JSON.
