@@ -28,7 +28,7 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from functools import partial
 from pathlib import Path
-from typing import Any, Literal, overload
+from typing import Literal, overload
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -271,7 +271,14 @@ def registrar_linea_base(
     return fila
 
 
-def _lineas(lineas: Sequence[LineaValuacion | tuple[Any, ...]]) -> list[LineaValuacion]:
+# Los campos posicionales de `LineaValuacion`: partida y cantidad, y si se quiere la fecha de
+# medición y la observación.
+TuplaDeLinea = (
+    tuple[str, Decimal] | tuple[str, Decimal, date | None] | tuple[str, Decimal, date | None, str]
+)
+
+
+def _lineas(lineas: Sequence[LineaValuacion | TuplaDeLinea]) -> list[LineaValuacion]:
     return [
         linea if isinstance(linea, LineaValuacion) else LineaValuacion(*linea) for linea in lineas
     ]
@@ -286,7 +293,7 @@ def registrar_valuacion(
     hasta: date,
     fecha: date | None,
     inspector: str,
-    lineas: Sequence[LineaValuacion | tuple[Any, ...]],
+    lineas: Sequence[LineaValuacion | TuplaDeLinea],
     fuente: str,
     responsable: str,
     origen: str = ORIGEN_MANUAL,
