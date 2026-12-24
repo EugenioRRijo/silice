@@ -91,17 +91,19 @@ class Google:
     """El `abrir` de `TransporteHTTP`, falso. A la lectura (A) contesta una lectura vacía; a la
     revisión (B), con `turno_2`, un aviso con una celda inventada en el turno 1 (el revisor pide
     el turno 2) y `terminar_revision` en el turno 2; sin él, `terminar_revision` de una vez.
-    `plan` dice qué pasa en la llamada n (desde 1). Cada llamada tarda `tarda` segundos."""
+    `plan` dice qué pasa en la llamada n (desde 1). Cada llamada tarda `tarda` segundos, salvo la
+    llamada n de `tardanzas`, que tarda lo suyo (también la que falla: un corte a los 300 s)."""
 
     def __init__(
         self, reloj: Reloj, plan: Mapping[int, Any] | None = None, *, fila: int = 0,
-        turno_2: bool = False, tarda: float = 2.5,
+        turno_2: bool = False, tarda: float = 2.5, tardanzas: Mapping[int, float] | None = None,
     ) -> None:  # fmt: skip
         self.reloj = reloj
         self.plan = dict(plan or {})
         self.fila = fila
         self.turno_2 = turno_2
         self.tarda = tarda
+        self.tardanzas = dict(tardanzas or {})
         self.pedidos: list[tuple[str, int]] = []  # (capacidad, turno)
         self.cuerpos: list[str] = []  # el JSON de cada petición, tal como salió
 
@@ -111,7 +113,7 @@ class Google:
         capacidad = "B" if "tools" in cuerpo else "A"
         turno = 1 + sum(1 for c in cuerpo["contents"] if c.get("role") == "model")
         self.pedidos.append((capacidad, turno))
-        self.reloj.ahora += self.tarda
+        self.reloj.ahora += self.tardanzas.get(len(self.pedidos), self.tarda)
         resultado = self.plan.get(len(self.pedidos))
         if isinstance(resultado, BaseException):
             raise resultado

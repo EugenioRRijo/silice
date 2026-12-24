@@ -10,6 +10,7 @@ mentira (`tests/fixtures/tanda_de_evaluacion.py`), en `tmp_path`.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Mapping
@@ -724,19 +725,172 @@ def test_medir_cuenta_como_fallida_la_lectura_que_paso_el_tope_de_90_segundos(
     assert f"Pasaron el tope de 90 s por lectura (cuentan como fallidas): {pasaron}" in informe
 
 
-@pytest.mark.parametrize(("tarda", "turnos_2", "cortadas"), [(120.0, 0, 3), (119.75, 3, 0)])
-def test_b_no_pide_el_turno_2_si_el_turno_1_llego_a_su_tope_de_120_segundos(
+@pytest.mark.parametrize(("tarda", "turnos_2", "cortadas"), [(90.0, 0, 3), (89.75, 3, 0)])
+def test_b_no_pide_el_turno_2_si_el_turno_1_paso_el_corte_de_90_segundos(
     tmp_path: Path, generado: Path, tarda: float, turnos_2: int, cortadas: int
 ):
+    """Decisión del orquestador del 2026-12-24: el producto corta cada petición de B a los 90 s,
+    así que un turno 1 de 90 s o más es una petición cortada (sin sus avisos ni turno de
+    corrección). Con 89,75 s el turno 1 llega, y la revisión de 179,5 s termina con
+    `terminar_revision` en el turno 2: no la cortó ningún tope del producto."""
     carpeta = _sellar(tmp_path, generado)
     reloj = Reloj()
     google = Google(reloj, fila=_fila(generado), turno_2=True, tarda=tarda)
     assert _orden("correr", carpeta, reloj, google) == 0
     assert google.de("B") == [("B", 1)] * 3 + [("B", 2)] * turnos_2
+    # P4: sin turnos de corrección por venir (sin las latencias, la cuenta pediría 3)
+    progreso = (carpeta / "progreso.md").read_text(encoding="utf-8")
+    assert "por enviar ahora: 0; turnos de corrección que pueden venir: 0." in progreso
     assert _orden("medir", carpeta, reloj) == 0
     (salida,) = (carpeta / "salida").iterdir()
     b = json.loads((salida / "medicion_sentido_ia.json").read_text(encoding="utf-8"))
-    assert b["tope_de_tiempo"] == {"segundos": 120, "por_corrida": [cortadas // 3] * 3,
-                                   "total": cortadas}  # fmt: skip
+    tope = {"segundos": 120, "segundos_por_turno": 90, "por_corrida": [cortadas // 3] * 3}
+    assert b["tope_de_tiempo"] == {**tope, "total": cortadas}
     informe = (salida / "informe.md").read_text(encoding="utf-8")
-    assert f"Llegaron al tope de 120 s por revisión: {cortadas}" in informe
+    assert (
+        "Pasaron un tope del producto (un turno de 90 s o más, o 120 s por revisión): "
+        f"{cortadas} [{cortadas // 3}, {cortadas // 3}, {cortadas // 3}]"
+    ) in informe
+
+
+def test_p3_tres_revisiones_de_200_segundos_sin_rechazos_pasaron_el_tope(
+    tmp_path: Path, generado: Path
+):
+    """P3: un turno de 200 s que termina sin rechazos no llega al tope de 120 s del revisor, pero
+    el producto lo habría cortado a los 90 s: la cuenta lo dice."""
+    carpeta = _sellar(tmp_path, generado)
+    reloj = Reloj()
+    assert _orden("correr", carpeta, reloj, Google(reloj, tarda=200.0)) == 0
+    assert _orden("medir", carpeta, reloj) == 0
+    (salida,) = (carpeta / "salida").iterdir()
+    b = json.loads((salida / "medicion_sentido_ia.json").read_text(encoding="utf-8"))
+    assert b["tope_de_tiempo"]["total"] == 3
+
+
+# --- P1: la petición que el producto habría cortado (decisión del orquestador del 2026-12-24) ---
+# Cuenta como `fallida` por `tope_de_tiempo` toda petición que el producto habría cortado a los
+# 90 s: la respuesta que llega con 90 s o más, el corte del transporte a los 300 s y el error de
+# Google que llega con 90 s o más. Esas no se repiten a las 24 h; F7 b queda para las fallas
+# técnicas que llegan antes de los 90 s.
+
+
+def _tope_de_a(carpeta: Path) -> tuple[dict, list[tuple[str, str]], list[float]]:
+    (salida,) = (carpeta / "salida").iterdir()
+    a = json.loads((salida / "medicion_cotizaciones_ia.json").read_text(encoding="utf-8"))
+    estados = sorted((c["estado"], c["motivo"]) for x in a["corridas"] for c in x["cotizaciones"])
+    return a["tope_de_tiempo"], estados, sorted(c["segundos"] for c in a["corridas"])
+
+
+@pytest.mark.parametrize(
+    ("error", "tarda"),
+    [(TimeoutError("timed out"), 300.0), (_http(503), 95.0), (_http(503), 90.0)],
+)
+def test_p1_en_a_la_falla_de_90_segundos_o_mas_cuenta_como_fallida_y_no_se_repite(
+    tmp_path: Path, generado: Path, error: BaseException, tarda: float
+):
+    carpeta = _sellar(tmp_path, generado)  # 1 cotización × 3 corridas de A
+    reloj = Reloj()
+    google = Google(reloj, {1: error}, tardanzas={1: tarda})
+    assert _orden("correr", carpeta, reloj, google) == 0  # completa el mismo día
+    assert google.pedidos == [("A", 1)] * 3 + [("B", 1)] * 3
+    reloj.ahora += DIA + 1
+    assert _orden("correr", carpeta, reloj, google) == 0
+    assert len(google.pedidos) == 6  # al día siguiente no se repite
+    assert _orden("medir", carpeta, reloj) == 0
+    tope, estados, segundos = _tope_de_a(carpeta)
+    assert (tope["segundos"], tope["total"], sorted(tope["por_corrida"])) == (90, 1, [0, 0, 1])
+    assert estados == [("completa", "fin_del_modelo")] * 2 + [("fallida", "tope_de_tiempo")]
+    assert segundos == [2.5, 2.5, tarda]  # la latencia de la falla queda anotada
+
+
+@pytest.mark.parametrize("tarda", [2.0, 89.75])
+def test_p1_en_a_la_falla_de_menos_de_90_segundos_se_repite_al_dia_siguiente(
+    tmp_path: Path, generado: Path, tarda: float
+):
+    carpeta = _sellar(tmp_path, generado)
+    reloj = Reloj()
+    google = Google(reloj, {1: _http(503)}, tardanzas={1: tarda})
+    assert _orden("correr", carpeta, reloj, google) == 1  # en pausa: la falla técnica se repite
+    assert google.pedidos == [("A", 1)] * 3
+    reloj.ahora = INICIO + DIA + 600
+    assert _orden("correr", carpeta, reloj, google) == 0
+    assert google.pedidos[3:] == [("A", 1)] + [("B", 1)] * 3
+
+
+def test_p1_en_b_el_corte_a_los_300_segundos_cuenta_como_tope_y_no_se_repite(
+    tmp_path: Path, generado: Path
+):
+    carpeta = _sellar(tmp_path, generado)
+    reloj = Reloj()
+    google = Google(reloj, {4: TimeoutError("timed out")}, tardanzas={4: 300.0})
+    assert _orden("correr", carpeta, reloj, google) == 0
+    assert google.pedidos == [("A", 1)] * 3 + [("B", 1)] * 3
+    reloj.ahora += DIA + 1
+    assert _orden("correr", carpeta, reloj, google) == 0
+    assert len(google.pedidos) == 6
+    assert _orden("medir", carpeta, reloj) == 0
+    (salida,) = (carpeta / "salida").iterdir()
+    b = json.loads((salida / "medicion_sentido_ia.json").read_text(encoding="utf-8"))
+    assert b["tope_de_tiempo"]["total"] == 1
+    assert sorted(b["tope_de_tiempo"]["por_corrida"]) == [0, 0, 1]
+
+
+def test_p1_en_b_la_falla_rapida_se_repite_al_dia_siguiente(tmp_path: Path, generado: Path):
+    carpeta = _sellar(tmp_path, generado)
+    reloj = Reloj()
+    google = Google(reloj, {4: _http(503)}, tardanzas={4: 2.0})
+    assert _orden("correr", carpeta, reloj, google) == 1
+    assert google.pedidos == [("A", 1)] * 3 + [("B", 1)] * 3
+    reloj.ahora = INICIO + DIA + 600
+    assert _orden("correr", carpeta, reloj, google) == 0
+    assert google.pedidos[6:] == [("B", 1)]
+
+
+# --- P2: sin la latencia de una respuesta no se mide (cerrado ante la falla) ---------------------
+
+
+def _completa(tmp_path: Path, generado: Path) -> tuple[Path, Reloj]:
+    carpeta = _sellar(tmp_path, generado)
+    reloj = Reloj()
+    assert _orden("correr", carpeta, reloj, Google(reloj)) == 0
+    return carpeta, reloj
+
+
+def test_p2_sin_el_archivo_de_envios_no_se_mide(tmp_path: Path, generado: Path, capsys):
+    carpeta, reloj = _completa(tmp_path, generado)
+    (carpeta / capa_gratuita.ENVIOS).rename(carpeta / "uno_por_uno.jsonl.aparte")
+    capsys.readouterr()
+    assert _orden("medir", carpeta, reloj) == 2
+    pantalla = capsys.readouterr().out
+    assert "No se midió nada" in pantalla and "6 respuestas" in pantalla
+    assert not (carpeta / "salida").exists()
+
+
+def test_p2_sin_las_latencias_de_b_tampoco_se_mide(tmp_path: Path, generado: Path, capsys):
+    carpeta, reloj = _completa(tmp_path, generado)
+    envios = carpeta / capa_gratuita.ENVIOS
+    lineas = envios.read_text(encoding="utf-8").splitlines(keepends=True)
+    de_b = [x for x in lineas if json.loads(x)["evento"] == "respuesta" and "functionCall" in x]
+    assert len(de_b) == 3  # las tres respuestas de B
+    envios.write_text("".join(x for x in lineas if x not in de_b), encoding="utf-8")
+    capsys.readouterr()
+    assert _orden("medir", carpeta, reloj) == 2
+    pantalla = capsys.readouterr().out
+    assert "No se midió nada" in pantalla and "3 respuestas" in pantalla
+    assert not (carpeta / "salida").exists()
+
+
+def test_p2_la_huella_del_archivo_de_envios_va_al_informe_y_a_los_json(
+    tmp_path: Path, generado: Path
+):
+    carpeta, reloj = _completa(tmp_path, generado)
+    huella = hashlib.sha256(
+        (carpeta / capa_gratuita.ENVIOS).read_bytes().replace(b"\r\n", b"\n")
+    ).hexdigest()
+    assert _orden("medir", carpeta, reloj) == 0
+    (salida,) = (carpeta / "salida").iterdir()
+    informe = (salida / "informe.md").read_text(encoding="utf-8")
+    assert f"SHA-256 de uno_por_uno.jsonl: {huella}" in informe
+    for nombre in ("medicion_cotizaciones_ia.json", "medicion_sentido_ia.json"):
+        carga = json.loads((salida / nombre).read_text(encoding="utf-8"))
+        assert carga["manifiesto"]["sha256_envios"] == huella, nombre
