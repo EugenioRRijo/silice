@@ -29,6 +29,7 @@ MYPY_ESTRICTO_MINIMO = {
     "asistente/proveedores/trabajos.py",
     "asistente/jsonl.py",
     "asistente",  # validación antes del sello (2026-12-18): asistente/ entero
+    "core",  # NUC-E2 (expediente del 2026-12-18, carril del 2026-12-23): el núcleo entero
 }
 
 #: Los pares (módulo, clave) de los `[[tool.mypy.overrides]]`, cada uno con su porqué y su fin en

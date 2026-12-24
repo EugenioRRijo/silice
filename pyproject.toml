@@ -73,6 +73,7 @@ python_version = "3.12"
 strict = true
 follow_imports = "silent"
 files = [
+    "core",  # NUC-E2 (2026-12-23): el núcleo entero, sin excepciones (expediente del 2026-12-18)
     "aplicacion",
     "api",
     "seguridad",
