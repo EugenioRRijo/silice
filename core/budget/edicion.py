@@ -26,14 +26,11 @@ from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
 from core import models, reloj
+from core.budget._modelo import _buscar, _parametros_de
+from core.budget.curva import PeriodoPlan
 from core.budget.excel import COLUMNAS_TRAZABILIDAD, PESTANA_TRAZABILIDAD, TablaExportable
 from core.budget.instantanea import plan_de_version
-from core.budget.persistencia import (
-    _buscar,
-    _parametros_de,
-    cargar_elaboracion,
-    guardar_presupuesto,
-)
+from core.budget.persistencia import cargar_elaboracion, guardar_presupuesto
 from core.budget.presupuesto import ResultadoElaboracion
 from core.catalog import Catalogo
 from core.contracts.apu import ParametrosCosto
@@ -102,7 +99,7 @@ def guardar_edicion(
     *,
     fuente: str,
     responsable: str,
-    plan=None,
+    plan: Sequence[PeriodoPlan] | None = None,
     lista: models.ListaPrecios | None = None,
     ahora: datetime | None = None,
     gancho: Gancho | None = None,
@@ -274,7 +271,8 @@ def registros_de_version(
 def tabla_trazabilidad(session: Session, modelo: models.Presupuesto) -> TablaExportable:
     """Los registros de la versión como la hoja Trazabilidad del Excel (spec §9.5): columnas de
     `COLUMNAS_TRAZABILIDAD`, con los códigos de las versiones de origen y resultante."""
-    codigos = {
+    # la versión de origen es anulable: buscar `None` da el texto vacío
+    codigos: dict[int | None, str] = {
         fila.id: fila.codigo
         for fila in session.scalars(
             select(models.Presupuesto).where(models.Presupuesto.proyecto_id == modelo.proyecto_id)

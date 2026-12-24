@@ -114,6 +114,8 @@ def _a_composicion(
                 LineaMaterial(linea.descripcion, linea.unidad or "", linea.cantidad, precio)
             )
         elif linea.tipo == models.TipoInsumo.EQUIPO:
+            # `_escribir_composicion` guarda la depreciación de todo equipo (sale de `LineaEquipo`)
+            assert linea.depreciacion is not None
             equipos.append(
                 LineaEquipo(linea.descripcion, linea.cantidad, precio, linea.depreciacion)
             )
@@ -572,8 +574,12 @@ def instantanea_precios(
                 composicion = catalogo.composicion(codigo, fecha=version.fecha, lista=lista)
             except (KeyError, CatalogoIncompleto):
                 continue
-            lineas = sorted(catalogo.partida(codigo).composicion, key=lambda linea: linea.orden)
-            insumos = _insumos_alineados([(linea.insumo.tipo, linea.insumo_id) for linea in lineas])
+            del_catalogo = sorted(
+                catalogo.partida(codigo).composicion, key=lambda linea: linea.orden
+            )
+            insumos = _insumos_alineados(
+                [(linea.insumo.tipo, linea.insumo_id) for linea in del_catalogo]
+            )
         partidas.append(PartidaPrecios(codigo, cantidad, composicion, insumos))
     usados = {insumo for p in partidas for insumo in p.insumos if insumo is not None}
     de_lista = instantanea_de_lista(

@@ -343,18 +343,23 @@ def _leer_composiciones(ruta: Path) -> dict[str, ComposicionAPU]:
             )
         cabeceras[codigo] = (numero, fila)
 
-    lineas: dict[str, dict[str, list]] = {
-        codigo: {"materiales": [], "equipos": [], "mano_obra": []} for codigo in cabeceras
-    }
+    materiales: dict[str, list[LineaMaterial]] = {codigo: [] for codigo in cabeceras}
+    equipos: dict[str, list[LineaEquipo]] = {codigo: [] for codigo in cabeceras}
+    mano_obra: dict[str, list[LineaManoObra]] = {codigo: [] for codigo in cabeceras}
     for numero, fila in _filas(ruta, HOJA_INSUMOS, COLUMNAS_INSUMOS):
         codigo = fila["codigo_partida"]
-        if codigo not in lineas:
+        if codigo not in cabeceras:
             raise ValueError(
                 f"{ruta.name}, hoja {HOJA_INSUMOS}, fila {numero}: la partida {codigo!r} no "
                 f"tiene APU en la hoja {HOJA_APU}"
             )
-        tipo, linea = _linea(fila, numero, ruta)
-        lineas[codigo][tipo].append(linea)
+        linea = _linea(fila, numero, ruta)
+        if isinstance(linea, LineaMaterial):
+            materiales[codigo].append(linea)
+        elif isinstance(linea, LineaEquipo):
+            equipos[codigo].append(linea)
+        else:
+            mano_obra[codigo].append(linea)
 
     composiciones: dict[str, ComposicionAPU] = {}
     for codigo, (numero, fila) in cabeceras.items():
@@ -364,9 +369,9 @@ def _leer_composiciones(ruta: Path) -> dict[str, ComposicionAPU]:
                 descripcion=fila["descripcion"],
                 unidad=fila["unidad"],
                 rendimiento=_decimal(fila["rendimiento"], ruta, HOJA_APU, numero, "rendimiento"),
-                materiales=tuple(lineas[codigo]["materiales"]),
-                equipos=tuple(lineas[codigo]["equipos"]),
-                mano_obra=tuple(lineas[codigo]["mano_obra"]),
+                materiales=tuple(materiales[codigo]),
+                equipos=tuple(equipos[codigo]),
+                mano_obra=tuple(mano_obra[codigo]),
             )
         except ValueError as error:
             raise ValueError(f"{ruta.name}, hoja {HOJA_APU}, fila {numero}: {error}") from error
@@ -375,8 +380,8 @@ def _leer_composiciones(ruta: Path) -> dict[str, ComposicionAPU]:
 
 def _linea(
     fila: Mapping[str, str], numero: int, ruta: Path
-) -> tuple[str, LineaMaterial | LineaEquipo | LineaManoObra]:
-    """Una fila de `Insumos` como línea del contrato, con el nombre de la tupla donde va."""
+) -> LineaMaterial | LineaEquipo | LineaManoObra:
+    """Una fila de `Insumos` como línea del contrato; su tipo dice en qué tupla va."""
     try:
         tipo = tipo_insumo(fila["tipo"])
     except ValueError as error:
@@ -385,21 +390,21 @@ def _linea(
     precio = _decimal(fila["precio"], ruta, HOJA_INSUMOS, numero, "precio")
     try:
         if tipo is models.TipoInsumo.MATERIAL:
-            return "materiales", LineaMaterial(
+            return LineaMaterial(
                 descripcion=fila["insumo"], unidad=fila["unidad"], cantidad=cantidad, precio=precio
             )
         if tipo is models.TipoInsumo.EQUIPO:
             depreciacion = _decimal(
                 fila["depreciacion"], ruta, HOJA_INSUMOS, numero, "depreciacion"
             )
-            return "equipos", LineaEquipo(
+            return LineaEquipo(
                 descripcion=fila["insumo"],
                 cantidad=cantidad,
                 precio=precio,
                 depreciacion=depreciacion,
             )
         modalidad = ModalidadManoObra(fila["modalidad"].lower() or ModalidadManoObra.JORNAL)
-        return "mano_obra", LineaManoObra(
+        return LineaManoObra(
             descripcion=fila["insumo"], cantidad=cantidad, sueldo=precio, modalidad=modalidad
         )
     except ValueError as error:
