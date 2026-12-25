@@ -81,17 +81,20 @@ def _ubicacion(fuente: Path | str, fila: dict[str, str], linea: int) -> str:
 def _decimal(fila: dict[str, str], columna: str, ubicacion: str) -> Decimal:
     """Convierte `fila[columna]` a `Decimal`, identificando el archivo, la fila y la columna.
 
-    `cantidad` (nodo) y `longitud_m` (enlace) deben venir siempre llenos: una celda vacia o no
-    numerica lanza `ValueError` con `ubicacion` y el nombre de la columna, en vez del
-    `decimal.InvalidOperation` generico que lanzaria `Decimal("")` sin contexto.
+    `cantidad` (nodo) y `longitud_m` (enlace) deben venir siempre llenos: una celda vacia, no
+    numerica, NaN o infinita lanza `ValueError` con `ubicacion` y el nombre de la columna, en vez
+    del `decimal.InvalidOperation` generico que lanzaria `Decimal("")` sin contexto.
     """
     valor = (fila.get(columna) or "").strip()
     try:
-        return Decimal(valor)
-    except InvalidOperation as error:
+        resultado: Decimal | None = Decimal(valor)
+    except InvalidOperation:
+        resultado = None
+    if resultado is None or not resultado.is_finite():
         raise ValueError(
             f"{ubicacion}: la columna {columna!r} esta vacia o no es numerica: {valor!r}"
-        ) from error
+        )
+    return resultado
 
 
 def _reserva(fila: dict[str, str], ubicacion: str) -> Decimal:

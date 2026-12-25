@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { SesionRespuesta } from "../../api/tipos";
 import { ContextoAplicacion } from "../../shell/contexto";
 import type { Aplicacion } from "../../shell/contexto";
+import { esperarFoco } from "../../test/ayudas";
 import { informeAuditoria, vistaEspacio, vistaParametros } from "./datosDePrueba";
 import PaginaHoja from "./pestanas";
 import { conEnrutador, pedirVersionPorLaRuta, versionAbierta } from "../../test/rutaDeLaHoja";
@@ -457,7 +458,7 @@ describe("Hoja de la obra: retomar el borrador y cambiar de versión (3c-3)", ()
     fireEvent.click(await screen.findByRole("button", { name: "Seguir editando" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(versionAbierta()).toBe("002");
-    expect(screen.getByRole("heading", { level: 1, name: "Presupuesto" })).toHaveFocus();
+    await esperarFoco(screen.getByRole("heading", { level: 1, name: "Presupuesto" }));
     expect(aperturas()).toHaveLength(1);
     expect(borrados()).toHaveLength(0);
     expect(within(estado()).getByText(/· 2 cambios sin guardar/)).toBeInTheDocument();

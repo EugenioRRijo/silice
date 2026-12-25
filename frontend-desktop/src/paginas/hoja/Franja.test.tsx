@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { SesionRespuesta } from "../../api/tipos";
 import { ContextoAplicacion } from "../../shell/contexto";
 import type { Aplicacion } from "../../shell/contexto";
+import { esperarFoco } from "../../test/ayudas";
 import { cuerpoDeVista } from "./datosDePrueba";
 import type { ReactNode } from "react";
 import { FranjaDelPresupuesto } from "./FranjaDelPresupuesto";
@@ -334,7 +335,7 @@ describe("Presupuesto: la franja del paso (Tarea 5)", () => {
     expect(zona).toHaveTextContent("Siguiente paso: Envíe la versión 001 a aprobación");
     await userEvent.click(await within(zona).findByRole("button", { name: "Enviar a aprobación…" }));
     const dialogo = await screen.findByRole("dialog", { name: "Enviar a aprobación" });
-    expect(within(dialogo).getByRole("textbox", { name: "Nota para quien revisa (opcional)" })).toHaveFocus();
+    await esperarFoco(within(dialogo).getByRole("textbox", { name: "Nota para quien revisa (opcional)" }));
   });
 
   test("mientras se lee la aprobación no se adelanta «Envíe…» (no parpadea)", async () => {

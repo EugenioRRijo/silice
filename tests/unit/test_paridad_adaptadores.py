@@ -10,6 +10,9 @@ falla.
 
 from __future__ import annotations
 
+from decimal import Decimal
+from pathlib import Path
+
 import pytest
 
 from adapters.bcv import libro as bcv_libro
@@ -70,3 +73,27 @@ def test_las_cuatro_copias_leen_las_especificaciones_igual(dominio: str) -> None
     assert [parsear(texto) for texto, _ in CASOS_DE_ESPECIFICACIONES] == [
         esperado for _, esperado in CASOS_DE_ESPECIFICACIONES
     ]
+
+
+# --- `_decimal`: ninguna copia deja pasar NaN ni infinitos (lote 17, N3) ---
+
+_FUENTE = Path("datos.csv")
+
+LECTORES = {
+    "civil": lambda v: civil._decimal({"id": "F1", "c": v}, "c", _FUENTE),
+    "industrial": lambda v: industrial._decimal({"id_activo": "F1", "c": v}, "c", _FUENTE),
+    "sistemas": lambda v: sistemas._decimal({"id": "F1", "c": v}, "c", _FUENTE),
+    "telecom": lambda v: telecom._decimal({"id": "F1", "c": v}, "c", "el archivo 'datos.csv', F1"),
+}
+
+
+@pytest.mark.parametrize("dominio", sorted(LECTORES))
+@pytest.mark.parametrize("celda", ["NaN", "Infinity", "-Infinity", "sNaN", "abc", ""])
+def test_cada_copia_rechaza_lo_que_no_es_un_numero_finito(dominio, celda):
+    with pytest.raises(ValueError, match="'c'"):
+        LECTORES[dominio](celda)
+
+
+@pytest.mark.parametrize("dominio", sorted(LECTORES))
+def test_cada_copia_sigue_leyendo_un_decimal_bien_escrito(dominio):
+    assert LECTORES[dominio]("12.50") == Decimal("12.50")
