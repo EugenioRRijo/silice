@@ -432,7 +432,12 @@ def test_respaldar_con_error_de_base_da_503_y_no_422(monkeypatch: pytest.MonkeyP
     navegador, cab = _admin()
     respuesta = navegador.post("/v1/admin/instalacion/respaldos", headers=cab)
     assert respuesta.status_code == 503
-    assert respuesta.json() == {"detalle": "No se pudo crear el respaldo: disk is full."}
+    # Lote 16, A6: el texto del ErrorDeBase va al registro; el cuerpo es el texto fijo que le
+    # dice al administrador qué revisar (api.errores.MENSAJES_DE_LA_BASE), sin rutas ni SQLite.
+    assert respuesta.json() == {
+        "detalle": "No se pudo crear el respaldo. Revise el espacio libre y los permisos de la "
+        "carpeta de datos."
+    }
     assert respuesta.headers["cache-control"] == "no-store"
 
 

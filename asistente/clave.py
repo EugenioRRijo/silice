@@ -19,14 +19,14 @@ import binascii
 import ipaddress
 import json
 import logging
-import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
+from seguridad import formatos_de_clave
+
 SERVICIO = "silice-ia"
 ASOCIADO = "silice-ia-clave-v1:"
-_PATRON_CLAVE = re.compile(r"sk-ant-[A-Za-z0-9_\-]+")
 NO_ABRE_EL_RESPALDO = "La contraseña no abre el respaldo de la clave de IA."
 #: Lo que da un respaldo que no se puede leer, ademas de `InvalidTag` y `HashingError`: JSON danado
 #: o que no es texto (`JSONDecodeError`, `UnicodeDecodeError`), base64 roto (`binascii.Error`), KDF
@@ -97,8 +97,9 @@ def ultimos_cuatro(clave: str) -> str:
 
 
 def enmascarar(texto: str) -> str:
-    """Reemplaza toda clave de IA que aparezca en `texto` (registros, mensajes de error)."""
-    return _PATRON_CLAVE.sub(lambda m: "sk-ant-…" + m.group(0)[-4:], texto)
+    """Reemplaza toda clave de IA que aparezca en `texto` (registros, mensajes de error); los
+    formatos que reconoce viven en `seguridad.formatos_de_clave`."""
+    return formatos_de_clave.tapar(texto, formatos_de_clave.enmascarar)
 
 
 class FiltroDeSecretos(logging.Filter):

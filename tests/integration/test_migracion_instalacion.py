@@ -13,6 +13,7 @@ from sqlalchemy import create_engine
 from aplicacion.tablas_eleccion import METADATA_ELECCION
 from aplicacion.tablas_indice_aprobacion import METADATA_INDICE_APROBACION
 from aplicacion.tablas_modulos import METADATA_MODULOS
+from asistente.registro import METADATA_IA
 from fusion.historial_modelo import METADATA_HISTORIAL
 from migraciones.comun import metadata_unida
 from migraciones.metadatos import METADATAS_INSTALACION
@@ -48,6 +49,10 @@ NUEVAS = {
     "notificacion",  # C11
     "preferencia_notificacion",  # C11b
     "caso_miembro",  # R7 (H11)
+    "ia_sesiones",  # capacidad B, T2: el registro de la revisión de un libro
+    "ia_turnos",
+    "ia_llamadas",
+    "ia_propuestas",
 }
 
 
@@ -58,7 +63,7 @@ def _tablas(ruta: Path) -> set[str]:
 
 
 def test_la_cabeza_del_destino_instalacion_es_la_revision_del_historial() -> None:
-    assert revision_head(Destino.INSTALACION) == "ins_0019_indices_fk"
+    assert revision_head(Destino.INSTALACION) == "ins_0020_ia"
     assert METADATAS_INSTALACION == (
         Base.metadata,
         METADATA_PRODUCCION,
@@ -66,6 +71,7 @@ def test_la_cabeza_del_destino_instalacion_es_la_revision_del_historial() -> Non
         METADATA_ELECCION,
         METADATA_INDICE_APROBACION,
         METADATA_MODULOS,
+        METADATA_IA,
     )
 
 

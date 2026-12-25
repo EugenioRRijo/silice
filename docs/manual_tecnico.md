@@ -810,7 +810,7 @@ requeridos, números como texto decimal): de lectura (`consultar_borrador`, `bus
 `proponer_fuente`, `proponer_punto`, `proponer_recorrido`, `proponer_partida`,
 `declarar_sin_partida`, `retirar_propuesta`) y de control (`preguntar_al_usuario`, `terminar`).
 **Ninguna tiene un campo de precio, de total o de cantidad derivada**: lo impide el esquema, no una
-instrucción (RF‑91).
+instrucción (RF‑91), salvo la capacidad A, con cita literal (ERS, RF-91 y RF-227).
 
 **Validación en cuatro capas** (`validacion.py`): esquema; semántica (ids, referencias, catálogo,
 unidades); citas y supuestos (cada número lleva una cita literal del pedido o un supuesto declarado:

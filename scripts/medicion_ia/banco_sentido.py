@@ -12,11 +12,12 @@ una obra civil con sus insumos y su rendimiento. Cada libro trae los nueve ofici
 trampa de los falsos avisos de duplicada). El libro se lee con el ÚNICO lector
 (`adapters.hoja_empresa.lector.leer_libro`) y de lo leído sale la **vista** de cada partida: lo que
 C2 recibe (diseño §3, fila C2), es decir, la descripción, la unidad, el rendimiento y los insumos
-con su cantidad, **sin precios**, cada dato con su celda `HOJA!REF`.
+con su cantidad, **sin precios**, cada dato con su celda `HOJA!REF`. La traducción del libro a la
+vista es la del producto, `asistente.sentido.vista.vista_de_libro`.
 
 **La siembra** (semilla fija, `SEMILLA`), un error por partida, de los cuatro tipos de
-`TIPOS_SENTIDO` (en `scripts.medicion_ia`, donde viven también la vista, la clave, el aviso y el
-contrato `Revisor`):
+`TIPOS_SENTIDO` (del contrato de B, `asistente.sentido.contrato`, donde viven también la vista, el
+aviso y el contrato `Revisor`; la clave vive en `scripts.medicion_ia`):
 
 - `componente_faltante`: se quita el insumo obligatorio del oficio (el concreto sin cemento);
 - `rendimiento_fuera_de_rango`: el rendimiento se multiplica por 0,1, 0,2, 5 o 10;
@@ -58,10 +59,11 @@ RAIZ = Path(__file__).resolve().parents[2]
 if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
+from adapters.hoja_empresa.guardia import ArchivoRechazado  # noqa: E402
 from adapters.hoja_empresa.lector import leer_libro  # noqa: E402
-from adapters.hoja_empresa.modelo import LibroLeido, Rotulo  # noqa: E402
-from adapters.hoja_empresa.perfil import cargar_perfil  # noqa: E402
 from aplicacion.cifras import texto_de_cifra  # noqa: E402
+from asistente.cotizaciones.casos_construidos import MARCA_DE_EVALUACION  # noqa: E402
+from asistente.sentido.vista import vista_de_libro  # noqa: E402
 from scripts.medicion_ia import (  # noqa: E402
     TIPOS_SENTIDO,
     BancoInvalido,
@@ -98,6 +100,8 @@ __all__ = [
     "construir_banco",
     "generar_banco",
     "main",
+    "vista_de_bytes",
+    "vista_del_xlsx",
 ]
 
 #: La semilla del banco versionado (la fecha del encargo).
@@ -132,13 +136,15 @@ class Banco:
 
 @dataclass(frozen=True)
 class BancoCargado:
-    """El banco leído de su carpeta y validado: las vistas por libro y la clave."""
+    """El banco leído de su carpeta y validado: las vistas por libro y la clave. El de evaluación
+    (`marca` = «evaluacion», el que arma Nicolaz) no trae semilla (F3 del peldaño 3)."""
 
-    semilla: int
+    semilla: int | None
     libros: Mapping[str, tuple[PartidaVista, ...]]
     clave: tuple[ErrorSembrado, ...]
     ruta_indice: Path
     ruta_clave: Path
+    marca: str | None = None
 
 
 # --- los oficios (todo inventado) -----------------------------------------------------------------
@@ -481,46 +487,11 @@ def _apu(numero: int, r: _Renglon) -> ApuSint:
     )
 
 
-def _vista(leido: LibroLeido) -> tuple[PartidaVista, ...]:
-    """La vista de cada partida, leída del libro con el único lector (sin precios)."""
-    perfil = cargar_perfil(leido.perfil)
-    hoja_p = perfil.hoja("PRESUPUESTO")
-    col = perfil.columnas_presupuesto
-    vista = []
-    for p in leido.partidas:
-        apu = leido.apu(p.hoja_apu) if p.hoja_apu else None
-        celdas = {
-            "descripcion": f"{hoja_p}!{col['descripcion']}{p.fila}",
-            "unidad": f"{hoja_p}!{col['unidad']}{p.fila}",
-        }
-        if apu is not None:
-            celdas["rendimiento"] = str(apu.rotulos[Rotulo.REND])
-        vista.append(
-            PartidaVista(
-                fila=p.fila,
-                descripcion=p.descripcion,
-                unidad=p.unidad,
-                hoja=None if apu is None else apu.hoja,
-                rendimiento=None if apu is None else apu.rendimiento,
-                componentes=()
-                if apu is None
-                else tuple(
-                    Componente(
-                        ln.codigo, ln.descripcion, ln.unidad, ln.cantidad, str(ln.celda_cantidad)
-                    )
-                    for ln in apu.lineas
-                ),
-                celdas=celdas,
-            )
-        )
-    return tuple(vista)
-
-
 def _libro(libro_id: str, renglones: list[_Renglon]) -> tuple[LibroSentido, list[ErrorSembrado]]:
     apus = tuple(_apu(n, r) for n, r in enumerate(renglones, start=1))
     siembra = Siembra(insumos=INSUMOS_BANCO, obra=f"Obra ficticia {libro_id} (banco de sentido)")
     construido = construir_libro(apus, siembra)
-    vista = _vista(leer_libro(construido.datos, f"{libro_id}.xlsx"))
+    vista = vista_de_libro(leer_libro(construido.datos, f"{libro_id}.xlsx"))
     fila = {
         id(r): construido.filas_partida[a.nombre_hoja] for r, a in zip(renglones, apus, strict=True)
     }
@@ -682,11 +653,77 @@ def _vista_de(ruta: Path, libro_id: str) -> tuple[PartidaVista, ...]:
     partidas = leer_json(ruta).get("partidas")
     if not isinstance(partidas, list) or not partidas:
         raise BancoInvalido(f"{libro_id}: la vista no trae partidas")
-    vista = tuple(_partida(p, libro_id) for p in partidas)
+    return _sin_filas_repetidas(tuple(_partida(p, libro_id) for p in partidas), libro_id)
+
+
+def _sin_filas_repetidas(
+    vista: tuple[PartidaVista, ...], libro_id: str
+) -> tuple[PartidaVista, ...]:
     filas = [p.fila for p in vista]
     if len(filas) != len(set(filas)):
         raise BancoInvalido(f"{libro_id}: la vista repite una fila")
     return vista
+
+
+def _vista_del_libro(carpeta: Path, libro_id: str) -> tuple[PartidaVista, ...]:
+    """F4 del peldaño 3: la vista de un libro cuyo índice no la nombra (el banco de evaluación,
+    que Nicolaz no puede escribir), derivada del `.xlsx` con el lector y la traducción del producto,
+    las mismas que escriben las vistas de un banco generado."""
+    ruta = dentro_del_banco(carpeta, f"{libro_id}.xlsx", "indice.json")
+    if not ruta.is_file():
+        raise BancoInvalido(f"{libro_id}: el índice no nombra su vista y falta «{ruta.name}»")
+    try:
+        leido = leer_libro(ruta.read_bytes(), ruta.name)
+    except ArchivoRechazado as error:
+        raise BancoInvalido(f"{libro_id}: el libro no se puede leer ({error})") from None
+    vista = vista_de_libro(leido)
+    if not vista:
+        raise BancoInvalido(f"{libro_id}: el libro no trae partidas")
+    return _sin_filas_repetidas(vista, libro_id)
+
+
+def vista_de_bytes(datos: bytes, nombre: str, libro_id: str) -> tuple[PartidaVista, ...]:
+    """La vista de un libro dado por sus bytes, con el lector y la traducción del producto (F4):
+    el peldaño 1 la saca de los bytes ya cargados, los que se envían (M1 de la revisión de F11)."""
+    try:
+        leido = leer_libro(datos, nombre)
+    except ArchivoRechazado as error:
+        raise BancoInvalido(f"{libro_id}: el libro no se puede leer ({error})") from None
+    vista = vista_de_libro(leido)
+    if not vista:
+        raise BancoInvalido(f"{libro_id}: el libro no trae partidas")
+    return _sin_filas_repetidas(vista, libro_id)
+
+
+def vista_del_xlsx(carpeta: Path, libro_id: str) -> tuple[PartidaVista, ...]:
+    """La vista del libro `libro_id` del banco de `carpeta`, leída de su `.xlsx` con el lector y la
+    traducción del producto (F4), aunque el índice nombre su vista: el peldaño 1 la compara con la
+    versionada antes de enviar B (F11)."""
+    return _vista_del_libro(Path(carpeta), libro_id)
+
+
+def _libro_del_indice(carpeta: Path, entrada: object) -> tuple[str, tuple[PartidaVista, ...]]:
+    """El libro de una entrada del índice con su vista: la que nombra, o la derivada del libro."""
+    if not isinstance(entrada, dict):
+        raise BancoInvalido("indice.json: un libro no es un objeto")
+    libro_id = _texto(entrada, "id", "indice.json")
+    if entrada.get("vista") is None:
+        return libro_id, _vista_del_libro(carpeta, libro_id)
+    ruta = dentro_del_banco(carpeta, entrada.get("vista"), "indice.json")
+    return libro_id, _vista_de(ruta, libro_id)
+
+
+def _semilla(indice: Mapping[str, object]) -> int | None:
+    """La semilla de un banco generado, o ninguna en el de evaluación (F3 del peldaño 3)."""
+    semilla = indice.get("semilla")
+    if type(semilla) is int:
+        return semilla
+    if semilla is None and indice.get("banco") == MARCA_DE_EVALUACION:
+        return None
+    raise BancoInvalido(
+        "indice.json: la semilla debe ser un entero (el banco de evaluación no la trae, pero "
+        f"lleva la marca «banco»: «{MARCA_DE_EVALUACION}»)"
+    )
 
 
 def _error(dato: object, libros: Mapping[str, tuple[PartidaVista, ...]]) -> ErrorSembrado:
@@ -735,7 +772,8 @@ def _clave(ruta: Path, libros: Mapping[str, tuple[PartidaVista, ...]]) -> tuple[
 def cargar_banco(carpeta: Path) -> BancoCargado:
     """El banco de `carpeta` (índice, vistas y clave), validado; `BancoInvalido` si algo no cuadra:
     vacío, un archivo que falta o sale de la carpeta, una partida o un error mal formados, o dos
-    errores en la misma partida."""
+    errores en la misma partida. Un libro sin vista en el índice la toma de su `.xlsx` (F4), y el
+    banco de evaluación no trae semilla (F3)."""
     carpeta = Path(carpeta)
     ruta_indice = carpeta / "indice.json"
     if not ruta_indice.is_file():
@@ -747,19 +785,14 @@ def cargar_banco(carpeta: Path) -> BancoCargado:
     entradas = indice.get("libros")
     if not isinstance(entradas, list) or not entradas:
         raise BancoInvalido("indice.json no lista ningún libro")
-    libros: dict[str, tuple[PartidaVista, ...]] = {}
-    for entrada in entradas:
-        if not isinstance(entrada, dict):
-            raise BancoInvalido("indice.json: un libro no es un objeto")
-        libro_id = _texto(entrada, "id", "indice.json")
-        ruta = dentro_del_banco(carpeta, entrada.get("vista"), "indice.json")
-        libros[libro_id] = _vista_de(ruta, libro_id)
+    libros = dict(_libro_del_indice(carpeta, entrada) for entrada in entradas)
     ruta_clave = dentro_del_banco(carpeta, indice.get("clave"), "indice.json")
     clave = _clave(ruta_clave, libros)
-    semilla = indice.get("semilla")
-    if type(semilla) is not int:
-        raise BancoInvalido("indice.json: la semilla debe ser un entero")
-    return BancoCargado(semilla, libros, clave, ruta_indice, ruta_clave)
+    marca = indice.get("banco")
+    return BancoCargado(
+        _semilla(indice), libros, clave, ruta_indice, ruta_clave,
+        marca if isinstance(marca, str) else None,
+    )  # fmt: skip
 
 
 # --- escribir el banco ----------------------------------------------------------------------------

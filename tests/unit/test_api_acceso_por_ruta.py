@@ -206,6 +206,17 @@ TABLA = {
     ("POST", "/v1/mercado/compra/{codigo:path}/usar"): EDITAR,
     ("POST", "/v1/mercado/cobro/{codigo:path}/usar"): EDITAR,
     ("GET", "/v1/mercado/objetivos"): LEER,  # F4 2b: quien revisa ve el objetivo en la Hoja
+    # Capacidad A, T9: leer una cotización con IA y decidir sus propuestas (§3.12)
+    # capacidad B (T7): la misma puerta de `/v1/libros` (ACCESO_LIBROS), especificación §3.8
+    ("GET", "/v1/libros/sentido/disponible"): LEER,
+    ("POST", "/v1/libros/sentido/vista-previa"): LEER,
+    ("POST", "/v1/libros/sentido"): LEER,
+    ("POST", "/v1/libros/sentido/{sesion}/avisos/{aviso}/decision"): LEER,
+    ("GET", "/v1/cotizaciones/lectura/disponible"): EDITAR,
+    ("POST", "/v1/cotizaciones/lecturas"): EDITAR,
+    ("GET", "/v1/cotizaciones/lecturas/{sesion_id}"): EDITAR,
+    ("POST", "/v1/cotizaciones/lecturas/{sesion_id}/propuestas/{propuesta_id}/aceptar"): EDITAR,
+    ("POST", "/v1/cotizaciones/lecturas/{sesion_id}/propuestas/{propuesta_id}/rechazar"): EDITAR,
     # MP-7 T23: procura con fechas
     ("GET", "/v1/procura"): CONTROLAR,
     ("POST", "/v1/procura/compras"): CONTROLAR,

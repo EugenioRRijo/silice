@@ -1,0 +1,31 @@
+[
+  {
+    "texto": "Reviso el libro.",
+    "fin": "herramientas",
+    "uso": {"entrada": 1000, "salida": 200},
+    "modelo": "guion-1",
+    "llamadas": [
+      {
+        "id": "c1",
+        "nombre": "avisar_sentido",
+        "argumentos": {
+          "fila": 6,
+          "tipo": "unidad_incorrecta",
+          "evidencia": "una pintura de paredes medida en m3",
+          "celdas": ["PRESUPUESTO!E6"]
+        }
+      },
+      {
+        "id": "c2",
+        "nombre": "avisar_sentido",
+        "argumentos": {
+          "fila": 7,
+          "tipo": "partida_duplicada",
+          "evidencia": "repite la losa de concreto con otra redacción",
+          "celdas": ["PRESUPUESTO!D7", "PRESUPUESTO!D5"]
+        }
+      },
+      {"id": "c3", "nombre": "terminar_revision", "argumentos": {}}
+    ]
+  }
+]

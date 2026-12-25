@@ -98,7 +98,7 @@ def test_la_instalacion_va_siempre_en_el_juego_aunque_no_se_migre(datos: Datos) 
     assert (base["archivo"], base["destino"], base["revision_origen"]) == (
         "instalacion.db",
         "instalacion",
-        "ins_0019_indices_fk",
+        "ins_0020_ia",
     )
     assert base["filas_por_tabla"] == {
         "alembic_version": 1,
@@ -127,6 +127,10 @@ def test_la_instalacion_va_siempre_en_el_juego_aunque_no_se_migre(datos: Datos) 
         "notificacion": 0,
         "preferencia_notificacion": 0,
         "caso_miembro": 0,
+        "ia_sesiones": 0,
+        "ia_turnos": 0,
+        "ia_llamadas": 0,
+        "ia_propuestas": 0,
     }
 
 

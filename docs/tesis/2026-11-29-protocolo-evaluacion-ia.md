@@ -156,6 +156,38 @@ regla, los dos y ninguno. Es descriptiva: no se le aplica una prueba de hipótes
   ([guion del día de medición](2026-11-25-guion-dia-de-medicion.md), §3).
 - **Una sola tanda de evaluación.** No se repite para mejorar la cifra. Si una llamada falla por una causa técnica
   (tiempo de espera, caída del servicio), se repite **solo esa cotización**, se anota y se informa.
+  - **Enmienda del 2026-12-24, RATIFICADA POR EUGENIO ese mismo día** («apruebo todo»), antes del sello y de la primera
+    corrida de evaluación. La regla que ratificó dice: «Lo que el producto habría cortado a los 90 s cuenta como fallida
+    y no se repite. Las fallas rápidas de Google se repiten una vez por día hasta el final de la ventana, sin detener la
+    corrida, y lo que no responda cuenta como fallida.» Junto con ella supo que lo que quede sin respuesta se informa
+    aparte, como falla del servicio de Google, y que un rechazo por la clave o por el formato de la petición detiene la
+    corrida y se puede reanudar. El fondo: la medición aplica los topes de tiempo del producto (decisión de Eugenio del
+    2026-12-23: en la corrida oficial el transporte espera hasta 300 s, y los topes se aplican después con lo que tardó
+    Google), y el producto corta cada petición a los 90 s (RNF-32).
+  - **Los detalles los fijó el orquestador para aplicar esa regla** (2026-12-24). Se pueden cambiar hasta el sello:
+    - *Lo que el producto habría cortado* es la respuesta que llega con 90 s o más, el corte del transporte a los 300 s
+      y el error de Google (también un 429, pero no un 400, 401 o 403) que llega con 90 s o más. Va como `fallida` por
+      `tope_de_tiempo`. En B se aplica por turno.
+    - *Una vez por día* es no antes de 24 horas desde que llegó la última falla de esa petición; *el final de la ventana*
+      es la medianoche del 23 de enero de 2027. Cada falla se anota y se informa, con cuántas fueron y cuándo fue la
+      última.
+    - La que Google no contestó se cierra cuando ya no le queda otro día para repetirse y se informa en
+      `fallas_del_servicio`, sin mezclarla con el tope de tiempo: cada lectura y cada revisión va en una sola casilla.
+      Cuenta en contra de la cifra, nunca a favor: no se quita del denominador.
+    - Un 429 que llega antes de los 90 s (el cupo de la capa gratuita agotado) no es una falla: la petición se envía
+      cuando vuelve a haber cupo.
+    - Si el equipo no tiene internet, no es una falla de Google: Sílice deja de enviar ese día, y la petición sale con la
+      orden siguiente. Se reconoce porque la petición falla antes de los 90 s sin ningún código y la dirección de Google
+      tampoco contesta.
+    - La petición que nunca se envió, o que solo recibió un 429 rápido, no se cierra: mientras falte, no se mide. Por eso
+      puede salir después del 23 de enero; `progreso.md` y el informe dicen cuántas salieron después de ese día.
+    - Tras un 400, 401 o 403, al reanudar la petición se envía de nuevo y no cuenta como tope ni como falla.
+    - Un corte a mitad de un envío (se apaga el equipo o se cierra la ventana) se cierra con lo que llegó, y lo que falta
+      se decide otra vez con estas reglas. La que quedó en vuelo se reenvía; no se sabe cuánto habría tardado, así que
+      se cuenta y se informa como límite. Si el equipo solo se suspende, el proceso sigue y la espera se mide entera: si
+      pasa de los 90 s, la petición queda `fallida` por `tope_de_tiempo` y no se repite.
+    Registro y fundamento: bitácoras del 2026-12-24, [el tope de 90 s](../bitacora/2026-12-24-revisiones-cadena.md) y
+    [la repetición diaria](../bitacora/2026-12-24-repeticion-diaria-y-pillow.md).
 - **Ninguna corrida llama a la API** hasta que Eugenio decida D3 (gasto) y D2 (si la cotización puede ir a la nube).
   Si D2 es «no», A se mide con un modelo local y esa calidad es la que se informa (diseño, §12, pregunta 2).
 - **Nota del 2026-12-02, aprobada por Eugenio** («Los tres pasos finales con la API no esperan a D2. apruebo»). La

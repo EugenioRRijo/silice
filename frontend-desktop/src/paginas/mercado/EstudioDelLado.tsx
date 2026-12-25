@@ -17,11 +17,18 @@ import { AnotarObservacion } from "./AnotarObservacion";
 import { Cifras } from "./Cifras";
 import { Observaciones } from "./Observaciones";
 import { UsarPrecio } from "./UsarPrecio";
-import { DIAS_POR_OMISION, buscadorDeInsumos, describirError, diasValidos, normalizarDias } from "./logica";
+import { DIAS_POR_OMISION, SIN_INSUMO, buscadorDeInsumos, describirError, diasValidos, normalizarDias } from "./logica";
 
 interface Elegido {
   codigo: string;
   descripcion: string;
+}
+
+// Lo que otra pestaña le pide al estudio de compra (`n` distingue un pedido de otro igual): elegir un insumo (el paso siguiente de
+// «Leer cotización») y llevar el foco al buscador («Teclear la observación»).
+export interface PedidoDeEstudio {
+  n: number;
+  insumo: Elegido | null;
 }
 
 // Lo que se elige en el buscador: un insumo (compra) o una partida (cobro); de los dos basta el codigo y el nombre.
@@ -36,7 +43,7 @@ const TEXTOS = {
   compra: {
     etiqueta: "Insumo",
     ayuda: "Escriba parte del nombre o el código del insumo; por ejemplo «cemento».",
-    vacio: { titulo: "¿No lo encuentra?", pasos: "Pruebe con otra palabra del nombre o revise el Catálogo de partidas e insumos." },
+    vacio: SIN_INSUMO,
     sinElegir: "Elija un insumo para ver sus precios en el mercado",
     comoElegir: "Escríbalo en «Insumo» y elíjalo de la lista: verá lo que cuesta en el mercado y podrá usar un precio.",
   },
@@ -81,7 +88,7 @@ function useEstudio(ruta: string | null, version: number, alExpirar: () => void)
   return { estado: "cargando" };
 }
 
-export function EstudioDelLado({ lado }: { lado: Lado }) {
+export function EstudioDelLado({ lado, pedido }: { lado: Lado; pedido?: PedidoDeEstudio }) {
   const { alExpirar, proyecto, nombreProyecto } = useAplicacion();
   const textos = TEXTOS[lado];
   const [texto, setTexto] = useState("");
@@ -108,8 +115,7 @@ export function EstudioDelLado({ lado }: { lado: Lado }) {
     sucios.current.anotar = sucio;
   }, []);
 
-  async function elegir(opcion: OpcionDeBusqueda<Elegido>) {
-    const nuevo = { codigo: opcion.valor.codigo, descripcion: opcion.valor.descripcion };
+  async function elegirEste(nuevo: Elegido) {
     const cambia = elegido !== null && elegido.codigo !== nuevo.codigo;
     const pregunta = () => confirmarSalida("cambiar", [], "Si elige otro insumo o partida, se perderán.");
     if (cambia && (sucios.current.precio || sucios.current.anotar) && !(await pregunta())) {
@@ -119,6 +125,24 @@ export function EstudioDelLado({ lado }: { lado: Lado }) {
     setTexto(nuevo.descripcion);
     setElegido(nuevo);
   }
+
+  function elegir(opcion: OpcionDeBusqueda<Elegido>) {
+    return elegirEste({ codigo: opcion.valor.codigo, descripcion: opcion.valor.descripcion });
+  }
+
+  // Un pedido nuevo de otra pestaña: elige su insumo (con la misma pregunta si hay algo escrito sin usar) y deja el foco en el
+  // buscador. Cada pedido se atiende una vez.
+  const atendido = useRef(0);
+  const elegirElPedido = useRef(elegirEste);
+  useEffect(() => {
+    elegirElPedido.current = elegirEste;
+  });
+  useEffect(() => {
+    if (pedido === undefined || pedido.n === atendido.current) return;
+    atendido.current = pedido.n;
+    if (pedido.insumo !== null) void elegirElPedido.current(pedido.insumo);
+    document.getElementById(`mercado-${lado}-buscar`)?.focus();
+  }, [pedido, lado]);
 
   function verDias(evento: FormEvent) {
     evento.preventDefault();

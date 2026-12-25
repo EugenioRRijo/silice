@@ -139,6 +139,7 @@ def turno_desde_respuesta(respuesta: Any) -> Turno:
 class ProveedorClaude:
     nombre = "claude"
     envia_fuera_del_equipo = True
+    admite_adjuntos = False
 
     def __init__(
         self,

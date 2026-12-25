@@ -587,4 +587,9 @@ def test_una_base_que_no_abre_o_esta_ocupada_es_503(monkeypatch, error: str) -> 
 
     monkeypatch.setattr(solicitudes, "solicitar", falla)
     r = _pedir()
-    assert (r.status_code, r.json()) == (503, {"detalle": "la base de prueba no responde"})
+    # Lote 16, A6: el texto de un ErrorDeBase (rutas, SQLite) no sale; BaseOcupada ya es fijo.
+    esperado = {
+        "ErrorDeBase": "No se pudo leer o guardar en la carpeta de trabajo. Intente de nuevo.",
+        "BaseOcupada": "la base de prueba no responde",
+    }[error]
+    assert (r.status_code, r.json()) == (503, {"detalle": esperado})

@@ -6,6 +6,7 @@ from adapters.espacio import persistencia
 from aplicacion.tablas_eleccion import METADATA_ELECCION
 from aplicacion.tablas_indice_aprobacion import METADATA_INDICE_APROBACION
 from aplicacion.tablas_modulos import METADATA_MODULOS
+from asistente.registro import METADATA_IA
 from core.models import Base
 from fusion.historial_modelo import METADATA_HISTORIAL
 from migraciones.metadatos import METADATAS_CASO, METADATAS_INSTALACION
@@ -26,9 +27,14 @@ def test_el_caso_lleva_el_nucleo_y_el_espacio_al_principio() -> None:
 
 
 def test_el_caso_lleva_el_registro_del_asistente() -> None:
-    from asistente.registro import METADATA_IA
-
     assert METADATA_IA in METADATAS_CASO
+
+
+def test_la_instalacion_lleva_el_mismo_registro_del_asistente_para_la_capacidad_b() -> None:
+    """B guarda su registro en `instalacion.db` con el MISMO `METADATA_IA` (especificación de B,
+    §3.4): un solo modelo de las tablas `ia_*` para los dos destinos."""
+    assert any(metadata is METADATA_IA for metadata in METADATAS_INSTALACION)
+    assert any(metadata is METADATA_IA for metadata in METADATAS_CASO)
 
 
 def test_la_instalacion_lleva_seguridad_la_arenera_el_historial_y_la_eleccion() -> None:
@@ -39,6 +45,7 @@ def test_la_instalacion_lleva_seguridad_la_arenera_el_historial_y_la_eleccion() 
         METADATA_ELECCION,
         METADATA_INDICE_APROBACION,
         METADATA_MODULOS,
+        METADATA_IA,
     )
 
 
