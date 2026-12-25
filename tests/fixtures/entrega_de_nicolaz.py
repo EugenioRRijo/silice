@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import re
 import zipfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -391,6 +392,7 @@ class Resultado:
 
 Cambio = Callable[[Path], object]
 
+_HUELLA = re.compile(r"\b[0-9a-f]{64}\b")
 #: Leer los libros es más de la mitad de lo que tarda una orden, y casi todas las pruebas usan los
 #: mismos: cada libro se lee una vez.
 _leer_libro = cache(leer_libro)
@@ -453,7 +455,8 @@ class Mesa:
             codigo = recibir_bancos.main(argumentos, entorno=entorno or {})
         capturado = self._capsys.readouterr()
         salida = capturado.out + capturado.err
-        dicho = sorted(texto for texto in entrega.contenido() if texto in salida)
+        sin_huellas = _HUELLA.sub("", salida)  # sus cifras son al azar
+        dicho = sorted(texto for texto in entrega.contenido() if texto in sin_huellas)
         assert not dicho, f"la salida dice el contenido de la clave: {dicho}"
         salida.encode("cp1252")
         return Resultado(codigo, salida)

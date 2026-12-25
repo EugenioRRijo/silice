@@ -8,7 +8,9 @@ Se prueba por la línea de órdenes, como la usa Eugenio. Cada prueba parte de l
 
 from __future__ import annotations
 
+import hashlib
 import io
+import itertools
 import json
 import re
 import shutil
@@ -88,6 +90,24 @@ def test_comprobar_acepta_la_entrega_correcta_dice_sus_huellas_y_no_deja_nada(
         assert f"{huella(mesa.entrega / nombre)}  {nombre}" in resultado.salida
     assert sorted(p.name for p in mesa.raiz.iterdir()) == ["bases", "entrega"]
     assert sorted(p.name for p in mesa.entrega.iterdir()) == sorted(LOS_TRES)
+
+
+def test_una_huella_que_trae_las_cifras_de_un_precio_no_dice_ese_precio(
+    mesa: Mesa, entrega: Entrega
+):
+    """Una huella son 64 cifras al azar, y una orden de cada 360 trae «1250» en una de las suyas: la
+    comprobación de `Mesa` no puede confundirla con la clave."""
+
+    def con_una_huella_asi(carpeta: Path) -> None:
+        ruta = carpeta / "banco_A.zip"
+        datos = ruta.read_bytes().removesuffix(b"\0\0")  # lo que mide el comentario del .zip
+        comentados = (datos + b"\x08\0" + b"%08d" % n for n in itertools.count())
+        ruta.write_bytes(next(d for d in comentados if "1250" in hashlib.sha256(d).hexdigest()))
+
+    entrega.clave_a[0]["precio"] = "1250"
+    resultado = mesa.comprobar(entrega, cambio=con_una_huella_asi)
+    assert resultado.codigo == 0, resultado.salida
+    assert "1250" in huella(mesa.entrega / "banco_A.zip")
 
 
 def test_una_entrega_como_la_pide_la_carta_solo_pide_repasar_sus_fotos(mesa: Mesa):
