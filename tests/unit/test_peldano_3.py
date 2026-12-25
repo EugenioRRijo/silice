@@ -272,24 +272,193 @@ def test_un_503_se_repite_al_dia_siguiente_y_no_el_mismo_dia(tmp_path: Path, gen
     reloj = Reloj()
     google = Google(reloj, {2: _http(503)})
     assert _orden("correr", carpeta, reloj, google) == 1
-    assert google.pedidos == [("A", 1)] * 3  # la que falló no se repite hoy, y B no empieza
+    # La que falló no se repite hoy, y B sigue sin esperarla (decisión del 2026-12-24)
+    assert google.pedidos == [("A", 1)] * 3 + [("B", 1)] * 3
     reloj.ahora += 3600
     assert _orden("correr", carpeta, reloj, google) == 1
-    assert len(google.pedidos) == 3  # como máximo una falla por día
+    assert len(google.pedidos) == 6  # como máximo una vez por día
     reloj.ahora = INICIO + DIA + 600
     assert _orden("correr", carpeta, reloj, google) == 0
-    assert google.pedidos[3:] == [("A", 1)] + [("B", 1)] * 3
+    assert google.pedidos[6:] == [("A", 1)]
 
 
-def test_dos_dias_con_503_detienen_la_corrida(tmp_path: Path, generado: Path, capsys):
+# --- la falla rápida se repite una vez por día hasta el 23 (decisión de Eugenio, 2026-12-24) ------
+# «Las fallas rápidas de Google se repiten una vez por día hasta el final de la ventana, sin detener
+# la corrida, y lo que no responda cuenta como fallida» (aprobado el 2026-12-24). Antes, la segunda
+# falla en otro día detenía la corrida oficial sin cómo reanudarla.
+
+
+def _dia(n: int) -> float:
+    """La hora de la orden del día `n` de la ventana (0 es el 9 de enero; 14, el 23): cada día
+    diez minutos más tarde, para que hayan pasado 24 horas de la falla de la víspera."""
+    return INICIO + n * (DIA + 600)
+
+
+def _medida(carpeta: Path) -> tuple[dict, dict, str]:
+    (salida,) = (carpeta / "salida").iterdir()
+    a, b = (
+        json.loads((salida / f"medicion_{x}_ia.json").read_text(encoding="utf-8"))
+        for x in ("cotizaciones", "sentido")
+    )
+    return a, b, (salida / "informe.md").read_text(encoding="utf-8")
+
+
+def test_la_cotizacion_que_google_nunca_contesta_sale_cada_dia_y_al_final_cuenta_como_fallida(
+    tmp_path: Path, generado: Path, capsys
+):
+    carpeta = _sellar(tmp_path, generado)  # 3 peticiones de A y 3 de B
+    reloj = Reloj()
+    # Falla la 1.ª de A y, desde el segundo día, cada repetición (7.ª llamada en adelante)
+    google = Google(reloj, {n: _http(503) for n in [1, *range(7, 40)]}, tardanzas={20: 3.5})
+    for n in range(14):  # del 9 al 22 de enero
+        reloj.ahora = _dia(n)
+        capsys.readouterr()
+        assert _orden("correr", carpeta, reloj, google) == 1
+        salida = capsys.readouterr().out
+        assert "EN PAUSA" in salida and "se detuvo" not in salida
+        assert "1 peticiones tuvieron una falla de Google y se repiten solas desde el" in salida
+        assert "dentro de 2 minutos" not in salida  # hoy ya no hay nada más que enviar
+        assert _orden("medir", carpeta, reloj) == 2  # todavía puede contestar
+    reloj.ahora = _dia(14)  # el 23, el último día
+    assert _orden("correr", carpeta, reloj, google) == 0
+    assert google.pedidos == [("A", 1)] * 3 + [("B", 1)] * 3 + [("A", 1)] * 14
+    reloj.ahora += 2 * DIA
+    assert _orden("correr", carpeta, reloj, google) == 0
+    assert len(google.pedidos) == 20  # cerrada: no sale más
+    progreso = (carpeta / "progreso.md").read_text(encoding="utf-8")
+    assert (
+        "- Peticiones que Google nunca contestó, con una falla rápida cada vez (cuentan como "
+        "fallidas por falla del servicio): 1 de la lectura de cotizaciones y 0 de la revisión de "
+        "sentido."
+    ) in progreso
+
+    assert _orden("medir", carpeta, reloj) == 0
+    a, b, informe = _medida(carpeta)
+    aparte = a["fallas_del_servicio"]
+    assert (aparte["total"], sorted(aparte["por_corrida"])) == (1, [0, 0, 1])
+    assert a["tope_de_tiempo"]["total"] == 0  # no se confunde con el tope de 90 s
+    assert b["fallas_del_servicio"] == {"por_corrida": [0, 0, 0], "total": 0}
+    casos = [c for x in a["corridas"] for c in x["cotizaciones"]]
+    assert sorted((c["estado"], c["motivo"], c["pendiente"]) for c in casos) == [
+        ("completa", "fin_del_modelo", False),
+        ("completa", "fin_del_modelo", False),
+        ("fallida", "error_de_proveedor", False),
+    ]
+    assert sorted(c["segundos"] for c in a["corridas"]) == [2.5, 2.5, 3.5]  # la última falla
+    # La fallida cuenta en la cifra: todas sus líneas quedan omitidas en esa corrida
+    (mala,) = [x for x in a["corridas"] if x["fallas_del_servicio"]]
+    assert mala["fallas_del_servicio"] == ["COT-001"]
+    assert mala["no_leidas"][0]["estado"] == "fallida"
+    omitidas = mala["lineas_omitidas"]
+    assert omitidas["cuenta"] == omitidas["total"] > 0
+    assert (
+        "Google nunca las contestó por falla de su servicio (cuentan como fallidas): 1" in informe
+    )
+    repetidas = informe.split("## Lo repetido por falla técnica\n\n")[1].split("\n\n")[0]
+    assert re.fullmatch(
+        r"- COT-001, corrida [123]: 15 fallas técnicas de Google; nunca contestó y cuenta como "
+        r"fallida por falla del servicio\.",
+        repetidas,
+    )
+
+
+def test_la_que_contesta_tras_varios_dias_de_fallas_cuenta_por_su_respuesta(
+    tmp_path: Path, generado: Path
+):
     carpeta = _sellar(tmp_path, generado)
     reloj = Reloj()
-    google = Google(reloj, {2: _http(503), 4: _http(503)})
+    google = Google(reloj, {n: _http(503) for n in (1, 7, 8)})
+    for n in range(3):
+        reloj.ahora = _dia(n)
+        assert _orden("correr", carpeta, reloj, google) == 1
+    reloj.ahora = _dia(3)
+    assert _orden("correr", carpeta, reloj, google) == 0
+    assert _orden("medir", carpeta, reloj) == 0
+    a, _, informe = _medida(carpeta)
+    assert a["fallas_del_servicio"]["total"] == 0
+    assert {c["estado"] for x in a["corridas"] for c in x["cotizaciones"]} == {"completa"}
+    assert "3 fallas técnicas de Google; se repitió una vez por día." in informe
+
+
+def test_en_b_un_turno_1_que_falla_no_frena_los_turnos_2_de_los_demas(
+    tmp_path: Path, generado: Path
+):
+    carpeta = _sellar(tmp_path, generado)
+    reloj = Reloj()
+    google = Google(reloj, {4: _http(503)}, fila=_fila(generado), turno_2=True)
     assert _orden("correr", carpeta, reloj, google) == 1
-    reloj.ahora = INICIO + DIA + 600
-    assert _orden("correr", carpeta, reloj, google) == 1
-    assert google.pedidos == [("A", 1)] * 4  # la repetida falló otra vez y no salió nada más
-    assert "se detuvo" in capsys.readouterr().out
+    assert google.pedidos == [("A", 1)] * 3 + [("B", 1)] * 3 + [("B", 2)] * 2
+    reloj.ahora = _dia(1)
+    assert _orden("correr", carpeta, reloj, google) == 0
+    assert google.pedidos[8:] == [("B", 1), ("B", 2)]
+
+
+@pytest.mark.parametrize(("falla", "turno"), [(4, 1), (7, 2)])
+def test_en_b_el_turno_que_google_nunca_contesta_termina_su_revision_y_se_informa_aparte(
+    tmp_path: Path, generado: Path, falla: int, turno: int
+):
+    """El 23 falla un turno 1 (o un turno 2): no queda otro día, la corrida se cierra y la
+    revisión termina como termina en el producto ante un error de Google."""
+    carpeta = _sellar(tmp_path, generado)
+    reloj = Reloj(_dia(14))
+    google = Google(reloj, {falla: _http(503)}, fila=_fila(generado), turno_2=True)
+    assert _orden("correr", carpeta, reloj, google) == 0
+    assert google.pedidos[falla - 1] == ("B", turno)
+    assert "0 de la lectura de cotizaciones y 1 de la revisión de sentido." in (
+        carpeta / "progreso.md"
+    ).read_text(encoding="utf-8")
+    assert _orden("medir", carpeta, reloj) == 0
+    _, b, informe = _medida(carpeta)
+    aparte = b["fallas_del_servicio"]
+    assert (aparte["total"], sorted(aparte["por_corrida"])) == (1, [0, 0, 1])
+    assert b["tope_de_tiempo"]["total"] == 0
+    assert "Google no contestó un turno por falla de su servicio: 1" in informe
+
+
+CIERRE = datetime(2027, 1, 24, 0, 0).timestamp()
+
+
+@pytest.mark.parametrize(
+    ("fallas", "ahora", "cerrada"),
+    [
+        ([CIERRE - DIA - 1], CIERRE - DIA, False),  # cabe repetirla el 23 a las 23:59:59
+        ([CIERRE - DIA], CIERRE - DIA, True),  # la repetición caería el 24 a las 00:00
+        ([CIERRE - DIA - 1], CIERRE - 1, False),
+        ([CIERRE - DIA - 1], CIERRE, True),  # la ventana terminó sin repetirla
+        ([INICIO, CIERRE - DIA], CIERRE - DIA, True),  # manda la última falla
+        ([INICIO], INICIO + 2 * DIA, False),
+        ([], CIERRE + DIA, False),  # sin ninguna falla no la cierra el servicio: falta enviarla
+    ],
+)
+def test_frontera_de_la_ventana_para_dejar_de_repetir(
+    fallas: list[float], ahora: float, cerrada: bool
+):
+    assert peldano_3.ya_no_se_repite(fallas, ahora) is cerrada
+
+
+def test_lo_que_nunca_se_envio_no_cuenta_como_falla_del_servicio_y_medir_se_niega(
+    tmp_path: Path, generado: Path, capsys
+):
+    """Con 27 peticiones de A y solo un día de cupo, las 7 de A y las 3 de B que no salieron no
+    son una falla de Google: la corrida está incompleta aunque la ventana haya terminado."""
+    carpeta = _sellar(tmp_path, generado, cotizaciones=9)
+    reloj = Reloj(_dia(14))
+    assert _orden("correr", carpeta, reloj, Google(reloj, {1: _http(503)})) == 1
+    reloj.ahora = CIERRE + DIA
+    capsys.readouterr()
+    assert _orden("medir", carpeta, reloj) == 2
+    assert "faltan 10 peticiones" in capsys.readouterr().out
+
+
+def test_un_429_rapido_no_cuenta_como_falla_del_servicio(tmp_path: Path, generado: Path, capsys):
+    carpeta = _sellar(tmp_path, generado)
+    reloj = Reloj(_dia(14))
+    cuota = {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "quota"}}
+    assert _orden("correr", carpeta, reloj, Google(reloj, {1: _http(429, cuota)})) == 1
+    reloj.ahora = CIERRE
+    capsys.readouterr()
+    assert _orden("medir", carpeta, reloj) == 2
+    assert "faltan 6 peticiones" in capsys.readouterr().out
 
 
 # --- prueba 9: una petición más grande que el cupo por minuto -------------------------------------
@@ -528,7 +697,10 @@ def test_un_turno_2_por_encima_del_tope_sale_con_2_sin_anotarlo(
 ):
     carpeta = _sellar(tmp_path, generado)
     plan = peldano_3.plan_de_la_tanda(leer_tanda(carpeta))
-    primeras = [p.fichas for p in plan.a.peticiones] + [p.fichas for p in plan.ronda({}).peticiones]
+    vacio = peldano_3.Llevado()  # nada enviado todavía
+    primeras = [p.fichas for p in plan.a.peticiones] + [
+        p.fichas for p in plan.ronda(vacio).peticiones
+    ]
     monkeypatch.setattr(peldano_3, "FICHAS_POR_MINUTO", max(primeras))  # el turno 2 lo pasa
     reloj = Reloj()
     google = Google(reloj, fila=_fila(generado), turno_2=True)
@@ -644,7 +816,7 @@ def test_estado_da_las_negadas_los_turnos_la_cota_y_los_dias(
     assert _orden("estado", carpeta, Reloj()) == 0
     lineas = capsys.readouterr().out.splitlines()
     plan = peldano_3.plan_de_la_tanda(leer_tanda(carpeta))
-    ronda = plan.ronda({})
+    ronda = plan.ronda(peldano_3.Llevado())
     maxima = max([p.fichas for p in plan.a.peticiones] + [p.fichas for p in ronda.peticiones])
     venir = max(p.fichas for p in ronda.por_venir)
     esperadas = [
@@ -850,11 +1022,11 @@ def test_m2_la_repetida_que_despues_se_corto_sigue_contando_como_repetida(
     repetida, aunque la clave acabe cortada."""
     carpeta = _sellar(tmp_path, generado)
     reloj = Reloj()
-    google = Google(reloj, {1: _http(503), 4: error}, tardanzas={4: tarda})
+    google = Google(reloj, {1: _http(503), 7: error}, tardanzas={7: tarda})
     assert _orden("correr", carpeta, reloj, google) == 1
     reloj.ahora = INICIO + DIA + 600
     assert _orden("correr", carpeta, reloj, google) == 0
-    assert google.pedidos == [("A", 1)] * 4 + [("B", 1)] * 3
+    assert google.pedidos == [("A", 1)] * 3 + [("B", 1)] * 3 + [("A", 1)]
     progreso = (carpeta / "progreso.md").read_text(encoding="utf-8")
     assert "- Peticiones repetidas por una falla técnica de Google: 1." in progreso
     assert _orden("medir", carpeta, reloj) == 0
@@ -875,10 +1047,10 @@ def test_p1_en_a_la_falla_de_menos_de_90_segundos_se_repite_al_dia_siguiente(
     reloj = Reloj()
     google = Google(reloj, {1: _http(503)}, tardanzas={1: tarda})
     assert _orden("correr", carpeta, reloj, google) == 1  # en pausa: la falla técnica se repite
-    assert google.pedidos == [("A", 1)] * 3
+    assert google.pedidos == [("A", 1)] * 3 + [("B", 1)] * 3
     reloj.ahora = INICIO + DIA + 600
     assert _orden("correr", carpeta, reloj, google) == 0
-    assert google.pedidos[3:] == [("A", 1)] + [("B", 1)] * 3
+    assert google.pedidos[6:] == [("A", 1)]
 
 
 def test_p1_en_b_el_corte_a_los_300_segundos_cuenta_como_tope_y_no_se_repite(

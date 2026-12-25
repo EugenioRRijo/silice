@@ -439,6 +439,7 @@ def _cotizacion_ia(
         "fichas_de_entrada": detalle.fichas_entrada,
         "fichas_de_salida": detalle.fichas_salida,
         "pendiente": detalle.pendiente,
+        "sin_servicio": detalle.sin_servicio,
     }
 
 
@@ -506,6 +507,9 @@ def _una_corrida_ia(
         "pasaron_el_tope_de_tiempo": [
             c["id"] for c in cotizaciones if c["motivo"] == _TOPE_DE_TIEMPO
         ],
+        # Decisión de Eugenio del 2026-12-24: la que Google nunca contestó, con una falla rápida
+        # cada día hasta el final de la ventana, cuenta como `fallida` y se informa aparte.
+        "fallas_del_servicio": [c["id"] for c in cotizaciones if c["sin_servicio"]],
         "costo_usd": str(sum((d.costo for d in lecturas), Decimal(0))),
         "segundos": sum(d.segundos for d in lecturas),
         "fichas_de_entrada": sum(d.fichas_entrada for d in lecturas),
@@ -566,6 +570,7 @@ def _carga_ia(
     peligrosos = [c["errores_peligrosos"]["total"] for c in corridas]  # type: ignore[index]
     rechazadas = [c["rechazadas_por_la_validacion"] for c in corridas]
     pasaron = [len(c["pasaron_el_tope_de_tiempo"]) for c in corridas]  # type: ignore[arg-type]
+    sin_servicio = [len(c["fallas_del_servicio"]) for c in corridas]  # type: ignore[arg-type]
     costo = sum((Decimal(str(c["costo_usd"])) for c in corridas), Decimal(0))
     return {
         "extractor": "ia",
@@ -596,6 +601,7 @@ def _carga_ia(
             "por_corrida": pasaron,
             "total": sum(pasaron),
         },
+        "fallas_del_servicio": {"por_corrida": sin_servicio, "total": sum(sin_servicio)},
         "costo_y_tiempo": {
             "costo_usd": str(costo),
             "segundos": sum(c["segundos"] for c in corridas),  # type: ignore[misc]
@@ -636,6 +642,11 @@ def resumen_ia(carga: Mapping, *, destino: Path) -> str:
     lineas.append(
         f"Pasaron el tope de {tope['segundos']} s por lectura (cuentan como fallidas): "
         f"{tope['total']} {tope['por_corrida']}"
+    )
+    servicio = carga["fallas_del_servicio"]
+    lineas.append(
+        "Google nunca las contestó por falla de su servicio (cuentan como fallidas): "
+        f"{servicio['total']} {servicio['por_corrida']}"
     )
     gasto = carga["costo_y_tiempo"]
     costo = str(gasto["costo_usd"]).replace(".", ",")

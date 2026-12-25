@@ -37,7 +37,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -315,15 +315,17 @@ def _costo(costo: CostoDelLibro) -> dict[str, object]:
     }
 
 
+def _de_la_corrida(revisiones: Collection[tuple[str, int]], r: int) -> int:
+    return sum(de_r == r for _, de_r in revisiones)
+
+
 def _llegaron_al_tope(ronda: RondaDeSentido, r: int) -> int:
     """Las revisiones de la repetición `r` que pasaron un tope de tiempo del producto, medido con
     lo que tardó Google (`RondaDeSentido.pasaron_un_tope`; P3 de la revisión de plazo-300 y M1 de
     la de #261): un turno de `CORTE_DEL_PRODUCTO` s o más, que el producto habría cortado
     (decisión del orquestador del 2026-12-24; sus avisos no cuentan), o los 120 s por revisión de
     RNF-34, aunque la revisión termine bien."""
-    return sum(
-        (libro, de_r) in ronda.pasaron_un_tope for libro, de_r in ronda.revisiones if de_r == r
-    )
+    return _de_la_corrida(ronda.pasaron_un_tope, r)
 
 
 def _carga_ia(cargado: BancoCargado, ronda: RondaDeSentido, manifiesto: Mapping[str, object]):
@@ -331,6 +333,8 @@ def _carga_ia(cargado: BancoCargado, ronda: RondaDeSentido, manifiesto: Mapping[
     por_corrida = [ronda.avisos(r) for r in repeticiones]
     medidas = [medir(cargado.libros, cargado.clave, avisos) for avisos in por_corrida]
     tope = [_llegaron_al_tope(ronda, r) for r in repeticiones]
+    # Decisión de Eugenio del 2026-12-24: las revisiones con un turno que Google nunca contestó
+    sin_servicio = [_de_la_corrida(ronda.sin_servicio, r) for r in repeticiones]
     return {
         "revisor": "ia",
         "k": len(repeticiones),
@@ -351,6 +355,7 @@ def _carga_ia(cargado: BancoCargado, ronda: RondaDeSentido, manifiesto: Mapping[
             "por_corrida": tope,
             "total": sum(tope),
         },
+        "fallas_del_servicio": {"por_corrida": sin_servicio, "total": sum(sin_servicio)},
     }
 
 
@@ -393,6 +398,8 @@ def resumen_ia(carga: Mapping, *, destino: Path) -> str:
         f"{carga['tope_de_tiempo']['segundos_por_turno']:g} s o más, o "
         f"{carga['tope_de_tiempo']['segundos']:g} s por revisión): "
         f"{carga['tope_de_tiempo']['total']} {carga['tope_de_tiempo']['por_corrida']}",
+        "Google no contestó un turno por falla de su servicio: "
+        f"{carga['fallas_del_servicio']['total']} {carga['fallas_del_servicio']['por_corrida']}",
         f"Costo registrado: {str(costo).replace('.', ',')} USD",
         f"Informe JSON: {destino}",
     ]

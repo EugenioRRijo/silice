@@ -154,7 +154,9 @@ class RondaDeSentido:
     - `pasaron_un_tope`: las revisiones (libro, r) que pasaron un tope de tiempo del producto,
       medido con lo que tardó Google: un turno que el producto habría cortado (P1 y P3 de la
       revisión de plazo-300) o los `topes.segundos` por revisión de RNF-34, aunque la revisión
-      termine bien (M1 de la revisión de #261)."""
+      termine bien (M1 de la revisión de #261).
+    - `sin_servicio`: las revisiones (libro, r) con un turno que Google nunca contestó y que ya no
+      se repite (decisión de Eugenio del 2026-12-24)."""
 
     peticiones: tuple[PeticionDeSentido, ...]
     por_venir: tuple[PorVenir, ...]
@@ -162,6 +164,7 @@ class RondaDeSentido:
     revisiones: Mapping[tuple[str, int], ResultadoRevision | RevisionNegada]
     costos: Mapping[str, CostoDelLibro]
     pasaron_un_tope: frozenset[tuple[str, int]] = frozenset()
+    sin_servicio: frozenset[tuple[str, int]] = frozenset()
 
     @property
     def completa(self) -> bool:
@@ -201,6 +204,7 @@ def ronda_de_sentido(  # noqa: PLR0913 (lo que inyecta la corrida)
     topes: TopesDeRevision = TopesDeRevision(),  # noqa: B008 (inmutable)
     latencias: Mapping[str, float] | None = None,
     cortadas: Collection[str] = (),
+    sin_servicio: Collection[str] = (),
 ) -> RondaDeSentido:
     """Reproduce las `k` revisiones de cada libro con las `respuestas` grabadas (por clave) y dice
     qué falta. Sin red: es el ensayo en seco de la ronda y, completa, la medición.
@@ -209,7 +213,9 @@ def ronda_de_sentido(  # noqa: PLR0913 (lo que inyecta la corrida)
     tiempo (`topes.segundos`, RNF-34) con ellas, así que un turno 1 con rechazos que llegó al tope
     no pide el turno de corrección, como en el producto (decisión del 2026-12-23). `cortadas` son
     los turnos que el producto habría cortado a los 90 s (decisión del orquestador del 2026-12-24):
-    terminan la revisión como el corte del transporte, sin sus avisos y sin turno de corrección."""
+    terminan la revisión como el corte del transporte, sin sus avisos y sin turno de corrección.
+    `sin_servicio` son los turnos que Google nunca contestó y que ya no se repiten: terminan la
+    revisión como un error de Google en el producto."""
     sentidos = _sentidos(libros, topes, nombres or NombresConocidos())
     de_libro = {proyecto_del_libro(caso.datos): libro for libro, caso in libros.items()}
     faltan: list[PeticionDeSentido] = []
@@ -217,6 +223,7 @@ def ronda_de_sentido(  # noqa: PLR0913 (lo que inyecta la corrida)
     de_quien: dict[str, tuple[str, int, int]] = {}
     revisiones: dict[tuple[str, int], ResultadoRevision | RevisionNegada] = {}
     pasaron_un_tope: set[tuple[str, int]] = set()
+    sin_contestar: set[tuple[str, int]] = set()
     motor = create_engine("sqlite://")
     crear_esquema_ia(motor)
     try:
@@ -225,7 +232,7 @@ def ronda_de_sentido(  # noqa: PLR0913 (lo que inyecta la corrida)
             for r in range(1, k + 1):
                 grabado = ProveedorGrabado(
                     respuestas, constructor=constructor, lector=lector, r=r, latencias=latencias,
-                    cortadas=cortadas,
+                    cortadas=cortadas, sin_servicio=sin_servicio,
                 )  # fmt: skip
                 proveedor = _ProveedorDeLaRonda(grabado, constructor, r=r, tope_salida=topes.salida)
                 for libro, sentido in sentidos.items():
@@ -234,6 +241,7 @@ def ronda_de_sentido(  # noqa: PLR0913 (lo que inyecta la corrida)
                         continue
                     proveedor.sentido = sentido
                     antes, cortes = len(proveedor.pedidas), len(grabado.vistas_cortadas)
+                    fallas = len(grabado.vistas_sin_servicio)
                     inicio = grabado.reloj()
                     revisor = RevisorIA(
                         proveedor,
@@ -247,6 +255,8 @@ def ronda_de_sentido(  # noqa: PLR0913 (lo que inyecta la corrida)
                     cortada = len(grabado.vistas_cortadas) > cortes
                     if cortada or grabado.reloj() - inicio >= topes.segundos:
                         pasaron_un_tope.add((libro, r))
+                    if len(grabado.vistas_sin_servicio) > fallas:
+                        sin_contestar.add((libro, r))
                     for peticion, turno in proveedor.pedidas[antes:]:
                         de_quien[peticion.clave] = (libro, r, turno)
                 for peticion in proveedor.faltan:
@@ -257,8 +267,9 @@ def ronda_de_sentido(  # noqa: PLR0913 (lo que inyecta la corrida)
     finally:
         motor.dispose()
     return RondaDeSentido(
-        tuple(faltan), tuple(por_venir), de_quien, revisiones, costos, frozenset(pasaron_un_tope)
-    )
+        tuple(faltan), tuple(por_venir), de_quien, revisiones, costos, frozenset(pasaron_un_tope),
+        frozenset(sin_contestar),
+    )  # fmt: skip
 
 
 def _turnos_por_venir(turno_1: PeticionDeSentido, topes: TopesDeRevision) -> list[PorVenir]:
