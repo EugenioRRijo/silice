@@ -22,7 +22,7 @@ import pytest
 from aplicacion.cifras import entero_con_miles
 from asistente.proveedores.base import Uso
 from asistente.proveedores.gemini import FICHAS_POR_MINUTO, MODELO
-from scripts.medicion_ia import capa_gratuita, peldano_1, peldano_3
+from scripts.medicion_ia import capa_gratuita, llevado, peldano_1, peldano_3
 from scripts.medicion_ia.banco_sentido import cargar_banco
 from scripts.medicion_ia.grabaciones import GRATIS, Grabacion, anexar_grabacion, leer_grabaciones
 from scripts.medicion_ia.tanda import TANDA, EstadoDeGit, leer_tanda
@@ -327,9 +327,8 @@ def test_la_cotizacion_que_google_nunca_contesta_sale_cada_dia_y_al_final_cuenta
     assert len(google.pedidos) == 20  # cerrada: no sale más
     progreso = (carpeta / "progreso.md").read_text(encoding="utf-8")
     assert (
-        "- Peticiones que Google nunca contestó, con una falla rápida cada vez (cuentan como "
-        "fallidas por falla del servicio): 1 de la lectura de cotizaciones y 0 de la revisión de "
-        "sentido."
+        "- Peticiones que Google no contestó hasta el final de la ventana (cuentan como fallidas "
+        "por falla del servicio): 1 de la lectura de cotizaciones y 0 de la revisión de sentido."
     ) in progreso
 
     assert _orden("medir", carpeta, reloj) == 0
@@ -351,13 +350,12 @@ def test_la_cotizacion_que_google_nunca_contesta_sale_cada_dia_y_al_final_cuenta
     assert mala["no_leidas"][0]["estado"] == "fallida"
     omitidas = mala["lineas_omitidas"]
     assert omitidas["cuenta"] == omitidas["total"] > 0
-    assert (
-        "Google nunca las contestó por falla de su servicio (cuentan como fallidas): 1" in informe
-    )
-    repetidas = informe.split("## Lo repetido por falla técnica\n\n")[1].split("\n\n")[0]
+    assert "Google no las contestó por falla de su servicio (cuentan como fallidas): 1" in informe
+    repetidas = informe.split("## Las fallas rápidas de Google\n\n")[1].split("\n\n")[0]
     assert re.fullmatch(
-        r"- COT-001, corrida [123]: 15 fallas técnicas de Google; nunca contestó y cuenta como "
-        r"fallida por falla del servicio\.",
+        r"- COT-001, corrida [123]: 15 fallas rápidas de Google \(la última, el 23/01/2027 a las "
+        r"14:20\); no contestó hasta el final de la ventana y cuenta como fallida por falla del "
+        r"servicio\.",
         repetidas,
     )
 
@@ -377,7 +375,8 @@ def test_la_que_contesta_tras_varios_dias_de_fallas_cuenta_por_su_respuesta(
     a, _, informe = _medida(carpeta)
     assert a["fallas_del_servicio"]["total"] == 0
     assert {c["estado"] for x in a["corridas"] for c in x["cotizaciones"]} == {"completa"}
-    assert "3 fallas técnicas de Google; se repitió una vez por día." in informe
+    assert "3 fallas rápidas de Google (la última, el 11/01/2027 a las 12:20); " in informe
+    assert "se repitió otro día cada vez." in informe
 
 
 def test_en_b_un_turno_1_que_falla_no_frena_los_turnos_2_de_los_demas(
@@ -433,7 +432,7 @@ CIERRE = datetime(2027, 1, 24, 0, 0).timestamp()
 def test_frontera_de_la_ventana_para_dejar_de_repetir(
     fallas: list[float], ahora: float, cerrada: bool
 ):
-    assert peldano_3.ya_no_se_repite(fallas, ahora) is cerrada
+    assert llevado.ya_no_se_repite(fallas, ahora) is cerrada
 
 
 def test_lo_que_nunca_se_envio_no_cuenta_como_falla_del_servicio_y_medir_se_niega(
@@ -534,9 +533,10 @@ def test_medir_escribe_los_json_fuera_del_repositorio_y_lista_lo_repetido(
     informe = (salida / "informe.md").read_text(encoding="utf-8")
     pantalla = capsys.readouterr().out
     assert "desarrollo" not in (informe + pantalla).lower()
-    repetidas = informe.split("## Lo repetido por falla técnica\n\n")[1].split("\n\n")[0]
+    repetidas = informe.split("## Las fallas rápidas de Google\n\n")[1].split("\n\n")[0]
     assert re.fullmatch(
-        r"- COT-001, corrida [123]: 1 falla técnica de Google; se repitió al día siguiente\.",
+        r"- COT-001, corrida [123]: 1 falla rápida de Google \(la última, el 09/01/2027 a las "
+        r"12:00\); se repitió otro día\.",
         repetidas,
     )
     assert "2,5 s" in informe  # la latencia de Google (F10), con coma decimal
@@ -697,7 +697,7 @@ def test_un_turno_2_por_encima_del_tope_sale_con_2_sin_anotarlo(
 ):
     carpeta = _sellar(tmp_path, generado)
     plan = peldano_3.plan_de_la_tanda(leer_tanda(carpeta))
-    vacio = peldano_3.Llevado()  # nada enviado todavía
+    vacio = llevado.Llevado()  # nada enviado todavía
     primeras = [p.fichas for p in plan.a.peticiones] + [
         p.fichas for p in plan.ronda(vacio).peticiones
     ]
@@ -816,7 +816,7 @@ def test_estado_da_las_negadas_los_turnos_la_cota_y_los_dias(
     assert _orden("estado", carpeta, Reloj()) == 0
     lineas = capsys.readouterr().out.splitlines()
     plan = peldano_3.plan_de_la_tanda(leer_tanda(carpeta))
-    ronda = plan.ronda(peldano_3.Llevado())
+    ronda = plan.ronda(llevado.Llevado())
     maxima = max([p.fichas for p in plan.a.peticiones] + [p.fichas for p in ronda.peticiones])
     venir = max(p.fichas for p in ronda.por_venir)
     esperadas = [
@@ -832,7 +832,7 @@ def test_estado_da_las_negadas_los_turnos_la_cota_y_los_dias(
         f"{entero_con_miles(venir)} fichas (el peor caso; el turno real lleva lo que pide el "
         "revisor, y `correr` lo comprueba antes de enviarlo).",
         "- En las últimas 24 horas salieron 0 de 20 peticiones.",
-        "- Peticiones repetidas por una falla técnica de Google: 0.",
+        "- Peticiones con alguna falla rápida de Google: 0.",
         "- Faltan 14 días para el 23/01/2027; quedan 6 peticiones (y hasta 3 turnos de "
         "corrección): a 20 por día, unos 1 días como mucho.",
     ]
@@ -1004,7 +1004,7 @@ def test_p1_la_cortada_no_se_anuncia_como_falla_que_se_repite(
     salida = capsys.readouterr().out
     assert "EN PAUSA" in salida
     assert "se repiten solas" not in salida
-    assert "Peticiones repetidas por una falla técnica de Google: 0." in salida
+    assert "Peticiones con alguna falla rápida de Google: 0." in salida
     assert (
         "- Peticiones que el producto habría cortado por pasar los 90 s (cuentan como fallidas y "
         "no se repiten): 1 de la lectura de cotizaciones y 0 de la revisión de sentido."
@@ -1028,13 +1028,14 @@ def test_m2_la_repetida_que_despues_se_corto_sigue_contando_como_repetida(
     assert _orden("correr", carpeta, reloj, google) == 0
     assert google.pedidos == [("A", 1)] * 3 + [("B", 1)] * 3 + [("A", 1)]
     progreso = (carpeta / "progreso.md").read_text(encoding="utf-8")
-    assert "- Peticiones repetidas por una falla técnica de Google: 1." in progreso
+    assert "- Peticiones con alguna falla rápida de Google: 1." in progreso
     assert _orden("medir", carpeta, reloj) == 0
     (salida,) = (carpeta / "salida").iterdir()
     informe = (salida / "informe.md").read_text(encoding="utf-8")
-    repetidas = informe.split("## Lo repetido por falla técnica\n\n")[1].split("\n\n")[0]
+    repetidas = informe.split("## Las fallas rápidas de Google\n\n")[1].split("\n\n")[0]
     assert re.fullmatch(
-        r"- COT-001, corrida [123]: 1 falla técnica de Google; se repitió al día siguiente\.",
+        r"- COT-001, corrida [123]: 1 falla rápida de Google \(la última, el 09/01/2027 a las "
+        r"12:00\); se repitió otro día\.",
         repetidas,
     )
 

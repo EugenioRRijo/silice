@@ -92,11 +92,15 @@ class Google:
     revisión (B), con `turno_2`, un aviso con una celda inventada en el turno 1 (el revisor pide
     el turno 2) y `terminar_revision` en el turno 2; sin él, `terminar_revision` de una vez.
     `plan` dice qué pasa en la llamada n (desde 1). Cada llamada tarda `tarda` segundos, salvo la
-    llamada n de `tardanzas`, que tarda lo suyo (también la que falla: un corte a los 300 s)."""
+    llamada n de `tardanzas`, que tarda lo suyo (también la que falla: un corte a los 300 s).
 
-    def __init__(
+    Una petición sin cuerpo es la comprobación de la conexión: queda en `comprobaciones` (no en
+    `pedidos`) y contesta un 404, o falla sin conexión si `hay_red` es falso."""
+
+    def __init__(  # noqa: PLR0913 (lo que cada prueba cambia de Google)
         self, reloj: Reloj, plan: Mapping[int, Any] | None = None, *, fila: int = 0,
         turno_2: bool = False, tarda: float = 2.5, tardanzas: Mapping[int, float] | None = None,
+        hay_red: bool = True,
     ) -> None:  # fmt: skip
         self.reloj = reloj
         self.plan = dict(plan or {})
@@ -106,8 +110,13 @@ class Google:
         self.tardanzas = dict(tardanzas or {})
         self.pedidos: list[tuple[str, int]] = []  # (capacidad, turno)
         self.cuerpos: list[str] = []  # el JSON de cada petición, tal como salió
+        self.hay_red = hay_red
+        self.comprobaciones: list[Any] = []
 
     def __call__(self, pedido: Any, *, timeout: float) -> io.BytesIO:
+        if pedido.data is None:
+            self.comprobaciones.append(pedido)
+            raise http(404) if self.hay_red else urllib.error.URLError("sin red")
         self.cuerpos.append(pedido.data.decode("utf-8"))
         cuerpo = json.loads(pedido.data)
         capacidad = "B" if "tools" in cuerpo else "A"

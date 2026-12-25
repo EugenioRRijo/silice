@@ -23,10 +23,11 @@ Eugenio aprobó esta regla, que ratifica la enmienda de la §3.6 del
 
 - lo que el producto habría cortado a los 90 s cuenta como fallida y no se repite (sin cambios);
 - la falla rápida se repite una vez por día hasta el final de la ventana, sin detener la corrida;
-- la que Google nunca contestó cuenta como fallida y se informa aparte, como falla del servicio;
-- un 400, 401 o 403 sigue deteniendo la corrida, y ese caso sí se reanuda.
+- la que Google no contestó cuenta como fallida y se informa aparte, como falla del servicio;
+- un 400, 401 o 403 sigue deteniendo la corrida y se puede reanudar. Con lo construido en `c26fbef1` eso no era cierto
+  siempre: ver §3, G1.
 
-**Por qué no favorece la cifra.** La que nunca contestó queda en el denominador con todas sus líneas omitidas. Repetir no
+**Por qué no favorece la cifra.** La que Google no contestó queda en el denominador con todas sus líneas omitidas. Repetir no
 elige entre respuestas: una petición con respuesta no se repite nunca.
 
 ### Lo que decidió el orquestador al construirla
@@ -37,9 +38,11 @@ elige entre respuestas: una petición con respuesta no se repite nunca.
 | Una petición se cierra cuando la repetición, 24 horas después de su última falla, caería después del 23, o cuando la ventana ya terminó | Así la corrida puede quedar completa el mismo 23, y la que falló el 22 conserva su intento del 23 |
 | La que nunca se envió, o solo recibió un 429 rápido, no se cierra: `medir` se niega | No es una falla de Google sino cupo que faltó. Contarla como fallida mediría el calendario y no el modelo |
 | La espera que se anuncia es la de la última falla del día, no la de la primera | A esa hora salen todas con una sola orden |
-| Los trabajos por lotes y el peldaño 1 conservan el tope de 2 rondas | La decisión es sobre la corrida oficial (`una_falla_por_dia`) |
+| Los trabajos por lotes y el peldaño 1 conservan el tope de 2 rondas | La decisión es sobre la corrida oficial |
 
-### Lo que cambió
+### Lo que cambió en `c26fbef1`
+
+La revisión lo rechazó y parte se rehízo: lo vigente está en la §3.
 
 | Archivo | Cambio |
 |---|---|
@@ -64,3 +67,35 @@ PyPI y OSV no dan versión corregida (consultados el 2026-12-24).
   febrero el instalador vuelve a fallar si no se actualizó Pillow.
 - **Lo que la fija.** `tests/unit/test_auditar.py`: es la única excepción, vence ese día y ningún `.py` de Sílice nombra
   `ImageMath`.
+
+## 3. La revisión independiente rechazó `c26fbef1`, y lo que se rehízo
+
+Un revisor que no lo construyó corrió el programa sobre una copia, con un Google de mentira, y reprodujo tres fallas que
+habrían dañado la corrida oficial. Después del sello el código no se puede corregir, así que habrían quedado para siempre.
+
+| Hallazgo | Qué pasaba | Qué se hizo |
+|---|---|---|
+| **G1 (grave)** | Un corte, o un 400, en un envío de B después de una petición de 90 s o más dejaba la corrida sin poder reanudarse («clave desconocida en el diario»). El mismo defecto ya estaba antes, con las cortadas; el cierre de la ventana le abría otro camino | El programa intentaba terminar el envío a medias, y para eso necesitaba saber qué pedía. Ahora lo cierra con lo que llegó y lo que falta se decide otra vez. A conoce todas las peticiones de B (`RondaDeSentido.pedidas`), no solo las que faltan, para recoger sus respuestas |
+| **G2 (grave)** | Con un corte el 23, `medir` contaba el 24 como «Google no contestó» una respuesta que sí había llegado y nadie había recogido | `medir` se niega si hay un envío a medias y pide correr «correr» una vez más; `estado` lo dice |
+| **G3 (grave)** | La falla llevaba la hora en que se recogía. Una falla del 22 recogida el 23, después de un corte, perdía su intento del 23 | Las fallas se leen del archivo de envíos, con la hora en que llegaron (`fallas_rapidas`). El diario ya no las repite: queda una sola fuente |
+| **M1** | Después del 23, `correr` seguía enviando y nada lo decía | Se mantiene y se declara: `progreso.md` y el informe cuentan cuántas salieron después |
+| **M2** | Un equipo sin internet el 23 cerraba todo como falla de Google, y cualquier otro día gastaba el cupo | Si la petición falla rápido y sin código, se comprueba la dirección de Google, sin clave ni datos. Si tampoco contesta, el envío se detiene ese día y no cuenta como falla |
+| **M2, el texto** | El informe decía «una falla rápida cada vez» de una petición que salió una sola vez | Dice cuántas fallas tuvo y cuándo fue la última |
+| **M3** | Mutantes vivos: diez cambios en el código que ninguna prueba notaba | Una prueba por cada uno |
+| **Bajo** | Una revisión de B podía contar a la vez como falla del servicio y como tope de tiempo | Va en una sola casilla: la falla del servicio |
+| **Bajo** | El protocolo y la especificación le atribuían a Eugenio detalles que no vio | El protocolo cita la regla que ratificó y lista aparte lo que fijó el orquestador |
+
+**La decisión de M1 es del orquestador.** Si lo que nunca salió no pudiera salir después del 23, un cupo corto dejaría la
+corrida sin poder medirse. Queda declarado y se puede cambiar hasta el sello.
+
+**Límites que quedan.** Un equipo que pierde el internet a mitad de una espera larga puede tardar 90 s o más en notarlo, y
+esa petición cuenta como fallida por el tope de tiempo. La petición que falla por falta de internet cuenta en el cupo del
+día, aunque quizá no llegó a Google. Si Google respondiera siempre con un 429 a una misma petición, el envío se detendría
+en ella cada día: nadie lo ha visto, y el tope de fichas por minuto se comprueba antes de enviar.
+
+**Piezas nuevas.** `peldano_3.py` pasaba de 1.000 líneas, el máximo de un módulo. Salieron de él `llevado.py` (lo que la
+carpeta dice de cada petición y la ventana) y `plan_oficial.py` (el plan de la tanda), los dos con mypy estricto. La cuenta
+de lo que quedó en vuelo, que estaba escrita dos veces, vive en `asistente/proveedores/trabajos.py`.
+
+**Cómo se comprobó.** Las pruebas nuevas están en `tests/unit/test_peldano_3_cortes.py`: 15 en rojo antes del código. De 41
+mutantes, 38 murieron a la primera; los otros tres señalaron pruebas flojas, se completaron y murieron también.

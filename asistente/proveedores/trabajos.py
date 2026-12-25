@@ -10,18 +10,22 @@ exportando. Solo biblioteca estándar.
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any, Final, NamedTuple
 
 from asistente.proveedores.base import Uso, a_json
 
 __all__ = [
+    "CIERRAN_LA_PETICION",
+    "EnVuelo",
     "ErrorDeTransporte",
     "EstadoDeTrabajo",
     "ResultadoDeLinea",
     "TrabajoListado",
     "clave_de_peticion",
+    "en_vuelo",
 ]
 
 
@@ -78,3 +82,32 @@ class ErrorDeTransporte(Exception):  # noqa: N818 (nombre de dominio)
     def pasajera(self) -> bool:
         """Sin conexión, 429 o 5xx pasan con el tiempo; 400, 401 o 403 no se arreglan esperando."""
         return self.codigo is None or self.codigo == 429 or 500 <= self.codigo < 600
+
+
+#: Los eventos del archivo de envíos (`ClienteUnoPorUno`) que cierran una petición que salió. La
+#: `respuesta` y la `falla` son resultados; el 429 (`cupo`), el 400, 401 o 403 (`rechazo`) y el
+#: equipo sin internet (`sin_conexion`) no lo son, y la petición sigue por enviar.
+CIERRAN_LA_PETICION: Final = frozenset({"respuesta", "falla", "cupo", "rechazo", "sin_conexion"})
+
+
+class EnVuelo(NamedTuple):
+    #: Las claves cuyo último envío no se cerró: un corte a mitad de la espera.
+    abiertas: frozenset[str]
+    #: Las que volvieron a salir sin que el envío anterior se cerrara, en ese orden.
+    reenviadas: tuple[str, ...]
+
+
+def en_vuelo(eventos: Iterable[Mapping[str, Any]]) -> EnVuelo:
+    """Las peticiones que salieron (`enviando`) y no se cerraron, en todo el archivo de envíos: la
+    que quedó en vuelo en un trabajo se reenvía en otro."""
+    abiertas: set[str] = set()
+    reenviadas: dict[str, None] = {}
+    for evento in eventos:
+        if evento["evento"] == "enviando":
+            clave = str(evento["clave"])
+            if clave in abiertas:
+                reenviadas[clave] = None
+            abiertas.add(clave)
+        elif evento["evento"] in CIERRAN_LA_PETICION:
+            abiertas.discard(str(evento["clave"]))
+    return EnVuelo(frozenset(abiertas), tuple(reenviadas))

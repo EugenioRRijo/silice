@@ -507,8 +507,8 @@ def _una_corrida_ia(
         "pasaron_el_tope_de_tiempo": [
             c["id"] for c in cotizaciones if c["motivo"] == _TOPE_DE_TIEMPO
         ],
-        # Decisión de Eugenio del 2026-12-24: la que Google nunca contestó, con una falla rápida
-        # cada día hasta el final de la ventana, cuenta como `fallida` y se informa aparte.
+        # Decisión de Eugenio del 2026-12-24: la que Google no contestó hasta el final de la ventana
+        # (solo fallas rápidas) cuenta como `fallida` y se informa aparte.
         "fallas_del_servicio": [c["id"] for c in cotizaciones if c["sin_servicio"]],
         "costo_usd": str(sum((d.costo for d in lecturas), Decimal(0))),
         "segundos": sum(d.segundos for d in lecturas),
@@ -645,7 +645,7 @@ def resumen_ia(carga: Mapping, *, destino: Path) -> str:
     )
     servicio = carga["fallas_del_servicio"]
     lineas.append(
-        "Google nunca las contestó por falla de su servicio (cuentan como fallidas): "
+        "Google no las contestó por falla de su servicio (cuentan como fallidas): "
         f"{servicio['total']} {servicio['por_corrida']}"
     )
     gasto = carga["costo_y_tiempo"]

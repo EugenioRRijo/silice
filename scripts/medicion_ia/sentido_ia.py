@@ -155,8 +155,10 @@ class RondaDeSentido:
       medido con lo que tardó Google: un turno que el producto habría cortado (P1 y P3 de la
       revisión de plazo-300) o los `topes.segundos` por revisión de RNF-34, aunque la revisión
       termine bien (M1 de la revisión de #261).
-    - `sin_servicio`: las revisiones (libro, r) con un turno que Google nunca contestó y que ya no
-      se repite (decisión de Eugenio del 2026-12-24)."""
+    - `sin_servicio`: las revisiones (libro, r) con un turno que Google no contestó y que ya no se
+      repite (decisión de Eugenio del 2026-12-24). No están en `pasaron_un_tope`: terminaron por el
+      error de Google, aunque sumen más de `topes.segundos`.
+    - `pedidas`: toda petición que las revisiones hicieron hasta ahora, con respuesta o sin ella."""
 
     peticiones: tuple[PeticionDeSentido, ...]
     por_venir: tuple[PorVenir, ...]
@@ -165,6 +167,7 @@ class RondaDeSentido:
     costos: Mapping[str, CostoDelLibro]
     pasaron_un_tope: frozenset[tuple[str, int]] = frozenset()
     sin_servicio: frozenset[tuple[str, int]] = frozenset()
+    pedidas: tuple[PeticionDeSentido, ...] = ()
 
     @property
     def completa(self) -> bool:
@@ -214,11 +217,12 @@ def ronda_de_sentido(  # noqa: PLR0913 (lo que inyecta la corrida)
     no pide el turno de corrección, como en el producto (decisión del 2026-12-23). `cortadas` son
     los turnos que el producto habría cortado a los 90 s (decisión del orquestador del 2026-12-24):
     terminan la revisión como el corte del transporte, sin sus avisos y sin turno de corrección.
-    `sin_servicio` son los turnos que Google nunca contestó y que ya no se repiten: terminan la
+    `sin_servicio` son los turnos que Google no contestó y que ya no se repiten: terminan la
     revisión como un error de Google en el producto."""
     sentidos = _sentidos(libros, topes, nombres or NombresConocidos())
     de_libro = {proyecto_del_libro(caso.datos): libro for libro, caso in libros.items()}
     faltan: list[PeticionDeSentido] = []
+    pedidas: list[PeticionDeSentido] = []
     por_venir: list[PorVenir] = []
     de_quien: dict[str, tuple[str, int, int]] = {}
     revisiones: dict[tuple[str, int], ResultadoRevision | RevisionNegada] = {}
@@ -253,22 +257,23 @@ def ronda_de_sentido(  # noqa: PLR0913 (lo que inyecta la corrida)
                     )
                     revisiones[(libro, r)] = revisor.revisar_con_detalle(sentido.vista)
                     cortada = len(grabado.vistas_cortadas) > cortes
-                    if cortada or grabado.reloj() - inicio >= topes.segundos:
-                        pasaron_un_tope.add((libro, r))
                     if len(grabado.vistas_sin_servicio) > fallas:
                         sin_contestar.add((libro, r))
+                    elif cortada or grabado.reloj() - inicio >= topes.segundos:
+                        pasaron_un_tope.add((libro, r))
                     for peticion, turno in proveedor.pedidas[antes:]:
                         de_quien[peticion.clave] = (libro, r, turno)
                 for peticion in proveedor.faltan:
                     if de_quien[peticion.clave][2] == 1:
                         por_venir += _turnos_por_venir(peticion, topes)
                 faltan += proveedor.faltan
+                pedidas += [peticion for peticion, _ in proveedor.pedidas]
             costos = {de_libro[p]: c for p, c in costo_por_libro(conexion).items()}
     finally:
         motor.dispose()
     return RondaDeSentido(
         tuple(faltan), tuple(por_venir), de_quien, revisiones, costos, frozenset(pasaron_un_tope),
-        frozenset(sin_contestar),
+        frozenset(sin_contestar), tuple(pedidas),
     )  # fmt: skip
 
 

@@ -89,21 +89,26 @@ reenvía nada de lo que ya contestó Google.
 
 Si una petición tuvo una falla rápida de Google (por ejemplo, «sobrecargado» a los pocos segundos),
 Sílice la repite **una vez por día**, con la misma orden, hasta el 23 de enero; las demás peticiones
-siguen saliendo. **Siga corriendo la orden cada día aunque solo falten esas.** Si Google nunca la
-contesta, el 23 cuenta como fallida y el informe la dice aparte, como falla del servicio de Google.
-Si la falla llegó con **90
-segundos o más** (o Google no respondió en 300 segundos), **no se repite**: el producto la habría
-cortado a los 90 segundos, y cuenta como fallida por el tope de tiempo. `progreso.md` dice cuántas
-hubo.
+siguen saliendo. **Siga corriendo la orden cada día aunque solo falten esas.** Si Google no la
+contesta en ninguno de esos días, cuenta como fallida y el informe la dice aparte, como falla del
+servicio de Google. Si la falla llegó con **90 segundos o más** (o Google no respondió en 300
+segundos), **no se repite**: el producto la habría cortado a los 90 segundos, y cuenta como fallida
+por el tope de tiempo. `progreso.md` dice cuántas hubo.
+
+Si dice **«No hay conexión con Google desde este equipo»**, revise su internet y repita la orden. Eso
+no cuenta como una falla de Google.
+
+Si después del 23 de enero todavía faltan peticiones que nunca salieron, avise a Claude y siga
+corriendo la orden cada día: salen igual, y el informe dice cuántas salieron después de esa fecha.
 
 **No deje que el equipo se suspenda mientras corre la orden.** En Windows, en Configuración →
 Sistema → Inicio/apagado y suspensión (o «Energía»), ponga «Suspender» en **Nunca** mientras dura la
 corrida, con el cargador conectado. Tampoco cierre la ventana de PowerShell ni pulse Ctrl+C mientras
-espera una respuesta. Si se apaga el equipo o se cierra la ventana a mitad de una petición, esa
-petición se reenvía al repetir la orden, y no se sabe cuánto habría tardado Google: `progreso.md` y el
-informe la cuentan como «reenviada tras quedar en vuelo» (un límite de la medición). Si el equipo se
-**suspende**, Sílice sigue esperando al despertar y cuenta todo ese tiempo: la petición puede quedar
-como fallida por el tope de tiempo, y **no se repite**.
+espera una respuesta. Si se apaga el equipo o se cierra la ventana a mitad de una petición, repita la
+orden: Sílice guarda lo que ya había llegado y reenvía esa petición. No se sabe cuánto habría tardado
+Google, así que `progreso.md` y el informe la cuentan como «reenviada tras quedar en vuelo» (un límite
+de la medición). Si el equipo se **suspende**, Sílice sigue esperando al despertar y cuenta todo ese
+tiempo: la petición puede quedar como fallida por el tope de tiempo, y **no se repite**.
 
 **Use siempre la misma carpeta.** Las 20 peticiones por día son de la clave, no de la carpeta:
 Sílice anota en el equipo cada carpeta que usó la clave y suma lo que salió de todas, así que otra
@@ -117,7 +122,8 @@ Cuando diga «la corrida está completa», siga con el paso 5.
 uv run python -m scripts.medicion_ia.peldano_3 medir --carpeta C:\SiliceCorridas\peldano-3 --sello-a SELLO-A --sello-b SELLO-B
 ```
 
-No envía nada a Google: calcula las cifras con las respuestas guardadas. Escribe los resultados en
+No envía nada a Google: calcula las cifras con las respuestas guardadas. Si dice que «un envío quedó a
+medias», corra «correr» una vez más y repita esta orden. Escribe los resultados en
 `C:\SiliceCorridas\peldano-3\salida\medicion-…` (cuatro archivos `.json` y un `informe.md`). El
 informe dice cuántas lecturas de cotizaciones pasaron el tope de 90 s: cuentan como fallidas, igual
 que en Sílice. Escriba a Claude:
