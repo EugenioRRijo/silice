@@ -17,7 +17,7 @@ from aplicacion.cifras import cifras_en
 from asistente.cotizaciones import entrada
 from asistente.cotizaciones.esquema import Moneda
 from asistente.cotizaciones.monedas import monedas_en
-from scripts.medicion_ia import Formato, leer_cifra
+from scripts.medicion_ia import MESES, Formato, leer_cifra
 from scripts.medicion_ia.entrega.banco_a import CLAVE_A, Cotizacion, Linea
 from scripts.medicion_ia.entrega.revision import Revision
 from scripts.medicion_ia.linea_base_cotizaciones import normalizado
@@ -73,7 +73,7 @@ def _las_de_toda(texto: str | None, legibles: Sequence[Linea]) -> tuple[str, ...
     """Las columnas que tienen que ser iguales en todas las líneas. La moneda, salvo que el texto
     marque la de cada una junto a su precio: una cotización puede mezclarlas."""
     if texto is not None and all(
-        _marcadas_en(_los_suyos(texto, linea)) == {linea["moneda"]} for linea in legibles
+        _marcadas_junto_al_precio(texto, linea) == {linea["moneda"]} for linea in legibles
     ):
         return _DE_TODA
     return "moneda", *_DE_TODA
@@ -126,12 +126,6 @@ def _renglones_con(texto: str, linea: Linea) -> list[str]:
     return [renglon for renglon in texto.splitlines() if precio in _cifras_de(renglon)]
 
 
-def _los_suyos(texto: str, linea: Linea) -> list[str]:
-    """De esos renglones, los que nombran su insumo; todos, si ninguno lo nombra."""
-    con_su_precio = _renglones_con(texto, linea)
-    return [r for r in con_su_precio if _nombra(r, linea["insumo"])] or con_su_precio
-
-
 def _esta_cruzado(texto: str, linea: Linea, legibles: Sequence[Linea]) -> bool:
     """Si el precio de la línea no está en el renglón de su insumo y sí en el de otro."""
     con_su_precio = _renglones_con(texto, linea)
@@ -157,13 +151,21 @@ def _marcadas_en(renglones: Iterable[str]) -> frozenset[Moneda]:
     return monedas_en(texto) | {m for m, marca in _OTRAS_MARCAS.items() if marca.search(texto)}
 
 
+def _marcadas_junto_al_precio(texto: str, linea: Linea) -> frozenset[Moneda]:
+    """Las del renglón que trae el precio y nombra el insumo; si no marca ninguna, las de todos los
+    que traen el precio: el nombre puede llevar una medida igual («42,5 kg»)."""
+    con_su_precio = _renglones_con(texto, linea)
+    suyos = [renglon for renglon in con_su_precio if _nombra(renglon, linea["insumo"])]
+    return _marcadas_en(suyos) or _marcadas_en(con_su_precio)
+
+
 def _monedas_de(texto: str, linea: Linea) -> frozenset[Moneda]:
     """Las que marca el renglón del precio. Si no marca ninguna, las que marca el resto del texto,
     y solo en último lugar las que van con la tasa, que suele nombrar las dos. Ninguna, si el texto
     habla de divisas: no se sabe."""
     renglones = texto.splitlines()
     sin_la_tasa = [renglon for renglon in renglones if not _LA_TASA.search(renglon)]
-    if marcadas := _marcadas_en(_los_suyos(texto, linea)):
+    if marcadas := _marcadas_junto_al_precio(texto, linea):
         return marcadas
     if _DIVISAS.search(texto):
         return frozenset()
@@ -176,15 +178,18 @@ _BCV: Final = r"bcv|\bb\. ?c\. ?v\b|\bbanco central\b"
 _EL_BCV: Final = re.compile(_BCV, re.IGNORECASE)
 #: «Sujetos a cambio sin previo aviso» no la nombra.
 _LA_TASA: Final = re.compile(rf"{_BCV}|\btasas?\b|\b(?:tipo de|al) cambio\b", re.IGNORECASE)
-#: Una cifra entera o con decimales que no es un porcentaje ni una hora.
-_ESCRITA: Final = re.compile(
-    r"(?<!\d)(?<!\d[.,])\d[\d.,]*+(?!\s?(?:%|[ap]\.?\s?m\b))", re.IGNORECASE
+_MES: Final = "|".join(f"{mes[:3]}(?:{mes[3:]})?" for mes in MESES)
+#: Lo que sigue a una cifra que no es la tasa: es un porcentaje, una hora o el día de una fecha.
+_DE_OTRA_COSA: Final = (
+    r"\s*(?:%|por ciento\b|[ap]\.?\s?m\b|h(?:oras?|rs?)?\b|de la (?:ma[ñn]ana|tarde|noche)\b"
+    rf"|(?:de )?(?:{_MES})\b)"
 )
-#: Una cifra entera pegada al nombre de la tasa: «BCV 40», «al cambio de Bs. 40». Una fecha, una
-#: hora y un porcentaje no lo son.
+#: Una cifra entera o con decimales, y si es de otra cosa.
+_ESCRITA: Final = re.compile(rf"(\d[\d.,]*+)({_DE_OTRA_COSA})?", re.IGNORECASE)
+#: Una cifra entera pegada al nombre de la tasa: «BCV 40», «al cambio de Bs. 40».
 _ENTERA_PEGADA: Final = re.compile(
     r"[\s:=(]*(?:(?:de|de hoy|del d[ií]a)[\s:=(]+)?(?:bs\.?s?\.?\s*)?(\d++)"
-    r"(?![.,/:-]+\d|\s?%|\s+de\b)",
+    rf"(?![.,/:-]+\d|{_DE_OTRA_COSA})",
     re.IGNORECASE,
 )
 
@@ -210,7 +215,7 @@ def _tasas_escritas(texto: str) -> Iterator[set[Decimal]]:
         for donde in nombres:
             if pegada := _ENTERA_PEGADA.match(renglon, donde):
                 yield {Decimal(pegada[1])}
-        for escrita in _ESCRITA.findall(renglon, nombres[0]) if nombres else ():
+        for escrita, de_otra_cosa in _ESCRITA.findall(renglon, nombres[0]) if nombres else ():
             lecturas = _cifras_de(escrita)
-            if any(cifra != cifra.to_integral_value() for cifra in lecturas):
+            if not de_otra_cosa and any(cifra != cifra.to_integral_value() for cifra in lecturas):
                 yield lecturas

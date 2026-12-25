@@ -326,6 +326,29 @@ def test_la_moneda_de_un_precio_que_se_parece_a_otro(
     assert _dicen(mesa.comprobar(entrega), "«moneda»") == esperado
 
 
+@pytest.mark.parametrize(
+    ("en_la_clave", "esperado"),
+    [("Bs", []), ("USD", [f"Clave A, fila 4: {OTRA_MONEDA}"])],
+    ids=["la-suya", "la-del-flete"],
+)
+def test_la_moneda_de_un_insumo_con_una_medida_igual_a_su_precio(
+    mesa: Mesa, entrega: Entrega, en_la_clave: str, esperado: list[str]
+):
+    """El renglón que nombra el insumo no marca ninguna moneda: manda el del precio, aunque nombre
+    la tasa."""
+    texto = "Cabilla Nube 12 mm\nBs 12,00 el kg a tasa BCV\nFlete aparte: $ 30"
+    _reescribir(entrega, "Cabilla Corrugada Nube Bs.S 456,75 el kg", texto, "A-002.txt")
+    entrega.clave_a[2] |= {"insumo": "Cabilla Nube 12 mm", "precio": "12,00"}
+    entrega.clave_a[2]["moneda"] = en_la_clave
+    assert _dicen(mesa.comprobar(entrega), "«moneda»") == esperado
+
+
+def test_dos_monedas_de_verdad_con_una_medida_igual_al_precio(mesa: Mesa, entrega: Entrega):
+    _reescribir(entrega, "Cemento Quillón $ 12,50", "Cemento 42,5 kg\nBs 42,50")
+    entrega.clave_a[0] |= {"insumo": "Cemento 42,5 kg", "precio": "42,50", "moneda": "Bs"}
+    assert _dicen(mesa.comprobar(entrega), "«moneda»") == []
+
+
 OTRA_TASA = (
     "«tasa_declarada» no es la que dice el texto de su cotización: va la cifra, si la escribe; "
     "BCV, si solo lo nombra; y vacía, si no dice ninguna de las dos"
@@ -347,10 +370,19 @@ OTRA_TASA = (
         ("a tasa BCV de 36", "BCV", True),
         ("a tasa BCV de hoy 36", "BCV", True),
         ("a tasa BCV del día: 36", "BCV", True),
+        ("a tasa BCV 36 de ayer", "BCV", True),
+        ("a tasa BCV 36 martes", "BCV", True),
         ("a tasa 36,50 según el BCV", "BCV", True),
         ("a tasa BCV (3 % por transferencia)", "BCV", False),
         ("a tasa BCV, con 2,5% de descuento", "BCV", False),
+        ("a tasa BCV, con 2,5  % de descuento", "BCV", False),
+        ("a tasa BCV, con 2,5 por ciento de descuento", "BCV", False),
         ("a tasa BCV del día 25 de diciembre", "BCV", False),
+        ("a tasa BCV del día 25 dic", "BCV", False),
+        ("a tasa BCV de 9 a. m.", "BCV", False),
+        ("a tasa BCV de las 9.30 h", "BCV", False),
+        ("a tasa BCV de las 9.30 horas", "BCV", False),
+        ("a tasa BCV de las 9.30 de la mañana", "BCV", False),
         ("a tasa BCV de las 9.30 a. m.", "BCV", False),
         ("a tasa BCV de las 9.30am", "BCV", False),
         ("a tasa 36,50", "36,50", False),
@@ -383,7 +415,9 @@ def test_la_tasa_de_la_clave_es_la_que_dice_el_texto(
 
 
 @pytest.mark.parametrize(
-    "raro", ["1" * 40_000 + "/1", "BCV " * 20_000], ids=["una-cifra-larguisima", "bcv-repetido"]
+    "raro",
+    ["1" * 40_000 + "/1", "1" * 40_000 + "%", "1.." * 20_000 + "%", "BCV " * 20_000],
+    ids=["una-cifra-larguisima", "un-porcentaje-larguisimo", "una-cifra-rota", "bcv-repetido"],
 )
 def test_un_renglon_raro_no_deja_la_recepcion_colgada(mesa: Mesa, raro: str):
     """Lo que tardaba crecía con el cuadrado de lo largo del renglón: 60.000 dígitos seguidos, más
