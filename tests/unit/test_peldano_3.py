@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import sys
 from collections.abc import Mapping
 from datetime import date, datetime
 from pathlib import Path
@@ -912,6 +913,25 @@ def test_de_un_pdf_con_texto_sale_su_texto_y_de_uno_escaneado_el_archivo(
     assert (len(con_su_texto), len(como_archivo)) == (3, 3)
     assert not set(con_su_texto) & set(como_archivo)
     assert _orden("medir", tmp_path / "corrida", reloj) == 0
+
+
+@pytest.mark.parametrize("orden", ["estado", "correr", "medir"])
+def test_sin_el_lector_de_pdf_ninguna_orden_sigue(
+    tmp_path: Path, generado: Path, capsys, monkeypatch, orden: str
+):
+    """Le pasa a quien instala solo lo de la IA. Cada PDF saldría negado, como si fuera un fallo de
+    la lectura."""
+    pdfs = {"A-041.pdf": ("pdf", pdf("Cabilla inventada: Bs 7.777,00"))}
+    with monkeypatch.context() as parche:
+        parche.setitem(sys.modules, "pdfplumber", None)
+        assert _sellar_con(tmp_path / "sin", generado, pdfs) == 2
+    assert _sellar_con(tmp_path, generado, pdfs) == 0
+    capsys.readouterr()
+    monkeypatch.setitem(sys.modules, "pdfplumber", None)
+    google = Google(Reloj())
+    assert _orden(orden, tmp_path / "corrida", Reloj(), google) == 2
+    assert "falta el componente pdf. Corra «uv sync --all-extras»" in capsys.readouterr().out
+    assert google.cuerpos == []
 
 
 @pytest.mark.parametrize(

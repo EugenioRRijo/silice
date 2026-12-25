@@ -12,10 +12,12 @@ ficticios hechos con reportlab.
 from __future__ import annotations
 
 import io
+import sys
 
 import pytest
 from reportlab.pdfgen import canvas
 
+from adapters.hoja_empresa.pdf import FaltaElLector
 from asistente.cotizaciones.entrada import (
     MENSAJE_FORMATO,
     MENSAJE_PDF,
@@ -115,6 +117,31 @@ def test_un_pdf_danado_cifrado_o_con_javascript_se_rechaza_con_un_mensaje_fijo(d
         documento_de_archivo(datos)
     assert str(error.value) == MENSAJE_PDF
     assert "pdfminer" not in str(error.value)
+
+
+def test_sin_el_lector_instalado_no_se_dice_que_el_pdf_esta_danado(monkeypatch):
+    """`uv sync --extra ia` quita `pdfplumber`: el PDF puede estar bien. Dicho como un PDF que no se
+    admite, la medición lo contaría como un fallo de la IA."""
+    monkeypatch.setitem(sys.modules, "pdfplumber", None)
+    with pytest.raises(FaltaElLector, match="falta el componente pdf"):
+        documento_de_archivo(_pdf("Cemento gris: USD 10,00 el saco"))
+
+
+@pytest.mark.parametrize(
+    "donde",
+    [
+        "adapters.hoja_empresa.pdf_flujos.paginas_con_tope",
+        "pdfplumber.open",
+        "pdfplumber.page.Page.extract_text",
+    ],
+)
+def test_quedarse_sin_memoria_no_es_un_defecto_del_pdf(monkeypatch, donde: str):
+    def sin_memoria(*_args: object, **_kwargs: object) -> None:
+        raise MemoryError
+
+    monkeypatch.setattr(donde, sin_memoria)
+    with pytest.raises(MemoryError):
+        documento_de_archivo(_pdf("Cemento gris: USD 10,00 el saco"))
 
 
 # --- F9, A1 de la revisión de seguridad: las páginas se cuentan de más de una manera ------------

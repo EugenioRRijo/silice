@@ -13,7 +13,8 @@ se extrae EN EL EQUIPO: entonces el texto fuente que se valida es el extraído, 
 (§3.6). Si no tiene capa de texto (un escaneo), viaja como adjunto, igual que una imagen (L-IMG).
 Con más de 5 páginas no se lee ninguna y el servicio lo niega (`demasiadas_paginas`). Un PDF
 dañado, cifrado o con JavaScript es `ArchivoNoAdmitido` con un mensaje fijo, sin el texto técnico
-de pdfminer.
+de pdfminer. Lo que falla en el equipo (sin el lector de PDF, sin memoria) sube tal cual: el archivo
+puede estar bien, y la medición contaría su rechazo como un fallo de la IA.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from __future__ import annotations
 from typing import Final
 
 from adapters.hoja_empresa.guardia import ArchivoRechazado
-from adapters.hoja_empresa.pdf import capa_de_texto
+from adapters.hoja_empresa.pdf import FaltaElLector, capa_de_texto
 from asistente.cotizaciones.servicio import TOPES, Documento, Formato, TopesDeLectura
 from asistente.proveedores.base import FIRMAS
 
@@ -76,6 +77,8 @@ def documento_de_archivo(datos: bytes, topes: TopesDeLectura = TOPES) -> Documen
         return Documento(formato, datos)
     try:
         texto, paginas = capa_de_texto(datos, "cotización", paginas_maximas=topes.paginas)
+    except FaltaElLector:
+        raise
     except ArchivoRechazado:
         raise ArchivoNoAdmitido(MENSAJE_PDF) from None
     propio = texto if texto is not None and texto.strip() else None

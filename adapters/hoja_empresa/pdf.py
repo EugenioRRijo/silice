@@ -42,7 +42,7 @@ import io
 import re
 import threading
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
@@ -69,6 +69,7 @@ __all__ = [
     "MAX_PAGINAS_PDF",
     "TOLERANCIA",
     "UMBRAL_SIMILITUD",
+    "FaltaElLector",
     "PdfSimple",
     "RenglonPdf",
     "TotalesImpresos",
@@ -112,6 +113,10 @@ _PDF_ILEGIBLE = (
 #: (un `def` síncrono): cada llamada a PDFium va con este cerrojo tomado (F9, B4 de la segunda
 #: revisión de seguridad; el patrón de `aplicacion/presupuesto_pdf.py`).
 _CERROJO_DE_PDFIUM = threading.Lock()
+
+
+class FaltaElLector(ArchivoRechazado):
+    """La instalación no trae lo que lee los PDF (el extra `pdf`): no es un defecto del archivo."""
 
 
 def _se_infla(nombre: str) -> ArchivoRechazado:
@@ -160,7 +165,8 @@ def _paginas_declaradas(doc: Any) -> int | None:
 @contextmanager
 def _abrir(datos: bytes, nombre: str) -> Iterator[Any]:
     """Abre el PDF para leerlo dentro de un `with`; lanza `ArchivoRechazado` si no se debe abrir
-    o si cualquier cosa falla al abrirlo o al leerlo.
+    o si cualquier cosa falla al abrirlo o al leerlo. Lo que falla en el equipo no se dice del
+    archivo: sin el lector es `FaltaElLector`, y sin memoria, `MemoryError`.
 
     Las páginas se cuentan dos veces: primero el `/Count` que declara el documento (barato, antes
     de que pdfplumber construya cada página) y después `len(doc.pages)`, porque el `/Count` puede
@@ -178,40 +184,32 @@ def _abrir(datos: bytes, nombre: str) -> Iterator[Any]:
             vigilar_flujos,
         )
     except ImportError as exc:
-        raise ArchivoRechazado(
-            "Esta instalación no puede leer PDF: falta el componente pdf."
-        ) from exc
-    try:  # lo que pdfminer infla al abrir y cada flujo de objetos, con tope, primero (C1 y D1)
+        raise FaltaElLector("Esta instalación no puede leer PDF: falta el componente pdf.") from exc
+    try:
+        # lo que pdfminer infla al abrir y cada flujo de objetos, con tope, primero (C1 y D1)
         paginas_con_tope(datos, MAX_BYTES_INFLADOS)
+        with closing(pdfplumber.open(io.BytesIO(datos))) as doc:
+            _exigir_pocas_paginas(doc, nombre)
+            vigilar_flujos(doc, MAX_BYTES_INFLADOS)
+            yield doc
+    except (ArchivoRechazado, MemoryError):
+        raise
     except FlujoDemasiadoGrande:
         raise _se_infla(nombre) from None
     except Exception as exc:  # pdfminer lanza tipos muy variados ante un PDF dañado
         raise ArchivoRechazado(_PDF_ILEGIBLE.format(nombre=nombre)) from exc
-    try:
-        doc = pdfplumber.open(io.BytesIO(datos))
-    except Exception as exc:  # pdfminer lanza tipos muy variados ante un PDF dañado
-        raise ArchivoRechazado(_PDF_ILEGIBLE.format(nombre=nombre)) from exc
-    try:
-        declaradas = _paginas_declaradas(doc)
-        paginas = declaradas if declaradas is not None and declaradas > MAX_PAGINAS_PDF else None
-        if paginas is None:
-            paginas = len(doc.pages)
-        if paginas > MAX_PAGINAS_PDF:
-            raise ArchivoRechazado(
-                f"El PDF «{nombre}» tiene {paginas} páginas y el máximo es {MAX_PAGINAS_PDF}. "
-                "No parece un presupuesto."
-            )
-        try:
-            vigilar_flujos(doc, MAX_BYTES_INFLADOS)
-        except FlujoDemasiadoGrande:
-            raise _se_infla(nombre) from None
-        yield doc
-    except ArchivoRechazado:
-        raise
-    except Exception as exc:  # cualquier falla de lectura, dentro del `with` incluida
-        raise ArchivoRechazado(_PDF_ILEGIBLE.format(nombre=nombre)) from exc
-    finally:
-        doc.close()
+
+
+def _exigir_pocas_paginas(doc: Any, nombre: str) -> None:
+    """`ArchivoRechazado` si el PDF declara o tiene más de `MAX_PAGINAS_PDF` páginas."""
+    paginas = _paginas_declaradas(doc) or 0
+    if paginas <= MAX_PAGINAS_PDF:
+        paginas = len(doc.pages)
+    if paginas > MAX_PAGINAS_PDF:
+        raise ArchivoRechazado(
+            f"El PDF «{nombre}» tiene {paginas} páginas y el máximo es {MAX_PAGINAS_PDF}. "
+            "No parece un presupuesto."
+        )
 
 
 def _paginas_de_pdfium(datos: bytes) -> int:
