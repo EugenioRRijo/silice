@@ -29,6 +29,9 @@ from typing import Final
 from aplicacion.plural import plural
 from asistente.cotizaciones.casos_construidos import MARCA_DE_EVALUACION
 from scripts.medicion_ia.entrega import (
+    BANCO_A,
+    BANCO_B,
+    CATALOGOS,
     Cotizacion,
     Libro,
     Revision,
@@ -41,10 +44,6 @@ from scripts.medicion_ia.tanda import huellas_crudas
 __all__ = ["main"]
 
 RAIZ: Final = Path(__file__).resolve().parents[2]
-#: Los tres archivos de la entrega, con el nombre que les da la carta.
-CATALOGOS: Final = "catalogos.xlsx"
-BANCO_A: Final = "banco_A.zip"
-BANCO_B: Final = "banco_B.zip"
 LOS_TRES: Final = (CATALOGOS, BANCO_A, BANCO_B)
 #: De qué entrega salieron los bancos; es también la marca de la carpeta.
 ENTREGA: Final = "entrega.json"
@@ -110,7 +109,7 @@ def _escribir_banco_a(cotizaciones: Sequence[Cotizacion], carpeta: Path) -> None
             "verdad": f"{una.id}.json",
         }
         (carpeta / una.archivo).write_bytes(una.datos)
-        verdad = {"id": una.id, "lineas": list(una.lineas), "ilegibles": una.ilegibles}
+        verdad = {"id": una.id, "lineas": una.verdad, "ilegibles": una.ilegibles}
         _escribir_json(carpeta / entrada["verdad"], verdad)
         indice.append(entrada)
     _escribir_json(

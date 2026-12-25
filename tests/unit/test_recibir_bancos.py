@@ -21,6 +21,8 @@ from pathlib import Path
 
 import pytest
 import xlsxwriter
+from PIL import Image
+from reportlab.lib.pdfencrypt import StandardEncryption
 
 from scripts import medir_cotizaciones
 from scripts.medicion_ia import (
@@ -44,6 +46,8 @@ from tests.fixtures.entrega_de_nicolaz import (
     Entrega,
     entrega_correcta,
     excel,
+    foto,
+    pdf,
     tabla,
 )
 
@@ -174,7 +178,7 @@ def test_la_verdad_de_las_cotizaciones_es_la_de_la_clave(mesa: Mesa, entrega: En
         ("A-041", Formato.PDF, "A-041.pdf", 0),
         ("A-051", Formato.IMAGEN, "A-051.jpg", 0),
     ]
-    primera, segunda, _, foto = (e.verdad for e in entradas)
+    primera, segunda, _, de_la_foto = (e.verdad for e in entradas)
     assert primera == [
         {"insumo": insumo, "unidad": unidad, "precio": precio, "moneda": "USD",
          "tasa_declarada": "BCV", "fecha": "2026-12-18", "validez_dias": 5,
@@ -188,7 +192,7 @@ def test_la_verdad_de_las_cotizaciones_es_la_de_la_clave(mesa: Mesa, entrega: En
          "tasa_declarada": None, "fecha": None, "validez_dias": None,
          "proveedor": "Cabillas Turpial", "iva_incluido": None, "flete_aparte": None}
     ]  # fmt: skip
-    assert [linea["precio"] for linea in foto] == ["19,75", "145,60"]
+    assert [linea["precio"] for linea in de_la_foto] == ["19,75", "145,60"]
     for entrada in entradas:  # los bytes de cada cotización no se tocan
         assert entrada.archivo.read_bytes() == entrega.cotizaciones[entrada.archivo.name]
 
@@ -654,6 +658,143 @@ def test_el_ejemplo_cambiado_que_conserva_su_nota_se_pregunta(
         "Clave A, fila 2: conserva la nota «EJEMPLO: borrar» y no es el ejemplo de la plantilla; "
         "si es una fila de verdad, borre la nota, y si no, bórrela entera"
     )
+
+
+# --- los archivos de las cotizaciones -------------------------------------------------------------
+
+
+def _poner(entrega: Entrega, nombre: str, datos: bytes) -> None:
+    """El archivo de una cotización, en lugar del que traía."""
+    codigo = nombre.strip().upper()[:5]
+    entrega.cotizaciones = {n: d for n, d in entrega.cotizaciones.items() if n[:5] != codigo}
+    entrega.cotizaciones[nombre] = datos
+
+
+def test_una_cotizacion_sin_archivo_y_un_archivo_sin_clave(mesa: Mesa, entrega: Entrega):
+    entrega.cotizaciones["A-060.txt"] = entrega.cotizaciones.pop("A-002.txt")
+    _negada(
+        mesa.comprobar(entrega),
+        "A-002: está en la clave y su archivo no está en banco_A.zip",
+        "A-060: su archivo está en banco_A.zip y no está en la clave",
+    )
+
+
+def test_dos_archivos_para_la_misma_cotizacion(mesa: Mesa, entrega: Entrega):
+    entrega.cotizaciones["vieja/a-001.pdf"] = pdf("Otra cosa")
+    _negada(mesa.comprobar(entrega), "A-001: tiene más de un archivo; deje uno solo")
+
+
+def test_el_mismo_archivo_en_dos_cotizaciones(mesa: Mesa, entrega: Entrega):
+    entrega.cotizaciones["A-002.txt"] = entrega.cotizaciones["A-001.txt"]
+    _negada(
+        mesa.comprobar(entrega), "A-001 y A-002: traen el mismo archivo; falta el de una de las dos"
+    )
+
+
+UTF8 = (
+    "su texto no está en UTF-8; ábralo en el Bloc de notas y guárdelo con Guardar como, "
+    "Codificación: UTF-8"
+)
+OTRO_TIPO = (
+    "su archivo no es un .txt, un PDF, un PNG ni un JPG; una foto .heic se guarda antes como .jpg"
+)
+PDF_CERRADO = "su PDF no se abre; está dañado o tiene contraseña"
+FOTO_DANADA = "su imagen está dañada y no se abre"
+
+
+@pytest.mark.parametrize(
+    ("nombre", "datos", "motivo"),
+    [
+        ("A-001.txt", b"", "su archivo está vacío"),
+        ("A-001.txt", b"\xef\xbb\xbf \r\n", "su archivo está vacío"),
+        ("A-041.pdf", b"", "su archivo está vacío"),
+        ("A-001.txt", "Ferretería: arena a 12,50".encode("cp1252"), UTF8),
+        ("A-001.txt", "Ferretería: arena a 12,50".encode("utf-16"), UTF8),
+        ("A-001.txt", "arena a 12,50".encode("utf-16-le"), UTF8),
+        ("A-051.heic", b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00", OTRO_TIPO),
+        ("A-051.jpg", b"RIFF\x24\x00\x00\x00WEBPVP8 ", OTRO_TIPO),
+        ("A-041.docx", b"PK\x03\x04\x14\x00", OTRO_TIPO),
+        ("A-041.pdf", b"%PDF-1.7\nroto", PDF_CERRADO),
+        ("A-041.pdf", pdf("Piedra", cifrado=StandardEncryption("clave")), PDF_CERRADO),
+        ("A-051.jpg", foto()[:-120], FOTO_DANADA),
+        ("A-051.png", foto("PNG")[:-60], FOTO_DANADA),
+        ("A-051.jpg", b"\xff\xd8\xff\xe0 nada", FOTO_DANADA),
+    ],
+    ids=["texto-vacio", "texto-en-blanco", "pdf-vacio", "cp1252", "utf-16", "utf-16-sin-marca",
+         "heic", "webp", "docx", "pdf-roto", "pdf-con-contrasena", "jpg-a-medias", "png-a-medias",
+         "jpg-que-no-lo-es"],
+)  # fmt: skip
+def test_un_archivo_que_nadie_podria_leer(
+    mesa: Mesa, entrega: Entrega, nombre: str, datos: bytes, motivo: str
+):
+    _poner(entrega, nombre, datos)
+    _negada(mesa.comprobar(entrega), f"{nombre[:5]}: {motivo}")
+
+
+def test_el_formato_de_la_clave_es_el_del_archivo(mesa: Mesa, entrega: Entrega):
+    """El de cada línea; y el del archivo lo dicen sus bytes, no su extensión."""
+    entrega.clave_a[5]["formato"] = "imagen"
+    _poner(entrega, "A-001.txt", pdf("Una cotización en PDF con otra extensión"))
+    _negada(
+        mesa.comprobar(entrega), "A-001 y A-041: en la clave, su formato no es el de su archivo"
+    )
+
+
+UBICACION = {1: "N", 2: (10.0, 30.0, 0.0), 3: "W", 4: (66.0, 55.0, 0.0)}
+
+
+@pytest.mark.parametrize(
+    ("nombre", "datos"),
+    [
+        ("A-051.jpg", foto(gps=UBICACION)),
+        ("A-051.png", foto("PNG", gps=UBICACION)),
+        ("A-051.jpg", foto() + b'<rdf:Description exif:GPSLatitude="10,30.5N"/>'),
+    ],
+    ids=["jpg", "png", "xmp"],
+)
+def test_una_foto_que_dice_donde_se_tomo(mesa: Mesa, entrega: Entrega, nombre: str, datos: bytes):
+    """La foto se envía a Google: la ubicación de una persona no viaja con ella."""
+    _poner(entrega, nombre, datos)
+    _negada(
+        mesa.comprobar(entrega),
+        "A-051: su foto dice dónde se tomó; en Windows se quita con clic derecho, Propiedades, "
+        "Detalles, «Quitar propiedades e información personal»",
+    )
+
+
+@pytest.mark.parametrize(
+    ("nombre", "datos", "guardado"),
+    [
+        ("A-051.JPEG", foto(), "A-051.jpg"),
+        ("A-051.png", foto(), "A-051.jpg"),  # una JPG con otra extensión: lo dicen sus bytes
+        ("a-051.png", foto("PNG"), "A-051.png"),
+        ("A-051.jpg", foto(gps={0: b"\x02\x03\x00\x00"}), "A-051.jpg"),  # sin coordenadas
+        ("A-001.txt.txt", b"Arena a 12,50", "A-001.txt"),  # Windows oculta la segunda
+        (" A-001 .TXT", b"Arena a 12,50\r\n", "A-001.txt"),
+        ("A-001.txt", b"\xef\xbb\xbfArena a 12,50", "A-001.txt"),  # la marca de UTF-8
+        # Se abre sin contraseña y solo restringe copiar: es de las que llegan de verdad.
+        ("A-041.pdf", pdf("Piedra", cifrado=StandardEncryption("", "x")), "A-041.pdf"),
+    ],
+    ids=["jpeg", "jpg-como-png", "minusculas", "satelite-sin-coordenadas", "doble-extension",
+         "espacios", "marca-de-utf-8", "pdf-que-solo-restringe"],
+)  # fmt: skip
+def test_un_archivo_que_vale_se_guarda_sin_tocar_sus_bytes(
+    mesa: Mesa, entrega: Entrega, nombre: str, datos: bytes, guardado: str
+):
+    _poner(entrega, nombre, datos)
+    resultado = mesa.preparar(entrega)
+    assert resultado.codigo == 0, resultado.salida
+    assert (mesa.bancos / "cotizaciones" / guardado).read_bytes() == datos
+
+
+def test_una_foto_de_muchos_megapixeles_no_se_toma_por_danada(
+    mesa: Mesa, entrega: Entrega, monkeypatch: pytest.MonkeyPatch
+):
+    """Pillow se niega a abrir más de 179 millones de puntos, y hay teléfonos con 200."""
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 10)
+    resultado = mesa.comprobar(entrega)
+    assert resultado.codigo == 0, resultado.salida
+    assert Image.MAX_IMAGE_PIXELS == 10
 
 
 # --- las huellas del correo -----------------------------------------------------------------------

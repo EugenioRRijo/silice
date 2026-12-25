@@ -73,12 +73,12 @@ def tabla(encabezado: Sequence[str], filas: Sequence[Mapping[str, Any]]) -> list
     return [list(encabezado), *([fila.get(c) for c in encabezado] for fila in filas)]
 
 
-def pdf(*lineas: str) -> bytes:
-    """Un PDF con capa de texto, de una página."""
+def pdf(*lineas: str, cifrado: Any = None) -> bytes:
+    """Un PDF con capa de texto, de una página; con `cifrado`, el de `reportlab.lib.pdfencrypt`."""
     from reportlab.pdfgen import canvas
 
     salida = io.BytesIO()
-    lienzo = canvas.Canvas(salida, invariant=1)
+    lienzo = canvas.Canvas(salida, invariant=1, encrypt=cifrado)
     for numero, linea in enumerate(lineas):
         lienzo.drawString(60, 740 - 18 * numero, linea)
     lienzo.showPage()
@@ -86,13 +86,12 @@ def pdf(*lineas: str) -> bytes:
     return salida.getvalue()
 
 
-def foto(formato: str = "JPEG", *, ubicacion: bool = False) -> bytes:
-    """Una imagen en blanco; con `ubicacion`, con las coordenadas de dónde se tomó en su EXIF."""
+def foto(formato: str = "JPEG", *, gps: Mapping[int, Any] | None = None) -> bytes:
+    """Una imagen en blanco; con `gps`, los datos del satélite en su EXIF (por su número)."""
     exif = Image.Exif()
-    if ubicacion:
-        exif.get_ifd(0x8825).update({1: "N", 2: (10.0, 30.0, 0.0), 3: "W", 4: (66.0, 55.0, 0.0)})
+    exif.get_ifd(0x8825).update(gps or {})
     salida = io.BytesIO()
-    Image.new("RGB", (64, 48), "white").save(salida, formato, exif=exif)
+    Image.new("RGB", (64, 48), "white").save(salida, formato, exif=exif.tobytes())
     return salida.getvalue()
 
 

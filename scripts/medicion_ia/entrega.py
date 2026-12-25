@@ -11,6 +11,7 @@ del PRESUPUESTO, ni un tipo agregado al catálogo, ni el mensaje de otro módulo
 
 from __future__ import annotations
 
+import codecs
 import io
 import re
 import warnings
@@ -41,6 +42,9 @@ from scripts.medicion_ia.banco_cotizaciones import CAMPOS_VERDAD
 from scripts.medicion_ia.banco_sentido import vista_de_bytes
 
 __all__ = [
+    "BANCO_A",
+    "BANCO_B",
+    "CATALOGOS",
     "Cotizacion",
     "Libro",
     "Revision",
@@ -58,6 +62,13 @@ TIPOS_DE_LA_PLANTILLA: Final[Mapping[str, TipoSentido]] = {
 }
 #: Lo que puede ocupar un `.zip` descomprimido: 60 cotizaciones de 10 MB, con margen.
 MAXIMO_DESCOMPRIMIDO: Final = 700 * 1024 * 1024
+#: Los tres archivos de la entrega, con el nombre que les da la carta.
+CATALOGOS: Final = "catalogos.xlsx"
+BANCO_A: Final = "banco_A.zip"
+BANCO_B: Final = "banco_B.zip"
+#: El código de una cotización y el de un libro.
+_CODIGO_A: Final = re.compile(r"A-\d{3}")
+_CODIGO_B: Final = re.compile(r"B-L\d+")
 _CLAVE_A: Final = "Clave A"
 _CLAVE_B: Final = "Clave B"
 #: La columna de las notas, que puede faltar: solo se mira para reconocer la fila de ejemplo.
@@ -83,6 +94,11 @@ class Revision:
 
     def problema(self, donde: str, texto: str, *cuales: int | str) -> None:
         self._problemas.setdefault((donde, texto), []).extend(cuales)
+
+    def problema_de(self, texto: str, codigos: Iterable[str]) -> None:
+        """El mismo problema en cada cotización o libro de `codigos`, si hay alguno."""
+        if codigos := sorted(codigos):
+            self.problema("", texto, *codigos)
 
     def aviso(self, donde: str, texto: str, *cuales: int | str) -> None:
         self._avisos.setdefault((donde, texto), []).extend(cuales)
@@ -133,8 +149,9 @@ class Archivo:
 
     @property
     def codigo(self) -> str:
-        """El nombre sin extensión y en mayúsculas: «A-001», «B-L1»."""
-        return PurePosixPath(self.nombre).stem.strip().upper()
+        """El nombre hasta el primer punto y en mayúsculas: «A-001», «B-L1». También el de
+        «A-001.txt.txt», que Windows muestra como «A-001.txt»."""
+        return self.nombre.split(".")[0].strip().upper()
 
     @property
     def extension(self) -> str:
@@ -173,6 +190,32 @@ def _leer_zip(datos: bytes, nombre: str, revision: Revision) -> list[Archivo] | 
             "archivo ZIP» de Windows",
         )
         return None
+
+
+def _con_codigo(
+    archivos: Iterable[Archivo], patron: re.Pattern[str], revision: Revision
+) -> dict[str, Archivo | None]:
+    """El archivo de cada código que sigue `patron`; `None` si tiene más de uno."""
+    por_codigo: dict[str, list[Archivo]] = {}
+    for archivo in archivos:
+        if patron.fullmatch(archivo.codigo):
+            por_codigo.setdefault(archivo.codigo, []).append(archivo)
+    for codigo, suyos in por_codigo.items():
+        if len(suyos) > 1:
+            revision.problema("", "tiene más de un archivo; deje uno solo", codigo)
+    return {c: suyos[0] if len(suyos) == 1 else None for c, suyos in sorted(por_codigo.items())}
+
+
+def _que_no_se_repitan(archivos: Mapping[str, Archivo], revision: Revision) -> None:
+    """Dos códigos con el mismo archivo: a uno le falta el suyo."""
+    de_cada_contenido: dict[bytes, list[str]] = {}
+    for codigo, archivo in archivos.items():
+        de_cada_contenido.setdefault(archivo.datos, []).append(codigo)
+    for codigos in de_cada_contenido.values():
+        if len(codigos) > 1:
+            revision.problema(
+                _lugar("", codigos), "traen el mismo archivo; falta el de una de las dos"
+            )
 
 
 # --- las hojas de las claves ----------------------------------------------------------------------
@@ -420,10 +463,10 @@ def _formato(valor: object) -> Formato:
     return Formato(normalizar_texto(_texto(valor)))
 
 
-def _codigo(patron: str) -> Callable[[object], str]:
+def _codigo(patron: re.Pattern[str]) -> Callable[[object], str]:
     def leer(valor: object) -> str:
         codigo = _texto(valor).upper()
-        if not re.fullmatch(patron, codigo):
+        if not patron.fullmatch(codigo):
             raise ValueError
         return codigo
 
@@ -495,7 +538,7 @@ _EJEMPLO_A: Final[Mapping[str, str | None]] = {
     "ilegible": None,
 }
 _DE_LA_LINEA: Final[Mapping[str, _Columna]] = {
-    "cotizacion_id": _Columna(_codigo(r"A-\d{3}"), "tiene que ser un código como A-001", _VACIA),
+    "cotizacion_id": _Columna(_codigo(_CODIGO_A), "tiene que ser un código como A-001", _VACIA),
     "formato": _Columna(_formato, "tiene que ser texto, pdf o imagen", _VACIA),
     "linea": _Columna(_entero, "tiene que ser el número de la línea: 1, 2, 3", _VACIA),
     "ilegible": _SI_O_NO,
@@ -519,20 +562,29 @@ _DE_LA_VERDAD: Final[Mapping[str, _Columna]] = {
 }
 
 
+#: Lo que la clave dice de una línea, por columna, y su `fila` en la hoja.
+_Linea = dict[str, Any]
+
+
 @dataclass(frozen=True)
 class Cotizacion:
-    """Una cotización de la entrega con su verdad: las líneas que se leen y cuántas no."""
+    """Una cotización de la entrega: su archivo y las líneas de su clave, en orden."""
 
     id: str
     formato: Formato
     archivo: str
     datos: bytes
-    lineas: tuple[Mapping[str, object], ...]
-    ilegibles: int
+    lineas: Sequence[_Linea]
 
+    @property
+    def verdad(self) -> list[dict[str, object]]:
+        """Lo que dice cada línea que se puede leer."""
+        return [{c: li[c] for c in CAMPOS_VERDAD} for li in self.lineas if not li["ilegible"]]
 
-#: Lo que la clave dice de una línea, por columna.
-_Linea = dict[str, Any]
+    @property
+    def ilegibles(self) -> int:
+        return len(self.lineas) - len(self.verdad)
+
 
 _FORMATO_DE: Final[Mapping[FormatoDelServicio | None, tuple[Formato, str]]] = {
     None: (Formato.TEXTO, ".txt"),
@@ -543,19 +595,105 @@ _FORMATO_DE: Final[Mapping[FormatoDelServicio | None, tuple[Formato, str]]] = {
 
 
 def leer_banco_a(datos: bytes, revision: Revision) -> tuple[Cotizacion, ...]:
-    """Las cotizaciones de `banco_A.zip`, en el orden de su código."""
-    archivos = _leer_zip(datos, "banco_A.zip", revision)
+    """Las cotizaciones de `banco_A.zip` sin ningún problema, en el orden de su código."""
+    archivos = _leer_zip(datos, BANCO_A, revision)
     if archivos is None:
         return ()
+    suyos = _con_codigo(archivos, _CODIGO_A, revision)
+    sanos = {id_: a for id_, a in suyos.items() if a is not None and _sirve(id_, a, revision)}
+    _que_no_se_repitan(sanos, revision)
     libros = [a for a in archivos if a.extension == ".xlsx"]
-    filas = _filas_de_verdad(libros, _EJEMPLO_A, _CLAVE_A, "banco_A.zip", revision)
+    filas = _filas_de_verdad(libros, _EJEMPLO_A, _CLAVE_A, BANCO_A, revision)
     if filas is None:
         return ()
     lineas = _lineas_de_la_clave(filas, revision)
-    de_cada_una = {a.codigo: a for a in archivos}
-    if revision.problemas:
-        return ()
-    return tuple(_cotizacion(id_, de_cada_una[id_], lineas[id_]) for id_ in sorted(lineas))
+    revision.problema_de(
+        "está en la clave y su archivo no está en banco_A.zip", lineas.keys() - suyos.keys()
+    )
+    revision.problema_de(
+        "su archivo está en banco_A.zip y no está en la clave", suyos.keys() - lineas.keys()
+    )
+    leidas = (_cotizacion(id_, sanos[id_], lineas[id_], revision) for id_ in sanos if id_ in lineas)
+    return tuple(una for una in leidas if una is not None)
+
+
+def _sirve(id_: str, archivo: Archivo, revision: Revision) -> bool:
+    if defecto := _defecto(archivo):
+        revision.problema("", defecto, id_)
+    return defecto is None
+
+
+def _defecto(archivo: Archivo) -> str | None:
+    """Por qué el archivo de una cotización no sirve, si no sirve. Solo lo que nadie podría leer, o
+    lo que no debe salir del equipo: lo que el sistema no acepta (un PDF de seis páginas) es parte
+    de lo que se mide, y no se pide cambiarlo."""
+    if not archivo.datos.removeprefix(codecs.BOM_UTF8).strip():
+        return "su archivo está vacío"
+    match entrada.formato_por_firma(archivo.datos):
+        case None if archivo.extension == ".txt":
+            return None if _es_utf8(archivo.datos) else _NO_ES_UTF8
+        case None:
+            return (
+                "su archivo no es un .txt, un PDF, un PNG ni un JPG; una foto .heic se guarda "
+                "antes como .jpg"
+            )
+        case FormatoDelServicio.PDF:
+            abre = _abre_el_pdf(archivo.datos)
+            return None if abre else "su PDF no se abre; está dañado o tiene contraseña"
+        case _:
+            return _defecto_de_la_foto(archivo.datos)
+
+
+_NO_ES_UTF8: Final = (
+    "su texto no está en UTF-8; ábralo en el Bloc de notas y guárdelo con Guardar como, "
+    "Codificación: UTF-8"
+)
+
+
+def _es_utf8(datos: bytes) -> bool:
+    try:
+        return "\0" not in datos.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+
+
+def _abre_el_pdf(datos: bytes) -> bool:
+    """Si lo abre PDFium, el lector de Chrome, sin pedir contraseña."""
+    import pypdfium2
+
+    try:
+        documento = pypdfium2.PdfDocument(datos)
+    except pypdfium2.PdfiumError:
+        return False
+    try:
+        return len(documento) > 0
+    finally:
+        documento.close()
+
+
+#: Dónde guarda el EXIF los datos del satélite, y entre ellos la latitud.
+_GPS, _LATITUD = 0x8825, 2
+
+
+def _defecto_de_la_foto(datos: bytes) -> str | None:
+    from PIL import Image
+
+    tope = Image.MAX_IMAGE_PIXELS
+    Image.MAX_IMAGE_PIXELS = None  # hay teléfonos con más puntos de los que Pillow admite
+    try:
+        with Image.open(io.BytesIO(datos)) as foto:
+            gps = foto.getexif().get_ifd(_GPS)
+            foto.load()
+    except Exception:  # noqa: BLE001 (Pillow lanza tipos muy variados ante una imagen dañada)
+        return "su imagen está dañada y no se abre"
+    finally:
+        Image.MAX_IMAGE_PIXELS = tope
+    if _LATITUD in gps or b"GPSLatitude" in datos:  # en el EXIF o en el XMP
+        return (
+            "su foto dice dónde se tomó; en Windows se quita con clic derecho, Propiedades, "
+            "Detalles, «Quitar propiedades e información personal»"
+        )
+    return None
 
 
 def _lineas_de_la_clave(filas: Iterable[Fila], revision: Revision) -> dict[str, list[_Linea]]:
@@ -567,28 +705,26 @@ def _lineas_de_la_clave(filas: Iterable[Fila], revision: Revision) -> dict[str, 
         if not linea.get("ilegible"):
             linea |= _leida(fila, _DE_LA_VERDAD, _CLAVE_A, revision)
         if "cotizacion_id" in linea:
-            lineas.setdefault(linea["cotizacion_id"], []).append(linea)
-    for id_, suyas in lineas.items():
-        numeros = [linea["linea"] for linea in suyas if "linea" in linea]
-        if len(numeros) == len(suyas) and sorted(numeros) != list(range(1, len(suyas) + 1)):
-            revision.problema(
-                "", "en la clave, sus líneas no van 1, 2, 3 sin repetir ni saltar ninguna", id_
-            )
+            lineas.setdefault(linea["cotizacion_id"], []).append(linea | {"fila": fila.numero})
     return lineas
 
 
-def _cotizacion(id_: str, archivo: Archivo, lineas: Iterable[_Linea]) -> Cotizacion:
+def _cotizacion(
+    id_: str, archivo: Archivo, lineas: Sequence[_Linea], revision: Revision
+) -> Cotizacion | None:
+    """La cotización con su archivo; `None` si una de sus líneas no se entiende o no cuadra."""
     formato, extension = _FORMATO_DE[entrada.formato_por_firma(archivo.datos)]
+    if any(linea.get("formato", formato) != formato for linea in lineas):
+        revision.problema("", "en la clave, su formato no es el de su archivo", id_)
+    numeros = [linea["linea"] for linea in lineas if "linea" in linea]
+    if len(numeros) == len(lineas) and sorted(numeros) != list(range(1, len(lineas) + 1)):
+        revision.problema(
+            "", "en la clave, sus líneas no van 1, 2, 3 sin repetir ni saltar ninguna", id_
+        )
+    if revision.problemas:
+        return None
     en_orden = sorted(lineas, key=lambda linea: linea["linea"])
-    legibles = [linea for linea in en_orden if not linea["ilegible"]]
-    return Cotizacion(
-        id_,
-        formato,
-        f"{id_}{extension}",
-        archivo.datos,
-        tuple({campo: linea[campo] for campo in CAMPOS_VERDAD} for linea in legibles),
-        len(en_orden) - len(legibles),
-    )
+    return Cotizacion(id_, formato, f"{id_}{extension}", archivo.datos, en_orden)
 
 
 # --- el catálogo y el banco B ---------------------------------------------------------------------
@@ -610,7 +746,7 @@ def leer_catalogo(datos: bytes, revision: Revision) -> Mapping[str, str]:
     que agregó quien siembra (`TIPO_AGREGADO`)."""
     de_la_plantilla = {normalizar_texto(n): t for n, t in TIPOS_DE_LA_PLANTILLA.items()}
     filas = _tabla(
-        [Archivo("catalogos.xlsx", datos)], ("tipo", "definicion"), "Catálogo B", "catalogos.xlsx",
+        [Archivo(CATALOGOS, datos)], ("tipo", "definicion"), "Catálogo B", CATALOGOS,
         revision,
     )  # fmt: skip
     nombres = [normalizar_texto(_texto(f.valores["tipo"])) for f in filas or ()]
@@ -629,12 +765,12 @@ class Libro:
 
 def leer_banco_b(datos: bytes, tipos: Mapping[str, str], revision: Revision) -> tuple[Libro, ...]:
     """Los libros de `banco_B.zip`, en el orden de su código."""
-    archivos = _leer_zip(datos, "banco_B.zip", revision)
+    archivos = _leer_zip(datos, BANCO_B, revision)
     if archivos is None:
         return ()
     libros = {a.codigo: a for a in archivos if a.codigo.startswith("B-L")}
     columnas = {
-        "libro": _Columna(_codigo(r"B-L\d+"), "tiene que ser un código como B-L1", _VACIA),
+        "libro": _Columna(_codigo(_CODIGO_B), "tiene que ser un código como B-L1", _VACIA),
         "fila_presupuesto": _Columna(_entero, "", _VACIA),
         "celdas": _Columna(_texto, "", _VACIA),
         "tipo": _Columna(lambda valor: tipos[normalizar_texto(_texto(valor))], "", _VACIA),
@@ -643,7 +779,7 @@ def leer_banco_b(datos: bytes, tipos: Mapping[str, str], revision: Revision) -> 
         "par": _Columna(_entero, ""),
     }
     otros = [a for a in archivos if a.extension == ".xlsx" and a.codigo not in libros]
-    filas = _filas_de_verdad(otros, _EJEMPLO_B, _CLAVE_B, "banco_B.zip", revision)
+    filas = _filas_de_verdad(otros, _EJEMPLO_B, _CLAVE_B, BANCO_B, revision)
     if filas is None:
         return ()
     por_libro: dict[str, list[ErrorSembrado]] = {id_: [] for id_ in libros}
