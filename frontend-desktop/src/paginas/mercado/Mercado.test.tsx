@@ -219,16 +219,100 @@ describe("Estudio de mercado", () => {
     vi.unstubAllGlobals();
   });
 
-  test("un solo h1, las cuatro pestañas y, sin elegir nada, qué hacer", () => {
+  test("un solo h1, las cinco pestañas (con «Leer cotización») y, sin elegir nada, qué hacer", () => {
     montar();
     expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Estudio de mercado"]);
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
       "Lo que compramos",
       "Lo que cobramos",
+      "Leer cotización",
       "Histórico de precios",
       "Cotizaciones de la obra",
     ]);
     expect(screen.getByText("Elija un insumo para ver sus precios en el mercado")).toBeInTheDocument();
+  });
+
+  // Capacidad A, T10. «Leer cotización» se monta al elegirla (no pide nada al servidor mientras nadie la abre) y desde ella se
+  // vuelve al estudio de compra: «Teclear la observación» (sin IA) o «Ver el estudio de {insumo}» (tras anotar una línea).
+  const DISPONIBLE = {
+    disponible: true,
+    categoria: null,
+    motivo: "",
+    proveedor: "ollama",
+    modelo: "m",
+    envia_fuera_del_equipo: false,
+    destino: "este equipo",
+    formatos: ["texto", "pdf"],
+    topes: { bytes: 10485760, paginas: 5, caracteres: 20000, lineas: 60 },
+  };
+
+  test("«Leer cotización» sin IA: «Teclear la observación» lleva a «Lo que compramos» con el foco en «Insumo»", async () => {
+    responder("GET", /^\/v1\/cotizaciones\/lectura\/disponible$/, () =>
+      json({ ...DISPONIBLE, disponible: false, categoria: "no_autorizado", destino: null, proveedor: null, modelo: null, envia_fuera_del_equipo: null }),
+    );
+    const u = userEvent.setup();
+    montar();
+    expect(llamadas("GET", /cotizaciones/)).toHaveLength(0);
+    await u.click(screen.getByRole("tab", { name: "Leer cotización" }));
+    await u.click(await screen.findByRole("button", { name: "Teclear la observación" }));
+    expect(screen.getByRole("tab", { name: "Lo que compramos" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("combobox", { name: "Insumo" })).toHaveFocus();
+  });
+
+  test("«Leer cotización»: tras aceptar una línea, «Ver el estudio de {insumo}» abre ese insumo en «Lo que compramos»", async () => {
+    responder("POST", /^\/v1\/cotizaciones\/lecturas$/, () =>
+      json(
+        {
+          sesion_id: 9,
+          estado: "completa",
+          motivo: "fin_del_modelo",
+          mensaje: "Lectura terminada.",
+          propuestas: [
+            {
+              id: "P1",
+              estado: "pendiente",
+              insumo: "Cemento gris",
+              unidad: "saco",
+              precio: "130.00",
+              moneda: "Bs",
+              tasa_declarada: null,
+              fecha: "2026-10-20",
+              validez_dias: null,
+              proveedor: null,
+              iva_incluido: null,
+              flete_aparte: null,
+              condiciones: null,
+              cita: { fragmento: "Cemento gris 130,00 Bs", fragmento_moneda: null, fragmento_tasa: null },
+              aviso_de_tasa: null,
+            },
+          ],
+          rechazos: [],
+          ilegibles: [],
+          rechazo_de_la_lectura: null,
+          segundos: 3,
+        },
+        201,
+      ),
+    );
+    responder("GET", /^\/v1\/cotizaciones\/lectura\/disponible$/, () => json(DISPONIBLE));
+    responder("POST", /\/aceptar$/, () => json({ observacion_id: 40, estado: "aceptada", aviso_de_tasa: null }, 201));
+    const u = userEvent.setup();
+    montar();
+    await u.click(screen.getByRole("tab", { name: "Leer cotización" }));
+    const campo = await screen.findByRole("textbox", { name: "Texto de la cotización" });
+    await u.click(campo);
+    await u.paste("Cemento gris 130,00 Bs");
+    await u.click(screen.getByRole("button", { name: "Leer la cotización" }));
+    await u.type(await screen.findByRole("combobox", { name: "Su insumo para la línea 1" }), "cemento");
+    await u.click(await screen.findByRole("option", { name: /Cemento gris ficticio/ }));
+    await u.click(screen.getByRole("button", { name: "Aceptar la línea 1" }));
+    await u.click(await screen.findByRole("button", { name: "Ver el estudio de Cemento gris ficticio, saco de 42,5 kg" }));
+    expect(screen.getByRole("tab", { name: "Lo que compramos" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("heading", { name: /Cifras de los últimos 90 días/ })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Insumo" })).toHaveValue("Cemento gris ficticio, saco de 42,5 kg");
+    // La lectura sigue en su pestaña: volver no la pierde.
+    await u.click(screen.getByRole("tab", { name: "Leer cotización" }));
+    expect(screen.getByText(/Aceptada\. Observación n\.º 40 anotada/)).toBeInTheDocument();
   });
 
   test("«Histórico de precios»: elegir el insumo de la lista y filtrar pide el histórico con su descripción y pinta la variación en es-VE", async () => {
@@ -501,6 +585,7 @@ describe("Estudio de mercado", () => {
           fuente: "Ferretería Demo, C.A.",
           fecha: "2026-10-21",
           precio: "1.234,50",
+          moneda: "Bs",
           nota: "Pago a 30 días",
         },
       },
@@ -508,6 +593,31 @@ describe("Estudio de mercado", () => {
     expect(llamadas("GET", /\/v1\/mercado\/compra\/CEM-GRIS\?/)).toHaveLength(2);
     expect(within(formulario).getByRole("textbox", { name: "Fuente" })).toHaveValue("");
     expect(formulariosSucios()).toEqual([]);
+  });
+
+  test("la moneda del precio está a la vista, arranca en la de la carpeta y una en USD se envía en USD (RF-230)", async () => {
+    const u = userEvent.setup();
+    responder("POST", /^\/v1\/mercado\/observaciones$/, () => json({ id: 8 }, 201));
+    montar();
+    await elegirInsumo(u);
+    const formulario = screen.getByRole("form", { name: "Anotar una observación" });
+    // Carbon arma el grupo como `fieldset` con su `legend`: un grupo con nombre.
+    const grupo = within(formulario).getByRole("group", { name: "Moneda del precio" });
+    expect(within(grupo).getByRole("radio", { name: "Bolívares (Bs)" })).toBeChecked();
+    // En la moneda de la carpeta no hay nada que explicar.
+    expect(within(formulario).queryByText(/con la tasa del BCV/)).toBeNull();
+    await u.click(within(grupo).getByRole("radio", { name: "Dólares (USD)" }));
+    // El rótulo del precio dice la moneda elegida, y la pantalla dice cómo entra en las cifras.
+    expect(within(formulario).getByText("Entra en las cifras convertido a Bs con la tasa del BCV del día de la observación.")).toBeInTheDocument();
+    await u.type(within(formulario).getByRole("textbox", { name: "Fuente" }), "Proveedor en divisas ficticio");
+    await u.type(within(formulario).getByRole("textbox", { name: "Precio (USD)" }), "31,50");
+    await u.click(within(formulario).getByRole("button", { name: "Anotar observación" }));
+    await screen.findByText("Observación n.º 8 anotada.");
+    expect(llamadas("POST", /\/v1\/mercado\/observaciones$/).map((l) => l.cuerpo)).toEqual([
+      expect.objectContaining({ precio: "31,50", moneda: "USD" }),
+    ]);
+    // La siguiente cotización suele venir en la misma moneda: la elección se queda.
+    expect(within(grupo).getByRole("radio", { name: "Dólares (USD)" })).toBeChecked();
   });
 
   test("anular una observación pide confirmarlo y vuelve a leer las cifras", async () => {

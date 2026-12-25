@@ -31,11 +31,16 @@ viven aquí, y ningún otro módulo de producción repite ninguna de las dos.
 
 Y una tercera, que se apoya en las dos: `cifra_citada`, la cifra dentro de un texto citado (una
 cotización, la respuesta de la IA), con sus oráculos en `tests/fixtures/cifras_citadas.json`.
+`cifras_en` rastrea las cifras de un texto libre y lee cada una con `cifra_citada`;
+`cifras_ilegibles_en` (estricta) y `cifras_sueltas_en`, con el mismo rastreo, dan lo que parece
+cifra y la regla no lee.
 """
 
 from __future__ import annotations
 
 import re
+import unicodedata
+from collections.abc import Callable, Iterator
 from decimal import Decimal
 from typing import Final
 
@@ -50,10 +55,14 @@ __all__ = [
     "PUNTO_DECIMAL_EN_COTIZACIONES",
     "cifra_citada",
     "cifra_escrita",
+    "cifras_en",
+    "cifras_ilegibles_en",
+    "cifras_sueltas_en",
     "decimal_de_maquina",
     "entero_con_miles",
     "leer_banda",
     "precision_para",
+    "tapar_cifras",
     "texto_de_cifra",
 ]
 
@@ -75,6 +84,11 @@ _CIFRA = re.compile(r"(-?)([0-9]+|[1-9][0-9]{0,2}(?:\.[0-9]{3})+)(?:,([0-9]+))?"
 _DECIMAL_DE_MAQUINA = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
 #: Miles con coma y decimales con punto, las dos cosas a la vez: «1,250.00» no tiene otra lectura.
 _ANGLOSAJONA = re.compile(r"-?[0-9]{1,3}(?:,[0-9]{3})+\.[0-9]+")
+#: Dónde hay una cifra en un texto libre (el rastreo de `cifras_en`, no la regla): cifras con sus
+#: puntos y comas internos, que acaba en cifra. No empieza tras una cifra ni tras una coma («,5»
+#: no es cinco); tras un punto, solo si ese punto va pegado a una letra, como el de «Bs.250»:
+#: «$.5» (medio dólar) y «.5» no dan 5. `[^\W\d_]` es cualquier letra, también «Ñ» o «é».
+_CANDIDATO = re.compile(r"(?<![0-9,])(?<!(?<![^\W\d_])\.)-?[0-9](?:[0-9.,]*[0-9])?")
 #: Falso por la pregunta P6 (a) de la especificación de la capacidad A, decidida el 2026-12-02. Es
 #: el único lugar donde se decide si la capacidad A (cotizaciones) acepta la vía del punto: la
 #: capacidad A pasa siempre esta constante a `cifra_citada`, nunca un literal.
@@ -142,6 +156,99 @@ def cifra_citada(texto: str, *, con_punto_decimal: bool) -> Decimal:
     if con_punto_decimal:
         return decimal_de_maquina(texto)
     raise CifraInvalida(MENSAJE_CIFRA)
+
+
+def cifras_en(texto: str, *, con_punto_decimal: bool) -> tuple[Decimal, ...]:
+    """Las cifras de un texto libre citado, en el orden del texto (§3.6 de la especificación de la
+    capacidad A): «25 sacos a 12,5» da (25, 12,5).
+
+    El rastreo solo encuentra los candidatos: cada tramo de cifras con sus puntos y comas internos,
+    limitado por algo que no es cifra, punto ni coma (o por el punto de una abreviatura, «Bs.250»);
+    un punto o una coma final, como el de una frase, no entra. Cada candidato se lee con
+    `cifra_citada` (no hay otra gramática), con `con_punto_decimal` tal cual; el que la regla no
+    acepta («1.2345» sin la vía del punto) no aporta número ni da error. Un candidato repetido sale
+    tantas veces como aparece.
+    """
+    lecturas = (_lectura(c, con_punto_decimal) for c in _CANDIDATO.findall(texto))
+    return tuple(valor for valor in lecturas if valor is not None)
+
+
+def cifras_ilegibles_en(texto: str, *, con_punto_decimal: bool) -> tuple[str, ...]:
+    """Lo que en un texto libre parece cifra y `cifras_en` no lee, en el orden del texto: la regla
+    estricta (capacidad B).
+
+    Son los candidatos del rastreo que `cifra_citada` no acepta («1..5», «12,5,3», «25.000.5») y
+    lo que da `cifras_sueltas_en`. Quien compara las cifras de un texto con otras rechaza el texto
+    si esto no sale vacío: una cifra que no se puede leer tampoco se puede comprobar.
+    """
+    return tuple(
+        tramo
+        for tramo, candidato in _recorrido(texto)
+        if not candidato or _lectura(tramo, con_punto_decimal) is None
+    )
+
+
+def cifras_sueltas_en(texto: str) -> tuple[str, ...]:
+    """Las cifras que el rastreo de `cifras_en` no toma, en el orden del texto (capacidad A).
+
+    Cada cifra decimal de Unicode (categoría Nd, `str.isdecimal`) fuera de los candidatos: las de
+    ancho completo («１２»), las arábigo-índicas («١٢») y el «5» de «,5» o de «.5»; y cada carácter
+    numérico de otra categoría (No, Nl, `unicodedata.numeric`) pegado a un candidato: «10½»,
+    «¹10,22», «10,22²». Sueltos, «m²», «½ pulgada» o «Ⅳ» no cuentan. Un candidato ASCII que la
+    regla no lee («42.5 kg») tampoco: eso lo decide `cifras_ilegibles_en`.
+    """
+    return tuple(tramo for tramo, candidato in _recorrido(texto) if not candidato)
+
+
+def tapar_cifras(
+    texto: str,
+    debe_tapar: Callable[[str, Decimal, str, str], bool],
+    *,
+    con_punto_decimal: bool,
+    tapa: str,
+) -> str:
+    """`texto` con `tapa` en lugar de cada cifra del rastreo que `debe_tapar` señala.
+
+    Cada candidato se lee con `cifra_citada`, como en `cifras_en`; `debe_tapar(candidato, valor,
+    antes, despues)` recibe además el texto anterior y el posterior, para que quien llama decida
+    según lo que rodea a la cifra (una moneda, una unidad). Lo usa la capacidad B para que ningún
+    precio del libro llegue al modelo dentro de un texto.
+    """
+    partes: list[str] = []
+    desde = 0
+    for candidato in _CANDIDATO.finditer(texto):
+        valor = _lectura(candidato.group(), con_punto_decimal)
+        antes, despues = texto[: candidato.start()], texto[candidato.end() :]
+        if valor is not None and debe_tapar(candidato.group(), valor, antes, despues):
+            partes += [texto[desde : candidato.start()], tapa]
+            desde = candidato.end()
+    return "".join([*partes, texto[desde:]])
+
+
+def _recorrido(texto: str) -> Iterator[tuple[str, bool]]:
+    """En el orden del texto, cada candidato del rastreo (`True`) y cada cifra suelta (`False`)."""
+    candidatos = list(_CANDIDATO.finditer(texto))
+    pegadas = {c.start() - 1 for c in candidatos} | {c.end() for c in candidatos}
+    desde = 0
+    for candidato in [*candidatos, None]:
+        hasta = len(texto) if candidato is None else candidato.start()
+        for i in range(desde, hasta):
+            caracter = texto[i]
+            if caracter.isdecimal() or (
+                i in pegadas and unicodedata.numeric(caracter, None) is not None
+            ):
+                yield caracter, False
+        if candidato is not None:
+            yield candidato.group(), True
+            desde = candidato.end()
+
+
+def _lectura(candidato: str, con_punto_decimal: bool) -> Decimal | None:
+    """El candidato leído con `cifra_citada`, o `None` si la regla no lo acepta."""
+    try:
+        return cifra_citada(candidato, con_punto_decimal=con_punto_decimal)
+    except CifraInvalida:
+        return None
 
 
 def entero_con_miles(entero: int) -> str:

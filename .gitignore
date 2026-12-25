@@ -50,6 +50,9 @@ data/paquetes/
 data/casos/
 data/respaldos/
 data/eventos_perdidos_*.json
+# Clave de IA cifrada y configuracion de IA (asistente/instalacion.py; lote 16, A9)
+data/ia_clave.cifrada
+data/ia_config.json
 # Perfil de WebView2 de la ventana (operacion.config.carpeta_perfil_ventana)
 data/perfil_ventana/
 # Perfiles de libros reales de la instalación (F5 vial, decisión provisional 5): nunca al repositorio

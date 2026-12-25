@@ -140,6 +140,17 @@ def test_secretos_en_la_respuesta_del_usuario():
     assert not contiene_secreto("el ancho es 2,4 m")
 
 
+def test_contiene_secreto_usa_la_tabla_unica_de_formatos():
+    """H3 de la revision de T6: Google (`AIza`, `AQ.`, `x-goog-api-key`) y una clave partida por
+    blancos. Las claves son inventadas y se arman por partes."""
+    assert contiene_secreto("AIza" + "PRUEBAinventada_" + "0" * 15 + "9876")
+    assert contiene_secreto("AQ." + "Ab8PRUEBAinventada" + "x" * 30)
+    assert contiene_secreto("x-goog-api-key: valorinventado")
+    assert contiene_secreto("sk-ant-\napi03-inventada")
+    assert contiene_secreto("sk - ant - api03-inventada")
+    assert not contiene_secreto("Ver el anexo AQ. de la cotizacion")
+
+
 def _partidas(n: int) -> list[PartidaVista]:
     return [PartidaVista(f"C{i:03d}", "d", "m", Dominio.CIVIL) for i in range(n)]
 

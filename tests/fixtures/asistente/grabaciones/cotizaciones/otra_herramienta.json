@@ -1,0 +1,21 @@
+[
+  {
+    "texto": "",
+    "llamadas": [
+      {
+        "id": "c1",
+        "nombre": "proponer_partida",
+        "argumentos": {
+          "codigo": "P-1",
+          "cantidad": "1"
+        }
+      }
+    ],
+    "fin": "herramientas",
+    "uso": {
+      "entrada": 900,
+      "salida": 700
+    },
+    "modelo": "guion-1"
+  }
+]

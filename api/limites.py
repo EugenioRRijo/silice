@@ -41,6 +41,13 @@ MENSAJE_ESCRITURAS = (
     "Demasiadas solicitudes desde este equipo. Espere unos segundos y vuelva a probar."
 )
 METODOS_QUE_ESCRIBEN = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+#: El 429 del freno de los fallos de acceso: la contraseña de la sesión y la clave de API.
+MENSAJE_FALLOS = (
+    "Demasiados intentos fallidos en este equipo. Espere unos segundos y vuelva a probar."
+)
+#: Los fallos de la clave de API cuentan juntos en todas las rutas (lote 16, A1): con la ruta de
+#: cada solicitud, cambiar de ruta abriría otro cupo y el freno no frenaría.
+RUTA_DE_LA_CLAVE = "(clave de api)"
 
 
 def ip_de(request: Request) -> str:
@@ -73,17 +80,22 @@ def demasiadas(espera: float, mensaje: str) -> HTTPException:
 
 
 def exigir_sin_espera(
-    request: Request, limite: limites.Limite, ahora: datetime, mensaje: str
+    request: Request,
+    limite: limites.Limite,
+    ahora: datetime,
+    mensaje: str,
+    ruta: str | None = None,
 ) -> None:
-    """429 si el equipo debe esperar en esta ruta; no suma nada."""
-    espera = limite.espera(ip_de(request), ruta_de(request), ahora)
+    """429 si el equipo debe esperar en esta ruta (o en `ruta`, si se da); no suma nada."""
+    espera = limite.espera(ip_de(request), ruta or ruta_de(request), ahora)
     if espera:
         raise demasiadas(espera, mensaje)
 
 
-def registrar_fallo(request: Request, ahora: datetime) -> None:
-    """Un fallo de contraseña o de código del equipo en esta ruta (`limites.FALLOS`)."""
-    limites.FALLOS.registrar(ip_de(request), ruta_de(request), ahora)
+def registrar_fallo(request: Request, ahora: datetime, ruta: str | None = None) -> None:
+    """Un fallo de contraseña, de código o de clave del equipo en esta ruta, o en `ruta` si se da
+    (`limites.FALLOS`)."""
+    limites.FALLOS.registrar(ip_de(request), ruta or ruta_de(request), ahora)
 
 
 def limitar_escrituras(request: Request) -> None:

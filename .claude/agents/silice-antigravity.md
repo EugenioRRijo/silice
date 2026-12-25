@@ -14,7 +14,7 @@ resumes, no la corriges y no actúas sobre ella: el orquestador la verifica cont
 ## Cómo invocarlo
 
 ```bash
-cd "C:/Users/euger/OneDrive/Escritorio/TESIS"
+cd "C:/dev/TESIS"
 timeout 900 agy -p "<encargo completo>" --sandbox --print-timeout 14m0s </dev/null
 ```
 

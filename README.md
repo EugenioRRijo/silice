@@ -67,9 +67,9 @@ este equipo, proxy a la API en el 8000): `npm run dev:vite`. Detalle en
 La operación completa está en el [manual de usuario](docs/manual_usuario.md); cómo mantener y
 extender el sistema, en el [manual técnico](docs/manual_tecnico.md).
 
-> OneDrive sincroniza todo lo que hay en esta carpeta, incluido `.venv/`. Para evitarlo, antes de
-> `uv sync` defina `$env:UV_PROJECT_ENVIRONMENT = "$env:LOCALAPPDATA\apu_system\.venv"` (o fíjelo
-> como variable de usuario). `.venv` está en `.gitignore` en cualquier caso.
+> Clone el repositorio fuera de carpetas sincronizadas (OneDrive, Dropbox): la sincronización copia
+> `.venv/` y `node_modules/` y bloquea archivos durante las pruebas. El equipo de desarrollo lo tiene
+> en `C:\dev\TESIS` desde el 2026-12-20. `.venv` está en `.gitignore` en cualquier caso.
 
 ## Estado de la suite
 

@@ -17,7 +17,8 @@ from pathlib import Path
 
 from aplicacion.cifras import BLANCOS, CifraInvalida, cifra_escrita
 from asistente.clave import ClaveDeIA, ClaveNoRegistrable
-from asistente.configuracion import ConfiguracionIA, guardar, leer
+from asistente.configuracion import PROVEEDORES, ConfiguracionIA, guardar, leer
+from asistente.cotizaciones import envio
 from asistente.instalacion import cargar_clave_guardada
 
 AVISO_DE_NUBE = (
@@ -33,7 +34,21 @@ AVISO_DE_NUBE = (
 ETIQUETAS_DE_PROVEEDOR = {
     "claude": "Claude (en la nube, con la clave de la empresa)",
     "ollama": "Ollama (local, en este equipo)",
+    "gemini": "Gemini (en la nube de Google; con D2 = «No», solo para la medición de la tesis)",
 }
+#: Los que solo sirven mientras D2 no sea «No»: con «No», Gemini solo lee los casos construidos
+#: de la medición, así que Administración no lo ofrece ni lo guarda (revisión de seguridad de
+#: T12, H7, decisión del orquestador).
+_SOLO_CON_D2 = frozenset({"gemini"})
+
+
+def proveedores_que_se_ofrecen() -> tuple[str, ...]:
+    """Los proveedores que Administración ofrece y guarda, con la D2 vigente (leída al llamar)."""
+    if envio.D2_VIGENTE is envio.D2.NO:
+        return tuple(p for p in PROVEEDORES if p not in _SOLO_CON_D2)
+    return PROVEEDORES
+
+
 SIN_EXTRA_IA = (
     "Falta el componente del asistente de IA en este equipo. Instálelo con «uv sync --extra ia» "
     "y vuelva a abrir Sílice."

@@ -7,6 +7,7 @@ fecha: un ruling vale hasta su día `hasta` incluido; al día siguiente vuelve a
 from __future__ import annotations
 
 import json
+import subprocess
 from datetime import date
 from pathlib import Path
 
@@ -129,8 +130,25 @@ def test_una_fecha_entre_comillas_o_con_hora_no_es_una_fecha(tmp_path: Path, has
         )
 
 
-def test_el_archivo_de_aceptadas_del_repositorio_es_valido_y_empieza_vacio() -> None:
-    assert auditar.cargar_aceptadas(auditar.RUTA_ACEPTADAS) == {}
+def test_el_repositorio_acepta_solo_la_de_pillow_hasta_el_31_de_enero() -> None:
+    """PIL-1 (aprobada por Eugenio el 2026-12-24): una excepción nueva, u otra fecha, pasa por
+    aquí."""
+    aceptadas = auditar.cargar_aceptadas(auditar.RUTA_ACEPTADAS)
+    assert {i: a.hasta for i, a in aceptadas.items()} == {"GHSA-rr9w-vmjp-9cg9": date(2027, 1, 31)}
+    pillow = {"name": "pillow", "version": "13.0.0", "vulns": [
+        {"id": "GHSA-rr9w-vmjp-9cg9", "aliases": ["CVE-2026-137940"], "fix_versions": []}
+    ]}  # fmt: skip
+    assert auditar.evaluar({"dependencies": [pillow]}, aceptadas, date(2027, 1, 31)).abiertas == []
+    vencida = auditar.evaluar({"dependencies": [pillow]}, aceptadas, date(2027, 2, 1))
+    assert len(vencida.abiertas) == len(vencida.vencidas) == 1
+
+
+def test_silice_no_usa_imagemath_que_es_la_razon_de_la_excepcion_de_pillow() -> None:
+    versionados = subprocess.run(
+        ["git", "grep", "-l", "ImageMath", "--", "*.py", ":!tests"],
+        cwd=auditar.RAIZ, capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    assert (versionados.returncode, versionados.stdout) == (1, "")  # 1: ninguna coincidencia
 
 
 def test_sin_archivo_de_aceptadas_no_hay_excepciones(tmp_path: Path) -> None:

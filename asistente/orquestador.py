@@ -54,7 +54,7 @@ from asistente.proveedores.base import (
     Tarifa,
     Uso,
 )
-from asistente.registro import RegistroIA
+from asistente.registro import CapacidadIA, RegistroIA
 from asistente.validacion import Contexto, Rechazo, validar_llamada
 from core.verification.informe import InformeAuditoria
 
@@ -71,6 +71,9 @@ class MotivoFin(StrEnum):
     CANCELADO = "cancelado"
     ERROR_DE_PROVEEDOR = "error_de_proveedor"
     ESPERANDO_RESPUESTA = "esperando_respuesta"
+    #: De la lectura de cotizaciones (capacidad A, §3.3); «armar» no los produce.
+    TOPE_DE_TIEMPO = "tope_de_tiempo"
+    ESQUEMA_INVALIDO = "esquema_invalido"
 
 
 MENSAJES: dict[MotivoFin, str] = {
@@ -471,6 +474,7 @@ def ejecutar(
     registro = servicios.registro
     numero = (
         registro.iniciar(
+            capacidad=CapacidadIA.ARMAR,
             proyecto=servicios.proyecto,
             version_partida=servicios.version_partida,
             proveedor=proveedor.nombre,

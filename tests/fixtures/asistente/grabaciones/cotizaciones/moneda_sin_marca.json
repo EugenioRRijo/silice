@@ -1,0 +1,77 @@
+[
+  {
+    "texto": "",
+    "llamadas": [
+      {
+        "id": "c1",
+        "nombre": "leer_cotizacion",
+        "argumentos": {
+          "transcripcion": null,
+          "lineas": [
+            {
+              "insumo": "Cemento asfáltico AC-20",
+              "unidad": "kg",
+              "precio": "0,82",
+              "moneda": "USD",
+              "tasa_declarada": null,
+              "fecha": "2026-09-03",
+              "validez_dias": null,
+              "proveedor": "Distribuidora Calderal",
+              "iva_incluido": true,
+              "flete_aparte": false,
+              "condiciones": null,
+              "cita": {
+                "fragmento": "- Cemento asfáltico AC-20: 0,82 el kg",
+                "fragmento_moneda": null,
+                "fragmento_tasa": null
+              }
+            },
+            {
+              "insumo": "Cemento asfáltico AC-20",
+              "unidad": "kg",
+              "precio": "0,82",
+              "moneda": "USD",
+              "tasa_declarada": null,
+              "fecha": "2026-09-03",
+              "validez_dias": null,
+              "proveedor": "Distribuidora Calderal",
+              "iva_incluido": true,
+              "flete_aparte": false,
+              "condiciones": null,
+              "cita": {
+                "fragmento": "- Cemento asfáltico AC-20: 0,82 el kg",
+                "fragmento_moneda": "Precios en USD",
+                "fragmento_tasa": null
+              }
+            },
+            {
+              "insumo": "Base granular",
+              "unidad": "m3",
+              "precio": "25",
+              "moneda": "Bs",
+              "tasa_declarada": null,
+              "fecha": "2026-09-03",
+              "validez_dias": null,
+              "proveedor": "Distribuidora Calderal",
+              "iva_incluido": true,
+              "flete_aparte": false,
+              "condiciones": null,
+              "cita": {
+                "fragmento": "* Base granular a 25 por metro cúbico",
+                "fragmento_moneda": "Precios en USD",
+                "fragmento_tasa": null
+              }
+            }
+          ],
+          "ilegibles": []
+        }
+      }
+    ],
+    "fin": "herramientas",
+    "uso": {
+      "entrada": 900,
+      "salida": 700
+    },
+    "modelo": "guion-1"
+  }
+]

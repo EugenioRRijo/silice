@@ -467,8 +467,10 @@ describe("Visor", () => {
   test("al montar toma el archivo que Inicio dejo pendiente y lo carga con la fecha del visor", async () => {
     fijarArchivoPendiente(libroXlsx(), "propio");
     render(<Visor crearHoja={crearHoja} />);
-    await waitFor(() => expect(fetchFalso).toHaveBeenCalledTimes(2));
-    const rutas = fetchFalso.mock.calls.map((c) => String(c[0])).sort();
+    // «Revisión de sentido» pregunta si hay revisora al abrirse el libro: aquí se cuentan solo las llamadas del libro.
+    const delLibro = () => fetchFalso.mock.calls.filter((c) => !String(c[0]).includes("/v1/libros/sentido"));
+    await waitFor(() => expect(delLibro()).toHaveLength(2));
+    const rutas = delLibro().map((c) => String(c[0])).sort();
     expect(rutas).toEqual(["/v1/libros/auditoria", "/v1/libros/replica"]);
     const auditar = fetchFalso.mock.calls.find((c) => String(c[0]).endsWith("auditoria"));
     expect(((auditar?.[1]?.body as FormData).get("libro") as File).name).toBe("libro_minimo.xlsx");
@@ -565,6 +567,169 @@ describe("Visor", () => {
       });
       await abierto();
       expect(await screen.findByText("No se pudo guardar en el historial.")).toBeInTheDocument();
+    });
+  });
+
+  // Capacidad B, T8 (ficha: docs/planes/2026-12-14-ficha-revisar-sentido.md): «Revisión de sentido» vive en el panel lateral,
+  // debajo de «Hallazgos», y sus avisos «S» no tocan nada de la auditoría.
+  describe("revisión de sentido en el panel lateral", () => {
+    const REVISION = {
+      sesion: 7,
+      revisor: "guionado",
+      motivo_fin: "terminar",
+      avisos: [
+        {
+          id: "A1",
+          codigo: "S2",
+          tipo: "rendimiento_fuera_de_rango",
+          tipo_texto: "Rendimiento fuera de rango",
+          fila: 12,
+          hoja: "PLAN DE PAGOS",
+          evidencia: "El monto de la fila 12 parece desproporcionado.",
+          celdas: [{ ref: "PLAN DE PAGOS!F12", contenido: "1738,407" }],
+          estado: "pendiente",
+        },
+        {
+          id: "A2",
+          codigo: "S4",
+          tipo: "partida_duplicada",
+          tipo_texto: "Partida duplicada",
+          fila: 14,
+          hoja: "PLAN DE PAGOS",
+          evidencia: "Dos partidas describen lo mismo.",
+          celdas: [{ ref: "PLAN DE PAGOS!B14", contenido: "Friso liso" }],
+          estado: "pendiente",
+        },
+      ],
+      rechazados: 0,
+      repetidos: 0,
+      descartados: 0,
+    };
+
+    beforeEach(() => {
+      const base = fetchFalso.getMockImplementation();
+      fetchFalso.mockImplementation(async (entrada, init) => {
+        const ruta = String(entrada);
+        if (ruta.endsWith("/v1/libros/sentido/disponible")) {
+          return json({ disponible: true, motivo: "", envia_fuera_del_equipo: false, permiso_empresa: false });
+        }
+        if (ruta.endsWith("/v1/libros/sentido") && init?.method === "POST") return json(REVISION, 201);
+        return base ? base(entrada, init) : json({ detalle: "ruta inesperada" }, 404);
+      });
+    });
+
+    async function abrirLibro() {
+      const usuario = userEvent.setup();
+      render(<Visor crearHoja={crearHoja} />);
+      await soltar(usuario);
+      await screen.findByRole("heading", { name: /^Hallazgos \(/ });
+      return usuario;
+    }
+
+    const hallazgos = () => screen.getByRole("region", { name: "Hallazgos de la auditoría" });
+    const pestanas = () => screen.getAllByRole("tab").map((t) => t.textContent);
+
+    test("va debajo de «Hallazgos», en el mismo panel lateral, como un apartado aparte con su título", async () => {
+      await abrirLibro();
+      const sentido = await screen.findByRole("region", { name: "Revisión de sentido (informativa)" });
+      expect(sentido.parentElement).toBe(hallazgos().parentElement);
+      expect(sentido.parentElement).toHaveClass("visor__lista");
+      expect(hallazgos().compareDocumentPosition(sentido) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(hallazgos()).not.toContainElement(sentido);
+    });
+
+    test("el conteo «Hallazgos (n)», sus filtros, «Por causa raíz» y el resumen de las pestañas no cambian con avisos «S»", async () => {
+      const usuario = await abrirLibro();
+      const conteo = screen.getByRole("heading", { name: /^Hallazgos \(/ }).textContent;
+      await waitFor(() => expect(document.querySelectorAll(".halo").length).toBeGreaterThan(0));
+      const halos = document.querySelectorAll(".halo").length;
+      const antes = { lista: hallazgos().textContent, pestanas: pestanas(), filtros: screen.getByRole("group", { name: "Filtrar por severidad" }).textContent };
+      expect(conteo).toBe("Hallazgos (2)");
+
+      await usuario.click(await screen.findByRole("button", { name: "Revisar el sentido" }));
+      await screen.findByRole("group", { name: "Resultado de la revisión" });
+      expect(screen.getAllByRole("button", { name: /^Es un error/ })).toHaveLength(2);
+
+      expect(screen.getByRole("heading", { name: /^Hallazgos \(/ }).textContent).toBe("Hallazgos (2)");
+      expect(hallazgos().textContent).toBe(antes.lista);
+      expect(pestanas()).toEqual(antes.pestanas);
+      expect(screen.getByRole("group", { name: "Filtrar por severidad" }).textContent).toBe(antes.filtros);
+      // Los avisos «S» no entran en la lista de hallazgos ni se pintan en la hoja.
+      expect(within(hallazgos()).queryByText(/Rendimiento fuera de rango/)).toBeNull();
+      expect(document.querySelectorAll(".halo")).toHaveLength(halos);
+    });
+
+    test("revisar no vuelve a auditar ni a pedir la réplica del libro", async () => {
+      const usuario = await abrirLibro();
+      await usuario.click(await screen.findByRole("button", { name: "Revisar el sentido" }));
+      await screen.findByRole("group", { name: "Resultado de la revisión" });
+      const rutas = fetchFalso.mock.calls.map((c) => String(c[0]));
+      expect(rutas.filter((r) => r.endsWith("/v1/libros/auditoria"))).toHaveLength(1);
+      expect(rutas.filter((r) => r.endsWith("/v1/libros/replica"))).toHaveLength(1);
+      const revision = fetchFalso.mock.calls.find((c) => String(c[0]).endsWith("/v1/libros/sentido") && c[1]?.method === "POST");
+      expect(((revision?.[1]?.body as FormData).get("libro") as File).name).toBe("libro_minimo.xlsx");
+    });
+
+    test("RF-238: con avisos «S» en pantalla, «Descargar PDF» pide el informe solo con el libro y la fecha: ningún aviso viaja", async () => {
+      const usuario = await abrirLibro();
+      await usuario.click(await screen.findByRole("button", { name: "Revisar el sentido" }));
+      await screen.findByRole("group", { name: "Resultado de la revisión" });
+      Object.defineProperty(URL, "createObjectURL", { value: vi.fn(() => "blob:falso"), configurable: true });
+      Object.defineProperty(URL, "revokeObjectURL", { value: vi.fn(), configurable: true });
+      vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+      const base = fetchFalso.getMockImplementation();
+      fetchFalso.mockImplementation(async (entrada, init) => {
+        if (String(entrada).endsWith("/v1/libros/auditoria/pdf")) {
+          return new Response("%PDF-1.4", { status: 200, headers: { "Content-Disposition": 'attachment; filename="hallazgos.pdf"' } });
+        }
+        return base ? base(entrada, init) : json({ detalle: "ruta inesperada" }, 404);
+      });
+      await usuario.click(screen.getByRole("button", { name: "Descargar PDF" }));
+      await waitFor(() => expect(fetchFalso.mock.calls.filter((c) => String(c[0]).endsWith("/v1/libros/auditoria/pdf"))).toHaveLength(1));
+      const pedido = fetchFalso.mock.calls.find((c) => String(c[0]).endsWith("/v1/libros/auditoria/pdf"));
+      const cuerpo = pedido?.[1]?.body as FormData;
+      expect([...cuerpo.keys()].sort()).toEqual(["fecha_devolucion", "libro"]);
+      const textos = [...cuerpo.values()].filter((v): v is string => typeof v === "string").join(" ");
+      expect(textos).not.toContain("desproporcionado");
+      expect(textos).not.toContain("Friso liso");
+    });
+
+    test("elegir un aviso lleva la hoja a su celda con el mismo irA que usa la lista de hallazgos", async () => {
+      const usuario = await abrirLibro();
+      await usuario.click(await screen.findByRole("button", { name: "Revisar el sentido" }));
+      await screen.findByRole("group", { name: "Resultado de la revisión" });
+      hoja.irA.mockClear();
+      await usuario.click(screen.getByRole("button", { name: "S2, Rendimiento fuera de rango, fila 12" }));
+      expect(hoja.irA).toHaveBeenCalledExactlyOnceWith({ hoja: "PLAN DE PAGOS", fila0: 11, columna0: 5 });
+    });
+
+    test("sin disponibilidad, el apartado dice solo el motivo y la auditoría queda como estaba", async () => {
+      const motivo = "La revisión de sentido todavía no está conectada en esta instalación.";
+      const base = fetchFalso.getMockImplementation();
+      fetchFalso.mockImplementation(async (entrada, init) =>
+        String(entrada).endsWith("/v1/libros/sentido/disponible")
+          ? json({ disponible: false, motivo, envia_fuera_del_equipo: null, permiso_empresa: false })
+          : (base?.(entrada, init) ?? json({ detalle: "ruta inesperada" }, 404)),
+      );
+      await abrirLibro();
+      expect(await screen.findByText(motivo)).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Revisar el sentido" })).toBeNull();
+      expect(screen.getByRole("heading", { name: "Hallazgos (2)" })).toBeVisible();
+    });
+
+    test("al abrir otro libro el apartado vuelve a empezar: no arrastra los avisos del anterior", async () => {
+      const usuario = await abrirLibro();
+      await usuario.click(await screen.findByRole("button", { name: "Revisar el sentido" }));
+      await screen.findByRole("group", { name: "Resultado de la revisión" });
+      const otraAuditoria = { ...auditoria, libro: { nombre: "otro.xlsx", sha256: "b".repeat(64) } };
+      const base = fetchFalso.getMockImplementation();
+      fetchFalso.mockImplementation(async (entrada, init) =>
+        String(entrada).endsWith("/v1/libros/auditoria") ? json(otraAuditoria) : (base?.(entrada, init) ?? json({}, 404)),
+      );
+      const entrada = document.querySelector('input[type="file"]') as HTMLInputElement;
+      await usuario.upload(entrada, new File([new Uint8Array([80, 75, 3, 4])], "otro.xlsx"));
+      await screen.findByRole("button", { name: "Revisar el sentido" });
+      expect(screen.queryByRole("group", { name: "Resultado de la revisión" })).toBeNull();
     });
   });
 });

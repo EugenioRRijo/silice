@@ -27,16 +27,18 @@ def test_la_version_minima_de_ollama_es_un_numero_de_version_citado_en_el_docume
     assert version in texto and "Ollama" in texto
 
 
-def test_los_precios_traen_fecha_de_verificacion_y_el_documento_la_cita():
-    precios = json.loads(PRECIOS.read_text(encoding="utf-8"))
-    fecha = precios["fecha_verificacion"]
-    assert date.fromisoformat(fecha) <= date.today()
-    modelos = precios["usd_por_millon_de_fichas"]
+def test_los_precios_traen_fecha_de_verificacion_por_modelo_y_el_documento_la_cita():
+    """Cada modelo, su fecha y su fuente (diseño de la corrida §2, forma nueva de T7 de A)."""
+    modelos = json.loads(PRECIOS.read_text(encoding="utf-8"))["modelos"]
     assert {"claude-opus-5-5", "local"} <= set(modelos)
-    for tarifa in modelos.values():
+    verificacion = VERIFICACION.read_text(encoding="utf-8")
+    for modelo in modelos.values():
+        assert date.fromisoformat(modelo["fecha_verificacion"]) <= date.today()
+        assert modelo["fecha_verificacion"] in verificacion
+        assert modelo["fuente"].strip()
+        tarifa = modelo["usd_por_millon_de_fichas"]
         assert set(tarifa) == {"entrada", "salida", "cache_lectura", "cache_escritura"}
         assert all(float(valor) >= 0 for valor in tarifa.values())
-    assert fecha in VERIFICACION.read_text(encoding="utf-8")
 
 
 def test_el_protocolo_nombra_el_modelo_local_y_el_documento_lo_cita():

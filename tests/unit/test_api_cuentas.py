@@ -601,7 +601,10 @@ def test_error_de_base_da_503_y_no_422(admin, monkeypatch) -> None:
     monkeypatch.setattr(nucleo_cuentas, "desactivar", falla)
     respuesta = _post(navegador, ficha, f"/v1/cuentas/{_id_de(navegador, 'ana')}/desactivar")
     assert respuesta.status_code == 503
-    assert respuesta.json() == {"detalle": "La base no abre."}
+    # Lote 16, A6: el texto del ErrorDeBase va al registro; el cuerpo es el mensaje fijo.
+    assert respuesta.json() == {
+        "detalle": "No se pudo leer o guardar en la carpeta de trabajo. Intente de nuevo."
+    }
     assert respuesta.headers["cache-control"] == "no-store"
 
     def ocupada(*_a, **_k):
