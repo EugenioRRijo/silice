@@ -36,7 +36,7 @@ MYPY_ESTRICTO_MINIMO = {
     "scripts/medicion_ia/tanda.py",
     "scripts/medicion_ia/peldano_3.py",
     "scripts/medicion_ia/corrida.py",
-    "scripts/medicion_ia/entrega.py",
+    "scripts/medicion_ia/entrega",
     "scripts/medicion_ia/recibir_bancos.py",
 }
 

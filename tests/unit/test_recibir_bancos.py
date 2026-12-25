@@ -26,6 +26,7 @@ from reportlab.lib.pdfencrypt import StandardEncryption
 
 from scripts import medir_cotizaciones
 from scripts.medicion_ia import (
+    TIPO_AGREGADO,
     ErrorSembrado,
     Formato,
     TipoSentido,
@@ -33,16 +34,18 @@ from scripts.medicion_ia import (
     peldano_3,
     recibir_bancos,
 )
-from scripts.medicion_ia import (
-    entrega as lectura,
-)
+from scripts.medicion_ia.entrega import archivos
 from scripts.medicion_ia.tanda import TANDA, EstadoDeGit
 from tests.fixtures.entrega_de_nicolaz import (
     CUATRO_TIPOS,
+    DUPLICADA,
     EJEMPLO_A,
+    EJEMPLO_B,
     ENCABEZADO_A,
     ENCABEZADO_B,
     ENCABEZADO_DEL_CATALOGO_B,
+    RENDIMIENTO,
+    UNIDAD,
     Entrega,
     entrega_correcta,
     excel,
@@ -286,7 +289,7 @@ def test_un_zip_cifrado_o_danado(mesa: Mesa, entrega: Entrega, estropear: Cambio
 def test_un_zip_que_se_expande_demasiado_no_se_lee(
     mesa: Mesa, entrega: Entrega, monkeypatch: pytest.MonkeyPatch
 ):
-    monkeypatch.setattr(lectura, "MAXIMO_DESCOMPRIMIDO", 100)
+    monkeypatch.setattr(archivos, "MAXIMO_DESCOMPRIMIDO", 100)
     _negada(
         mesa.comprobar(entrega),
         "banco_A.zip: descomprimido pasa de lo que se admite; revise qué trae",
@@ -334,9 +337,9 @@ def test_un_zip_sin_la_clave(mesa: Mesa, entrega: Entrega):
     entrega.hojas_b = {"Hoja 1": [["cosa", "otra"]]}
     _negada(
         mesa.comprobar(entrega),
-        "banco_A.zip: no trae en un .xlsx la hoja «Clave A» de la plantilla; se reconoce por sus "
+        "banco_A.zip: no trae la hoja «Clave A» de la plantilla en un .xlsx; se reconoce por sus "
         "encabezados",
-        "banco_B.zip: no trae en un .xlsx la hoja «Clave B» de la plantilla; se reconoce por sus "
+        "banco_B.zip: no trae la hoja «Clave B» de la plantilla en un .xlsx; se reconoce por sus "
         "encabezados",
     )
 
@@ -346,7 +349,7 @@ def test_una_clave_que_no_es_un_excel_cuenta_como_que_no_esta(mesa: Mesa, entreg
     _negada(
         mesa.comprobar(entrega),
         "clave A.xlsx: no se puede abrir como un libro de Excel (.xlsx)",
-        "banco_A.zip: no trae en un .xlsx la hoja «Clave A» de la plantilla; se reconoce por sus "
+        "banco_A.zip: no trae la hoja «Clave A» de la plantilla en un .xlsx; se reconoce por sus "
         "encabezados",
     )
 
@@ -687,7 +690,8 @@ def test_dos_archivos_para_la_misma_cotizacion(mesa: Mesa, entrega: Entrega):
 def test_el_mismo_archivo_en_dos_cotizaciones(mesa: Mesa, entrega: Entrega):
     entrega.cotizaciones["A-002.txt"] = entrega.cotizaciones["A-001.txt"]
     _negada(
-        mesa.comprobar(entrega), "A-001 y A-002: traen el mismo archivo; falta el de una de las dos"
+        mesa.comprobar(entrega),
+        "A-001 y A-002: traen el mismo archivo; a uno de los códigos le falta el suyo",
     )
 
 
@@ -795,6 +799,227 @@ def test_una_foto_de_muchos_megapixeles_no_se_toma_por_danada(
     resultado = mesa.comprobar(entrega)
     assert resultado.codigo == 0, resultado.salida
     assert Image.MAX_IMAGE_PIXELS == 10
+
+
+# --- el catálogo de errores -----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("nombre", [None, "Rendimiento imposible"])
+def test_los_cuatro_tipos_de_la_plantilla_siguen_en_el_catalogo(
+    mesa: Mesa, entrega: Entrega, nombre: str | None
+):
+    """Quitado o con otro nombre. El nombre nuevo es de quien siembra: no se dice."""
+    entrega.clave_b[0]["tipo"] = UNIDAD
+    del entrega.catalogo[RENDIMIENTO]
+    if nombre is not None:
+        entrega.catalogo[nombre] = "Una definición"
+    _negada(
+        mesa.comprobar(entrega),
+        "Catálogo B: falta el tipo «Rendimiento fuera de rango» de la plantilla; se pueden agregar "
+        "tipos, no quitarlos ni cambiarles el nombre",
+    )
+
+
+def test_un_tipo_agregado_al_catalogo_vale(mesa: Mesa, entrega: Entrega):
+    entrega.catalogo["Precio de otro rubro"] = "Una definición inventada"
+    entrega.clave_b[0]["tipo"] = " precio de otro RUBRO"
+    resultado = mesa.preparar(entrega)
+    assert resultado.codigo == 0, resultado.salida
+    banco = banco_sentido.cargar_banco(mesa.bancos / "sentido")
+    assert [e.tipo for e in banco.clave] == [
+        TIPO_AGREGADO, TipoSentido.UNIDAD_INCORRECTA, TipoSentido.COMPONENTE_FALTANTE,
+        TipoSentido.PARTIDA_DUPLICADA,
+    ]  # fmt: skip
+
+
+def test_un_catalogo_que_no_se_lee_no_culpa_a_la_clave(mesa: Mesa, entrega: Entrega):
+    def sin_la_hoja(carpeta: Path) -> None:
+        (carpeta / "catalogos.xlsx").write_bytes(excel({"Hoja 1": [["cosa", "otra"]]}))
+
+    _negada(
+        mesa.comprobar(entrega, cambio=sin_la_hoja),
+        "catalogos.xlsx: no trae la hoja «Catálogo B» de la plantilla en un .xlsx; se reconoce por "
+        "sus encabezados",
+    )
+
+
+# --- los libros -----------------------------------------------------------------------------------
+
+
+def test_un_libro_de_la_clave_sin_su_archivo(mesa: Mesa, entrega: Entrega):
+    del entrega.libros["B-L2.xlsx"]
+    _negada(mesa.comprobar(entrega), "B-L2: está en la clave y su archivo no está en banco_B.zip")
+
+
+def test_dos_archivos_para_el_mismo_libro(mesa: Mesa, entrega: Entrega):
+    entrega.libros["viejo/b-l1.XLSX"] = entrega.libros["B-L2.xlsx"]
+    _negada(mesa.comprobar(entrega), "B-L1: tiene más de un archivo; deje uno solo")
+
+
+def test_el_mismo_archivo_en_dos_libros(mesa: Mesa, entrega: Entrega):
+    entrega.libros["B-L3.xlsx"] = entrega.libros["B-L1.xlsx"]
+    _negada(
+        mesa.comprobar(entrega),
+        "B-L1 y B-L3: traen el mismo archivo; a uno de los códigos le falta el suyo",
+    )
+
+
+@pytest.mark.parametrize(
+    "datos", [b"no soy un libro", excel({"PRESUPUESTO": [["nada"]]})], ids=["roto", "otro"]
+)
+def test_un_libro_que_no_se_puede_leer(mesa: Mesa, entrega: Entrega, datos: bytes):
+    """Sus filas de la clave no se culpan: no se pueden comprobar."""
+    entrega.libros["B-L1.xlsx"] = datos
+    _negada(
+        mesa.comprobar(entrega),
+        "B-L1: no se puede leer; tiene que ser su libro base con los cambios, guardado en Excel "
+        "como .xlsx",
+    )
+
+
+# --- los valores de la clave B --------------------------------------------------------------------
+
+FILA = (
+    "no es la fila de una partida de ese libro; va el número de la fila de Excel en la hoja "
+    "PRESUPUESTO, no el número de la partida"
+)
+PAR = FILA.replace("una partida", "otra partida")
+
+
+@pytest.mark.parametrize(
+    ("n", "columna", "escrito", "problema"),
+    [
+        (0, "libro", "L1", "«libro» tiene que ser un código como B-L1"),
+        (0, "libro", None, "«libro» está vacía"),
+        (0, "fila_presupuesto", "la cinco", "«fila_presupuesto» tiene que ser un número de fila"),
+        (0, "fila_presupuesto", 5.5, "«fila_presupuesto» tiene que ser un número de fila"),
+        (0, "fila_presupuesto", None, "«fila_presupuesto» está vacía"),
+        (0, "fila_presupuesto", 1, f"«fila_presupuesto» {FILA}"),
+        (0, "fila_presupuesto", 8, f"«fila_presupuesto» {FILA}"),
+        (0, "celdas", None, "«celdas» está vacía"),
+        (0, "celdas", "el rendimiento", "«celdas» no dice ninguna celda como APU-03!C8"),
+        (0, "celdas", "F19", "«celdas» no dice ninguna celda como APU-03!C8"),
+        (0, "tipo", "Rendimiento raro", "«tipo» no es uno de los de «Catálogo B»"),
+        (0, "tipo", None, "«tipo» está vacía"),
+        (0, "par (solo duplicadas)", 6, "«par» va solo en las partidas duplicadas"),
+        (3, "par (solo duplicadas)", None, "«par» está vacía y la partida es una duplicada"),
+        (3, "par (solo duplicadas)", "la seis", "«par» tiene que ser un número de fila"),
+        (3, "par (solo duplicadas)", 7, f"«par» {PAR}"),
+        (3, "par (solo duplicadas)", 2, f"«par» {PAR}"),
+        (0, "valor_original", True, "«valor_original» tiene que ser un texto o una cifra"),
+    ],
+)
+def test_lo_que_no_se_entiende_o_no_cuadra_en_la_clave_b(
+    mesa: Mesa, entrega: Entrega, n: int, columna: str, escrito: object, problema: str
+):
+    entrega.clave_b[n][columna] = escrito
+    resultado = mesa.comprobar(entrega)
+    assert resultado.codigo == 2
+    assert resultado.problemas == [f"Clave B, fila {n + 2}: {problema}"]
+
+
+def test_el_numero_de_la_partida_en_vez_de_su_fila_se_descubre_por_las_celdas(
+    mesa: Mesa, entrega: Entrega
+):
+    """El ejemplo de la plantilla (fila 12, hoja «APU 12») invita a confundirlos, y el número de una
+    partida puede ser la fila de otra."""
+    entrega.clave_b[0]["celdas"] = "APU-03!F16"
+    entrega.clave_b[1]["celdas"] = "PRESUPUESTO!E5"
+    _negada(
+        mesa.comprobar(entrega),
+        "Clave B, filas 2 y 3: «celdas» son de otra partida que «fila_presupuesto»; va el número "
+        "de la fila de Excel en la hoja PRESUPUESTO, no el número de la partida",
+    )
+
+
+def test_una_partida_lleva_un_solo_error(mesa: Mesa, entrega: Entrega):
+    entrega.clave_b[1] |= {"fila_presupuesto": 5, "celdas": "PRESUPUESTO!E5"}
+    _negada(
+        mesa.comprobar(entrega),
+        "Clave B, filas 2 y 3: son varios errores en la misma partida; va uno por partida",
+    )
+
+
+def _duplicada(fila: int, par: int) -> dict[str, object]:
+    return {
+        "libro": "B-L2", "fila_presupuesto": fila, "celdas": f"PRESUPUESTO!D{fila}",
+        "tipo": DUPLICADA, "valor_original": "Uno", "valor_sembrado": "Otro",
+        "par (solo duplicadas)": par,
+    }  # fmt: skip
+
+
+def test_dos_duplicadas_no_comparten_su_par(mesa: Mesa, entrega: Entrega):
+    entrega.clave_b[2] = _duplicada(5, 6)
+    _negada(
+        mesa.comprobar(entrega),
+        "Clave B, filas 4 y 5: son duplicadas con el mismo «par»; cada una va con el suyo",
+    )
+
+
+def test_una_pareja_duplicada_se_dice_una_vez(mesa: Mesa, entrega: Entrega):
+    """La fila 7 copia a la 6: decir también que la 6 copia a la 7 contaría dos errores."""
+    entrega.clave_b.append(_duplicada(6, 7))
+    _negada(
+        mesa.comprobar(entrega),
+        "Clave B, filas 5 y 6: son la misma pareja duplicada dicha dos veces; deje la fila de la "
+        "partida que cambió",
+    )
+
+
+@pytest.mark.parametrize(
+    ("escritas", "leidas"),
+    [
+        ("APU-01!F19", ["APU-01!F19"]),
+        ("apu 1!f19", ["APU-01!F19"]),
+        ("APU 01!F19; APU01!F20", ["APU-01!F19", "APU-01!F20"]),
+        ("APU-01!F19, F20", ["APU-01!F19", "APU-01!F20"]),
+        ("'APU-01'!$F$19", ["APU-01!F19"]),
+        ("APU-01!F19 y F20", ["APU-01!F19", "APU-01!F20"]),
+        ("APU-01!F19\nPRESUPUESTO!D5", ["APU-01!F19", "PRESUPUESTO!D5"]),
+        ("APU-01!E19:F20", ["APU-01!E19", "APU-01!F19", "APU-01!E20", "APU-01!F20"]),
+        ("INSUMOS!C4, APU-01!F19", ["INSUMOS!C4", "APU-01!F19"]),
+        ("PRESUPUESTO!E5", ["PRESUPUESTO!E5"]),
+    ],
+)
+def test_las_celdas_se_entienden_escritas_de_varias_formas(
+    mesa: Mesa, entrega: Entrega, escritas: str, leidas: list[str]
+):
+    entrega.clave_b[0]["celdas"] = escritas
+    resultado = mesa.preparar(entrega)
+    assert resultado.codigo == 0, resultado.salida
+    banco = banco_sentido.cargar_banco(mesa.bancos / "sentido")
+    assert list(banco.clave[0].celdas) == leidas
+
+
+def test_una_duplicada_puede_nombrar_las_celdas_de_su_par(mesa: Mesa, entrega: Entrega):
+    entrega.clave_b[3]["celdas"] = "PRESUPUESTO!D7, APU-03!E10, PRESUPUESTO!D6"
+    resultado = mesa.comprobar(entrega)
+    assert resultado.codigo == 0, resultado.salida
+
+
+def test_el_ejemplo_de_la_clave_b_no_cuenta_y_cambiado_se_pregunta(mesa: Mesa, entrega: Entrega):
+    entrega.clave_b.insert(0, dict(EJEMPLO_B))
+    resultado = mesa.comprobar(entrega)
+    assert resultado.codigo == 0, resultado.salida
+    assert "Clave B, fila 2: es el ejemplo de la plantilla; no se cuenta" in resultado.avisos
+    entrega.clave_b[0]["valor_sembrado"] = "3,50"
+    _negada(
+        mesa.comprobar(entrega),
+        "Clave B, fila 2: conserva la nota «EJEMPLO: borrar» y no es el ejemplo de la plantilla; "
+        "si es una fila de verdad, borre la nota, y si no, bórrela entera",
+    )
+
+
+def test_lo_que_no_cuadra_en_los_dos_bancos_sale_de_una_vez(mesa: Mesa, entrega: Entrega):
+    entrega.clave_a[0]["moneda"] = "euros"
+    entrega.clave_b[0]["fila_presupuesto"] = 1
+    entrega.cotizaciones["A-001.txt"] = b""
+    _negada(
+        mesa.comprobar(entrega),
+        "A-001: su archivo está vacío",
+        f"Clave A, fila 2: «moneda» {MONEDA}",
+        f"Clave B, fila 2: «fila_presupuesto» {FILA}",
+    )
 
 
 # --- las huellas del correo -----------------------------------------------------------------------

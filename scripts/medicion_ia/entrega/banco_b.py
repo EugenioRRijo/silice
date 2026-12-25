@@ -1,0 +1,339 @@
+"""El banco B: el catálogo de tipos de error, los libros sembrados y los errores de la clave."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from string import ascii_uppercase
+from typing import Any, Final
+
+from core.verification.texto import normalizar_texto
+from scripts.medicion_ia import TIPO_AGREGADO, ErrorSembrado, PartidaVista, TipoSentido
+from scripts.medicion_ia.banco_sentido import vista_de_bytes
+from scripts.medicion_ia.entrega import valores
+from scripts.medicion_ia.entrega.archivos import (
+    BANCO_B,
+    CATALOGOS,
+    Archivo,
+    con_codigo,
+    leer_zip,
+    que_no_se_repitan,
+)
+from scripts.medicion_ia.entrega.hojas import (
+    UN_TEXTO,
+    VACIA,
+    Columna,
+    Fila,
+    filas_de_verdad,
+    leer_fila,
+    tabla,
+)
+from scripts.medicion_ia.entrega.revision import Revision, lugar
+
+__all__ = ["Libro", "leer_banco_b", "leer_catalogo"]
+
+_CODIGO_B: Final = re.compile(r"B-L\d+")
+_CLAVE_B: Final = "Clave B"
+_CATALOGO_B: Final = "Catálogo B"
+
+
+# --- el catálogo de errores -----------------------------------------------------------------------
+
+#: Los cuatro tipos del catálogo mínimo (protocolo §4.3), como los nombra la plantilla.
+TIPOS_DE_LA_PLANTILLA: Final[Mapping[str, TipoSentido]] = {
+    "Falta un componente obligatorio": TipoSentido.COMPONENTE_FALTANTE,
+    "Rendimiento fuera de rango": TipoSentido.RENDIMIENTO_FUERA_DE_RANGO,
+    "Unidad que no corresponde a la descripción": TipoSentido.UNIDAD_INCORRECTA,
+    "Partida duplicada con otra redacción": TipoSentido.PARTIDA_DUPLICADA,
+}
+_DEL_CATALOGO: Final[Mapping[str, Columna]] = {
+    "tipo": Columna(valores.texto, UN_TEXTO, VACIA),
+    "definicion": Columna(valores.texto, UN_TEXTO),
+}
+_DE_LA_PLANTILLA: Final[Mapping[str, str]] = {
+    normalizar_texto(nombre): tipo for nombre, tipo in TIPOS_DE_LA_PLANTILLA.items()
+}
+
+
+def leer_catalogo(datos: bytes, revision: Revision) -> Mapping[str, str] | None:
+    """El tipo de cada nombre del «Catálogo B»: uno de los cuatro de la plantilla, o el de un tipo
+    que agregó quien siembra (`TIPO_AGREGADO`). `None` si no se puede leer."""
+    libro = Archivo(CATALOGOS, datos)
+    filas = tabla([libro], tuple(_DEL_CATALOGO), _CATALOGO_B, CATALOGOS, revision)
+    if filas is None:
+        return None
+    leidas = [leer_fila(fila, _DEL_CATALOGO, _CATALOGO_B, revision) for fila in filas]
+    nombres = {normalizar_texto(una["tipo"]) for una in leidas if "tipo" in una}
+    for nombre in TIPOS_DE_LA_PLANTILLA:
+        if normalizar_texto(nombre) not in nombres:
+            revision.problema(
+                _CATALOGO_B,
+                f"falta el tipo «{nombre}» de la plantilla; se pueden agregar tipos, no quitarlos "
+                "ni cambiarles el nombre",
+            )
+    return dict.fromkeys(nombres, TIPO_AGREGADO) | dict(_DE_LA_PLANTILLA)
+
+
+# --- el banco B -----------------------------------------------------------------------------------
+
+#: La fila de ejemplo que trae la clave B en la plantilla, como se ve: todas sus columnas.
+_EJEMPLO_B: Final[Mapping[str, str | None]] = {
+    "libro": "B-L1",
+    "fila_presupuesto": "12",
+    "celdas": "APU 12!C8",
+    "tipo": "Rendimiento fuera de rango",
+    "valor_original": "0,25",
+    "valor_sembrado": "2,50",
+    "par": None,
+}
+_NUMERO_DE_FILA: Final = "tiene que ser un número de fila"
+_TEXTO_O_CIFRA: Final = "tiene que ser un texto o una cifra"
+#: El ejemplo de la plantilla (fila 12, hoja «APU 12») invita a confundir los dos números.
+_LA_FILA_DE_EXCEL: Final = (
+    "va el número de la fila de Excel en la hoja PRESUPUESTO, no el número de la partida"
+)
+
+
+@dataclass(frozen=True)
+class Libro:
+    """Un libro con errores sembrados: sus bytes, sus partidas por fila y sus errores."""
+
+    id: str
+    datos: bytes
+    partidas: Mapping[int, PartidaVista]
+    errores: tuple[ErrorSembrado, ...]
+
+
+def leer_banco_b(
+    datos: bytes, tipos: Mapping[str, str] | None, revision: Revision
+) -> tuple[Libro, ...]:
+    """Los libros de `banco_B.zip` que se pueden leer, en el orden de su código, con los errores de
+    la clave que cuadran. `tipos` es lo que devolvió `leer_catalogo`."""
+    archivos = leer_zip(datos, BANCO_B, revision)
+    if archivos is None:
+        return ()
+    suyos = con_codigo(archivos, _CODIGO_B, revision)
+    unicos = {id_: archivo for id_, archivo in suyos.items() if archivo is not None}
+    que_no_se_repitan(unicos, revision)
+    partidas = {id_: _partidas(id_, archivo, revision) for id_, archivo in unicos.items()}
+    otros = [a for a in archivos if a.extension == ".xlsx" and a.codigo not in suyos]
+    filas = filas_de_verdad(otros, _EJEMPLO_B, _CLAVE_B, BANCO_B, revision)
+    if filas is None:
+        return ()
+    errores = _errores_de_la_clave(filas, tipos, partidas, revision)
+    revision.problema_de(
+        f"está en la clave y su archivo no está en {BANCO_B}", errores.keys() - suyos.keys()
+    )
+    return tuple(
+        Libro(id_, unicos[id_].datos, las_suyas, tuple(errores.get(id_, ())))
+        for id_, las_suyas in partidas.items()
+        if las_suyas is not None
+    )
+
+
+def _partidas(id_: str, archivo: Archivo, revision: Revision) -> Mapping[int, PartidaVista] | None:
+    """Las partidas del libro por su fila, como las lee el sistema; `None` si no puede."""
+    try:
+        return {p.fila: p for p in vista_de_bytes(archivo.datos, f"{id_}.xlsx", id_)}
+    except ValueError:  # `BancoInvalido`: su mensaje cita lo que hay en el libro
+        revision.problema(
+            "",
+            "no se puede leer; tiene que ser su libro base con los cambios, guardado en Excel "
+            "como .xlsx",
+            id_,
+        )
+        return None
+
+
+def _errores_de_la_clave(
+    filas: Iterable[Fila],
+    tipos: Mapping[str, str] | None,
+    partidas: Mapping[str, Mapping[int, PartidaVista] | None],
+    revision: Revision,
+) -> dict[str, list[ErrorSembrado]]:
+    """Los errores de cada libro que nombra la clave: los que se entienden y cuadran con él."""
+    columnas = _columnas_b(tipos)
+    errores: dict[str, list[ErrorSembrado]] = {}
+    con_su_fila = []
+    for fila in filas:
+        leida = leer_fila(fila, columnas, _CLAVE_B, revision)
+        if "libro" not in leida:
+            continue
+        suyos = errores.setdefault(leida["libro"], [])
+        error = _error_sembrado(leida, partidas.get(leida["libro"]), fila.numero, revision)
+        if error is not None:
+            suyos.append(error)
+            con_su_fila.append((fila.numero, error))
+    _que_no_choquen(con_su_fila, revision)
+    return errores
+
+
+def _columnas_b(tipos: Mapping[str, str] | None) -> Mapping[str, Columna]:
+    def tipo(valor: object) -> str:
+        nombre = normalizar_texto(valores.texto(valor))
+        if tipos is not None and nombre not in tipos:
+            raise ValueError
+        return (tipos or _DE_LA_PLANTILLA).get(nombre, TIPO_AGREGADO)
+
+    return {
+        "libro": Columna(valores.codigo(_CODIGO_B), "tiene que ser un código como B-L1", VACIA),
+        "fila_presupuesto": Columna(valores.entero, _NUMERO_DE_FILA, VACIA),
+        "celdas": Columna(valores.texto, UN_TEXTO, VACIA),
+        "tipo": Columna(tipo, f"no es uno de los de «{_CATALOGO_B}»", VACIA),
+        "valor_original": Columna(valores.como_se_ve, _TEXTO_O_CIFRA),
+        "valor_sembrado": Columna(valores.como_se_ve, _TEXTO_O_CIFRA),
+        "par": Columna(valores.entero, _NUMERO_DE_FILA),
+    }
+
+
+def _error_sembrado(
+    leida: Mapping[str, Any],
+    partidas: Mapping[int, PartidaVista] | None,
+    numero: int,
+    revision: Revision,
+) -> ErrorSembrado | None:
+    """El error de la fila `numero` de la clave; `None` si algo no se entendió o no cuadra con las
+    `partidas` de su libro (`None`, si el libro no se pudo leer)."""
+    if partidas is None:
+        return None
+    celdas = _celdas(leida["celdas"]) if "celdas" in leida else ()
+    problemas = [
+        *_problemas_de_la_fila(leida.get("fila_presupuesto"), partidas, leida, celdas),
+        *(_problemas_del_par(leida, partidas) if {"tipo", "par"} <= leida.keys() else ()),
+    ]
+    for problema in problemas:
+        revision.problema(_CLAVE_B, problema, numero)
+    if problemas or len(leida) < len(_EJEMPLO_B):
+        return None
+    original, sembrado = (leida[c] or "(vacío)" for c in ("valor_original", "valor_sembrado"))
+    return ErrorSembrado(
+        leida["libro"],
+        leida["fila_presupuesto"],
+        leida["tipo"],
+        f"{original} -> {sembrado}",
+        original,
+        celdas,
+        leida["par"],
+    )
+
+
+def _problemas_de_la_fila(
+    suya: int | None,
+    partidas: Mapping[int, PartidaVista],
+    leida: Mapping[str, Any],
+    celdas: Sequence[str],
+) -> Iterator[str]:
+    """Lo que no cuadra entre «fila_presupuesto» (`None`, no se entendió), «celdas» y el libro."""
+    if suya is not None and suya not in partidas:
+        yield ("«fila_presupuesto» no es la fila de una partida de ese libro; " + _LA_FILA_DE_EXCEL)
+    if "celdas" in leida and not celdas:
+        yield "«celdas» no dice ninguna celda como APU-03!C8"
+    de_quienes = _de_que_partidas(celdas, partidas)
+    if suya in partidas and de_quienes and suya not in de_quienes:
+        yield "«celdas» son de otra partida que «fila_presupuesto»; " + _LA_FILA_DE_EXCEL
+
+
+def _problemas_del_par(
+    leida: Mapping[str, Any], partidas: Mapping[int, PartidaVista]
+) -> Iterator[str]:
+    """El par va en la duplicada y solo en ella, y es otra partida del libro."""
+    par, duplicada = leida["par"], leida["tipo"] == TipoSentido.PARTIDA_DUPLICADA
+    if duplicada and par is None:
+        yield "«par» está vacía y la partida es una duplicada"
+    elif not duplicada and par is not None:
+        yield "«par» va solo en las partidas duplicadas"
+    elif duplicada and (par not in partidas or par == leida.get("fila_presupuesto")):
+        yield "«par» no es la fila de otra partida de ese libro; " + _LA_FILA_DE_EXCEL
+
+
+def _que_no_choquen(errores: Iterable[tuple[int, ErrorSembrado]], revision: Revision) -> None:
+    """Lo que no cuadra entre dos filas de la clave: una partida lleva un error, y una pareja
+    duplicada se cuenta una vez."""
+    juntos: dict[tuple[object, str], list[int]] = {}
+    for numero, e in errores:
+        juntos.setdefault(
+            ((e.libro, e.fila), "son varios errores en la misma partida; va uno por partida"), []
+        ).append(numero)
+        if e.par is None:
+            continue
+        juntos.setdefault(
+            ((e.libro, e.par), "son duplicadas con el mismo «par»; cada una va con el suyo"), []
+        ).append(numero)
+        juntos.setdefault(
+            (
+                (e.libro, frozenset((e.fila, e.par))),
+                "son la misma pareja duplicada dicha dos veces; deje la fila de la partida que "
+                "cambió",
+            ),
+            [],
+        ).append(numero)
+    dichas = set()
+    for (_, texto), filas in sorted(juntos.items(), key=lambda x: x[1]):
+        if len(filas) > 1 and tuple(filas) not in dichas:
+            dichas.add(tuple(filas))
+            revision.problema(lugar(_CLAVE_B, filas), texto)
+
+
+# --- las celdas que nombra la clave B -------------------------------------------------------------
+
+_ENTRE_CELDAS: Final = re.compile(r"[,;\n]|\sy\s", re.IGNORECASE)
+_CELDA: Final = re.compile(
+    r"(?:'?(?P<hoja>[^'!]+?)'?\s*!\s*)?\$?(?P<c1>[A-Z]{1,3})\$?(?P<f1>\d+)"
+    r"(?:\s*:\s*\$?(?P<c2>[A-Z]{1,3})\$?(?P<f2>\d+))?"
+)
+#: Una hoja con número, como la de un APU: «APU 3», «APU03» y «APU-03» son la misma.
+_HOJA_NUMERADA: Final = re.compile(r"([A-Z]+)[\s-]*0*(\d+)")
+#: Los nombres de hoja que admite la clave del banco (`banco_sentido`).
+_HOJA_QUE_VALE: Final = re.compile(r"[A-Z][A-Z0-9 -]*")
+#: Hasta cuántas celdas se admite un rango: el de un APU entero cabe.
+_CELDAS_DE_UN_RANGO: Final = 2000
+
+
+def _celdas(escritas: str) -> tuple[str, ...]:
+    """Las celdas que se entienden («APU-03!C8»), en su orden. La que no nombra su hoja sigue en la
+    de la anterior."""
+    celdas: list[str] = []
+    hoja = None
+    for pieza in _ENTRE_CELDAS.split(escritas):
+        partes = _CELDA.fullmatch(pieza.strip().upper())
+        if partes is None:
+            continue
+        hoja = _hoja(partes["hoja"]) if partes["hoja"] else hoja
+        if hoja is not None:
+            celdas += [f"{hoja}!{celda}" for celda in _del_rango(partes)]
+    return tuple(celdas)
+
+
+def _hoja(nombre: str) -> str | None:
+    nombre = nombre.strip().upper()
+    if partes := _HOJA_NUMERADA.fullmatch(nombre):
+        return f"{partes[1]}-{int(partes[2]):02d}"
+    return nombre if _HOJA_QUE_VALE.fullmatch(nombre) else None
+
+
+def _del_rango(partes: re.Match[str]) -> list[str]:
+    from openpyxl.utils.cell import column_index_from_string, get_column_letter
+
+    columnas = sorted(column_index_from_string(partes[c] or partes["c1"]) for c in ("c1", "c2"))
+    filas = sorted(int(partes[f] or partes["f1"]) for f in ("f1", "f2"))
+    if (columnas[1] - columnas[0] + 1) * (filas[1] - filas[0] + 1) > _CELDAS_DE_UN_RANGO:
+        return []
+    return [
+        f"{get_column_letter(c)}{f}"
+        for f in range(filas[0], filas[1] + 1)
+        for c in range(columnas[0], columnas[1] + 1)
+    ]
+
+
+def _de_que_partidas(celdas: Iterable[str], partidas: Mapping[int, PartidaVista]) -> set[int]:
+    """Las filas de las partidas a las que pertenecen las celdas: las de su renglón en PRESUPUESTO y
+    las de la hoja de su APU. Las demás hojas no dicen de quién son."""
+    filas = set()
+    for celda in celdas:
+        hoja, _, donde = celda.partition("!")
+        if hoja == "PRESUPUESTO":
+            filas |= {int(donde.lstrip(ascii_uppercase))} & partidas.keys()
+        else:
+            filas |= {f for f, p in partidas.items() if p.hoja and _hoja(p.hoja) == hoja}
+    return filas
