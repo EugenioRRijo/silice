@@ -124,6 +124,7 @@ GPU, el SDK de IA o la paleta (`.github/dependabot.yml`, bloques `ignore`; #193 
   - las tildes de los mensajes, `_num` de `core/` y la copia de `destinos.py`.
 - **Hallazgos abiertos del 2026-12-24** ([bitácora](bitacora/2026-12-24-hallazgos-abiertos.md)). Ninguno afecta la corrida:
   - un PDF pequeño puede gastar mucho tiempo y memoria al leerse. Se recomienda leerlo en un proceso aparte, con topes, después de la corrida y antes de cerrar el código;
+  - la guardia de los libros cree el tamaño que declara cada pieza del `.xlsx`: uno hecho con mala intención puede agotar la memoria al abrirse. Se recomienda corregirlo después de la corrida;
   - quedan alertas de seguridad en dependencias de la capa de similitud y de la interfaz. La de Pillow tiene una excepción aprobada por Eugenio que **vence el 2027-01-31** ([bitácora](bitacora/2026-12-24-repeticion-diaria-y-pillow.md), §2): desde el 1 de febrero el instalador vuelve a fallar si no se actualizó.
 - **Front:** las pantallas de A y B están construidas. El resto del plan del front está en §7.
 - **Hallazgos H01 a H22** de la auditoría técnica: su estado está en la [bitácora del cierre](bitacora/2026-12-09-cierre-hallazgos-tutor.md). Ninguno queda vigente sin razón: H08 pasa a después de defender, H20 queda declarado por diseño, CodeQL (H12) está activo sin bloquear y H21 quitó las pausas de reloj (#229).

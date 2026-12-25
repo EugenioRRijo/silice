@@ -1,7 +1,9 @@
-# 2026-12-24: dos hallazgos abiertos (lectura de PDF y dependencias)
+# 2026-12-24: tres hallazgos abiertos (lectura de PDF, dependencias y tamaño de los libros)
 
-Salieron mientras se preparaba la fusión de la cadena de la medición (#261 y #262). Ninguno la
-afecta. Quedan aquí con su medida y una recomendación; no se cambió código.
+Los dos primeros salieron mientras se preparaba la fusión de la cadena de la medición (#261 y #262);
+el tercero, el 2026-12-25, de la revisión de seguridad de la
+[recepción de los bancos](2026-12-25-recibir-bancos.md). Ninguno afecta la medición. Quedan aquí con su
+medida y una recomendación; no se cambió código.
 
 ## 1. Un PDF pequeño puede hacer gastar a pdfminer sin tope, aunque sus flujos pesen poco
 
@@ -65,3 +67,32 @@ solo queda la de `pillow`; no se subió.
 **Recomendación.** Subirlos en un solo lote de versiones menores después de la corrida oficial, junto
 con los PR de Dependabot #237 a #245. De esos nueve, tres fallan en la CI: #240 (fastapi) y #243
 (ifctester), en «pruebas»; #244 (univer), en «construir y probar (basico)» y en «interfaz».
+
+## 3. La guardia de los libros cree el tamaño que declara cada pieza
+
+Un `.xlsx` es un `.zip`, y el `.zip` declara cuánto ocupa cada pieza ya descomprimida.
+`adapters/hoja_empresa/guardia.py` rechaza el libro que declara más de 60 MiB en total o 30 MiB en una
+pieza. Su documentación dice que lo declarado es «una cota superior fiable de lo que openpyxl
+descomprime». **No lo es:** cuando openpyxl pide una pieza entera, `zipfile` la infla primero (hasta
+casi 2 GiB de una vez en Python 3.13) y después la corta al tamaño declarado, sin avisar.
+
+Medido con libros inventados que esconden espacios en `xl/styles.xml` y declaran un tamaño pequeño. La
+guardia los acepta todos:
+
+| Lo que esconde la pieza | Peso del archivo | Memoria máxima del proceso al abrirlo | Tiempo |
+|---|---|---|---|
+| Nada | 5 KiB | 509 MiB | 0 s |
+| 100 MiB | 104 KiB | 719 MiB | 0,6 s |
+| 500 MiB | 502 KiB | 1.569 MiB | 2,7 s |
+| 1.000 MiB | 1.000 KiB | 2.585 MiB | 5,6 s |
+
+La memoria es la que el proceso le pide a Windows; los primeros 509 MiB son del programa ya cargado.
+
+**A quién alcanza.** A quien abra en su equipo un libro hecho con mala intención. Sílice puede quedarse
+sin memoria y cerrarse; no se leen ni se cambian datos.
+
+**Recomendación.** Que la guardia descomprima cada pieza por su cuenta, hasta lo que declara más un
+byte, y rechace el libro si hay más. Hacerlo **después de la corrida oficial**: la medición de B lee los
+libros por este mismo camino, y no conviene cambiarlo en vísperas del sello. La recepción de los bancos
+ya no infla de más sus propios `.zip`: de cada pieza pide solo lo que declara
+(`scripts/medicion_ia/entrega/archivos.py`).

@@ -137,8 +137,9 @@ etiquetar, las líneas pasan a la sección de la versión. La historia anterior 
 - **Recibir los bancos de evaluación de la IA sin ver su contenido** (2026-12-25;
   [bitácora](docs/bitacora/2026-12-25-recibir-bancos.md)). `python -m scripts.medicion_ia.recibir_bancos` revisa los tres
   archivos que entrega quien arma los bancos (`comprobar`) y los deja como los sella el peldaño 3 (`preparar`), solo si
-  tienen las huellas que llegaron por correo. Dice el archivo, la fila y la columna de lo que no cuadra, nunca un valor. El
-  banco admite además fotos `.jpg`, celdas vacías, líneas ilegibles y tipos de error agregados al catálogo.
+  tienen las huellas que llegaron por correo. Dice el archivo, la fila y la columna de lo que no cuadra, nunca un valor.
+  Compara la clave con el texto de cada cotización (el insumo, el precio, la moneda y la tasa) y cada libro con su libro
+  sin errores. El banco admite además fotos `.jpg`, celdas vacías, líneas ilegibles y tipos de error agregados al catálogo.
 - **La medición de cotizaciones trata un PDF como lo trata Sílice** (2026-12-25;
   [bitácora](docs/bitacora/2026-12-25-ensayo-en-miniatura.md)). Si el PDF trae su texto, se envía ese texto y contra él se
   comprueban las citas; antes se enviaba siempre el archivo. En los nombres de insumos, «Nº» y «N°» son el mismo signo. Los

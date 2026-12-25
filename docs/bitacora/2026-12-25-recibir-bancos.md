@@ -1,6 +1,7 @@
 # 2026-12-25: la recepción de los bancos de evaluación
 
-Rama `feature/recibir-bancos`. No usa datos reales, no abre la red y no toca `core/` ni los archivos congelados.
+Ramas `feature/recibir-bancos` y `feature/recepcion-bancos`, que la contiene. No usa datos reales, no abre la red y no toca
+`core/` ni los archivos congelados.
 
 ## 1. Lo que faltaba
 
@@ -40,9 +41,11 @@ Se puede cambiar hasta el sello.
 
 | Decisión | Por qué |
 |---|---|
-| Un **problema** impide preparar los bancos: lo que nadie podría leer, lo que no cuadra entre la clave y los archivos, y una foto que dice dónde se tomó, porque se envía a Google | Son cosas que quien armó el banco tiene que corregir en cualquier caso |
+| Un **problema** impide preparar los bancos: lo que nadie podría leer, lo que no cuadra entre la clave y los archivos, y una foto que dice dónde se tomó, suelta o dentro de un PDF, porque se envía a Google | Son cosas que quien armó el banco tiene que corregir en cualquier caso |
 | Lo que el sistema no acepta y una persona sí puede leer (un PDF de seis páginas, por ejemplo) no es un problema: solo se cuenta | Es parte de lo que se mide. Pedir que lo cambien haría el examen más fácil |
-| Un **aviso** no impide nada. Señala lo que parece un descuido: un insumo o un precio que no aparece en el texto de su cotización, una fecha distinta en una sola línea, menos casos de los que pide la carta | Quien armó el banco mira y decide. La herramienta no corrige ninguna clave |
+| Un **aviso** no impide nada. Señala lo que parece un descuido: un insumo o un precio que no aparece en el texto de su cotización, una moneda o una tasa que no son las que dice, dos precios cruzados, una fecha distinta en una sola línea, un error que no quedó en los datos de su partida, menos casos de los que pide la carta | Quien armó el banco mira y decide. La herramienta no corrige ninguna clave |
+| La clave se compara con el texto de la cotización y con las reglas de la carta, nunca con lo que respondería la IA ni con la línea base por reglas | Quien arma los bancos no puede ver esas salidas antes del sello (protocolo, §2). Un aviso hecho con ellas le diría dónde falla el sistema |
+| De una foto o de un PDF escaneado se pide repasar sus líneas, siempre | Sin la IA no hay texto con que comparar. Sin ese aviso parecería que también se comprobaron |
 | El insumo de la clave se busca en su cotización palabra por palabra, con la misma función de la métrica | Se avisa justo de lo que la métrica daría por fallado: «15x20» donde la cotización dice «15 x 20». Por un «Nº» en vez de «N°» no se avisa, porque para la métrica son iguales ([ensayo](2026-12-25-ensayo-en-miniatura.md), §3) |
 | Una cifra se reconoce en todas sus lecturas: «1,250» vale por 1,25 y por 1250 | Cómo se escribe una cifra es lo que se examina, y el aviso no puede empujar a cambiarla |
 | `--bases` es obligatoria: cada libro se compara con el libro sin errores del que salió, y se avisa si la clave nombra una partida que no cambió o calla una que sí | La clave pide el número de la fila de Excel, y es fácil escribir el de la partida. El ejemplo de la plantilla (fila 12, hoja «APU 12») invita a confundirlos |
@@ -50,7 +53,7 @@ Se puede cambiar hasta el sello.
 | En el renglón del PRESUPUESTO vale la misma fórmula **o** el mismo valor; en la hoja del APU, el valor | El peso de una partida cambia con cualquier otra y su fórmula no. Excel, LibreOffice y Google Sheets escriben la misma fórmula de formas distintas |
 | Una cifra entera con separador de miles, en el precio o en la tasa, da un aviso | Ver §4: «0,850» puede haber quedado como 850 |
 | La verdad admite celdas vacías y líneas ilegibles | La carta pide dejar vacío lo que la cotización no dice. Lo correcto ante una línea ilegible es no proponer nada (protocolo, §3.4) |
-| Un tipo de error que agregue quien siembra se cuenta en lo sembrado, en su propia fila del informe | Los cuatro tipos del catálogo son un mínimo (§4.3) y la detección es sobre todo lo sembrado (§4.5) |
+| Un tipo de error que agregue quien siembra se cuenta en lo sembrado, en su propia fila del informe | Los cuatro tipos del catálogo son un mínimo (protocolo, §4.3) y la detección es sobre todo lo sembrado (§4.5). Ni la IA ni las palabras clave pueden señalarlo: el protocolo lo declara |
 | El formato del banco es texto, PDF o imagen; antes decía «png» | La carta admite fotos `.jpg`. Con «png» en el índice se sellaban y no se enviaban nunca: contaban como fallos de la IA |
 
 **La carta y la herramienta.** La carta pide compartir «los dos .zip» el 8 de enero, y hace falta también
@@ -74,14 +77,15 @@ descargadas como `.xlsx`:
 
 - **Pruebas antes del código**, en `tests/unit/test_recibir_bancos.py`, `test_recibir_bancos_avisos.py` y
   `test_recibir_bancos_preparar.py`. La entrega de mentira la arma `tests/fixtures/entrega_de_nicolaz.py`, y una prueba la
-  arma del tamaño que pide la carta (60 cotizaciones y 7 libros con 30 errores): no da ni un aviso.
+  arma del tamaño que pide la carta (60 cotizaciones y 7 libros con 30 errores): da un solo aviso, el que pide repasar las
+  fotos.
 - **Ninguna prueba deja pasar un valor.** La mesa de pruebas mira que la pantalla no diga nada de lo que traen los bancos.
 - **Libros guardados por Excel y por LibreOffice.** Un libro base vuelto a guardar no da ninguna partida distinta, y con
   una partida cambiada en Excel solo sale esa.
-- **Un ensayo de punta a punta con programas de verdad.** Una entrega inventada del tamaño que pide la carta: la plantilla
-  llena y los libros sembrados en Excel, diez PDF exportados por Excel, diez fotos y los `.zip` de Windows. Se corrieron
-  las órdenes de la guía en PowerShell, hasta sellar en una carpeta de prueba: 60 cotizaciones, 7 libros y 31 errores, y
-  de los libros solo salieron distintas las partidas de la clave.
+- **Un ensayo de punta a punta con programas de verdad.** Otra entrega inventada, también del tamaño que pide la carta: la
+  plantilla llena y los libros sembrados en Excel, diez PDF exportados por Excel, diez fotos y los `.zip` de Windows. Se
+  corrieron las órdenes de la guía en PowerShell, hasta sellar en una carpeta de prueba: 60 cotizaciones, 7 libros y 31
+  errores (uno más que la de la prueba), y de los libros solo salieron distintas las partidas de la clave.
 
 ## 6. Dos límites de la comprobación de la conexión
 
@@ -94,3 +98,40 @@ antes de los 90 s y sin código, Sílice comprueba si la dirección de Google co
 - **Si la dirección de Google no contesta, nunca cuenta como falla.** La pantalla dice «No hay conexión con Google desde
   este equipo» aunque el problema sea de Google. La petición sigue por enviar, y mientras falte una la medición no se
   puede cerrar.
+
+## 7. Lo que corrigieron las revisiones
+
+Tres revisores independientes leyeron la recepción sin tocar nada: uno de seguridad, uno de hechos y uno de la validez de
+la medición. Los dos primeros la aprobaron con observaciones. El de validez **la rechazó**, y en lo principal tenía razón.
+
+| Revisión | Qué encontró | Qué se hizo |
+|---|---|---|
+| Validez | La recepción no miraba la moneda ni la tasa de la clave. Una cotización que dice «tasa BCV 36,50» con la clave en «BCV» cuenta un error peligroso en cada línea, y con más de dos en todo el banco A no cumple el A4 propuesto (Anexo P) | Las compara con el texto de la cotización y con las reglas de la carta |
+| Validez | Dos precios cruzados en la clave están los dos en el texto, y no salía ningún aviso | Avisa si el precio está en el renglón de otro insumo |
+| Validez | Un error de unidad puesto solo en la hoja del APU, o un rendimiento escrito sobre la fórmula del PRESUPUESTO, no le llega a ningún sistema y contaría como no detectado | Avisa si la partida cambió y su descripción, su unidad, su rendimiento y sus insumos son los del libro base |
+| Validez | Si el día de medir un PDF no se podía leer como el día en que se envió, `medir` dejaba fuera respuestas buenas, las contaba como fallos de la IA y escribía el informe | Hace la misma comprobación que `correr`, y no mide |
+| Validez | El protocolo no decía contra qué verdad sale cada cifra, ni cómo cuenta un error que ningún sistema puede señalar | Dos precisiones en el [protocolo](../tesis/2026-11-29-protocolo-evaluacion-ia.md), §3.4 y §4.5 |
+| Seguridad | Una pieza de un `.zip` podía inflarse más de lo que declara; una foto con ubicación pasaba dentro de un PDF | Se lee como mucho lo que declara, y la ubicación se busca también dentro de un PDF y en los textos de una PNG |
+| Seguridad | Si al equipo de la corrida le faltaba el lector de PDF, la tanda se sellaba sin un aviso y cada PDF contaba como un fallo de la IA | Ni la recepción ni el sello siguen sin él; antes daban el PDF por dañado |
+| Seguridad | La guardia de los libros del producto cree el tamaño que declara cada pieza | No afecta la corrida. Queda anotado en los [hallazgos abiertos](2026-12-24-hallazgos-abiertos.md), §3 |
+
+Al volver a mirar el código de la tasa aparecieron dos defectos más: una cifra de más de 28 dígitos en ese renglón paraba
+el programa, y un renglón larguísimo lo dejaba minutos trabajando (60.000 dígitos seguidos: 142 s; ahora, 0,7 s).
+
+**Cuánto ve la comparación de la clave A.** Se probó con 360 cotizaciones inventadas de clave exacta: 45 son fotos y no se
+comparan. En las otras 315 no salió ningún aviso de más por la moneda, la tasa o el precio. (Por la unidad salieron 171,
+porque ese banco la guarda ya normalizada; la carta pide copiarla como está escrita.) Después se estropeó la clave a
+propósito:
+
+| Descuido en la clave | Avisó |
+|---|---|
+| La otra moneda | 315 de 315 |
+| La tasa vacía | 224 de 225 |
+| «BCV» cuando la cotización escribe la cifra | 180 de 180 |
+| Otra cifra en la tasa | 90 de 90 |
+| Una errata en el precio | 313 de 315 |
+| Dos precios cruzados | 314 de 314 |
+| El insumo abreviado («Tubo PVC» por «Tubo PVC sanitario») | 0 de 238 |
+
+El último es un **límite conocido**: un nombre abreviado sí está en el texto, y la métrica exige el nombre entero. Lo cubre
+un recordatorio para quien escribe la clave ([guía](../guias/peldano-3.md), paso 1).
