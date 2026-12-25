@@ -9,13 +9,14 @@ Los oráculos están calculados a mano sobre registros construidos: cada línea 
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
 
 from scripts import medir_cotizaciones as mc
 from scripts.medicion_ia import Extraccion, Formato
-from scripts.medicion_ia.linea_base_cotizaciones import CAMPOS
+from scripts.medicion_ia.linea_base_cotizaciones import CAMPOS, aciertos_por_linea
 from scripts.medir_cotizaciones import (
     CRITICOS,
     discordancias,
@@ -225,15 +226,19 @@ BANCO_DE_MENTIRA = {
 _EXTENSION = {"texto": "txt", "pdf": "pdf", "imagen": "jpg"}
 
 
-@pytest.fixture
-def informe_de_la_regla(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
+def _medir_de_mentira(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    cotizaciones: Mapping[str, tuple[str, dict, list]],
+) -> tuple[dict, str]:
+    """El JSON y el resumen de `cotizaciones`: (formato, el JSON de su verdad, lo que propone)."""
     banco = tmp_path / "banco"
     banco.mkdir()
     entradas = []
-    for cot, (formato, verdad, _) in BANCO_DE_MENTIRA.items():
+    for cot, (formato, verdad, _) in cotizaciones.items():
         archivo = f"{cot}.{_EXTENSION[formato]}"
         (banco / archivo).write_bytes(b"contenido de mentira\n")
-        (banco / f"{cot}.json").write_text(json.dumps({"lineas": verdad}), encoding="utf-8")
+        (banco / f"{cot}.json").write_text(json.dumps(verdad), encoding="utf-8")
         entradas.append(
             {"id": cot, "formato": formato, "archivo": archivo, "verdad": f"{cot}.json"}
         )
@@ -245,13 +250,22 @@ def informe_de_la_regla(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict
         formatos = frozenset(Formato)
 
         def extraer(self, ruta: Path, formato: Formato) -> Extraccion:
-            return Extraccion(list(BANCO_DE_MENTIRA[ruta.stem][2]))
+            return Extraccion(list(cotizaciones[ruta.stem][2]))
 
     monkeypatch.setitem(mc.EXTRACTORES, "de_mentira", DeMentira)
-    destino, _ = mc.ejecutar(
+    destino, resumen = mc.ejecutar(
         banco, tmp_path / "m", extractor="de_mentira", raiz_repo=tmp_path / "r"
     )
-    return json.loads(destino.read_text(encoding="utf-8"))
+    return json.loads(destino.read_text(encoding="utf-8")), resumen
+
+
+@pytest.fixture
+def informe_de_la_regla(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
+    cotizaciones = {
+        cot: (formato, {"lineas": verdad}, propone)
+        for cot, (formato, verdad, propone) in BANCO_DE_MENTIRA.items()
+    }
+    return _medir_de_mentira(tmp_path, monkeypatch, cotizaciones)[0]
 
 
 def _tres(metricas: dict) -> tuple[tuple[int, int], tuple[int, int], tuple[int, int]]:
@@ -291,3 +305,49 @@ def test_f4_el_json_de_la_regla_trae_la_exactitud_por_campo_de_cada_formato(info
     fila = {f: (tabla[f]["precio"]["aciertos"], tabla[f]["precio"]["total"]) for f in tabla}
     assert fila == {"texto": (1, 3), "pdf": (1, 1), "imagen": (0, 2)}
     assert (tabla["texto"]["moneda"]["aciertos"], tabla["pdf"]["moneda"]["aciertos"]) == (2, 0)
+
+
+# --- las líneas ilegibles (protocolo §3.4) y lo que la cotización no dice -------------------------
+
+
+def test_una_linea_ilegible_no_es_omitida_y_proponer_algo_por_ella_es_inventar(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """«Precio a convenir»: «la respuesta correcta de un sistema es no proponer nada» (§3.4).
+
+    A mano: 1 línea en la verdad (la Arena de C, bien leída) y 3 ilegibles. De las 2 propuestas,
+    la de D no tiene pareja: 1 inventada de 2. Omitidas, 0 de 1: las ilegibles no se esperan."""
+    informe, resumen = _medir_de_mentira(
+        tmp_path,
+        monkeypatch,
+        {
+            "C": (
+                "texto",
+                {"lineas": [_de_la_verdad("Arena lavada")], "ilegibles": 2},
+                [_de_la_verdad("Arena lavada")],
+            ),
+            "D": ("pdf", {"lineas": [], "ilegibles": 1}, [_de_la_verdad("Cemento gris")]),
+        },
+    )
+    assert _tres(informe) == ((1, 1), (0, 1), (1, 2))
+    assert informe["banco"]["lineas"] == 1
+    assert informe["banco"]["ilegibles"] == 3
+    assert [c["ilegibles_en_la_verdad"] for c in informe["cotizaciones"]] == [2, 1]
+    assert "1 líneas en la verdad y 3 ilegibles (lo correcto es no proponerlas)" in resumen
+
+
+def test_un_banco_sin_ilegibles_dice_que_son_cero(informe_de_la_regla):
+    assert informe_de_la_regla["banco"]["ilegibles"] == 0
+
+
+def test_lo_que_la_cotizacion_no_dice_se_acierta_dejandolo_vacio():
+    """Si la verdad dice `null`, proponer cualquier dato es un error de ese campo."""
+    calla = {"unidad": None, "tasa_declarada": None, "fecha": None, "validez_dias": None,
+             "proveedor": None, "iva_incluido": None, "flete_aparte": None}  # fmt: skip
+    verdad = [_de_la_verdad("Arena lavada", **calla)]
+    [callo] = aciertos_por_linea([_de_la_verdad("Arena lavada", **calla)], verdad)
+    [invento] = aciertos_por_linea(
+        [_de_la_verdad("Arena lavada", iva_incluido=False, tasa_declarada="36,5")], verdad
+    )
+    assert all(callo.values())
+    assert {campo for campo, bien in invento.items() if not bien} == set(calla)

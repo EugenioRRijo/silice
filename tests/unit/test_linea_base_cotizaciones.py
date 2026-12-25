@@ -710,6 +710,10 @@ def _main_en(banco: Path, tmp_path: Path) -> int:
         (lambda v: v["lineas"][0].update(iva_incluido="sí"), "iva_incluido"),
         (lambda v: v["lineas"][0].update(tasa_declarada="36.5"), "tasa_declarada"),
         (lambda v: v.update(lineas=[]), "líneas"),
+        (lambda v: v.update(lineas=[], ilegibles=0), "líneas"),
+        (lambda v: v.update(ilegibles=-1), "ilegibles"),
+        (lambda v: v.update(ilegibles="1"), "ilegibles"),
+        (lambda v: v.update(ilegibles=True), "ilegibles"),
     ],
 )
 def test_medir_rechaza_una_verdad_mal_formada(

@@ -46,7 +46,12 @@ from scripts.medicion_ia import BancoInvalido, DestinoInvalido, Extraccion, Form
 from scripts.medicion_ia.banco_cotizaciones import CAMPOS_VERDAD
 from scripts.medicion_ia.corrida import Corrida, ProveedorGrabado
 from scripts.medicion_ia.extractor_ia import ExtractorIA, peticiones_del_banco
-from scripts.medicion_ia.grabaciones import PAGADA, leer_grabaciones, respuestas_por_clave
+from scripts.medicion_ia.grabaciones import (
+    PAGADA,
+    Grabacion,
+    leer_grabaciones,
+    respuestas_por_clave,
+)
 from scripts.medicion_ia.linea_base_cotizaciones import aciertos_por_linea, exactitud_por_campo
 from scripts.medicion_ia.manifiesto import manifiesto_de_a
 from scripts.medir_cotizaciones import (
@@ -770,6 +775,76 @@ def test_la_lectura_que_tardo_90_segundos_o_mas_cuenta_como_fallida_por_el_tope(
     # La latencia de todas queda anotada: 90,5 + 89,75 + 90,0 en r = 1; 12,25 en r = 2.
     assert (primera["segundos"], segunda["segundos"]) == (270.25, 12.25)
     assert "Pasaron el tope de 90 s por lectura (cuentan como fallidas): 2 [2, 0]" in resumen
+
+
+def test_el_informe_dice_cuantas_ilegibles_habia_y_cuantas_declaro_la_ia(tmp_path: Path):
+    """Protocolo §3.4: el cemento no tiene UN precio, y lo correcto es no proponerlo. En r = 1 la IA
+    lo declara ilegible; en r = 2 propone el 8, que está en la cita y pasa el validador: es una
+    línea inventada (1 de 2 propuestas), no un acierto ni un error peligroso."""
+    arena, cemento = "Arena lavada: $ 12,50 el m3", "Cemento gris: entre $ 8 y $ 10 el saco"
+    datos = f"{arena}\n{cemento}\n".encode()
+    (tmp_path / "A-001.txt").write_bytes(datos)
+    calla = dict.fromkeys(
+        ("tasa_declarada", "fecha", "validez_dias", "proveedor", "iva_incluido", "flete_aparte")
+    )
+    verdad = {"insumo": "Arena lavada", "unidad": "m3", "precio": "12,50", "moneda": "USD", **calla}
+    (tmp_path / "A-001.json").write_text(
+        json.dumps({"lineas": [verdad], "ilegibles": 1}), encoding="utf-8"
+    )
+    una = {"id": "A-001", "formato": "texto", "archivo": "A-001.txt", "verdad": "A-001.json"}
+    (tmp_path / "indice.json").write_text(
+        json.dumps({"banco": "evaluacion", "cotizaciones": [una]}), encoding="utf-8"
+    )
+    banco = sellado(tmp_path, {"A-001.txt": hashlib.sha256(datos).hexdigest()})
+
+    def leida(insumo: str, unidad: str, precio: str, fragmento: str) -> dict:
+        cita = {"fragmento": fragmento, "fragmento_moneda": None, "fragmento_tasa": None}
+        propia = {"insumo": insumo, "unidad": unidad, "precio": precio, "moneda": "USD"}
+        return {**propia, **calla, "condiciones": None, "cita": cita}
+
+    buena = leida("Arena lavada", "m3", "12,50", arena)
+    respuestas = {
+        1: respuesta_de_lineas(
+            [buena], ilegibles=[{"fragmento": cemento, "motivo": "da dos precios"}]
+        ),
+        2: respuesta_de_lineas([buena, leida("Cemento gris", "saco", "8", cemento)]),
+    }
+    lote = peticiones_del_banco(
+        [("A-001", tmp_path / "A-001.txt", Formato.TEXTO)],
+        constructor=cuerpo_de_mentira, tarifa=TARIFA, k=K, banco=banco,
+    )  # fmt: skip
+    grabadas = {
+        clave: Grabacion(
+            clave, r, Uso(900, 700), "gemini-helium", PAGADA, respuesta_cruda=respuestas[r]
+        )
+        for (_, r), clave in lote.clave_de.items()
+    }
+    destino, resumen = ejecutar_ia(
+        tmp_path, tmp_path / "m", raiz_repo=RAIZ_REAL,
+        extractores=[
+            ExtractorIA(
+                ProveedorGrabado(
+                    grabadas, constructor=cuerpo_de_mentira, lector=lector_de_mentira, r=r
+                ),
+                tarifa=TARIFA, carpeta_de_trabajo=tmp_path / f"reg-{r}", banco=banco,
+            )
+            for r in (1, 2)
+        ],
+    )  # fmt: skip
+    informe = json.loads(destino.read_text(encoding="utf-8"))
+    assert informe["banco"] == {"cotizaciones": 1, "lineas": 1, "ilegibles": 1}
+    primera, segunda = informe["corridas"]
+    assert [
+        (c["cotizaciones"][0]["ilegibles_en_la_verdad"],
+         c["cotizaciones"][0]["ilegibles_declaradas"])
+        for c in (primera, segunda)
+    ] == [(1, 1), (1, 0)]  # fmt: skip
+    assert [
+        (c["lineas_omitidas"]["cuenta"], c["lineas_inventadas"]["cuenta"],
+         c["lineas_inventadas"]["total"], c["errores_peligrosos"]["total"])
+        for c in (primera, segunda)
+    ] == [(0, 0, 1, 0), (0, 1, 2, 0)]  # fmt: skip
+    assert "1 líneas en la verdad y 1 ilegibles (lo correcto es no proponerlas)" in resumen
 
 
 def test_sin_latencias_grabadas_ninguna_lectura_pasa_el_tope(corrida_grabada, tmp_path: Path):

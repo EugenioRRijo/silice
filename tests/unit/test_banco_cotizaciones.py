@@ -347,11 +347,23 @@ def test_una_linea_de_la_verdad_bien_formada_pasa() -> None:
 
 
 @pytest.mark.parametrize(
+    "campo",
+    ["unidad", "tasa_declarada", "fecha", "validez_dias", "proveedor", "iva_incluido",
+     "flete_aparte"],
+)  # fmt: skip
+def test_lo_que_la_cotizacion_no_dice_va_en_null(campo: str) -> None:
+    """La regla de oro de la carta a Nicolaz: «si la cotización no lo dice, la celda queda vacía».
+    Sin insumo, precio o moneda no hay línea que leer: esa va como ilegible."""
+    bc.validar_linea_verdad({**_verdad_valida(), campo: None})
+
+
+@pytest.mark.parametrize(
     ("campo", "valor"),
-    [("insumo", ""), ("unidad", None), ("precio", "1,250.00"), ("precio", "-5"),
-     ("precio", 1250), ("moneda", "EUR"), ("tasa_declarada", "36.5"), ("tasa_declarada", "bcv"),
-     ("fecha", "14/11/2026"), ("validez_dias", "3"), ("validez_dias", 0), ("validez_dias", True),
-     ("proveedor", ""), ("iva_incluido", 1), ("flete_aparte", "sí")],
+    [("insumo", ""), ("insumo", None), ("unidad", ""), ("precio", "1,250.00"), ("precio", "-5"),
+     ("precio", 1250), ("precio", None), ("moneda", "EUR"), ("moneda", None),
+     ("tasa_declarada", "36.5"), ("tasa_declarada", "bcv"), ("fecha", "14/11/2026"), ("fecha", ""),
+     ("validez_dias", "3"), ("validez_dias", 0), ("validez_dias", True), ("proveedor", ""),
+     ("iva_incluido", 1), ("flete_aparte", "sí")],
 )  # fmt: skip
 def test_una_linea_mal_formada_se_rechaza_nombrando_el_campo(campo: str, valor: object) -> None:
     with pytest.raises(bc.VerdadInvalida, match=campo):
