@@ -29,7 +29,7 @@ import pytest
 from PIL import Image
 
 from scripts.medicion_ia import recibir_bancos
-from tests.fixtures.libros_empresa import APUS_LIMPIOS, con, construir_libro
+from tests.fixtures.libros_empresa import APUS_LIMPIOS, ApuSint, Siembra, con, construir_libro
 
 ENCABEZADO_A = (
     "cotizacion_id", "formato", "linea", "insumo", "unidad", "precio", "moneda", "tasa_declarada",
@@ -92,12 +92,12 @@ def pdf(*lineas: str, cifrado: Any = None) -> bytes:
     return salida.getvalue()
 
 
-def foto(formato: str = "JPEG", *, gps: Mapping[int, Any] | None = None) -> bytes:
+def foto(formato: str = "JPEG", *, gps: Mapping[int, Any] | None = None, ancho: int = 64) -> bytes:
     """Una imagen en blanco; con `gps`, los datos del satélite en su EXIF (por su número)."""
     exif = Image.Exif()
     exif.get_ifd(0x8825).update(gps or {})
     salida = io.BytesIO()
-    Image.new("RGB", (64, 48), "white").save(salida, formato, exif=exif.tobytes())
+    Image.new("RGB", (ancho, 48), "white").save(salida, formato, exif=exif.tobytes())
     return salida.getvalue()
 
 
@@ -252,6 +252,69 @@ def entrega_correcta() -> Entrega:
         catalogo={tipo: "Una definición inventada" for tipo in CUATRO_TIPOS},
         bases={"BASE-L1.xlsx": libro_base(), "BASE-L2.xlsx": libro_base()},
     )  # fmt: skip
+
+
+# --- la entrega del tamaño que pide la carta ------------------------------------------------------
+
+
+def entrega_completa() -> Entrega:
+    """Lo que pide la carta, justo: 60 cotizaciones de 2 a 6 líneas (40 en texto, 10 en PDF y 10 en
+    imagen) y 7 libros de 9 partidas con 30 errores, 6 del tipo que menos tiene."""
+    entrega = Entrega({}, [], {}, [], {tipo: "Una definición inventada" for tipo in CUATRO_TIPOS})
+    for i in range(60):
+        _agregar_cotizacion(entrega, i)
+    sanas = [
+        con(APUS_LIMPIOS[k % 3], numero=k + 1, codigo=f"E.000.000.{k + 1:03d}",
+            descripcion=f"{APUS_LIMPIOS[k % 3].descripcion} en el tramo {k + 1}")
+        for k in range(9)
+    ]  # fmt: skip
+    libros = [list(sanas) for _ in range(7)]
+    reparto = [FALTA_COMPONENTE] * 6 + [RENDIMIENTO] * 8 + [UNIDAD] * 8 + [DUPLICADA] * 8
+    for n, tipo in enumerate(reparto):
+        k, partidas = n // 7, libros[n % 7]
+        partidas[k] = _con_error(tipo, sanas, k)
+        entrega.clave_b.append({
+            "libro": f"B-L{n % 7 + 1}", "fila_presupuesto": 5 + k, "tipo": tipo,
+            "celdas": f"APU-{k + 1:02d}!A2", "valor_original": f"lo que decía {n}",
+            "valor_sembrado": f"lo que dice {n}",
+            "par (solo duplicadas)": 5 + k + 4 if tipo == DUPLICADA else None,
+        })  # fmt: skip
+    for n, partidas in enumerate(libros, start=1):
+        obra = Siembra(obra=f"Obra inventada {n}")
+        entrega.libros[f"B-L{n}.xlsx"] = construir_libro(tuple(partidas), obra).datos
+        entrega.bases[f"BASE-L{n}.xlsx"] = construir_libro(tuple(sanas), obra).datos
+    return entrega
+
+
+def _agregar_cotizacion(entrega: Entrega, i: int) -> None:
+    id_, proveedor = f"A-{i + 1:03d}", f"Suministros Araguaney {i + 1}"
+    formato = "texto" if i < 40 else "pdf" if i < 50 else "imagen"
+    dice = [proveedor, "18/12/2026"]
+    for n in range(1, 3 + i % 5):
+        insumo, precio = f"Material {n} del lote {i + 1}", f"{i + 1},{n:02d}"
+        dice.append(f"{insumo}: $ {precio} el saco")
+        entrega.clave_a.append(
+            _linea(id_, formato, n, insumo, precio, unidad="saco", moneda="USD",
+                   fecha="2026-12-18", proveedor=proveedor)
+        )  # fmt: skip
+    if formato == "texto":
+        entrega.cotizaciones[f"{id_}.txt"] = "\n".join(dice).encode("utf-8")
+    elif formato == "pdf":
+        entrega.cotizaciones[f"{id_}.pdf"] = pdf(*dice)
+    else:
+        entrega.cotizaciones[f"{id_}.jpg"] = foto(ancho=64 + i)
+
+
+def _con_error(tipo: str, sanas: Sequence[ApuSint], k: int) -> ApuSint:
+    """La partida `k` con un error; la duplicada es el trabajo de la que está cuatro más abajo."""
+    suya = sanas[k]
+    if tipo == FALTA_COMPONENTE:
+        return con(suya, materiales=suya.materiales[1:])
+    if tipo == RENDIMIENTO:
+        return con(suya, rendimiento=suya.rendimiento * 100)
+    if tipo == UNIDAD:
+        return con(suya, unidad="kg")
+    return con(sanas[k + 4], numero=k + 1, codigo=suya.codigo, descripcion=f"Otra redacción {k}")
 
 
 # --- las órdenes sobre una entrega ----------------------------------------------------------------

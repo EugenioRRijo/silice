@@ -47,6 +47,7 @@ from tests.fixtures.entrega_de_nicolaz import (
     Entrega,
     Mesa,
     Resultado,
+    entrega_completa,
     entrega_correcta,
     excel,
     foto,
@@ -79,6 +80,15 @@ def test_comprobar_acepta_la_entrega_correcta_dice_sus_huellas_y_no_deja_nada(
         assert f"{huella(mesa.entrega / nombre)}  {nombre}" in resultado.salida
     assert sorted(p.name for p in mesa.raiz.iterdir()) == ["bases", "entrega"]
     assert sorted(p.name for p in mesa.entrega.iterdir()) == sorted(LOS_TRES)
+
+
+def test_una_entrega_como_la_pide_la_carta_no_da_ni_un_aviso(mesa: Mesa):
+    resultado = mesa.comprobar(entrega_completa())
+    assert (resultado.codigo, resultado.problemas, resultado.avisos) == (0, [], [])
+    assert "banco_A.zip: 60 cotizaciones, con 240 líneas que se leen y 0 ilegibles.\n" in (
+        resultado.salida
+    )
+    assert "banco_B.zip: 7 libros, con 63 partidas y 30 errores.\n" in resultado.salida
 
 
 def test_las_carpetas_preparadas_se_sellan_tal_como_quedan(mesa: Mesa, entrega: Entrega):
