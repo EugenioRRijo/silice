@@ -316,7 +316,7 @@ def test_la_cotizacion_que_google_nunca_contesta_sale_cada_dia_y_al_final_cuenta
         assert _orden("correr", carpeta, reloj, google) == 1
         salida = capsys.readouterr().out
         assert "EN PAUSA" in salida and "se detuvo" not in salida
-        assert "1 peticiones tuvieron una falla de Google y se repiten solas desde el" in salida
+        assert "1 petición tuvo una falla de Google y se repite sola desde el" in salida
         assert "dentro de 2 minutos" not in salida  # hoy ya no hay nada más que enviar
         assert _orden("medir", carpeta, reloj) == 2  # todavía puede contestar
     reloj.ahora = _dia(14)  # el 23, el último día
@@ -833,7 +833,7 @@ def test_estado_da_las_negadas_los_turnos_la_cota_y_los_dias(
         "- En las últimas 24 horas salieron 0 de 20 peticiones.",
         "- Peticiones con alguna falla rápida de Google: 0.",
         "- Faltan 14 días para el 23/01/2027; quedan 6 peticiones (y hasta 3 turnos de "
-        "corrección): a 20 por día, unos 1 días como mucho.",
+        "corrección): a 20 por día, 1 día como mucho.",
     ]
     assert lineas[-len(esperadas) :] == esperadas
 

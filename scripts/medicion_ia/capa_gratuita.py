@@ -46,7 +46,7 @@ from asistente.cotizaciones.servicio import TOPES
 from asistente.jsonl import anexar_linea, lineas_del_archivo
 from asistente.proveedores.base import a_json
 from asistente.proveedores.gemini import LIMITE_DIARIO, URL_BASE, ClienteUnoPorUno, Transporte
-from asistente.proveedores.trabajos import ErrorDeTransporte, clave_de_peticion, en_vuelo
+from asistente.proveedores.trabajos import ErrorDeTransporte, en_vuelo
 from scripts.destinos import DentroDelRepositorio, destino_fuera_del_repo
 from scripts.medicion_ia.corrida import CERROJO
 from scripts.medicion_ia.grabaciones import GRATIS
@@ -346,8 +346,9 @@ def _de_los_detalles(partes: object, detalle: dict[str, object]) -> list[str]:
 
 class Envio:
     """El transporte de los peldaños: anota cada error de Google (tapado) en
-    `errores_de_google.jsonl` antes de dejarlo seguir. La espera entre envíos no va aquí sino en
-    `ClienteUnoPorUno` (`separacion`), antes de anotar el envío (P3)."""
+    `errores_de_google.jsonl` antes de dejarlo seguir, con la clave de la petición que falló. La
+    espera entre envíos no va aquí sino en `ClienteUnoPorUno` (`separacion`), antes de anotar el
+    envío (P3)."""
 
     def __init__(
         self,
@@ -367,7 +368,7 @@ class Envio:
             return self._transporte(modelo, cuerpo)
         except ErrorDeTransporte as error:
             registro = {
-                "clave": clave_de_peticion({"modelo": modelo, "cuerpo": dict(cuerpo)}, 1),
+                "clave": self._en_vuelo(),
                 "cuando": cuando,
                 "codigo": error.codigo,
                 "aviso": tapar(str(error))[:_MENSAJE_MAXIMO],
@@ -375,6 +376,13 @@ class Envio:
             }
             anexar_linea(self._errores, a_json(registro))
             raise
+
+    def _en_vuelo(self) -> str | None:
+        """La clave de la petición que está en vuelo: la del último `enviando` de la carpeta, que
+        `ClienteUnoPorUno` anota antes de llamar. Del cuerpo no sale: las tres corridas de un caso
+        envían el mismo."""
+        salieron = [e for e in _envios(self._errores.parent) if e["evento"] == "enviando"]
+        return str(salieron[-1]["clave"]) if salieron else None
 
 
 def errores_de_google(carpeta: Path) -> list[dict[str, Any]]:

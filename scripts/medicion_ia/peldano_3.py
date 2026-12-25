@@ -57,6 +57,7 @@ from pathlib import Path
 from typing import Any, Final, Protocol, cast
 
 from aplicacion.cifras import entero_con_miles, texto_de_cifra
+from aplicacion.plural import plural
 from asistente.clave import almacen_del_sistema
 from asistente.cotizaciones.casos_construidos import CasoInvalido
 from asistente.proveedores.gemini import (
@@ -434,13 +435,17 @@ def _dias(c: Cuenta) -> str:
             f"{-faltan} días). Avise a Claude."
         )
     quedan = c.a_total - c.a_respondidas - c.a_cerradas + c.b_por_enviar
-    fin = f"- Faltan {faltan} días para el {FIN_DE_LA_CORRIDA:%d/%m/%Y}"
+    fin = (
+        f"- Falta{'' if faltan == 1 else 'n'} {plural(faltan, 'día', 'días')} para el "
+        f"{FIN_DE_LA_CORRIDA:%d/%m/%Y}"
+    )
     if quedan == 0 and c.b_por_venir == 0:
         return f"{fin}; no queda ninguna petición por enviar."
     dias = math.ceil((quedan + c.b_por_venir) / LIMITE_DIARIO)
     return (
-        f"{fin}; quedan {entero_con_miles(quedan)} peticiones (y hasta {c.b_por_venir} turnos de "
-        f"corrección): a {LIMITE_DIARIO} por día, unos {dias} días como mucho."
+        f"{fin}; queda{'' if quedan == 1 else 'n'} {plural(quedan, 'petición', 'peticiones')} (y "
+        f"hasta {plural(c.b_por_venir, 'turno', 'turnos')} de corrección): a {LIMITE_DIARIO} por "
+        f"día, {plural(dias, 'día', 'días')} como mucho."
     )
 
 
@@ -628,11 +633,17 @@ def _cerrar_el_dia(  # noqa: PLR0913 (lo que dice cómo quedó el día)
         salida(cuando_reintentar(recientes, cliente.enviadas_en_24_horas(), proxima=proxima))
     if repetir:
         salida(
-            f"{len(repetir)} peticiones tuvieron una falla de Google y se repiten solas desde el "
+            f"{_tuvieron_una_falla(len(repetir))} desde el "
             f"{hora(max(repetir) + DIA)} (24 horas después), con la misma orden."
         )
     salida("Al reanudar no se reenvía nada de lo ya grabado.")
     return 1
+
+
+def _tuvieron_una_falla(cuantas: int) -> str:
+    if cuantas == 1:
+        return "1 petición tuvo una falla de Google y se repite sola"
+    return f"{cuantas} peticiones tuvieron una falla de Google y se repiten solas"
 
 
 def _fallas_de_hoy(carpeta: Path, ahora: float) -> list[float]:
