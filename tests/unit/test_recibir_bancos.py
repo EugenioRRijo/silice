@@ -11,6 +11,7 @@ from __future__ import annotations
 import io
 import json
 import re
+import shutil
 import zipfile
 from datetime import date, datetime
 from pathlib import Path
@@ -76,7 +77,7 @@ def test_comprobar_acepta_la_entrega_correcta_dice_sus_huellas_y_no_deja_nada(
     assert resultado.problemas == []
     for nombre in LOS_TRES:
         assert f"{huella(mesa.entrega / nombre)}  {nombre}" in resultado.salida
-    assert [p.name for p in mesa.raiz.iterdir()] == ["entrega"]
+    assert sorted(p.name for p in mesa.raiz.iterdir()) == ["bases", "entrega"]
     assert sorted(p.name for p in mesa.entrega.iterdir()) == sorted(LOS_TRES)
 
 
@@ -172,7 +173,7 @@ def test_dice_de_una_vez_los_archivos_que_faltan(mesa: Mesa, entrega: Entrega):
 
 
 def test_una_carpeta_que_no_existe_no_es_una_falla_del_programa(mesa: Mesa, entrega: Entrega):
-    resultado = mesa.correr(entrega, "comprobar", "--entrega", str(mesa.raiz / "otra"))
+    resultado = mesa.comprobar(entrega, cambio=shutil.rmtree)
     assert resultado.codigo == 2
     assert len(resultado.problemas) == 3
 

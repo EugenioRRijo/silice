@@ -8,6 +8,8 @@ y por eso da siempre los avisos de las cantidades: `_dicen` toma solo los que se
 
 from __future__ import annotations
 
+from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -22,6 +24,7 @@ from tests.fixtures.entrega_de_nicolaz import (
     excel,
     pdf,
 )
+from tests.fixtures.libros_empresa import APUS_LIMPIOS, INSUMOS, Siembra, con, construir_libro
 
 
 @pytest.fixture
@@ -149,15 +152,6 @@ def test_una_linea_ilegible_que_trae_su_precio(
 # --- los errores de la clave B --------------------------------------------------------------------
 
 
-def test_unas_celdas_que_no_dicen_de_que_partida_son(mesa: Mesa, entrega: Entrega):
-    """Sin ellas no se descubre una «fila_presupuesto» con el número de la partida."""
-    entrega.clave_b[0]["celdas"] = "INSUMOS!C4"
-    assert _dicen(mesa.comprobar(entrega), "celdas") == [
-        "Clave B, fila 2: sus celdas no dicen de qué partida son; compruebe «fila_presupuesto»: va "
-        "el número de la fila de Excel en la hoja PRESUPUESTO, no el número de la partida"
-    ]
-
-
 def test_un_tipo_del_catalogo_sin_definicion(mesa: Mesa, entrega: Entrega):
     entrega.catalogo[RENDIMIENTO] = ""
     assert _dicen(mesa.comprobar(entrega), "definición") == [
@@ -170,6 +164,98 @@ def test_un_libro_sin_errores_se_cuenta_y_no_se_nombra(mesa: Mesa, entrega: Entr
     assert _dicen(mesa.comprobar(entrega), "ningún error") == [
         "banco_B.zip: trae 1 libro sin ningún error en la clave"
     ]
+
+
+# --- los libros sembrados y sus libros base -------------------------------------------------------
+
+SIN_CAMBIO = (
+    "su partida es igual a la del libro base; compruebe «fila_presupuesto»: va el número de la "
+    "fila de Excel en la hoja PRESUPUESTO, no el número de la partida"
+)
+
+
+def test_una_fila_de_la_clave_que_nombra_una_partida_que_no_cambio(mesa: Mesa, entrega: Entrega):
+    """El sistema quedaría como que no vio un error que no está ahí y, en la partida que sí cambió,
+    como que dio una falsa alarma."""
+    entrega.clave_b[0] |= {"fila_presupuesto": 7, "celdas": "APU-03!F16"}
+    assert _dicen(mesa.comprobar(entrega), "libro base") == [
+        f"Clave B, fila 2: {SIN_CAMBIO}",
+        "B-L1: 1 partida distinta de la del libro base no está en la clave; si hay un error ahí, "
+        "falta su fila",
+    ]
+
+
+def test_las_partidas_que_cambiaron_y_la_clave_no_dice(mesa: Mesa, entrega: Entrega):
+    del entrega.clave_b[2:]
+    assert _dicen(mesa.comprobar(entrega), "libro base") == [
+        "B-L2: 2 partidas distintas de las del libro base no están en la clave; si hay un error "
+        "ahí, falta su fila"
+    ]
+
+
+def test_en_una_duplicada_vale_cualquiera_de_las_dos_filas(mesa: Mesa, entrega: Entrega):
+    """La medición acredita lo mismo el aviso sobre una que sobre la otra; las celdas son de la que
+    se reescribió."""
+    entrega.clave_b[3] |= {"fila_presupuesto": 6, "par (solo duplicadas)": 7}
+    assert _dicen(mesa.comprobar(entrega), "libro base") == []
+
+
+_CARO = tuple(replace(i, precio=Decimal(80)) if i.codigo == "MT-03" else i for i in INSUMOS)
+_NOTA = {"APU-02!J5": ("otra cuadrilla", None)}
+
+
+@pytest.mark.parametrize(
+    ("en_el_libro", "en_la_base"),
+    [
+        (Siembra(parches={"PRESUPUESTO!E6": ("m3", None)}), Siembra()),
+        (Siembra(insumos=_CARO), Siembra()),
+        (Siembra(parches=_NOTA), Siembra()),
+        (Siembra(), Siembra(parches=_NOTA)),
+    ],
+    ids=["solo-en-el-presupuesto", "por-un-precio-de-insumos", "una-celda-mas", "una-celda-menos"],
+)
+def test_donde_puede_cambiar_una_partida(
+    mesa: Mesa, entrega: Entrega, en_el_libro: Siembra, en_la_base: Siembra
+):
+    """La fila 6 cambia en un solo sitio, y las celdas de la clave no dicen de qué partida son."""
+    entrega.libros["B-L1.xlsx"] = construir_libro(
+        (con(APUS_LIMPIOS[0], rendimiento=Decimal("9876.5")), *APUS_LIMPIOS[1:]), en_el_libro
+    ).datos
+    entrega.bases["BASE-L1.xlsx"] = construir_libro(siembra=en_la_base).datos
+    entrega.clave_b[1]["celdas"] = "INSUMOS!E6"
+    resultado = mesa.comprobar(entrega)
+    assert _dicen(resultado, "libro base") == []
+    assert _dicen(resultado, "celdas") == []
+
+
+def test_lo_que_cambia_el_programa_al_guardar_no_es_un_cambio(mesa: Mesa, entrega: Entrega):
+    """Excel guarda cada resultado con otro último decimal y LibreOffice acorta alguna fórmula."""
+    guardado = Siembra(parches={"APU-03!G15": (Decimal("30.000000000000004"), "=SUM(G14)")})
+    entrega.bases["BASE-L1.xlsx"] = construir_libro(siembra=guardado).datos
+    assert _dicen(mesa.comprobar(entrega), "libro base") == []
+
+
+@pytest.mark.parametrize("base", [None, b"no es un libro"], ids=["no-esta", "no-se-lee"])
+def test_un_libro_sin_su_libro_base(mesa: Mesa, entrega: Entrega, base: bytes | None):
+    del entrega.bases["BASE-L2.xlsx"]
+    if base is not None:
+        entrega.bases["BASE-L2.xlsx"] = base
+    assert _dicen(mesa.comprobar(entrega), "libro base") == [
+        "B-L2: sin comparar con su libro base, que no está en la carpeta de --bases o no se puede "
+        "leer"
+    ]
+
+
+def test_la_carpeta_de_los_libros_base_tiene_que_existir(mesa: Mesa, entrega: Entrega):
+    mesa.comprobar(entrega)
+    otra = mesa.raiz / "otra"
+    resultado = mesa.correr(
+        entrega, "comprobar", "--entrega", str(mesa.entrega), "--bases", str(otra)
+    )
+    assert resultado.codigo == 2
+    assert resultado.salida == (
+        f"No se hizo nada. No existe la carpeta de los libros base «{otra}».\n"
+    )
 
 
 # --- lo que pide la carta -------------------------------------------------------------------------
@@ -225,12 +311,12 @@ def test_los_avisos_salen_junto_con_los_problemas(mesa: Mesa, entrega: Entrega):
     entrega.clave_a[0]["insumo"] = "Cemento Quilón"
     entrega.clave_a[2]["moneda"] = "euros"
     entrega.clave_b[0]["fila_presupuesto"] = 1
-    entrega.clave_b[1]["celdas"] = "INSUMOS!C4"
+    entrega.clave_b[1] |= {"fila_presupuesto": 7, "celdas": "INSUMOS!C4"}
     resultado = mesa.comprobar(entrega)
     assert resultado.codigo == 2
     assert len(resultado.problemas) == 2
     assert f"Clave A, fila 2: «insumo» {NO_APARECE}" in resultado.avisos
-    assert [a for a in resultado.avisos if a.startswith("Clave B, fila 3: sus celdas")]
+    assert f"Clave B, fila 3: {SIN_CAMBIO}" in resultado.avisos
     assert [a for a in resultado.avisos if "la carta pide" in a] == [
         "banco_A.zip: trae 2 cotizaciones en texto, 1 en PDF y 1 en imagen; la carta pide 40, 10 "
         "y 10",

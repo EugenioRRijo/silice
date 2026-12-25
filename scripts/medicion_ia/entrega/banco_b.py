@@ -23,6 +23,7 @@ from scripts.medicion_ia.entrega.archivos import (
     leer_zip,
     que_no_se_repitan,
 )
+from scripts.medicion_ia.entrega.bases import las_que_cambiaron
 from scripts.medicion_ia.entrega.hojas import (
     UN_TEXTO,
     VACIA,
@@ -114,10 +115,14 @@ class Libro:
 
 
 def leer_banco_b(
-    datos: bytes, tipos: Mapping[str, str] | None, revision: Revision
+    datos: bytes,
+    tipos: Mapping[str, str] | None,
+    bases: Mapping[str, bytes],
+    revision: Revision,
 ) -> tuple[Libro, ...]:
     """Los libros de `banco_B.zip` que se pueden leer, en el orden de su código, con los errores de
-    la clave que cuadran. `tipos` es lo que devolvió `leer_catalogo`."""
+    la clave que cuadran. `tipos` es lo que devolvió `leer_catalogo` y `bases`, el libro sin errores
+    del que salió cada uno, por su código."""
     archivos = leer_zip(datos, BANCO_B, revision)
     if archivos is None:
         return ()
@@ -129,10 +134,12 @@ def leer_banco_b(
     filas = filas_de_verdad(otros, _EJEMPLO_B, _CLAVE_B, BANCO_B, revision)
     if filas is None:
         return ()
-    errores = _errores_de_la_clave(filas, tipos, partidas, revision)
+    clave = _leer_la_clave(filas, tipos, revision)
+    errores = _errores_de_la_clave(clave, partidas, revision)
     revision.problema_de(
         f"está en la clave y su archivo no está en {BANCO_B}", errores.keys() - suyos.keys()
     )
+    _avisar_de_lo_que_cambio(clave, unicos, partidas, bases, revision)
     avisar_de_los_que_sobran(archivos, _CODIGO_B, "B-L1.xlsx", BANCO_B, revision)
     _avisar_de_las_cantidades(suyos, errores, filas, tipos, revision)
     return tuple(
@@ -156,25 +163,29 @@ def _partidas(id_: str, archivo: Archivo, revision: Revision) -> Mapping[int, Pa
         return None
 
 
+def _leer_la_clave(
+    filas: Iterable[Fila], tipos: Mapping[str, str] | None, revision: Revision
+) -> dict[int, dict[str, Any]]:
+    """Lo que se entiende de cada fila de la clave, por su número; sin las que no dicen su libro."""
+    columnas = _columnas_b(tipos)
+    leidas = {fila.numero: leer_fila(fila, columnas, _CLAVE_B, revision) for fila in filas}
+    return {numero: leida for numero, leida in leidas.items() if "libro" in leida}
+
+
 def _errores_de_la_clave(
-    filas: Iterable[Fila],
-    tipos: Mapping[str, str] | None,
+    clave: Mapping[int, Mapping[str, Any]],
     partidas: Mapping[str, Mapping[int, PartidaVista] | None],
     revision: Revision,
 ) -> dict[str, list[ErrorSembrado]]:
     """Los errores de cada libro que nombra la clave: los que se entienden y cuadran con él."""
-    columnas = _columnas_b(tipos)
     errores: dict[str, list[ErrorSembrado]] = {}
     con_su_fila = []
-    for fila in filas:
-        leida = leer_fila(fila, columnas, _CLAVE_B, revision)
-        if "libro" not in leida:
-            continue
+    for numero, leida in clave.items():
         suyos = errores.setdefault(leida["libro"], [])
-        error = _error_sembrado(leida, partidas.get(leida["libro"]), fila.numero, revision)
+        error = _error_sembrado(leida, partidas.get(leida["libro"]), numero, revision)
         if error is not None:
             suyos.append(error)
-            con_su_fila.append((fila.numero, error))
+            con_su_fila.append((numero, error))
     _que_no_choquen(con_su_fila, revision)
     return errores
 
@@ -208,13 +219,6 @@ def _error_sembrado(
     if partidas is None:
         return None
     celdas = _celdas(leida["celdas"]) if "celdas" in leida else ()
-    if celdas and not _de_que_partidas(celdas, partidas):
-        revision.aviso(
-            _CLAVE_B,
-            "sus celdas no dicen de qué partida son; compruebe «fila_presupuesto»: "
-            + _LA_FILA_DE_EXCEL,
-            numero,
-        )
     problemas = [
         *_problemas_de_la_fila(leida.get("fila_presupuesto"), partidas, leida, celdas),
         *(_problemas_del_par(leida, partidas) if {"tipo", "par"} <= leida.keys() else ()),
@@ -241,13 +245,14 @@ def _problemas_de_la_fila(
     leida: Mapping[str, Any],
     celdas: Sequence[str],
 ) -> Iterator[str]:
-    """Lo que no cuadra entre «fila_presupuesto» (`None`, no se entendió), «celdas» y el libro."""
+    """Lo que no cuadra entre «fila_presupuesto» (`None`, no se entendió), «celdas» y el libro. En
+    una duplicada las celdas pueden ser de cualquiera de las dos: la medición las cuenta igual."""
     if suya is not None and suya not in partidas:
         yield ("«fila_presupuesto» no es la fila de una partida de ese libro; " + _LA_FILA_DE_EXCEL)
     if "celdas" in leida and not celdas:
         yield "«celdas» no dice ninguna celda como APU-03!C8"
     de_quienes = _de_que_partidas(celdas, partidas)
-    if suya in partidas and de_quienes and suya not in de_quienes:
+    if suya in partidas and de_quienes and de_quienes.isdisjoint((suya, leida.get("par"))):
         yield "«celdas» son de otra partida que «fila_presupuesto»; " + _LA_FILA_DE_EXCEL
 
 
@@ -290,6 +295,47 @@ def _que_no_choquen(errores: Iterable[tuple[int, ErrorSembrado]], revision: Revi
         if len(filas) > 1 and tuple(filas) not in dichas:
             dichas.add(tuple(filas))
             revision.problema(lugar(_CLAVE_B, filas), texto)
+
+
+def _avisar_de_lo_que_cambio(
+    clave: Mapping[int, Mapping[str, Any]],
+    libros: Mapping[str, Archivo],
+    partidas: Mapping[str, Mapping[int, PartidaVista] | None],
+    bases: Mapping[str, bytes],
+    revision: Revision,
+) -> None:
+    """Las filas de la clave que nombran una partida que no cambió, y cuántas partidas cambiaron sin
+    que la clave las nombre. De una duplicada basta que haya cambiado una de las dos."""
+    for id_, las_suyas in partidas.items():
+        if las_suyas is None:
+            continue
+        cambiadas = las_que_cambiaron(libros[id_].datos, las_suyas, bases.get(id_))
+        if cambiadas is None:
+            revision.aviso(
+                "",
+                "sin comparar con su libro base, que no está en la carpeta de --bases o no se "
+                "puede leer",
+                id_,
+            )
+            continue
+        nombradas: set[int] = set()
+        for numero in (n for n, leida in clave.items() if leida["libro"] == id_):
+            suyas = las_suyas.keys() & {clave[numero].get(c) for c in ("fila_presupuesto", "par")}
+            if suyas and suyas.isdisjoint(cambiadas):
+                revision.aviso(
+                    _CLAVE_B,
+                    "su partida es igual a la del libro base; compruebe «fila_presupuesto»: "
+                    + _LA_FILA_DE_EXCEL,
+                    numero,
+                )
+            nombradas |= suyas
+        if sin_nombrar := len(cambiadas - nombradas):
+            distintas = plural(
+                sin_nombrar,
+                "partida distinta de la del libro base no está",
+                "partidas distintas de las del libro base no están",
+            )
+            revision.aviso("", f"{distintas} en la clave; si hay un error ahí, falta su fila", id_)
 
 
 #: Lo que pide la carta (protocolo, Anexo P.4).

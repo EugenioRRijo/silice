@@ -4,8 +4,13 @@ Quien los arma entrega tres archivos (carta del 2026-12-12): `catalogos.xlsx`, `
 `banco_B.zip`, tal como se descargan, en una carpeta. Dos órdenes:
 
     uv run python -m scripts.medicion_ia.recibir_bancos comprobar --entrega <carpeta>
+        --bases <los libros base>
     uv run python -m scripts.medicion_ia.recibir_bancos preparar --entrega <carpeta>
-        --carpeta <los bancos> --huella-catalogos <H> --huella-a <H> --huella-b <H>
+        --bases <los libros base> --carpeta <los bancos>
+        --huella-catalogos <H> --huella-a <H> --huella-b <H>
+
+`--bases` es la carpeta de los libros sin errores que se le dieron para sembrar (`BASE-L1.xlsx` es
+el de `B-L1.xlsx`): con ellos se comprueba que la clave diga las partidas que cambiaron.
 
 - `comprobar` dice todo lo que no cuadra, los avisos y las tres huellas SHA-256; no guarda nada.
 - `preparar` exige además las huellas que llegaron por correo y deja en la carpeta los dos bancos
@@ -87,6 +92,14 @@ def _leer_los_tres(carpeta: Path, revision: Revision) -> dict[str, bytes]:
     return datos
 
 
+def _leer_las_bases(carpeta: Path) -> dict[str, bytes]:
+    """Los libros base, por el código del libro que sale de cada uno."""
+    if not carpeta.is_dir():
+        raise CarpetaNoPermitida(f"No existe la carpeta de los libros base «{carpeta}».")
+    rutas = carpeta.glob("BASE-L*.xlsx")
+    return {ruta.stem.upper().replace("BASE-", "B-"): ruta.read_bytes() for ruta in rutas}
+
+
 def _exigir_las_del_correo(
     huellas: Mapping[str, str], del_correo: Mapping[str, str], revision: Revision
 ) -> None:
@@ -106,12 +119,12 @@ def _exigir_las_del_correo(
 
 
 def _revisar(
-    datos: Mapping[str, bytes], revision: Revision
+    datos: Mapping[str, bytes], bases: Mapping[str, bytes], revision: Revision
 ) -> tuple[tuple[Cotizacion, ...], tuple[Libro, ...]]:
     """Los dos bancos, con todo lo que no cuadra anotado de una vez."""
     cotizaciones = leer_banco_a(datos[BANCO_A], revision)
     tipos = leer_catalogo(datos[CATALOGOS], revision)
-    return cotizaciones, leer_banco_b(datos[BANCO_B], tipos, revision)
+    return cotizaciones, leer_banco_b(datos[BANCO_B], tipos, bases, revision)
 
 
 # --- lo que se escribe ----------------------------------------------------------------------------
@@ -232,6 +245,7 @@ def _analizador() -> argparse.ArgumentParser:
     preparar = ordenes.add_parser("preparar", help="deja los bancos listos para sellar")
     for orden in (comprobar, preparar):
         orden.add_argument("--entrega", type=Path, required=True)
+        orden.add_argument("--bases", type=Path, required=True)
     preparar.add_argument("--carpeta", type=Path, required=True)
     for huella in ("--huella-catalogos", "--huella-a", "--huella-b"):
         preparar.add_argument(huella, required=True)
@@ -283,6 +297,7 @@ def _falla(error: Exception) -> str:
 def _atender(argumentos: argparse.Namespace, entorno: Mapping[str, str], raiz_repo: Path) -> int:
     entrega = destino_fuera_del_repo(argumentos.entrega, raiz_repo)
     destino = _destino(argumentos, entorno, raiz_repo)
+    bases = _leer_las_bases(argumentos.bases)
     revision = Revision()
     datos = _leer_los_tres(entrega, revision)
     huellas = {nombre: hashlib.sha256(d).hexdigest() for nombre, d in datos.items()}
@@ -291,7 +306,7 @@ def _atender(argumentos: argparse.Namespace, entorno: Mapping[str, str], raiz_re
         _exigir_las_del_correo(huellas, dict(zip(LOS_TRES, del_correo, strict=True)), revision)
     if revision.problemas:
         return _con_problemas(revision)
-    cotizaciones, libros = _revisar(datos, revision)
+    cotizaciones, libros = _revisar(datos, bases, revision)
     if revision.problemas:
         return _con_problemas(revision)
     with _taller(destino) as taller:

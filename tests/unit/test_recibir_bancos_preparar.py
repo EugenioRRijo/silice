@@ -55,7 +55,7 @@ def test_una_carpeta_vacia_vale(mesa: Mesa, entrega: Entrega):
     mesa.bancos.mkdir()
     assert mesa.preparar(entrega).codigo == 0
     assert (mesa.bancos / "entrega.json").is_file()
-    assert _carpetas(mesa) == ["bancos", "entrega"]
+    assert _carpetas(mesa) == ["bancos", "bases", "entrega"]
 
 
 def test_repetir_la_orden_no_cambia_nada(mesa: Mesa, entrega: Entrega):
@@ -65,7 +65,7 @@ def test_repetir_la_orden_no_cambia_nada(mesa: Mesa, entrega: Entrega):
     assert resultado.codigo == 0, resultado.salida
     assert "ya estaban preparados" in resultado.salida
     assert {p: p.stat().st_mtime_ns for p in mesa.bancos.rglob("*")} == antes
-    assert _carpetas(mesa) == ["bancos", "entrega"]
+    assert _carpetas(mesa) == ["bancos", "bases", "entrega"]
 
 
 def test_los_bancos_de_otra_entrega_no_se_tocan(mesa: Mesa, entrega: Entrega):
@@ -76,7 +76,7 @@ def test_los_bancos_de_otra_entrega_no_se_tocan(mesa: Mesa, entrega: Entrega):
     assert resultado.codigo == 2
     assert "no son los de esta entrega" in resultado.salida
     assert huellas_crudas(mesa.bancos) == antes
-    assert _carpetas(mesa) == ["bancos", "entrega"]
+    assert _carpetas(mesa) == ["bancos", "bases", "entrega"]
 
 
 def test_unos_bancos_que_cambiaron_no_se_dan_por_buenos(mesa: Mesa, entrega: Entrega):
@@ -203,7 +203,7 @@ def test_una_falla_a_mitad_no_deja_nada(
     monkeypatch.setattr(recibir_bancos, pieza, fallar)
     assert mesa.preparar(entrega).codigo == 3
     assert mesa.comprobar(entrega).codigo == 3
-    assert _carpetas(mesa) == ["entrega", "temporal"]
+    assert _carpetas(mesa) == ["bases", "entrega", "temporal"]
     assert list(temporal.iterdir()) == []
 
 

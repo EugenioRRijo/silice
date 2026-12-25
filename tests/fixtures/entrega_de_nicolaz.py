@@ -4,7 +4,8 @@
 Todo es INVENTADO aquí: los proveedores, los insumos, los montos y las obras. Los encabezados y la
 fila de ejemplo de las claves son los de la hoja de plantillas de esa carta. Una prueba toma la
 entrega correcta (`entrega_correcta`), le cambia una cosa (una celda de una clave, un archivo) y la
-escribe en una carpeta con `Entrega.escribir`.
+escribe en una carpeta con `Entrega.escribir`. Los libros base (`Entrega.bases`) no los manda quien
+siembra: ya están en el equipo de quien recibe.
 
 `Mesa` da las órdenes de `recibir_bancos` sobre una entrega, y comprueba siempre lo que no puede
 pasar nunca: que la salida diga algo del contenido de las claves (las reglas del ciego,
@@ -19,6 +20,7 @@ import zipfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -115,6 +117,8 @@ class Entrega:
     #: Otros archivos de cada `.zip`, con la ruta que llevan dentro.
     otros_a: dict[str, bytes] = field(default_factory=dict)
     otros_b: dict[str, bytes] = field(default_factory=dict)
+    #: Los libros sin errores de los que salieron los de `libros`.
+    bases: dict[str, bytes] = field(default_factory=dict)
 
     def escribir(self, carpeta: Path) -> Path:
         carpeta.mkdir(parents=True, exist_ok=True)
@@ -211,6 +215,13 @@ _CLAVE_B = (
 )  # fmt: skip
 
 
+@cache
+def libro_base() -> bytes:
+    """Las tres partidas sin ningún error."""
+    return construir_libro().datos
+
+
+@cache
 def libro_1() -> bytes:
     """`B-L1`: el rendimiento de la fila 5 y la unidad de la fila 6, sembrados."""
     return construir_libro(
@@ -219,6 +230,7 @@ def libro_1() -> bytes:
     ).datos  # fmt: skip
 
 
+@cache
 def libro_2() -> bytes:
     """`B-L2`: la fila 5 sin su cemento y la fila 7, que es el trabajo de la fila 6."""
     return construir_libro((_SIN_CEMENTO, APUS_LIMPIOS[1], _COMO_LA_SEGUNDA)).datos
@@ -238,6 +250,7 @@ def entrega_correcta() -> Entrega:
         libros={"B-L1.xlsx": libro_1(), "B-L2.xlsx": libro_2()},
         clave_b=[dict(fila) for fila in _CLAVE_B],
         catalogo={tipo: "Una definición inventada" for tipo in CUATRO_TIPOS},
+        bases={"BASE-L1.xlsx": libro_base(), "BASE-L2.xlsx": libro_base()},
     )  # fmt: skip
 
 
@@ -281,20 +294,22 @@ Cambio = Callable[[Path], object]
 
 
 class Mesa:
-    """La carpeta de la entrega y la de los bancos, y las órdenes que se dan sobre ellas."""
+    """La carpeta de la entrega, la de los libros base y la de los bancos, y las órdenes que se dan
+    sobre ellas."""
 
     def __init__(self, raiz: Path, capsys: pytest.CaptureFixture[str]) -> None:
         self.raiz = raiz
         self.entrega = raiz / "entrega"
+        self.bases = raiz / "bases"
         self.bancos = raiz / "bancos"
         self._capsys = capsys
 
     def comprobar(self, entrega: Entrega, *mas: str, cambio: Cambio | None = None) -> Resultado:
         """`cambio` toca la carpeta de la entrega ya escrita."""
-        entrega.escribir(self.entrega)
+        self._escribir(entrega)
         if cambio is not None:
             cambio(self.entrega)
-        return self.correr(entrega, "comprobar", "--entrega", str(self.entrega), *mas)
+        return self.correr(entrega, "comprobar", *self._de_donde(), *mas)
 
     def preparar(
         self,
@@ -307,14 +322,23 @@ class Mesa:
         """`huellas`: las que no son las de los archivos (las del correo, por omisión, sí).
         `otra_vez`: con los mismos tres archivos de la orden anterior."""
         if not otra_vez:
-            entrega.escribir(self.entrega)
+            self._escribir(entrega)
         del_correo = {n: huella(self.entrega / n).upper() for n in LOS_TRES} | dict(huellas or {})
         opciones = ("--huella-catalogos", "--huella-a", "--huella-b")
         return self.correr(
-            entrega, "preparar", "--entrega", str(self.entrega), "--carpeta", str(self.bancos),
+            entrega, "preparar", *self._de_donde(), "--carpeta", str(self.bancos),
             *(p for o, n in zip(opciones, LOS_TRES, strict=True) for p in (o, del_correo[n])),
             *mas, entorno=entorno,
         )  # fmt: skip
+
+    def _escribir(self, entrega: Entrega) -> None:
+        entrega.escribir(self.entrega)
+        self.bases.mkdir(exist_ok=True)
+        for nombre, datos in entrega.bases.items():
+            (self.bases / nombre).write_bytes(datos)
+
+    def _de_donde(self) -> tuple[str, ...]:
+        return "--entrega", str(self.entrega), "--bases", str(self.bases)
 
     def correr(
         self, entrega: Entrega, *argumentos: str, entorno: Mapping[str, str] | None = None
