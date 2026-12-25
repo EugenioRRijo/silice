@@ -107,6 +107,7 @@ def test_lo_que_la_cotizacion_si_dice_no_da_aviso(mesa: Mesa, entrega: Entrega):
         ("1 250,00", "1250,00"),
         ("12.500", "12,5"),
         ("Bs.250", 250),
+        ("tipo 1 125.250,00", "125250,00"),
     ],
 )
 def test_una_cifra_se_reconoce_aunque_este_escrita_de_otra_forma(
@@ -116,6 +117,15 @@ def test_una_cifra_se_reconoce_aunque_este_escrita_de_otra_forma(
     _reescribir(entrega, "12,50", en_el_texto)
     entrega.clave_a[0]["precio"] = en_la_clave
     assert _dicen(mesa.comprobar(entrega), NO_APARECE) == []
+
+
+def test_dos_cifras_seguidas_no_se_leen_como_una(mesa: Mesa, entrega: Entrega):
+    """Un espacio separa miles solo delante de tres cifras: «tipo 1 2500,00» no dice 12500."""
+    _reescribir(entrega, "12,50", "tipo 1 2500,00")
+    entrega.clave_a[0]["precio"] = "12500,00"
+    assert _dicen(mesa.comprobar(entrega), NO_APARECE) == [
+        f"Clave A, fila 2: «precio» {NO_APARECE}"
+    ]
 
 
 def _nombrar(entrega: Entrega, en_el_texto: str, en_la_clave: str) -> None:
@@ -195,8 +205,12 @@ def test_dos_precios_cruzados_en_la_clave(mesa: Mesa, entrega: Entrega):
     [
         ("Quillón $ 12,50", "Quillón\n$ 12,50"),
         ("el saco\n18/12/2026, 9:06 a. m. - Ferretería Zorzal:", "el saco;"),
+        (
+            "Cemento Quillón $ 12,50 el saco\n18/12/2026, 9:06 a. m. - Ferretería Zorzal:",
+            "Cemento\nQuillón $ 12,50 el saco;",
+        ),
     ],
-    ids=["el-precio-en-otro-renglon", "todo-en-un-renglon"],
+    ids=["el-precio-en-otro-renglon", "todo-en-un-renglon", "el-insumo-partido-en-dos"],
 )
 def test_un_precio_que_no_esta_solo_en_el_renglon_de_su_insumo(
     mesa: Mesa, entrega: Entrega, antes: str, despues: str
@@ -235,16 +249,19 @@ OTRA_MONEDA = "«moneda» no es la que marca el texto de su cotización"
         ("Cabilla Corrugada Nube $ 12,51 (Bs 456,75) el kg", "Bs", False),
         ("Cabilla Corrugada Nube 456,75 el kg", "USD", False),
         ("Cabilla Corrugada Nube 456,75 dls el kg", "Bs", True),
+        ("Cabilla Corrugada Nube 456,75 dlls el kg", "Bs", True),
         ("Montos en Bs\nCabilla Corrugada Nube 456,75dls el kg", "USD", False),
         ("Montos en Bs\nCabilla Corrugada Nube REF 456,75 el kg", "USD", False),
         ("Precios en $\nCabilla Corrugada Nube 456,75 VES el kg", "Bs", False),
         ("Precios en $\nCabilla Corrugada Nube BsS 456,75 el kg", "Bs", False),
+        ("Precios en $\nCabilla Corrugada Nube BsD 456,75 el kg", "Bs", False),
+        ("Precios en $\nCabilla Corrugada Nube BsF 456,75 el kg", "Bs", False),
         ("Como ves, en $\nCabilla Corrugada Nube 456,75 el kg", "Bs", True),
     ],
     ids=["en-su-renglon", "detras-del-precio", "dicha-una-vez", "dicha-una-vez-y-es",
          "solo-con-la-tasa", "solo-con-la-tasa-y-es", "la-de-la-tasa-no-cuenta",
-         "manda-su-renglon", "las-dos-en-su-renglon", "sin-ninguna-marca", "dls", "dls-pegado",
-         "ref", "ves", "bss", "ves-de-ver"],
+         "manda-su-renglon", "las-dos-en-su-renglon", "sin-ninguna-marca", "dls", "dlls",
+         "dls-pegado", "ref", "ves", "bss", "bsd", "bsf", "ves-de-ver"],
 )  # fmt: skip
 def test_la_moneda_de_la_clave_es_la_que_marca_el_texto(
     mesa: Mesa, entrega: Entrega, texto: str, en_la_clave: str, avisa: bool
@@ -271,8 +288,12 @@ def test_dos_monedas_en_la_clave_de_una_foto(mesa: Mesa, entrega: Entrega):
 
 @pytest.mark.parametrize(
     ("del_cemento", "de_la_arena", "avisa"),
-    [("$ 12,50", "Bs 1.234,50", False), ("$ 12,50", "1.234,50", True)],
-    ids=["cada-renglon-marca-la-suya", "un-renglon-no-la-marca"],
+    [
+        ("$ 12,50", "Bs 1.234,50", False),
+        ("$ 12,50", "1.234,50", True),
+        ("$ 12,50 (Bs 456,25)", "$ 33,82 (Bs 1.234,50)", True),
+    ],
+    ids=["cada-renglon-marca-la-suya", "un-renglon-no-la-marca", "cada-renglon-marca-las-dos"],
 )
 def test_dos_monedas_en_la_clave_de_un_texto(
     mesa: Mesa, entrega: Entrega, del_cemento: str, de_la_arena: str, avisa: bool
