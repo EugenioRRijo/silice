@@ -9,6 +9,7 @@ el doble falla igual que el de verdad.
 
 from __future__ import annotations
 
+import itertools
 import os
 import sys
 from collections.abc import Callable
@@ -471,8 +472,28 @@ def test_si_uvicorn_muere_la_ventana_muestra_el_mensaje_y_no_queda_colgada() -> 
     assert "<script" not in pagina.lower()
 
 
+def test_una_interfaz_lenta_que_carga_a_los_59_s_conserva_su_ventana() -> None:
+    """En una máquina lenta de GitHub la página seguía bajando a los 30 s y el lanzador le cerró la
+    ventana (humo del instalador, 2026-12-24). Frontera: el reloj avanza 1 s por consulta y la
+    interfaz carga en la consulta 60, con 59 s cumplidos."""
+
+    def carga_en_la_consulta_60(v: VentanaDoble) -> None:
+        consultas = itertools.count(1)
+
+        def esperar(_timeout: float | None = None) -> bool:
+            if next(consultas) == 60:
+                _carga_y_cierra(v)
+            return v.events.loaded.puesto
+
+        v.events.loaded.wait = esperar
+
+    motor = Motor(carga_en_la_consulta_60)
+    _abrir(motor)  # no lanza
+    assert motor.ventana is not None and motor.ventana.destruida is False
+
+
 def test_si_la_interfaz_no_carga_en_el_plazo_se_cierra_y_se_avisa() -> None:
-    """Frontera del plazo de carga (30 s) con un reloj que avanza 1 s por consulta."""
+    """La otra orilla del plazo de carga (60 s), con el mismo reloj."""
 
     def nunca_carga(_v: VentanaDoble) -> None:
         pass
@@ -481,7 +502,7 @@ def test_si_la_interfaz_no_carga_en_el_plazo_se_cierra_y_se_avisa() -> None:
     with pytest.raises(ventana.VentanaNoDisponible) as error:
         _abrir(motor)
     assert motor.ventana is not None and motor.ventana.destruida is True
-    assert "30" in str(error.value)
+    assert str(error.value) == "la ventana no cargó la interfaz en 60 s"
 
 
 def test_si_la_persona_la_cierra_antes_de_cargar_no_es_un_fallo() -> None:

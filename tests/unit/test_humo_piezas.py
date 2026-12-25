@@ -359,6 +359,35 @@ def test_rangos_sin_cubre_todo_ipv4_salvo_el_bucle_local_y_la_ip_propia(
     assert not any(inicio <= _a_entero("127.0.0.1") <= fin for inicio, fin in tramos)
 
 
+@pytest.mark.parametrize("hay_registro", [True, False])
+def test_la_consola_de_la_humo_ensena_los_avisos_del_lanzador_y_nada_mas(
+    hay_registro: bool, tmp_path: Path
+) -> None:
+    """Cuando la ventana falla, el motivo está en el registro del lanzador. Ese registro trae
+    también el código de instalación y la consola de la CI es pública: solo salen las líneas
+    «AVISO:». Se corre la función REAL de `humo.ps1` con PowerShell."""
+    pwsh = shutil.which("pwsh")
+    assert pwsh, "la prueba necesita PowerShell 7 (pwsh), igual que la CI"
+    registro = tmp_path / "ventana-abc123"
+    aviso = "AVISO: La ventana no se abre: no cargo la interfaz en 60 s. Se abre en el navegador."
+    if hay_registro:
+        Path(f"{registro}.out").write_text(
+            "Codigo de instalacion (un solo uso): FICTICIO-1234\n"
+            f"{aviso}\nEsto no es un AVISO: es otra linea\n",
+            encoding="utf-8",
+        )
+    guion = tmp_path / "avisos.ps1"
+    guion.write_text(
+        _funcion_del_humo("AvisosDelLanzador") + f"\nAvisosDelLanzador '{registro}'\n",
+        encoding="utf-8",
+    )
+    salida = subprocess.run(
+        [pwsh, "-NoProfile", "-File", str(guion)], capture_output=True, text=True, check=True
+    )
+    assert salida.stdout.splitlines() == ([aviso] if hay_registro else [])
+    assert salida.stderr == ""
+
+
 def _buena_descarga() -> dict:
     return {
         "reclamo": 201,
@@ -490,6 +519,62 @@ def test_recorrer_ventana_elige_pagina_app_evalua_y_no_cierra() -> None:
     assert not nav.cerrado
 
 
+class _ContextoQueSeEnteraAlLlamarlo(_ContextoFalso):
+    """Como el de Playwright con la API síncrona: lo que pasa en el navegador después de conectar
+    solo lo ve mientras atiende una llamada; dormir el hilo no le muestra nada."""
+
+    def __init__(self, al_conectar: list[_PaginaFalsa], despues: list[_PaginaFalsa]) -> None:
+        super().__init__(al_conectar)
+        self._despues = despues
+
+    def cookies(self) -> list[dict]:
+        self.pages = self._despues
+        return []
+
+
+def _recorrer(*contextos: _ContextoFalso) -> list[str]:
+    vistas, _ = navegador.recorrer_ventana(
+        "http://127.0.0.1:9333",
+        "http://127.0.0.1:8501/app",
+        [""],
+        None,
+        abrir_playwright=lambda: _PlaywrightFalso(_NavegadorFalso(list(contextos))),
+    )
+    return vistas
+
+
+@pytest.mark.parametrize("al_conectar", [[], ["about:blank"]])
+def test_recorrer_ventana_ve_la_pagina_que_nace_despues_de_conectar(
+    monkeypatch: pytest.MonkeyPatch, al_conectar: list[str]
+) -> None:
+    """CI del 2026-12-25: el recorrido se conectó antes de que la ventana pidiera la interfaz y no
+    la vio en 60 s, con la ventana cargada."""
+    monkeypatch.setattr(navegador, "PLAZO_VENTANA_S", 1.2)
+    app = _PaginaFalsa("http://127.0.0.1:8501/app/")
+    contexto = _ContextoQueSeEnteraAlLlamarlo([_PaginaFalsa(u) for u in al_conectar], [app])
+
+    assert _recorrer(contexto) == ["http://127.0.0.1:8501/app/"]
+
+
+def test_recorrer_ventana_se_rinde_si_la_pagina_no_llega(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(navegador, "PLAZO_VENTANA_S", 1.2)
+    blanco = _PaginaFalsa("about:blank")
+
+    with pytest.raises(TimeoutError, match="La ventana no abrió http://127.0.0.1:8501/app"):
+        _recorrer(_ContextoQueSeEnteraAlLlamarlo([blanco], [blanco]))
+
+
+def test_recorrer_ventana_dice_que_la_ventana_se_cerro_mientras_esperaba() -> None:
+    """Playwright dice «Browser context management is not supported», que no se entiende."""
+
+    class _Cerrada(_ContextoFalso):
+        def cookies(self) -> list[dict]:
+            raise RuntimeError("Protocol error (Storage.getCookies)")
+
+    with pytest.raises(RuntimeError, match="La ventana se cerró antes de abrir http://127.0.0.1"):
+        _recorrer(_Cerrada([]))
+
+
 def test_recorrer_ventana_sin_codigo_no_evalua_y_devuelve_none() -> None:
     app = _PaginaFalsa("http://127.0.0.1:8501/app/", _buena_descarga())
     nav = _NavegadorFalso([_ContextoFalso([app])])
@@ -617,8 +702,15 @@ def test_humo_cubre_ventana_por_cdp_sin_contaminar_iniciar_silice() -> None:
     finally_ = iniciar_ventana[iniciar_ventana.index("} finally {") :]
     assert "Env:SILICE_PERMITIR_DEPURACION_VENTANA" in finally_
     assert texto.count("SILICE_PERMITIR_DEPURACION_VENTANA = ") == 1
-    # Python con la salida en archivo la guarda en búfer: los textos del lanzador se leen cuando
-    # ya terminó (`WaitForExit`), no mientras la ventana sigue abierta
+    # sin búfer: si el lanzador cierra la ventana solo y sigue vivo, el motivo ya está en su
+    # registro. Va como opción porque `-E` ignora PYTHONUNBUFFERED. La orden entera, y no en un
+    # comentario
+    ordenes = [ln.strip() for ln in iniciar_ventana.splitlines() if not ln.strip().startswith("#")]
+    assert "-ArgumentList (@('-u') + $Banderas + @('arrancar')) `" in ordenes
+    # si la ventana falla, la consola dice por qué la cerró el lanzador
+    assert "AvisosDelLanzador $regVentana" in bloque
+    # «Se cerró la ventana de Sílice» es lo último que escribe: los textos se leen cuando ya
+    # terminó (`WaitForExit`)
     # el puerto CDP lo da Windows (puerto 0): uno fijo puede caer en un rango reservado de
     # Hyper-V y Chromium no lo abre sin avisar (1.ª corrida en windows-2025, ECONNREFUSED 9333)
     assert "9333" not in texto

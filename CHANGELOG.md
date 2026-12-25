@@ -7,6 +7,9 @@ etiquetar, las líneas pasan a la sección de la versión. La historia anterior 
 ## [Sin publicar]
 
 ### Cambiado
+- **La ventana de Sílice espera 60 segundos a que cargue la interfaz** (2026-12-24; RF-182). Antes eran 30 y, en un
+  equipo lento, se cerraba a mitad de carga y Sílice se abría en el navegador. Si WebView2 está dañado, el navegador
+  tarda ahora 60 segundos en abrirse. La prueba de humo del instalador deja escrito por qué se cerró la ventana.
 - **Cara «Papel y resaltador», modo claro y oscuro y botones «contorno de papel»** (2026-11-26; decisiones de Eugenio).
   Toda la interfaz adopta la paleta «Papel y resaltador» en modo claro y modo oscuro (`tokens.scss` con `light-dark()` y
   Carbon sobre los tokens nuevos) y las letras empaquetadas Instrument Sans y Newsreader (sin IBM Plex). En **Cuenta ›

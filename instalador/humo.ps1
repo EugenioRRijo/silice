@@ -169,15 +169,24 @@ function IniciarVentana([string]$Registro) {
     # abre el navegador (decisión (e) del 2026-11-12). Solo aquí, y se quita al lanzar.
     $env:SILICE_PERMITIR_DEPURACION_VENTANA = '1'
     try {
-        # -NoNewWindow: sin consola propia, la ventana principal del proceso es la de Sílice
+        # -NoNewWindow: sin consola propia, la ventana principal del proceso es la de Sílice.
+        # -u: sin búfer, el motivo de un cierre queda en el registro aunque el lanzador siga vivo
+        # (`-E` ignora PYTHONUNBUFFERED).
         return Start-Process -FilePath $Python -PassThru -NoNewWindow `
-            -ArgumentList ($Banderas + @('arrancar')) `
+            -ArgumentList (@('-u') + $Banderas + @('arrancar')) `
             -WorkingDirectory $Codigo `
             -RedirectStandardOutput "$Registro.out" -RedirectStandardError "$Registro.err"
     } finally {
         Remove-Item Env:HTTP_PROXY, Env:HTTPS_PROXY, Env:NO_PROXY, Env:SILICE_PERMITIR_DEPURACION_VENTANA `
             -ErrorAction SilentlyContinue
     }
+}
+
+# Por qué cerró el lanzador la ventana, si lo dijo. Solo sus líneas «AVISO:»: el registro entero trae
+# el código de instalación, y la consola de la CI es pública.
+function AvisosDelLanzador([string]$Registro) {
+    Get-Content "$Registro.out" -Encoding utf8 -ErrorAction SilentlyContinue |
+        Where-Object { $_ -like 'AVISO:*' }
 }
 
 # La humo corre elevada y, desde el runtime 150, WebView2 ignora en un proceso elevado la variable
@@ -416,6 +425,7 @@ try {
         --codigo (Join-Path $Datos 'codigo_instalacion.txt') `
         --salida (Join-Path $Salida 'ventana-peticiones.json')
     Afirmar ($LASTEXITCODE -eq 0) 'la ventana no pidió nada fuera de 127.0.0.1 y bajó el respaldo'
+    if ($LASTEXITCODE -ne 0) { AvisosDelLanzador $regVentana | ForEach-Object { Write-Host "  $_" } }
     $ventana.Refresh()
     Afirmar ($ventana.MainWindowTitle -eq 'Sílice') "título de la ventana = 'Sílice' (fue '$($ventana.MainWindowTitle)')"
     Afirmar ($ventana.CloseMainWindow()) 'CloseMainWindow() aceptó el cierre de la ventana'
@@ -425,7 +435,7 @@ try {
     Afirmar ($script:PoliticaPrevia -eq $valorRestante) "la política de HKLM volvió a como estaba (python.exe = '$valorRestante')"
     Afirmar ($null -eq (EsperarSalud $Url 3)) 'el puerto quedó libre tras cerrar la ventana'
     Afirmar (-not (Test-Path (Join-Path $Usuario 'estado\servidor.json'))) 'estado\servidor.json se borró'
-    # Python guarda en búfer la salida a un archivo: se lee cuando el lanzador ya terminó
+    # «Se cerró la ventana de Sílice» es lo último que escribe: se lee cuando el lanzador ya terminó
     $textoVentana = [string](Get-Content "$regVentana.out" -Raw -Encoding utf8 -ErrorAction SilentlyContinue)
     # El aviso tiene que nombrar la política que abrió el puerto (operacion.ventana y el lanzador)
     $avisoPolitica = 'AVISO: La política HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments (valor «python.exe») pide un puerto de depuración'

@@ -752,7 +752,7 @@ importa pywebview, y tarde) o en el navegador. Manda, en este orden: `--sin-nave
 presenta nada), `--sin-ventana` (navegador, sin aviso), `[interfaz] abrir_en = "navegador"` en
 `silice.toml` (navegador, con AVISO) y, si no, lo que diga `ventana.motivo_sin_ventana()` (Windows,
 la clave `pv` de WebView2 en el registro y pywebview importable). Si la ventana falla al abrir o no
-carga en 30 s, `VentanaNoDisponible` y se abre el navegador con el motivo en el AVISO. Cerrar la
+carga en 60 s, `VentanaNoDisponible` y se abre el navegador con el motivo en el AVISO. Cerrar la
 ventana termina Uvicorn y borra `estado\servidor.json`; una segunda ejecución llama a
 `ventana.traer_al_frente(pid)` con el primer PID de `servidor.json` y, si ese proceso no tiene
 ventana «Sílice», abre el navegador.

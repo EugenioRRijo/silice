@@ -41,7 +41,9 @@ TITULO = "Sílice"
 IDENTIFICADOR_APLICACION = "EugenioRijo.Silice"
 #: 1056 px es el ancho más chico que la interfaz soporta (RNF-29).
 TAMANO_MINIMO = (1056, 600)
-PLAZO_CARGA_S = 30
+#: Lo mismo que se le da a Uvicorn para responder (`lanzador.PLAZO_SALUD_S`): con 30 s, en un equipo
+#: lento la ventana se cerraba con la interfaz a medio bajar (2026-12-24).
+PLAZO_CARGA_S = 60
 ICONO = Path(__file__).with_name("silice.ico")
 #: La variable propia de WebView2 que añade argumentos al navegador (y con ellos el puerto de
 #: depuración). Sílice nunca la pone; el entorno de Uvicorn nunca la hereda
