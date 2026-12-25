@@ -28,7 +28,9 @@ import openpyxl
 import pytest
 from PIL import Image
 
-from scripts.medicion_ia import recibir_bancos
+from adapters.hoja_empresa.lector import leer_libro
+from asistente.sentido import preparacion
+from scripts.medicion_ia import banco_sentido, recibir_bancos
 from tests.fixtures.libros_empresa import APUS_LIMPIOS, ApuSint, Siembra, con, construir_libro
 
 ENCABEZADO_A = (
@@ -355,6 +357,10 @@ class Resultado:
 
 Cambio = Callable[[Path], object]
 
+#: Leer los libros es más de la mitad de lo que tarda una orden, y casi todas las pruebas usan los
+#: mismos: cada libro se lee una vez.
+_leer_libro = cache(leer_libro)
+
 
 class Mesa:
     """La carpeta de la entrega, la de los libros base y la de los bancos, y las órdenes que se dan
@@ -407,7 +413,10 @@ class Mesa:
         self, entrega: Entrega, *argumentos: str, entorno: Mapping[str, str] | None = None
     ) -> Resultado:
         self._capsys.readouterr()
-        codigo = recibir_bancos.main(argumentos, entorno=entorno or {})
+        with pytest.MonkeyPatch.context() as parche:
+            for modulo in (banco_sentido, preparacion):
+                parche.setattr(modulo, "leer_libro", _leer_libro)
+            codigo = recibir_bancos.main(argumentos, entorno=entorno or {})
         capturado = self._capsys.readouterr()
         salida = capturado.out + capturado.err
         dicho = sorted(texto for texto in entrega.contenido() if texto in salida)
