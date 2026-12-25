@@ -52,6 +52,37 @@ Nicolaz entrega **tres archivos**: `catalogos.xlsx`, `banco_A.zip` y `banco_B.zi
 correo, al tutor y a usted, la **huella** de cada uno: 64 letras y números que cambian si cambia el
 archivo.
 
+**Antes de que saque las huellas**, mándele estos recordatorios. Son solo de formato; puede copiarlos
+tal cual:
+
+> Antes de sacar las huellas, revisa esto.
+>
+> **Clave A (cotizaciones):**
+>
+> - El insumo y la unidad van completos, como los escribe la cotización, con sus números y sus
+>   espacios. Si dice «Tubo PVC sanitario 4 pulgadas», no basta «Tubo PVC».
+> - Lo que la cotización dice una vez (el proveedor, la fecha, la tasa, la validez, el IVA, el flete)
+>   va en todas sus líneas, no solo en la primera.
+> - Si la cotización dice «tasa BCV 36,50», en «tasa_declarada» va la cifra. BCV va solo cuando no
+>   escribe la cifra.
+> - Si un insumo sale dos veces en la misma cotización, sus líneas van en el orden en que las trae.
+> - En las fotos y los PDF escaneados, repasa otra vez cada línea: el insumo, el precio, la moneda y
+>   la tasa. El programa que revisa la entrega no puede leerlas.
+>
+> **Clave B (libros):**
+>
+> - «fila_presupuesto» y «par» son el número de la fila de Excel en la hoja PRESUPUESTO, no el número
+>   de la partida.
+> - La unidad está escrita en dos sitios: en PRESUPUESTO y en la hoja del APU. Un error de unidad va
+>   en los dos. El rendimiento se cambia en la hoja del APU.
+>
+> **La hoja de Google:**
+>
+> - Ponla en español de Venezuela: Archivo, Configuración, Configuración regional. Si no, «0,850» se
+>   guarda como 850. Vuelve a mirar las cifras con tres decimales que ya escribiste.
+>
+> Mándame los tres archivos: `catalogos.xlsx`, `banco_A.zip` y `banco_B.zip`.
+
 **1. Guarde los tres en `C:\SiliceCorridas\entrega`**, con sus nombres y sin descomprimirlos.
 
 > **No abra ninguno.** Nadie ve los casos antes del sello. Además, si Excel vuelve a guardar un
@@ -73,6 +104,10 @@ archivo, fila o columna hay algo. Puede repetirla cuantas veces quiera.
 | «La entrega no está lista» | Mande a Nicolaz todo lo que salió en la pantalla. Lo que corrija cambia las huellas: tiene que sacarlas otra vez y mandarlas por correo, al tutor y a usted. Guarde los archivos nuevos y repita la orden. |
 | «… avisos que no impiden preparar los bancos» | Mande a Nicolaz **solo esa lista** y espere su respuesta a cada punto antes de seguir. Lo que está bien se queda como está. Si corrige algo, también cambian las huellas. |
 | «La entrega está lista», sin ningún aviso o con todos ya respondidos | Siga con el punto 3. |
+
+**Un aviso sale siempre que haya fotos o PDF escaneados:** pide repasar sus líneas una por una, porque
+este programa no puede leer su texto ni compararlo con la clave. Basta con que Nicolaz le responda que
+las repasó.
 
 Si Nicolaz le pasa los tres archivos **antes** de mandar las huellas, esta orden sirve igual: así, lo
 que haya que corregir se corrige sin repetir el correo.
@@ -172,15 +207,17 @@ Cuando diga «la corrida está completa», siga con el paso 5.
 uv run python -m scripts.medicion_ia.peldano_3 medir --carpeta C:\SiliceCorridas\peldano-3 --sello-a SELLO-A --sello-b SELLO-B
 ```
 
-No envía nada a Google: calcula las cifras con las respuestas guardadas. Si dice que «un envío quedó a
-medias», corra «correr» una vez más y repita esta orden. Escribe los resultados en
-`C:\SiliceCorridas\peldano-3\salida\medicion-…` (cuatro archivos `.json` y un `informe.md`). El
-informe dice cuántas lecturas de cotizaciones pasaron el tope de 90 s: cuentan como fallidas, igual
-que en Sílice. Escriba a Claude:
+No envía nada a Google: compara lo que respondió Gemini con la clave que escribió Nicolaz y calcula
+las cifras. Si dice que «un envío quedó a medias», corra «correr» una vez más y repita esta orden.
+
+Los resultados quedan en `C:\SiliceCorridas\peldano-3\salida\medicion-…` (cuatro archivos `.json` y un
+`informe.md`). El informe dice cuántas lecturas de cotizaciones pasaron el tope de 90 s: cuentan como
+fallidas, igual que en Sílice. Si hubo un experto externo, Claude calcula después la cifra contra lo
+que marcó esa persona, con las mismas respuestas. Escriba a Claude:
 
 > Terminé el peldaño 3. La carpeta es `C:\SiliceCorridas\peldano-3`.
 
-**No le mande la clave.**
+**No le mande la clave de Google.**
 
 ## Paso 6. Borrar la clave (solo cuando Claude lo diga)
 
@@ -223,7 +260,7 @@ Después, en AI Studio, borre también la clave (el ícono de la papelera o «De
 | «algo cambió desde el sello» | Compruebe que está en la carpeta del paso 0. Si lo está, no siga y avise a Claude con el mensaje completo (dice qué cambió). |
 | «el sello de la … no es el del acta» o «no tiene la forma de un sello» | Revise que copió bien los dos sellos del acta. Si están bien, no siga y avise a Claude. |
 | «Sílice tiene cambios sin commit» | Compruebe que está en la carpeta del paso 0. Si lo está, no siga y avise a Claude: el programa tiene cambios sin guardar. |
-| «respuestas que no son de esta tanda» | No siga. Avise a Claude. |
+| «respuestas que hoy no son de ninguna petición de esta tanda» | No siga. Avise a Claude. |
 | «pasan del tope de … fichas por minuto» | No siga. Avise a Claude: hay un caso demasiado grande para la capa gratuita. |
 | «la corrida se detuvo» | No la repita. Avise a Claude con el archivo `progreso.md`. (Una falla rápida de Google no la detiene; la clave o el formato de una petición, sí.) |
 | «no hay una tanda sellada» | Haga el paso 2. |
