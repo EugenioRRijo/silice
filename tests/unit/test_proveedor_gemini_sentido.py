@@ -77,14 +77,13 @@ from tests.fixtures.medicion_ia.bancos import sellado
 TARIFA = Tarifa(entrada=Decimal(2), salida=Decimal(10))
 FIRMA = "ZmlybWEtZGUtcmF6b25hbWllbnRvLWZpY3RpY2lh"
 SALIDA_DE_B = 16_384
-#: El turno 1 de B grabado en el peldaño 1d (2026-12-23): libro construido LIB-01, gemini-helium.
-GRABADA_B = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "medicion_ia"
-    / "respuestas_gemini_sentido"
-    / "grabada_peldano_1d_lib_01_turno_1.json"
+#: Lo que respondió gemini-helium por el libro construido LIB-01: el turno 1 en el peldaño 1d
+#: (2026-12-23) y el turno 2 en el 1e (2026-12-25).
+GRABADAS_DE_B = (
+    Path(__file__).resolve().parents[1] / "fixtures" / "medicion_ia" / "respuestas_gemini_sentido"
 )
+GRABADA_B = GRABADAS_DE_B / "grabada_peldano_1d_lib_01_turno_1.json"
+GRABADA_B_TURNO_2 = GRABADAS_DE_B / "grabada_peldano_1e_lib_01_turno_2.json"
 
 
 # --- el caso construido --------------------------------------------------------------------------
@@ -348,6 +347,17 @@ def test_la_respuesta_grabada_de_helium_trae_un_id_por_llamada_y_el_turno_2_los_
         }
         for n, id_ in enumerate(ids, 1)
     ]
+
+
+def test_la_respuesta_grabada_del_turno_2_termina_la_revision():
+    """Peldaño 1e (2026-12-25), respuesta grabada: con un aviso rechazado en el turno 1, Google
+    aceptó el turno 2 y el modelo terminó.
+    Oráculo del uso, a mano: entrada = 5.273; salida = 14 de respuesta + 75 de razonamiento."""
+    respuesta = json.loads(GRABADA_B_TURNO_2.read_text(encoding="utf-8"))["respuesta"]
+    turno = turno_de_llamadas(respuesta)
+    assert turno.fin is FinTurno.HERRAMIENTAS
+    assert [(ll.nombre, ll.argumentos) for ll in turno.llamadas] == [("terminar_revision", {})]
+    assert turno.uso == Uso(entrada=5273, salida=89, cache_lectura=0, cache_escritura=0)
 
 
 def test_un_turno_2_al_que_le_falta_la_respuesta_de_una_llamada_no_se_arma():

@@ -75,13 +75,14 @@ La clave queda guardada en Windows (no en un archivo). Sílice nunca la muestra.
 ## Paso 3. Correr la prueba
 
 ```powershell
-uv run python -m scripts.medicion_ia.peldano_1 correr --carpeta C:\SiliceCorridas\peldano-1e
+uv run python -m scripts.medicion_ia.peldano_1 correr --carpeta C:\SiliceCorridas\peldano-1f
 ```
 
 - **Cada intento nuevo va en una carpeta nueva, que no exista todavía**, y la carpeta se crea sola. Ya están usadas
   `peldano-1` (el intento del 2026-12-21 con Hydrogen, que no respondió), `peldano-1b` (el del 400 por el esquema),
-  `peldano-1c` y `peldano-1d`: no las borre ni las reuse. El que sigue es `peldano-1e`; si ese también se usa, siga
-  con `peldano-1f`. **Para reanudar un intento cortado, repita la orden con la misma carpeta**, no con una nueva.
+  `peldano-1c`, `peldano-1d` y `peldano-1e` (el del [turno 2 de B](../bitacora/2026-12-25-peldano-1e.md)): no las
+  borre ni las reuse. El que sigue es `peldano-1f`; si ese también se usa, siga con `peldano-1g`.
+  **Para reanudar un intento cortado, repita la orden con la misma carpeta**, no con una nueva.
   Tiene que estar **fuera** de la carpeta de la tesis: si elige una dentro, Sílice se niega y no envía nada.
 - Tarda uno o dos minutos: entre un envío y otro espera 13 segundos, para respetar el límite de
   Google. Como mucho salen 5 peticiones: 3 de A y 2 de B.
@@ -122,7 +123,7 @@ Al repetirla **no se reenvía** lo que ya contestó Google. Si aparece un aviso 
 
 Cuando diga «completa» (o si se detuvo), escriba a Claude:
 
-> Terminé el peldaño 1. La carpeta es `C:\SiliceCorridas\peldano-1e` (o la que haya usado).
+> Terminé el peldaño 1. La carpeta es `C:\SiliceCorridas\peldano-1f` (o la que haya usado).
 
 Claude lee el informe y las respuestas de esa carpeta, y decide lo que sigue. **No le mande la
 clave.**

@@ -26,7 +26,7 @@ dice cada una están en la bitácora del carril, sección «T12»):
   `functionResponse` por llamada, en su orden: lo que agrega el `RevisorIA`
   (`historial_de_correccion`). Verificado en el peldaño 1d (2026-12-23): Google acepta
   `parametersJsonSchema` con los `$defs` de Pydantic, cada `functionCall` trae su `id` y la firma
-  va en la primera parte. Falta ver un turno 2 de verdad (en el 1d no hubo aviso rechazado).
+  va en la primera parte. Y en el 1e (2026-12-25): acepta el turno 2 así armado, con un `error`.
 - `ProveedorGemini`, el adaptador (`ProveedorIA`). Su `turno` **nunca reintenta** (RNF-32: un 503
   deja la lectura `fallida`) y, mientras D2 sea «No», **rechaza todo mensaje sin la marca de caso
   construido** (`MensajeDeCaso`): una cotización de la empresa no sale aunque alguien lo llame
