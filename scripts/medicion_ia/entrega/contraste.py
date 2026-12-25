@@ -170,7 +170,7 @@ _ESCRITA: Final = re.compile(r"\d[\d.,]*")
 #: Una cifra entera pegada al nombre de la tasa: «BCV 40», «al cambio de Bs. 40». Una fecha, una
 #: hora y un porcentaje no lo son.
 _ENTERA_PEGADA: Final = re.compile(
-    r"[\s:=(]*(?:(?:de|de hoy|del d[ií]a)\s+)?(?:bs\.?s?\.?\s*)?(\d+)(?![\d.,/:-]*\d|\s?%)",
+    r"[\s:=(]*(?:(?:de|de hoy|del d[ií]a)\s+)?(?:bs\.?s?\.?\s*)?(\d++)(?![.,/:-]+\d|\s?%)",
     re.IGNORECASE,
 )
 
@@ -192,11 +192,11 @@ def _tasas_escritas(texto: str) -> Iterator[set[Decimal]]:
     """Las cifras que siguen al nombre de la tasa en su renglón y pueden ser ella: la entera que va
     pegada y las que tienen decimales; cada una, en todas sus lecturas."""
     for renglon in texto.splitlines():
-        for nombre in _LA_TASA.finditer(renglon):
-            resto = renglon[nombre.end() :]
-            if pegada := _ENTERA_PEGADA.match(resto):
+        nombres = [nombre.end() for nombre in _LA_TASA.finditer(renglon)]
+        for donde in nombres:
+            if pegada := _ENTERA_PEGADA.match(renglon, donde):
                 yield {Decimal(pegada[1])}
-            for escrita in _ESCRITA.findall(resto):
-                lecturas = _cifras_de(escrita)
-                if any(cifra % 1 for cifra in lecturas):
-                    yield lecturas
+        for escrita in _ESCRITA.findall(renglon, nombres[0]) if nombres else ():
+            lecturas = _cifras_de(escrita)
+            if any(cifra != cifra.to_integral_value() for cifra in lecturas):
+                yield lecturas

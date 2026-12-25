@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 import re
+import time
 import zipfile
 from dataclasses import replace
 from decimal import Decimal
@@ -316,6 +317,7 @@ OTRA_TASA = (
         ("a tasa BCV del 18/12/2026, 9:30 a. m.", "BCV", False),
         ("a tasa BCV 18/12/2026", "BCV", False),
         ("a tasa BCV: Cemento Quillón 12,50", "BCV", False),
+        ("a tasa BCV, referencia " + "0102012345" * 4, "BCV", False),
     ],
 )
 def test_la_tasa_de_la_clave_es_la_que_dice_el_texto(
@@ -327,6 +329,18 @@ def test_la_tasa_de_la_clave_es_la_que_dice_el_texto(
         linea["tasa_declarada"] = en_la_clave
     esperados = [f"Clave A, filas 2 y 3: {OTRA_TASA}"] if avisa else []
     assert _dicen(mesa.comprobar(entrega), "«tasa_declarada»") == esperados
+
+
+@pytest.mark.parametrize(
+    "raro", ["1" * 20_000 + "/1", "BCV " * 10_000], ids=["una-cifra-larguisima", "bcv-repetido"]
+)
+def test_un_renglon_raro_no_deja_la_recepcion_colgada(mesa: Mesa, entrega: Entrega, raro: str):
+    """Lo que tardaba crecía con el cuadrado de lo largo del renglón: 60.000 dígitos seguidos, más
+    de dos minutos."""
+    _reescribir(entrega, "a tasa BCV", f"a tasa BCV {raro}")
+    antes = time.perf_counter()
+    assert mesa.comprobar(entrega).codigo == 0
+    assert time.perf_counter() - antes < 4
 
 
 def test_la_medida_de_un_insumo_no_es_la_tasa(mesa: Mesa, entrega: Entrega):
