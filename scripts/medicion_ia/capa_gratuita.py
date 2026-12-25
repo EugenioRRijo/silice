@@ -97,11 +97,17 @@ RESPALDO: Final = Path.home() / ".silice-medicion" / f"{GRATIS}.cifrada"
 #: Las variables de Windows que nombran las carpetas de OneDrive del equipo.
 VARIABLES_DE_ONEDRIVE: Final = ("OneDrive", "OneDriveCommercial", "OneDriveConsumer")
 #: Los nombres de carpeta que sincronizan con una nube aunque ninguna variable los nombre (S6):
-#: los que empiezan por «OneDrive» y los de Google Drive.
-_NOMBRES_DE_NUBE: Final = frozenset({"my drive", "mi unidad", "googledrive", "google drive"})
+#: por como empiezan (les sigue la cuenta: «OneDrive - Empresa», «Dropbox (Personal)») y enteros.
+_EMPIEZAN_COMO_UNA_NUBE: Final = ("onedrive", "dropbox")
+_NOMBRES_DE_NUBE: Final = frozenset(
+    {
+        "my drive", "mi unidad", "shared drives", "unidades compartidas", "googledrive",
+        "google drive", "iclouddrive", "icloud drive", "mega",
+    }
+)  # fmt: skip
 FALTA_KEYRING: Final = (
     "Falta el componente que guarda la clave en Windows (keyring). Corra primero:\n"
-    "    uv sync --extra ia\n"
+    "    uv sync --all-extras\n"
     "y repita la orden."
 )
 _IP_DEL_EQUIPO: Final = "127.0.0.1"
@@ -125,7 +131,7 @@ class AlmacenNoSeguro(Exception):  # noqa: N818 (nombre de dominio)
 
 
 class FaltaKeyring(Exception):  # noqa: N818 (nombre de dominio)
-    """Falta `keyring` (`uv sync --extra ia`): el mensaje dice cómo instalarlo."""
+    """Falta `keyring` (extra `ia`): el mensaje dice cómo instalarlo sin quitar los demás."""
 
 
 # --- la clave -------------------------------------------------------------------------------------
@@ -229,7 +235,7 @@ def _en_la_nube(destino: Path, nubes: Sequence[Path]) -> bool:
     if any(destino.is_relative_to(Path(nube).resolve()) for nube in nubes):
         return True
     nombres = [parte.casefold() for parte in destino.parts]
-    return any(n.startswith("onedrive") or n in _NOMBRES_DE_NUBE for n in nombres)
+    return any(n.startswith(_EMPIEZAN_COMO_UNA_NUBE) or n in _NOMBRES_DE_NUBE for n in nombres)
 
 
 def carpeta_de_la_corrida(
@@ -244,8 +250,8 @@ def carpeta_de_la_corrida(
     fuera del checkout principal, la carpeta TESIS) y, si ya existe, está vacía o es una corrida
     del mismo peldaño (tiene `marca`). Una carpeta con archivos de otra cosa no se toca (P1).
     Con `nubes` (el peldaño 3), además fuera de esas carpetas y de toda carpeta con nombre de nube
-    (OneDrive, Google Drive), y `ejemplo` es la carpeta que se propone; sin él (el peldaño 1), la
-    nube no se mira."""
+    (OneDrive, Google Drive, Dropbox…), y `ejemplo` es la carpeta que se propone; sin él (el
+    peldaño 1), la nube no se mira."""
     try:
         destino = destino_fuera_del_repo(Path(carpeta), raiz_repo)
     except DentroDelRepositorio as error:

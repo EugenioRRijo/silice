@@ -694,9 +694,10 @@ def test_p7a_sin_keyring_dice_que_se_instale_con_uv_sync(monkeypatch, capsys):
     monkeypatch.setattr(peldano_1, "almacen_del_sistema", sin_keyring)
     assert main(["guardar-clave"], leer_clave=lambda _: CLAVE) == 2
     salida = capsys.readouterr()
-    assert "uv sync --extra ia" in salida.out
+    assert "uv sync --all-extras" in salida.out
+    assert "--extra ia" not in salida.out  # quitaría lo demás, como el lector de PDF
     assert "Traceback" not in salida.out + salida.err
-    assert "uv sync --extra ia" in GUIA.read_text(encoding="utf-8")
+    assert "uv sync --all-extras" in GUIA.read_text(encoding="utf-8")
 
 
 def test_p7b_en_windows_solo_se_guarda_en_el_administrador_de_credenciales(monkeypatch, capsys):
