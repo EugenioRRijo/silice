@@ -410,7 +410,7 @@ def _sin_servicio(c: Cuenta) -> list[str]:
     if not (c.sin_servicio_a or c.sin_servicio_b):
         return []
     return [
-        "- Peticiones que Google no contestó hasta el final de la ventana (cuentan como fallidas "
+        "- Peticiones que Google no había contestado al cerrar la ventana (cuentan como fallidas "
         f"por falla del servicio): {entero_con_miles(c.sin_servicio_a)} de la lectura de "
         f"cotizaciones y {entero_con_miles(c.sin_servicio_b)} de la revisión de sentido."
     ]
@@ -810,7 +810,7 @@ def _fallas(plan: Plan, ronda: RondaDeSentido, llevado: Llevado) -> list[str]:
     def como_termino(clave: str, n: int) -> str:
         if clave in llevado.sin_servicio:
             return (
-                "no contestó hasta el final de la ventana y cuenta como fallida por falla del "
+                "no había contestado al cerrar la ventana y cuenta como fallida por falla del "
                 "servicio"
             )
         return "se repitió otro día" if n == 1 else "se repitió otro día cada vez"

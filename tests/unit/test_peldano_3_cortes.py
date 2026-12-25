@@ -338,7 +338,7 @@ def test_m2_una_sola_falla_el_9_y_ninguna_orden_mas_dice_cuantas_y_cuando(
     repetidas = informe.split("## Las fallas rápidas de Google\n\n")[1].split("\n\n")[0]
     assert re.fullmatch(
         r"- COT-001, corrida [123]: 1 falla rápida de Google \(la última, el 09/01/2027 a las "
-        r"12:00\); no contestó hasta el final de la ventana y cuenta como fallida por falla del "
+        r"12:00\); no había contestado al cerrar la ventana y cuenta como fallida por falla del "
         r"servicio\.",
         repetidas,
     )

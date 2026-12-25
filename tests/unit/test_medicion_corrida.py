@@ -775,6 +775,25 @@ def test_uno_por_uno_se_detiene_sin_error_en_el_limite_diario_y_sigue_al_dia_sig
     assert len(set(cliente.peticiones_recibidas)) == 25 == len(cliente.peticiones_recibidas)
 
 
+def test_un_trabajo_que_dejo_a_medias_un_corte_no_hace_de_limite_del_dia(tmp_path: Path):
+    """Trae menos líneas de las pedidas, igual que el que llega al límite. Lo que falla después, ya
+    con cupo, se repite en la misma orden."""
+    primera, segunda = _peticiones(2)
+    fallas = ["503: modelo sobrecargado"]
+    cliente = ClienteUnoPorUnoDeMentira(
+        lambda p: fallas.pop() if p is segunda and fallas else respuesta_de_lineas([]),
+        limite_diario=1,
+        hoy=lambda: DIA,
+    )
+    with _corrida(tmp_path, cliente, clave_de_google=GRATIS) as corrida:
+        corrida.enviar([primera, segunda])  # contesta la primera, y nadie recoge su respuesta
+
+    cliente.limite_diario = 20
+    with _corrida(tmp_path, cliente, clave_de_google=GRATIS) as corrida:
+        assert corrida.correr([primera, segunda]).estado is EstadoDeCorrida.COMPLETA
+    assert cliente.peticiones_recibidas == [primera.clave, segunda.clave, segunda.clave]
+
+
 def test_lo_que_se_envia_con_la_clave_gratuita_se_graba_a_la_tarifa_normal_y_no_gasta(
     tmp_path: Path,
 ):

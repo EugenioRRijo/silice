@@ -327,7 +327,7 @@ def test_la_cotizacion_que_google_nunca_contesta_sale_cada_dia_y_al_final_cuenta
     assert len(google.pedidos) == 20  # cerrada: no sale más
     progreso = (carpeta / "progreso.md").read_text(encoding="utf-8")
     assert (
-        "- Peticiones que Google no contestó hasta el final de la ventana (cuentan como fallidas "
+        "- Peticiones que Google no había contestado al cerrar la ventana (cuentan como fallidas "
         "por falla del servicio): 1 de la lectura de cotizaciones y 0 de la revisión de sentido."
     ) in progreso
 
@@ -354,7 +354,7 @@ def test_la_cotizacion_que_google_nunca_contesta_sale_cada_dia_y_al_final_cuenta
     repetidas = informe.split("## Las fallas rápidas de Google\n\n")[1].split("\n\n")[0]
     assert re.fullmatch(
         r"- COT-001, corrida [123]: 15 fallas rápidas de Google \(la última, el 23/01/2027 a las "
-        r"14:20\); no contestó hasta el final de la ventana y cuenta como fallida por falla del "
+        r"14:20\); no había contestado al cerrar la ventana y cuenta como fallida por falla del "
         r"servicio\.",
         repetidas,
     )
