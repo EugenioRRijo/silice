@@ -39,6 +39,7 @@ from asistente.proveedores.base import (
     Uso,
     fichas_de_entrada_cota,
 )
+from asistente.proveedores.gemini import peticion_gemini
 from asistente.proveedores.guionado import ProveedorGuionado
 from asistente.registro import volcado
 from scripts.medicion_ia import BancoInvalido, DestinoInvalido, Extraccion, Formato
@@ -569,7 +570,52 @@ def test_el_extractor_declara_su_nombre_y_los_formatos_que_lee(tmp_path: Path):
         carpeta_de_trabajo=tmp_path / "reg",
     )
     assert extractor.nombre == "ia"
-    assert extractor.formatos == {Formato.TEXTO, Formato.PDF, Formato.PNG}
+    assert extractor.formatos == {Formato.TEXTO, Formato.PDF, Formato.IMAGEN}
+
+
+# --- el formato del índice y el del archivo -------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("nombre", "datos"),
+    [
+        ("A-051.jpg", b"\xff\xd8\xff\xe0" + b"\x00" * 64),
+        ("A-052.jpeg", b"\xff\xd8\xff\xe1" + b"\x00" * 64),
+        ("A-053.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 64),
+    ],
+)
+def test_una_imagen_es_una_png_o_una_jpeg(nombre: str, datos: bytes, tmp_path: Path):
+    """La lectura llega al proveedor (queda pendiente de su grabación): no se niega antes."""
+    (tmp_path / nombre).write_bytes(datos)
+    banco = sellado(tmp_path, {nombre: hashlib.sha256(datos).hexdigest()})
+    proveedor = ProveedorGrabado({}, constructor=peticion_gemini, lector=lector_de_mentira, r=1)
+    extractor = ExtractorIA(
+        proveedor, tarifa=TARIFA, carpeta_de_trabajo=tmp_path / "reg", banco=banco
+    )
+    extractor.extraer(tmp_path / nombre, Formato.IMAGEN)
+    assert extractor.detalles[nombre].pendiente is True
+    assert len(proveedor.pendientes) == 1
+
+
+def test_un_formato_del_indice_que_no_es_el_del_archivo_es_un_banco_invalido(tmp_path: Path):
+    """Ni se arma la petición ni se mide: contarlo como no leída sería cargarle a la IA un error
+    de quien armó el banco."""
+    datos = b"Cemento gris: $ 12,50 el saco\n"
+    (tmp_path / "A-001.txt").write_bytes(datos)
+    banco = sellado(tmp_path, {"A-001.txt": hashlib.sha256(datos).hexdigest()})
+    ruta = tmp_path / "A-001.txt"
+    mensaje = "«A-001.txt»: el índice dice «pdf» y el archivo es de formato «texto»"
+    with pytest.raises(BancoInvalido, match=mensaje):
+        peticiones_del_banco(
+            [("A-001", ruta, Formato.PDF)],
+            constructor=cuerpo_de_mentira, tarifa=TARIFA, k=K, banco=banco,
+        )  # fmt: skip
+    proveedor = ProveedorGrabado({}, constructor=cuerpo_de_mentira, lector=lector_de_mentira, r=1)
+    extractor = ExtractorIA(
+        proveedor, tarifa=TARIFA, carpeta_de_trabajo=tmp_path / "reg", banco=banco
+    )
+    with pytest.raises(BancoInvalido, match=mensaje):
+        extractor.extraer(ruta, Formato.PDF)
 
 
 # --- la métrica por línea que usa pass^k ---------------------------------------------------------

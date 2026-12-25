@@ -86,11 +86,12 @@ def huella_lf(ruta: Path) -> str:
 
 
 class Formato(StrEnum):
-    """Los formatos en que llega una cotización, como llegan en el oficio."""
+    """Los formatos en que llega una cotización, que son los tres por los que se informa todo
+    (protocolo §3.2). Una imagen es una PNG o una JPEG: la extensión no cambia el formato."""
 
     TEXTO = "texto"
     PDF = "pdf"
-    PNG = "png"
+    IMAGEN = "imagen"
 
 
 @dataclass(frozen=True)

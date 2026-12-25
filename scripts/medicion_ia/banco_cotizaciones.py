@@ -8,7 +8,7 @@ Cada cotización llega en uno de tres formatos, como llegan en el oficio:
 
 - **texto** tipo WhatsApp (la mayoría): un chat exportado, un mensaje pegado o una nota formal;
 - **PDF** (con `reportlab`, del extra `informes`): una cotización formal con su tabla;
-- **imagen PNG** (con `matplotlib`): la foto de una lista escrita.
+- **imagen** (una PNG, con `matplotlib`): la foto de una lista escrita.
 
 Las variaciones: «$», «USD», «Bs», «Bs.S», «a tasa BCV», «a BCV del día», «tasa 36,5», cifras con
 punto de miles y coma decimal y también en formato anglosajón («1,250.00»), IVA incluido o no,
@@ -79,6 +79,8 @@ SEMILLA = 20261129
 #: Cotizaciones del banco: 36 en texto, 6 en PDF y 6 en imagen.
 CANTIDAD = 48
 FORMATOS = tuple(Formato)
+#: La extensión con que este generador escribe cada formato.
+_EXTENSION = {Formato.TEXTO: "txt", Formato.PDF: "pdf", Formato.IMAGEN: "png"}
 CARPETA_FIXTURE = RAIZ / "tests" / "fixtures" / "cotizaciones"
 
 #: Los campos de cada línea de la verdad, en este orden (el de la tarjeta E0-03).
@@ -228,7 +230,7 @@ class Cotizacion:
 
     @property
     def archivo(self) -> str:
-        return f"{self.id}.{'txt' if self.formato == 'texto' else self.formato}"
+        return f"{self.id}.{_EXTENSION[self.formato]}"
 
     @property
     def verdad(self) -> str:
@@ -359,7 +361,7 @@ def _formato(i: int, cantidad: int) -> Formato:
     # Uno de cada ocho en PDF y uno de cada ocho en imagen; el resto en texto.
     if cantidad <= 1:
         return Formato.TEXTO
-    return {3: Formato.PDF, 7: Formato.PNG}.get(i % 8, Formato.TEXTO)
+    return {3: Formato.PDF, 7: Formato.IMAGEN}.get(i % 8, Formato.TEXTO)
 
 
 def _es_chat(i: int) -> bool:
@@ -658,7 +660,7 @@ def main(argv: list[str] | None = None) -> int:
     cuenta = {f: sum(1 for c in banco if c.formato == f) for f in FORMATOS}
     print(
         f"Banco de {len(banco)} cotizaciones ({cuenta['texto']} texto, {cuenta['pdf']} PDF, "
-        f"{cuenta['png']} imagen) escrito en {args.destino}"
+        f"{cuenta['imagen']} imagen) escrito en {args.destino}"
     )
     return 0
 

@@ -56,10 +56,10 @@ def _lf(ruta: Path) -> str:
 def test_el_banco_tiene_40_cotizaciones_o_mas_y_la_mayoria_en_texto(banco) -> None:
     assert len(banco) >= 40
     formatos = [c.formato for c in banco]
-    assert set(formatos) == {"texto", "pdf", "png"}
+    assert set(formatos) == {"texto", "pdf", "imagen"}
     assert formatos.count("texto") > len(banco) / 2
     assert formatos.count("pdf") >= 4
-    assert formatos.count("png") >= 4
+    assert formatos.count("imagen") >= 4
 
 
 def test_los_identificadores_son_unicos_y_ordenados(banco) -> None:
@@ -263,7 +263,7 @@ def test_con_binarios_escribe_pdf_y_png_validos(banco_completo: Path, banco) -> 
     for cot in banco:
         if cot.formato == "pdf":
             assert (banco_completo / f"{cot.id}.pdf").read_bytes().startswith(b"%PDF-")
-        elif cot.formato == "png":
+        elif cot.formato == "imagen":
             assert (banco_completo / f"{cot.id}.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
 
 

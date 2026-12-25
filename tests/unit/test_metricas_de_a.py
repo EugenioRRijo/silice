@@ -163,7 +163,7 @@ def test_el_desglose_por_formato_suma_los_campos_de_cada_formato():
 def test_las_discordancias_cuentan_cada_linea_en_una_sola_casilla_por_campo():
     ia = {"T": [_linea(), _linea("precio"), None], "P": [_linea()], "I": [_linea("moneda")]}
     regla = {"T": [_linea("precio"), _linea(), _linea("moneda")], "P": [None], "I": [None]}
-    formatos = {"T": Formato.TEXTO, "P": Formato.PDF, "I": Formato.PNG}
+    formatos = {"T": Formato.TEXTO, "P": Formato.PDF, "I": Formato.IMAGEN}
     d = discordancias(ia, regla, formatos)
     # precio: T1 solo IA; T2 solo regla; T3 solo regla (la IA no tiene pareja); P1 solo IA;
     # I1 solo IA.
@@ -208,7 +208,7 @@ def _de_la_verdad(insumo: str, **cambios: object) -> dict[str, object]:
 #: - T (texto): verdad Arena, Base y Gasoil; propone Arena bien, Base con el precio mal y un
 #:   «Cemento gris» que no está en la verdad.
 #: - P (pdf): verdad Arena; la propone con la moneda mal.
-#: - I (png): verdad Arena y Piedra; no propone nada.
+#: - I (imagen): verdad Arena y Piedra; no propone nada.
 BANCO_DE_MENTIRA = {
     "T": (
         "texto",
@@ -220,9 +220,9 @@ BANCO_DE_MENTIRA = {
         ],
     ),
     "P": ("pdf", [_de_la_verdad("Arena lavada")], [_de_la_verdad("Arena lavada", moneda="USD")]),
-    "I": ("png", [_de_la_verdad("Arena lavada"), _de_la_verdad("Piedra picada")], []),
+    "I": ("imagen", [_de_la_verdad("Arena lavada"), _de_la_verdad("Piedra picada")], []),
 }
-_EXTENSION = {"texto": "txt", "pdf": "pdf", "png": "png"}
+_EXTENSION = {"texto": "txt", "pdf": "pdf", "imagen": "jpg"}
 
 
 @pytest.fixture
@@ -275,11 +275,11 @@ def test_f4_el_json_de_la_regla_trae_las_metricas_por_linea_calculadas_a_mano(in
 
 def test_f1_el_json_de_la_regla_desglosa_las_metricas_por_linea_por_formato(informe_de_la_regla):
     por_formato = informe_de_la_regla["lineas_por_formato"]
-    assert set(por_formato) == {"texto", "pdf", "png"}
+    assert set(por_formato) == {"texto", "pdf", "imagen"}
     assert _tres(por_formato["texto"]) == ((1, 3), (1, 3), (1, 3))
     assert _tres(por_formato["pdf"]) == ((0, 1), (0, 1), (0, 1))
-    assert _tres(por_formato["png"]) == ((0, 2), (2, 2), (0, 0))
-    assert por_formato["png"]["lineas_inventadas"]["intervalo_wilson_95"] is None
+    assert _tres(por_formato["imagen"]) == ((0, 2), (2, 2), (0, 0))
+    assert por_formato["imagen"]["lineas_inventadas"]["intervalo_wilson_95"] is None
     assert _tres(informe_de_la_regla["lineas_solo_texto"]) == ((1, 3), (1, 3), (1, 3))
 
 
@@ -287,7 +287,7 @@ def test_f4_el_json_de_la_regla_trae_la_exactitud_por_campo_de_cada_formato(info
     """Precio: T acierta la Arena (1 de 3), P la acierta (1 de 1), I nada (0 de 2). Moneda: T,
     Arena y Base (2 de 3); P mal (0 de 1)."""
     tabla = informe_de_la_regla["por_campo_por_formato"]
-    assert set(tabla) == {"texto", "pdf", "png"}
+    assert set(tabla) == {"texto", "pdf", "imagen"}
     fila = {f: (tabla[f]["precio"]["aciertos"], tabla[f]["precio"]["total"]) for f in tabla}
-    assert fila == {"texto": (1, 3), "pdf": (1, 1), "png": (0, 2)}
+    assert fila == {"texto": (1, 3), "pdf": (1, 1), "imagen": (0, 2)}
     assert (tabla["texto"]["moneda"]["aciertos"], tabla["pdf"]["moneda"]["aciertos"]) == (2, 0)

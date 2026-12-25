@@ -95,7 +95,7 @@ EXTRACTORES: dict[str, Callable[[], Extractor]] = {
 CRITICOS = ("precio", "moneda", "tasa_declarada")
 
 _LINEA_BASE = RAIZ / "scripts" / "medicion_ia" / "linea_base_cotizaciones.py"
-_NOMBRE_FORMATO = {Formato.TEXTO: "texto", Formato.PDF: "PDF", Formato.PNG: "imagen"}
+_NOMBRE_FORMATO = {Formato.TEXTO: "texto", Formato.PDF: "PDF", Formato.IMAGEN: "imagen"}
 _CLAVES_INDICE = ("id", "formato", "archivo", "verdad")
 _TOPE_DE_TIEMPO = MotivoFin.TOPE_DE_TIEMPO.value
 
@@ -145,8 +145,8 @@ def _entrada(banco: Path, cruda: object) -> Entrada:
 
 
 def _comprobar_archivos(entradas: list[Entrada], motor: Extractor) -> None:
-    """Cada cotización en un formato que el extractor lee tiene su archivo (los PDF y las PNG
-    pueden faltar si el extractor no los lee: la fixture versionada no los trae)."""
+    """Cada cotización en un formato que el extractor lee tiene su archivo (los PDF y las
+    imágenes pueden faltar si el extractor no los lee: la fixture versionada no los trae)."""
     for entrada in entradas:
         if entrada.formato in motor.formatos and not entrada.archivo.is_file():
             raise BancoInvalido(

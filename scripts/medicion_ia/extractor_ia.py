@@ -59,9 +59,10 @@ from asistente.cotizaciones.servicio import (
     armar_pedido,
     leer_cotizacion,
 )
+from asistente.cotizaciones.servicio import Formato as FormatoDelDocumento
 from asistente.proveedores.base import ProveedorIA, Tarifa, Turno
 from asistente.registro import RegistroIA, crear_esquema_ia, ia_turnos
-from scripts.medicion_ia import Extraccion, Formato
+from scripts.medicion_ia import BancoInvalido, Extraccion, Formato
 from scripts.medicion_ia.banco_cotizaciones import CAMPOS_VERDAD
 from scripts.medicion_ia.corrida import ConstructorDePeticion, ProveedorGrabado
 
@@ -74,6 +75,25 @@ __all__ = [
 ]
 
 _BCV: Final = re.compile(r"\bbcv\b", re.IGNORECASE)
+
+#: El formato de la medición que le toca a cada formato del documento que lee el producto.
+_FORMATO_DE: Final[Mapping[FormatoDelDocumento, Formato]] = {
+    FormatoDelDocumento.TEXTO: Formato.TEXTO,
+    FormatoDelDocumento.PDF: Formato.PDF,
+    FormatoDelDocumento.PNG: Formato.IMAGEN,
+    FormatoDelDocumento.JPEG: Formato.IMAGEN,
+}
+
+
+def _exigir_formato(caso: CasoConstruido, documento: Documento, formato: Formato) -> None:
+    """`BancoInvalido` si el documento del caso no es del `formato` que dice el índice: es un error
+    de quien armó el banco. Negarlo sin más lo contaría como una cotización que la IA no supo leer,
+    y nunca se enviaría."""
+    real = _FORMATO_DE[documento.formato]
+    if real is not formato:
+        raise BancoInvalido(
+            f"«{caso.ruta.name}»: el índice dice «{formato}» y el archivo es de formato «{real}»"
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,7 +155,7 @@ class ExtractorIA:
     """La IA de A como `Extractor`. Un extractor es UNA repetición r (su `proveedor` lo es)."""
 
     nombre = "ia"
-    formatos = frozenset({Formato.TEXTO, Formato.PDF, Formato.PNG})
+    formatos = frozenset(Formato)
 
     def __init__(
         self,
@@ -197,8 +217,7 @@ class ExtractorIA:
             documento = caso.documento()
         except CasoInvalido as error:
             return self._no_leida(ruta, "negada", str(error))
-        if documento.formato.value != formato.value:
-            return self._no_leida(ruta, "negada", f"el archivo es {documento.formato.value}")
+        _exigir_formato(caso, documento, formato)
         antes = self._anotadas("pendientes")
         fallas = self._anotadas("vistas_sin_servicio")
         with self._base().connect() as conexion:
@@ -318,10 +337,8 @@ def peticiones_del_banco(
     negadas: list[tuple[str, str]] = []
     for id_, ruta, formato in casos:
         caso = CasoConstruido.cargar(ruta, banco=banco)
-        documento: Documento = caso.documento()
-        if documento.formato.value != formato.value:
-            negadas.append((id_, f"el archivo es {documento.formato.value}"))
-            continue
+        documento = caso.documento()
+        _exigir_formato(caso, documento, formato)
         for r in range(1, k + 1):
             envio = ProveedorGrabado({}, constructor=constructor, lector=_sin_lector, r=r)
             pedido = armar_pedido(

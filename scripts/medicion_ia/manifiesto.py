@@ -3,7 +3,7 @@
 
 Lleva, cada uno con su SHA-256 (el mismo en Windows y Linux: `huella_lf` en los archivos de texto
 del repositorio y `huella_de_caso` en las cotizaciones del banco, la misma huella que comprueba
-`CasoConstruido.cargar`: los bytes tal cual para PDF y PNG y LF solo para `.txt`):
+`CasoConstruido.cargar`: los bytes tal cual para PDF e imágenes y LF solo para `.txt`):
 
 - el banco (las cotizaciones del índice) y la clave (su verdad), cada uno como la huella de la lista
   `nombre:huella` de sus archivos, ordenada; más el índice y, por cotización, su huella (`casos`),

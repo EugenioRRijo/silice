@@ -48,7 +48,7 @@ def banco(tmp_path: Path) -> Path:
     indice = {
         "semilla": 1,
         "cotizaciones": [
-            {"id": "COT-1", "formato": "png", "archivo": "COT-1.png", "verdad": "verdad.json"},
+            {"id": "COT-1", "formato": "imagen", "archivo": "COT-1.png", "verdad": "verdad.json"},
             {"id": "COT-2", "formato": "pdf", "archivo": "COT-2.pdf", "verdad": "verdad.json"},
             {"id": "COT-3", "formato": "texto", "archivo": "COT-3.txt", "verdad": "verdad.json"},
         ],

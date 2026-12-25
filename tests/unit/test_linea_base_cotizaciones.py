@@ -270,7 +270,7 @@ def test_los_numeros_del_nombre_del_insumo_no_son_el_precio() -> None:
 # --- el extractor por reglas no lee PDF ni imágenes, y lo declara ----------------------------
 
 
-@pytest.mark.parametrize("formato", ["pdf", "png"])
+@pytest.mark.parametrize("formato", ["pdf", "imagen"])
 def test_el_extractor_por_reglas_no_lee_pdf_ni_imagen(formato: str, tmp_path: Path) -> None:
     extraccion = lb.ExtractorPorReglas().extraer(tmp_path / f"no_existe.{formato}", formato)
     assert extraccion.leida is False
@@ -317,7 +317,7 @@ def test_una_extraccion_legal_se_construye() -> None:
 
 def test_los_formatos_son_un_conjunto_cerrado() -> None:
     assert issubclass(Formato, StrEnum)
-    assert {f.value for f in Formato} == {"texto", "pdf", "png"}
+    assert {f.value for f in Formato} == {"texto", "pdf", "imagen"}
     assert bc.FORMATOS == tuple(Formato)
     with pytest.raises(ValueError):
         Formato("docx")
@@ -795,7 +795,7 @@ def test_medir_acepta_cualquier_extractor_con_la_interfaz(
 
     class Falso:
         nombre = "falso"
-        formatos = frozenset({"texto", "pdf", "png"})
+        formatos = frozenset({"texto", "pdf", "imagen"})
 
         def extraer(self, ruta: Path, formato: str) -> Extraccion:
             return Extraccion([])
