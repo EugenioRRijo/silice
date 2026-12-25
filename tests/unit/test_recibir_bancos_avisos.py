@@ -575,6 +575,35 @@ def test_un_error_que_no_quedo_en_los_datos_de_su_partida(
     ]
 
 
+def _con_un_precio_cambiado() -> bytes:
+    """El libro L1 con otro precio en la fila 6: no es un dato de su trabajo."""
+    return construir_libro(
+        (con(APUS_LIMPIOS[0], rendimiento=Decimal("9876.5")), *APUS_LIMPIOS[1:]),
+        Siembra(insumos=_CARO),
+    ).datos
+
+
+def test_de_un_error_sin_tipo_solo_se_pide_su_tipo(mesa: Mesa, entrega: Entrega):
+    """Sin él no se sabe en qué dato tenía que quedar."""
+    entrega.libros["B-L1.xlsx"] = _con_un_precio_cambiado()
+    entrega.clave_b[1]["tipo"] = None
+    resultado = mesa.comprobar(entrega)
+    assert resultado.problemas == ["Clave B, fila 3: «tipo» está vacía"]
+    assert [aviso for aviso in resultado.avisos if "su partida" in aviso] == []
+
+
+def test_una_partida_con_solo_un_precio_cambiado_y_que_la_clave_no_dice(
+    mesa: Mesa, entrega: Entrega
+):
+    """Puede ser un descuido al sembrar: quien lo hizo decide si era un error."""
+    entrega.libros["B-L1.xlsx"] = _con_un_precio_cambiado()
+    del entrega.clave_b[1]
+    assert _dicen(mesa.comprobar(entrega), "libro base") == [
+        "B-L1: 1 partida distinta de la del libro base no está en la clave; si hay un error ahí, "
+        "falta su fila"
+    ]
+
+
 @pytest.mark.parametrize(
     "en_el_libro",
     [

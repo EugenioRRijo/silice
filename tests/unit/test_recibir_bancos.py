@@ -864,6 +864,13 @@ def test_un_pdf_con_una_foto_que_dice_donde_se_tomo(mesa: Mesa, entrega: Entrega
     )
 
 
+def _escaneo_en_blanco_y_negro() -> bytes:
+    """Como el de un fax: guarda la imagen en un formato (CCITT) que Pillow no abre suelto."""
+    salida = io.BytesIO()
+    Image.new("1", (64, 48), 1).save(salida, "PDF")
+    return salida.getvalue()
+
+
 @pytest.mark.parametrize(
     ("nombre", "datos", "guardado"),
     [
@@ -878,10 +885,11 @@ def test_un_pdf_con_una_foto_que_dice_donde_se_tomo(mesa: Mesa, entrega: Entrega
         ("A-041.pdf", pdf("Piedra", cifrado=StandardEncryption("", "x")), "A-041.pdf"),
         ("A-041.pdf", pdf_escaneado(foto()), "A-041.pdf"),
         ("A-041.pdf", pdf_escaneado(foto("PNG")), "A-041.pdf"),  # dentro ya no es una PNG
+        ("A-041.pdf", _escaneo_en_blanco_y_negro(), "A-041.pdf"),
     ],
     ids=["jpeg", "jpg-como-png", "minusculas", "satelite-sin-coordenadas", "doble-extension",
          "espacios", "marca-de-utf-8", "pdf-que-solo-restringe", "escaneo-de-una-jpg",
-         "escaneo-de-una-png"],
+         "escaneo-de-una-png", "escaneo-en-blanco-y-negro"],
 )  # fmt: skip
 def test_un_archivo_que_vale_se_guarda_sin_tocar_sus_bytes(
     mesa: Mesa, entrega: Entrega, nombre: str, datos: bytes, guardado: str
