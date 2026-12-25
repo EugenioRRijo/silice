@@ -27,17 +27,19 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from api import caso_web
+from api.errores import base_no_disponible
 from api.sesion_web import COOKIE, sesion_vigente
 from core.catalog import abrir_sesion, abrir_sesion_de_escritura, crear_motor
 from operacion.base_datos import ErrorDeBase, preparar_base
 from operacion.config import ruta_caso_por_defecto
 from operacion.instalacion import motor_de_instalacion, sesion_de_instalacion
 from seguridad import claves_api, sesiones
+from seguridad.sesiones import SesionActiva
 
 VARIABLE_BASE = "APU_BASE"
 _PREFIJO_ARCHIVO = "sqlite:///"
@@ -46,6 +48,14 @@ USUARIO_SIN_CLAVE = "api (sin clave)"
 #: El `usuario` de lo que escriben las rutas con clave (RT-S4-4): `exigir_clave_api` no entrega la
 #: identidad de la clave a la ruta, así que la bitácora dice solo que fue por la API.
 USUARIO_API = "api (clave de API)"
+
+
+def responsable_de(activa: SesionActiva | None) -> str:
+    """Quién consta como autor de lo que escribe una ruta: la cuenta de la sesión o, con la clave
+    de API, `USUARIO_API` (RT-S4-4)."""
+    return USUARIO_API if activa is None else activa.usuario
+
+
 #: El mayor `id` que cabe en el INTEGER de SQLite (64 bits con signo): el tope de un `id` que
 #: llega en una ruta, para que lo que no cabe dé el 422 de la ruta y no llegue a la base.
 MAYOR_ID = 2**63 - 1
@@ -144,7 +154,7 @@ def obtener_motor(url: str) -> Engine:
                 try:
                     preparar_base(ruta)
                 except ErrorDeBase as error:
-                    raise HTTPException(status_code=503, detail=str(error)) from error
+                    raise base_no_disponible(error, "obtener_motor") from error
             motor = _motores[url] = crear_motor(url)
         return motor
 
@@ -206,6 +216,27 @@ def sesion_de_escritura_api(request: Request) -> Iterator[Session]:
         yield sesion
 
 
+def conexion_del_caso_api(request: Request) -> Iterator[Connection]:
+    """Una conexión propia al caso de esta petición, fuera de la sesión de la petición: la de un
+    registro que confirma cada escritura (`RegistroIA(confirmar=True)`), para que el bloqueo de
+    escritura de SQLite dure lo que una sentencia y no lo que tarda un proveedor de IA (la lectura
+    de cotizaciones, capacidad A, T9). Se cierra al volver la ruta."""
+    with obtener_motor(url_de_la_peticion(request)).connect() as conexion:
+        yield conexion
+
+
+def conexion_de_instalacion_api() -> Iterator[Connection]:
+    """Una conexión propia a `instalacion.db`, fuera de la sesión de la petición: la del registro de
+    la revisión de sentido de un libro (capacidad B, §3.4), que no tiene caso y confirma cada
+    escritura (`RegistroIA(confirmar=True)`), como `conexion_del_caso_api` en A."""
+    try:
+        motor = motor_de_instalacion()
+    except ErrorDeBase as error:
+        raise base_no_disponible(error, "conexion_de_instalacion_api") from error
+    with motor.connect() as conexion:
+        yield conexion
+
+
 #: Alias de tipo para inyectar la sesion en las rutas sin disparar B008 (ruff): un `Depends(...)`
 #: como valor por defecto es una llamada en la firma; dentro de `Annotated` no lo es.
 SesionDep = Annotated[Session, Depends(sesion_api)]
@@ -215,6 +246,11 @@ SesionDep = Annotated[Session, Depends(sesion_api)]
 #: una lectura tras el `commit` duraria hasta que el cliente recibe la respuesta. Ninguna ruta que
 #: la usa responde en flujo (`StreamingResponse`) leyendo el caso al enviar.
 SesionDeEscrituraDep = Annotated[Session, Depends(sesion_de_escritura_api, scope="function")]
+#: La conexión propia del caso (`conexion_del_caso_api`).
+ConexionDelCasoDep = Annotated[Connection, Depends(conexion_del_caso_api, scope="function")]
+ConexionDeInstalacionDep = Annotated[
+    Connection, Depends(conexion_de_instalacion_api, scope="function")
+]
 
 
 def _transaccion_de_instalacion(*, escritura: bool) -> Iterator[Session]:
@@ -224,7 +260,7 @@ def _transaccion_de_instalacion(*, escritura: bool) -> Iterator[Session]:
     try:
         motor_de_instalacion()  # la prepara y migra una vez por proceso; una base mala es un 503
     except ErrorDeBase as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
+        raise base_no_disponible(error, "_transaccion_de_instalacion") from error
     with sesion_de_instalacion(escritura=escritura) as sesion:
         if not escritura:
             # `BEGIN` explícito: `pysqlite` no emite `BEGIN` antes de un `SAVEPOINT` (solo antes

@@ -37,7 +37,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 
-from api.dependencias import USUARIO_API, SesionDeEscrituraDep, SesionDep
+from api.dependencias import SesionDeEscrituraDep, SesionDep, responsable_de
 from api.esquemas_corte import EquivalenciaRespuesta, equivalencia_a_respuesta
 from api.sesion_web import ahora, exigir_clave_o_sesion
 from api.sin_cache import RutaSinCache
@@ -191,10 +191,6 @@ def _necesidad(necesidad: NecesidadDeInsumo) -> NecesidadRespuesta:
     )
 
 
-def _responsable(activa: SesionActiva | None) -> str:
-    return USUARIO_API if activa is None else activa.usuario
-
-
 def _traducir[T](hacer: Callable[[], T]) -> T:
     """Corre `hacer` y lleva cada error de la lógica a su código HTTP (sin SQL ni rutas)."""
     try:
@@ -254,7 +250,7 @@ def registrar(sesion: SesionDeEscrituraDep, datos: CompraNueva, activa: Activa) 
         if datos.declarar_corte and not datos.precio.strip():
             raise ReglaDeProcura(MENSAJE_CORTE_SIN_PRECIO)
         momento = ahora()
-        responsable = _responsable(activa)
+        responsable = responsable_de(activa)
         registrar_compra(
             sesion,
             datos.proyecto,

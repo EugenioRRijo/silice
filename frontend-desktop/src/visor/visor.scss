@@ -621,3 +621,255 @@ body {
   inline-size: 100%;
   box-sizing: border-box;
 }
+
+// --- Revisión de sentido (capacidad B, T8) ------------------------------------------------------------
+// Va debajo de la lista de hallazgos, en el mismo panel, y desplaza por su cuenta para no quitarle altura a la lista. Es
+// informativa: usa solo los tokens neutros, nunca los de severidad (los halos y los hallazgos son lo único que lleva ese color).
+.lista-sentido {
+  flex: 0 1 auto;
+  min-block-size: 0;
+  max-block-size: 50%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  // E4 (WCAG 2.4.11): lo que recibe el foco al desplazar no queda debajo de la cabecera fija (D7).
+  scroll-padding-block-start: 3.5rem;
+  border-block-start: 1px solid var(--silice-divisor);
+}
+
+// D7: con muchos avisos el apartado desplaza en su mitad del panel; su cabecera (el título y «¿Qué es esto?») queda fija arriba,
+// opaca, para que siempre se sepa qué lista es.
+.lista-sentido__cabecera {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--cds-background);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.5rem;
+  padding: 0.75rem 0.75rem 0.25rem;
+}
+
+.lista-sentido__texto {
+  margin: 0;
+  padding: 0 0.75rem 0.5rem;
+  color: var(--silice-texto-secundario);
+  overflow-wrap: anywhere;
+}
+
+.lista-sentido__botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.25rem 0.75rem 0.75rem;
+}
+
+.lista-sentido__aviso-error {
+  max-inline-size: none;
+  inline-size: 100%;
+}
+
+.lista-sentido__resultado {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0 0.75rem 0.5rem;
+
+  &:focus {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: -2px;
+  }
+
+  > p {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.lista-sentido__avisos {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lista-sentido__aviso {
+  display: grid;
+  gap: 0.5rem;
+  min-inline-size: 0;
+  padding: 0.75rem;
+  border-block-start: 1px solid var(--silice-divisor);
+}
+
+.lista-sentido__encabezado {
+  margin: 0;
+}
+
+.lista-sentido__titulo {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--silice-texto);
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration-thickness: 2px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: 2px;
+  }
+
+  // El aviso elegido lleva una raya a la izquierda además del estado para la lectora (`aria-current`): no es solo color.
+  &[aria-current="true"] {
+    padding-inline-start: 0.5rem;
+    border-inline-start: 3px solid var(--silice-resaltador-borde);
+  }
+}
+
+.lista-sentido__fila {
+  margin: 0;
+  color: var(--silice-texto-secundario);
+}
+
+// Dos cajas que no se confunden (H9): lo que dice la IA va con borde discontinuo y fondo alzado; lo que dice el libro, con
+// borde continuo y el fondo de la hoja. La diferencia es de forma, no de color.
+.lista-sentido__caja {
+  display: grid;
+  gap: 0.25rem;
+  min-inline-size: 0;
+  padding: 0.5rem;
+}
+
+.lista-sentido__caja--ia {
+  border: 1px dashed var(--silice-borde-fuerte);
+  background: var(--silice-alzado);
+}
+
+.lista-sentido__caja--libro {
+  border: 1px solid var(--silice-divisor);
+  background: var(--silice-hoja);
+}
+
+.lista-sentido__rotulo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0;
+  color: var(--silice-texto-secundario);
+}
+
+.lista-sentido__texto-ia {
+  margin: 0;
+  color: var(--silice-texto);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.lista-sentido__celdas {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lista-sentido__celda {
+  display: grid;
+  gap: 0.125rem;
+  min-inline-size: 0;
+}
+
+.lista-sentido__ref {
+  justify-self: start;
+  color: var(--silice-texto-secundario);
+  font-family: var(--cds-code-01-font-family, monospace);
+  font-size: 0.75rem;
+}
+
+.lista-sentido__ref--boton {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-decoration: underline;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: 2px;
+  }
+}
+
+// El texto del libro es de quien hizo el libro: se aísla de la dirección del texto de alrededor (`bdi`) y se parte donde haga falta.
+// RF-240: lo que se enviaría, tal cual. Desplaza en su caja (también con el teclado) y no ensancha el panel.
+.lista-sentido__previa {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0 0.75rem 0.75rem;
+
+  &:focus {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: -2px;
+  }
+}
+
+.lista-sentido__previa-titulo,
+.lista-sentido__previa-rotulo {
+  margin: 0;
+}
+
+.lista-sentido__previa-rotulo {
+  color: var(--silice-texto-secundario);
+}
+
+.lista-sentido__previa-texto {
+  margin: 0;
+  max-block-size: 16rem;
+  overflow: auto;
+  padding: 0.5rem;
+  border: 1px solid var(--silice-divisor);
+  background: var(--silice-hoja);
+  color: var(--silice-texto);
+  font-family: var(--cds-code-01-font-family, monospace);
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+
+  &:focus {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: -2px;
+  }
+}
+
+.lista-sentido__celda-texto {
+  display: block;
+  color: var(--silice-texto);
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+  white-space: pre-wrap;
+}
+
+.lista-sentido__estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0;
+
+  &:focus {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: 2px;
+  }
+}
+
+.lista-sentido__detalle {
+  flex-basis: 100%;
+  color: var(--silice-texto-secundario);
+}

@@ -108,6 +108,12 @@ const TIPO_DE_INSUMO: Record<string, string> = {
   mano_obra: "mano de obra",
 };
 
+// Lo que se dice cuando una búsqueda de insumos no halla nada: el buscador de «Lo que compramos» y el de «Leer cotización».
+export const SIN_INSUMO = {
+  titulo: "¿No lo encuentra?",
+  pasos: "Pruebe con otra palabra del nombre o revise el Catálogo de partidas e insumos.",
+} as const;
+
 function abortado(): Error {
   const error = new Error("Búsqueda cancelada");
   error.name = "AbortError";

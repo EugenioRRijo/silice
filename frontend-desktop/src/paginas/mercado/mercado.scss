@@ -210,3 +210,163 @@
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+
+// Leer cotización (capacidad A, T10). Una sola columna; cada línea leída es un bloque con divisor de 1 px y raya de acción, sin
+// sombras ni tarjetas. Con la imagen enviada, la imagen y las líneas van lado a lado y bajan de línea cuando no caben.
+.silice-leer {
+  min-inline-size: 0;
+}
+
+.silice-leer__cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.silice-leer__entrada {
+  display: grid;
+  gap: 1rem;
+  max-inline-size: 48rem;
+  min-inline-size: 0;
+}
+
+.silice-leer__resultado-cuerpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+.silice-leer__resultado-cuerpo--con-imagen {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  align-items: start;
+}
+
+.silice-leer__imagen {
+  margin: 0;
+
+  img {
+    display: block;
+    max-inline-size: 100%;
+    block-size: auto;
+    border: 1px solid var(--silice-divisor);
+  }
+}
+
+.silice-leer__listas {
+  display: grid;
+  gap: 1rem;
+  min-inline-size: 0;
+}
+
+.silice-leer__titulo:focus {
+  outline: 2px solid var(--silice-interactivo);
+  outline-offset: 2px;
+}
+
+.silice-leer__lineas {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.silice-leer__linea {
+  display: grid;
+  gap: 0.75rem;
+  min-inline-size: 0;
+  padding: 1rem;
+  border: 1px solid var(--silice-divisor);
+  border-inline-start: 4px solid var(--silice-interactivo);
+
+  > h4:focus {
+    outline: 2px solid var(--silice-interactivo);
+    outline-offset: 2px;
+  }
+
+  > .cds--btn,
+  > .silice-mercado__botones {
+    justify-self: start;
+  }
+}
+
+.silice-leer__datos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin: 0;
+}
+
+.silice-leer__dato {
+  display: flex;
+  gap: 0.5rem;
+
+  dt {
+    color: var(--silice-texto-secundario);
+  }
+
+  dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+}
+
+// El fragmento citado: el precio va resaltado con fondo, negrita y subrayado (no solo con color).
+.silice-leer__cita {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-inline-start: 2px solid var(--silice-divisor);
+  overflow-wrap: anywhere;
+
+  p {
+    margin: 0;
+  }
+
+  mark {
+    padding-inline: 0.125rem;
+    background: var(--silice-resaltador);
+    color: var(--silice-texto);
+    font-weight: 600;
+    border-block-end: 2px solid var(--silice-resaltador-borde);
+  }
+}
+
+.silice-leer__unidades {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  margin: 0;
+}
+
+.silice-leer__icono-aviso {
+  flex: none;
+  align-self: center;
+  fill: var(--silice-aviso-borde);
+
+  path[data-icon-path="inner-path"] {
+    fill: var(--silice-texto);
+    opacity: 1;
+  }
+}
+
+.silice-leer__omision {
+  margin: 0;
+  color: var(--silice-texto-secundario);
+}
+
+.silice-leer__resultado {
+  margin: 0;
+  font-weight: 600;
+}
+
+.silice-leer__edicion {
+  display: grid;
+  gap: 1rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--silice-divisor);
+  min-inline-size: 0;
+}

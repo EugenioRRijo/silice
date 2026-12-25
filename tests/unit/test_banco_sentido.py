@@ -226,11 +226,15 @@ def test_el_banco_trae_partidas_parecidas_que_no_son_duplicadas(banco) -> None:
 
 
 def test_los_contratos_de_la_medicion_viven_en_un_solo_lugar() -> None:
-    """Los tipos que comparten el banco, la línea base, la medición y el futuro revisor con IA
-    están en `scripts.medicion_ia`, junto al contrato del extractor de la capacidad A."""
+    """El contrato de B (lo que comparten el banco, la línea base, la medición y el revisor con IA)
+    vive en `asistente.sentido.contrato` (especificación de B, §2.3 y T0), porque la API no puede
+    importar `scripts`; la clave de la siembra y el contrato del extractor de A siguen en
+    `scripts.medicion_ia`."""
     import scripts.medicion_ia as mi
 
-    for tipo in (Aviso, Componente, ErrorSembrado, PartidaVista, Revisor, mi.Extractor):
+    for tipo in (Aviso, Componente, PartidaVista, Revisor, TipoSentido):
+        assert tipo.__module__ == "asistente.sentido.contrato", tipo
+    for tipo in (ErrorSembrado, mi.Extractor):
         assert tipo.__module__ == "scripts.medicion_ia", tipo
 
 

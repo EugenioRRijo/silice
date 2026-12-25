@@ -19,6 +19,7 @@ import { contextoDeFila } from "./celdas";
 import { construirHalos, resumenPorHoja } from "./halos";
 import type { CeldaRef, CrearHojaVisor, HojaVisor } from "./hojaVisor";
 import { ListaHallazgos } from "./ListaHallazgos";
+import { ListaSentido } from "./ListaSentido";
 import { ControlZoomHoja } from "./ControlZoomHoja";
 import { UniverGrid } from "./UniverGrid";
 import { useAtajosZoom, useZoomHoja } from "./useZoomHoja";
@@ -511,6 +512,9 @@ export function Visor({ crearHoja = crearHojaUniver, alExpirar, almacen, ranuraC
               contextoDeCelda={contextoDeCelda}
               onElegir={setSeleccionado}
             />
+            {/* La revisión de sentido (capacidad B) va aparte y debajo: sus avisos «S» no entran en la lista de hallazgos ni en sus
+                conteos. Cambia con el libro (su sha256), no con la fecha. */}
+            {archivo && <ListaSentido key={auditoria?.libro.sha256} archivo={archivo} irACelda={irACelda} alExpirar={alExpirar} />}
           </aside>
         </div>
       )}

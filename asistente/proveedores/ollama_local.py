@@ -38,19 +38,35 @@ def _anfitrion(url: str) -> str:
     return urlparse(url if "//" in url else f"//{url}").hostname or ""
 
 
-def es_bucle_local(url: str, resolver: Resolvedor = socket.getaddrinfo) -> bool:
-    """True solo si TODAS las IP a las que resuelve el anfitrion son de bucle local."""
+def direccion_de_bucle_local(url: str, resolver: Resolvedor = socket.getaddrinfo) -> str | None:
+    """Una IP de bucle local del anfitrion si TODAS las que resuelve lo son; si no, `None`."""
     nombre = _anfitrion(url)
     if not nombre:
-        return False
+        return None
     try:
-        direcciones = {info[4][0].split("%", 1)[0] for info in resolver(nombre, None)}
+        direcciones = sorted({info[4][0].split("%", 1)[0] for info in resolver(nombre, None)})
     except OSError:
-        return False
+        return None
     try:
-        return bool(direcciones) and all(ipaddress.ip_address(d).is_loopback for d in direcciones)
+        locales = bool(direcciones) and all(
+            ipaddress.ip_address(d).is_loopback for d in direcciones
+        )
     except ValueError:
-        return False
+        return None
+    return direcciones[0] if locales else None
+
+
+def es_bucle_local(url: str, resolver: Resolvedor = socket.getaddrinfo) -> bool:
+    """True solo si TODAS las IP a las que resuelve el anfitrion son de bucle local."""
+    return direccion_de_bucle_local(url, resolver) is not None
+
+
+def con_direccion(url: str, ip: str) -> str:
+    """`url` con el nombre del anfitrion cambiado por la IP ya comprobada (H5: rebinding de DNS)."""
+    partes = urlparse(url if "//" in url else f"http://{url}")
+    anfitrion = f"[{ip}]" if ":" in ip else ip
+    puerto = f":{partes.port}" if partes.port else ""
+    return partes._replace(netloc=f"{anfitrion}{puerto}").geturl()
 
 
 def version_a_tupla(texto: str) -> tuple[int, ...]:
@@ -86,6 +102,7 @@ def instruccion_estructurada(herramientas: Sequence[EsquemaHerramienta]) -> str:
 
 class ProveedorOllama:
     nombre = "ollama"
+    admite_adjuntos = False
 
     def __init__(
         self,
@@ -104,7 +121,10 @@ class ProveedorOllama:
         self._estructurado = estructurado
         self._cliente = cliente
         self._obtener_version = obtener_version
-        self._local = es_bucle_local(anfitrion, resolver)
+        #: La IP de bucle local comprobada UNA vez: el cliente se conecta a ella y no vuelve a
+        #: resolver el nombre, que podria apuntar fuera del equipo despues (rebinding de DNS).
+        self._direccion = direccion_de_bucle_local(anfitrion, resolver)
+        self._local = self._direccion is not None
 
     @property
     def anfitrion(self) -> str:
@@ -116,11 +136,17 @@ class ProveedorOllama:
         """Un anfitrion que no resuelve a bucle local es un destino externo: modo nube."""
         return not self._local
 
+    def _destino(self) -> str:
+        """A donde se conecta de verdad: la IP comprobada si es local; si no, el anfitrion."""
+        if self._direccion is None:
+            return self._anfitrion
+        return con_direccion(self._anfitrion, self._direccion)
+
     def _crear_cliente(self) -> Any:
         if self._cliente is None:
             import ollama  # importacion diferida: extra `ia`
 
-            self._cliente = ollama.Client(host=self._anfitrion)
+            self._cliente = ollama.Client(host=self._destino())
         return self._cliente
 
     def disponible(self) -> Disponibilidad:
@@ -145,7 +171,8 @@ class ProveedorOllama:
     def _version_del_servicio(self) -> str:
         from urllib.request import urlopen
 
-        base = self._anfitrion if "//" in self._anfitrion else f"http://{self._anfitrion}"
+        destino = self._destino()
+        base = destino if "//" in destino else f"http://{destino}"
         with urlopen(f"{base}/api/version", timeout=5) as respuesta:
             return json.load(respuesta)["version"]
 

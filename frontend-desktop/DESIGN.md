@@ -316,12 +316,25 @@ solo revisa ve cada sección en solo lectura: lo que escribe no se pinta (no se 
   acciones). La abierta dice «abierta» y la descartada «descartada», en palabra. «Abrir» lleva al Presupuesto con esa
   versión; «Ver cambios» abre el registro de cambios en el panel lateral ancho; «Restaurar…» abre su diálogo con la versión
   de la fila elegida. Antes era la pestaña «Trazabilidad» y el selector «Versión» de la Hoja.
-- **Mercado** (`paginas/mercado/`, h1 «Estudio de mercado») con cuatro pestañas de Carbon: «Lo que compramos» y «Lo que
-  cobramos» (anotar observaciones y usar precios; solo con `editar_hoja`), «Histórico de precios» (h2, filtros por insumo
-  y fechas, «Filtrar» secundario; antes, una pantalla suelta) y «Cotizaciones de la obra» (la tabla con el rastro de la
-  conversión; «Registrar una cotización…» y «Retirar una cotización…» crean una versión desde la vigente y se avisa con el
-  enlace para abrirla en el Presupuesto). Las dos últimas se montan al elegirlas. Quien revisa ve solo esas dos, sin
-  controles que escriban.
+- **Mercado** (`paginas/mercado/`, h1 «Estudio de mercado») con cinco pestañas de Carbon: «Lo que compramos» y «Lo que
+  cobramos» (anotar observaciones y usar precios; solo con `editar_hoja`), «Leer cotización» (solo con `editar_hoja`,
+  capacidad A, T10), «Histórico de precios» (h2, filtros por insumo y fechas, «Filtrar» secundario; antes, una pantalla
+  suelta) y «Cotizaciones de la obra» (la tabla con el rastro de la conversión; «Registrar una cotización…» y «Retirar una
+  cotización…» crean una versión desde la vigente y se avisa con el enlace para abrirla en el Presupuesto). Las tres últimas
+  se montan al elegirlas (la lectura de «Leer cotización» se conserva al ir al estudio y volver). Quien revisa ve solo
+  «Histórico de precios» y «Cotizaciones de la obra», sin controles que escriban.
+  - **«Leer cotización»** (`LeerCotizacion.tsx`; ficha en `docs/planes/2026-12-13-ficha-leer-cotizacion.md`): sin lectura con
+    IA (hoy, con la decisión D2 = «No»), una nota informativa dice la causa por categoría y «Teclear la observación»
+    (el único botón principal) lleva a «Lo que compramos» con el foco en «Insumo»; «Leer la cotización» queda a la vista como
+    `BotonInactivo` (sin `disabled`) y al pulsarlo repite la causa. Con lectura: pegar el texto o subir un archivo (dos botones de
+    opción excluyentes, con a dónde va el documento dicho antes de enviar) y, por cada línea leída, un bloque con divisor de
+    1 px y raya de acción: los datos leídos, el fragmento citado con el precio en `<mark>` (fondo del resaltador, negrita y
+    subrayado, no solo color), el aviso de la tasa (advertencia de Carbon, no bloquea), el insumo de la carpeta (se elige a
+    mano) con la unidad de la cotización junto a la suya (con «Advertencia:» e ícono si difieren) y «Aceptar» (secundario),
+    «Editar» y «Rechazar» (ghost). «Editar» y «Teclear esta línea» abren `FormularioDeObservacion`, el mismo de «Anotar una
+    observación». Cada línea decidida se queda con su resultado y «Ver el estudio de {insumo}» (terciario, con el foco). Los
+    estados completa (éxito), incompleta (advertencia), fallida (error con `role="alert"`) y en curso (información) llevan
+    su ícono, su título y el mensaje de la API; una región viva «Avisos de la lectura» anuncia cada cambio.
 
 ### Ayuda de cada pantalla
 

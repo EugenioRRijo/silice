@@ -44,7 +44,11 @@ TERCEROS_POR_ADAPTADOR: dict[str, frozenset[str]] = {
     "espacio": frozenset(
         {"sqlalchemy", "ezdxf", "ifcopenshell", "shapely", "ifctester", "xmlschema"}
     ),
-    "hoja_empresa": frozenset({"openpyxl", "defusedxml", "xlsxwriter", "pdfplumber", "pdfminer"}),
+    # pypdfium2 (dependencia de pdfplumber, extra `pdf`): cuenta las páginas de una cotización
+    # en PDF como un segundo lector (F9, A1 de la revisión de seguridad; `pdf.capa_de_texto`).
+    "hoja_empresa": frozenset(
+        {"openpyxl", "defusedxml", "xlsxwriter", "pdfplumber", "pdfminer", "pypdfium2"}
+    ),
     "industrial": frozenset(),
     "sistemas": frozenset(),
     "telecom": frozenset(),
@@ -2206,22 +2210,14 @@ def _rf_sin_prueba() -> set[str]:
     return _requisitos(ers) - _requisitos(_seccion_de_trazabilidad(plan))
 
 
-def _rangos_de_rf(*rangos: tuple[int, int]) -> frozenset[str]:
-    return frozenset(f"RF-{n}" for desde, hasta in rangos for n in range(desde, hasta + 1))
-
-
-#: RF del ERS sin fila en `docs/plan_pruebas.md` §8 (2026-12-09, ronda 3): 17 de 221
-#: (antes 18; 31 antes de la ronda 3 y 87 antes de la 2). Los doce números reservados sin
-#: requisito tienen su fila en §8.0l y RF-189 la suya en §8.0k. RF-168 la ganó el mismo día,
-#: cuando Eugenio cerró D-3 del diseño P-18 y Componer pasó a cumplir su cláusula «un código
-#: escrito sin elegir ni confirmar no se guarda» (bitácora
-#: `docs/bitacora/2026-12-09-validacion-ronda-3-trazabilidad.md`). Queda la cadena con IA.
-RF_SIN_PRUEBA: frozenset[str] = _rangos_de_rf(
-    # Cadena con IA (enmienda del ERS del 2026-12-02, renumerada el 2026-12-03 porque
-    # feature/front-b1 tomó RF-215 a RF-225): propuestos, se construyen en la Etapa 3;
-    # RF-234 y RF-235 quedan reservados sin usar, pero el ERS los nombra.
-    (226, 242),
-)
+#: RF del ERS sin fila en `docs/plan_pruebas.md` §8 (2026-12-17): ninguno de 221 (antes 2; 17,
+#: 31 antes de la ronda 3 y 87 antes de la 2). Los doce números reservados sin requisito tienen su
+#: fila en §8.0l, junto con RF-234 y RF-235 (reservados por la cadena con IA), y RF-189 la suya en
+#: §8.0k. RF-168 la ganó el 2026-12-09, cuando Eugenio cerró D-3 del diseño P-18. La cadena con IA
+#: ganó las suyas en §8.0m el 2026-12-17 (bitácora `docs/bitacora/2026-12-17-trazabilidad-ia.md`);
+#: RF-233 (la medición de B) y RF-240 («Ver qué se enviaría»), con T10 de B ese mismo día.
+#: Un RF nuevo sin fila entra aquí con su motivo hasta construirse.
+RF_SIN_PRUEBA: frozenset[str] = frozenset()
 
 
 def test_todo_rf_tiene_fila_en_el_plan_de_pruebas():

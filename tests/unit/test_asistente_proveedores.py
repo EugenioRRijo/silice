@@ -30,7 +30,7 @@ def test_las_tarifas_salen_del_archivo_con_fecha_y_el_modo_local_cuesta_cero():
     tarifas = cargar_tarifas()
     assert tarifa_de("claude-opus-5-5").costo(USO) == Decimal("0.1012")
     assert tarifas["local"].costo(USO) == 0 and tarifa_de("cualquiera", local=True).costo(USO) == 0
-    assert fecha_de_los_precios()[:2] == "20"
+    assert fecha_de_los_precios("claude-opus-5-5")[:2] == "20"
     with pytest.raises(KeyError):
         tarifa_de("modelo-sin-tarifa")
 
@@ -74,3 +74,22 @@ def test_una_grabacion_json_se_convierte_en_turnos(tmp_path):
         primero.fin is FinTurno.HERRAMIENTAS and primero.modelo_que_respondio == "claude-opus-5-5"
     )
     assert segundo == turno_de_json({"fin": "fin"}) and segundo.uso == Uso()
+
+
+def test_cada_proveedor_declara_si_admite_adjuntos():
+    """El puerto lleva adjuntos (capacidad A, §3.10): cada proveedor dice si los lee.
+
+    Los adaptadores de Claude y de Ollama de hoy no los envían, así que declaran que no.
+    """
+    from asistente.proveedores.base import Adjunto, Mensaje
+    from asistente.proveedores.claude import ProveedorClaude
+    from asistente.proveedores.ollama_local import ProveedorOllama
+
+    assert ProveedorClaude("clave-de-prueba").admite_adjuntos is False
+    local = ProveedorOllama("m", version_minima=(0, 35, 0), resolver=lambda *_: [])
+    assert local.admite_adjuntos is False
+    assert ProveedorGuionado([]).admite_adjuntos is False
+    assert ProveedorGuionado([], admite_adjuntos=True).admite_adjuntos is True
+    assert Mensaje("usuario", "texto").adjuntos == ()
+    pdf = Adjunto("application/pdf", b"%PDF-1.7")
+    assert Mensaje("usuario", "texto", adjuntos=(pdf,)).adjuntos == (pdf,)

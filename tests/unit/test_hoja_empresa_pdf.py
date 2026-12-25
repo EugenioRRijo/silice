@@ -1224,3 +1224,45 @@ def test_l11_dos_opciones_distintas_dicen_cual_se_toma_y_en_que_pagina():
         "el PDF trae 2 bloques de totales distintos: OPCIÓN A (p. 1: sin IVA 100), OPCIÓN B "
         "(p. 2: sin IVA 200); se toma el último (p. 2)",
     )
+
+
+# --- F9, B4 de la segunda revisión de seguridad: PDFium no es seguro con hilos -------------------
+
+
+def test_pdfium_se_llama_dentro_del_cerrojo_del_modulo(monkeypatch):
+    """La ruta de lectura de cotizaciones es un `def` síncrono: corre en el grupo de hilos de
+    FastAPI. Cada llamada a PDFium va dentro de un `threading.Lock` del módulo (el patrón de
+    `aplicacion/presupuesto_pdf.py`). La prueba no provoca la carrera: fija que el cerrojo existe,
+    que es un `Lock` y que PDFium se abre con él tomado."""
+    import threading
+
+    import pypdfium2
+
+    assert isinstance(modulo_pdf._CERROJO_DE_PDFIUM, type(threading.Lock()))
+
+    class Cerrojo:
+        tomado = False
+        veces = 0
+
+        def __enter__(self):
+            Cerrojo.tomado, Cerrojo.veces = True, Cerrojo.veces + 1
+
+        def __exit__(self, *_):
+            Cerrojo.tomado = False
+
+    abiertos_con_cerrojo: list[bool] = []
+    original = pypdfium2.PdfDocument
+
+    def abrir(*args, **kwargs):
+        abiertos_con_cerrojo.append(Cerrojo.tomado)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(modulo_pdf, "_CERROJO_DE_PDFIUM", Cerrojo())
+    monkeypatch.setattr(pypdfium2, "PdfDocument", abrir)
+    buf = io.BytesIO()
+    lienzo = canvas.Canvas(buf)
+    lienzo.drawString(40, 750, "Cemento gris")
+    lienzo.showPage()
+    lienzo.save()
+    assert modulo_pdf.capa_de_texto(buf.getvalue(), "c.pdf", paginas_maximas=5)[1] == 1
+    assert abiertos_con_cerrojo == [True] and Cerrojo.veces == 1 and not Cerrojo.tomado

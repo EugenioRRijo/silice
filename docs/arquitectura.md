@@ -1738,6 +1738,26 @@ los ayudantes compartidos de `tests/unit/test_arquitectura.py`, RV‑2; entra en
 
 **RP9-3 (ruling, ratificado por Eugenio el 2026-12-02):** `aplicacion.entrega` (S3) es un tercer importador de `asistente`, limitado a `asistente.registro`, para armar `anexos/ia.json`. Desde la misma fecha vale también para `aplicacion.cotizaciones`, con el mismo límite (especificación de la capacidad A, §3.8 y T8).
 
+**RP9-3, ampliación de la capacidad A (ruling, construido en T8 el 2026-12-13):**
+- **Quién importa.** En `aplicacion/` importan `asistente` solo `aplicacion/entrega.py` y `aplicacion/cotizaciones.py`,
+  y los dos solo `asistente.registro`.
+- **Cómo se vigila.** Lo hace `tests/unit/test_arquitectura_asistente.py`:
+  - `IMPORTAN_ASISTENTE_APLICACION` nombra los dos archivos;
+  - `test_aplicacion_solo_importa_el_registro_del_asistente_desde_entrega_y_cotizaciones` comprueba los dos;
+  - `test_la_guardia_rechaza_que_aplicacion_importe_otra_cosa_del_asistente` prueba que la guardia rechaza
+    `asistente.propuestas`.
+- **Por qué `asistente.registro` y no `asistente.propuestas`.** `asistente.propuestas` importa `aplicacion.hoja`, y
+  desde `aplicacion/` cerraría un ciclo. Por eso la guarda de una decisión vive en el registro:
+  - `RegistroIA.decidir_con_conteo`: `UPDATE … WHERE estado = 'pendiente'`, que devuelve las filas que cambió;
+  - `PENDIENTE` y `ESTADOS_FINALES`. Una prueba comprueba que son los de `EstadoPropuesta`.
+
+  Es la misma guarda para A y para B (RF-229 y RF-239).
+- **El tipo.** `aplicacion/cotizaciones.py` escribe el tipo `observacion_precio` como texto
+  (`TIPO_OBSERVACION_PRECIO`), con una prueba que lo compara con `TipoPropuesta.OBSERVACION_PRECIO`.
+- **La única puerta (ADR 13).** Solo `aplicacion/cotizaciones.py` lee `ia_propuestas` en `api/` y `aplicacion/`. Un
+  precio leído por la IA entra a `mp_observacion` solo por `aceptar_propuesta`, con la decisión de una persona
+  (`tests/unit/test_aplicacion_cotizaciones.py::test_solo_la_aceptacion_lleva_una_propuesta_a_mp_observacion`).
+
 ### El bucle neutral (S4 §5.3)
 
 ```

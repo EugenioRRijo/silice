@@ -38,7 +38,7 @@ ml = ["scikit-learn>=1.4", "sentence-transformers>=3.0", "xgboost>=2.0"]
 informes = ["reportlab>=4.0", "matplotlib>=3.8"]
 bcv = ["xlrd>=2.0"]
 ia = ["anthropic>=1.0", "ollama>=0.6", "keyring>=25"]
-pdf = ["pdfplumber>=0.11"]  # 1.5: PDF simples y PDF impresos de la empresa (spec 1.5 L10, L11)
+pdf = ["pdfplumber>=0.11", "pypdfium2>=5.9.0"]  # 1.5: PDF de la empresa (L10, L11); pypdfium2, F9
 escritorio = [
     "pywebview==6.2.1; sys_platform == 'win32'",
     "pythonnet==3.2.1; sys_platform == 'win32'",
@@ -65,11 +65,31 @@ package = false
 # (la vigila tests/unit/test_mypy_estricto.py): cada módulo nuevo se añade a `files` en su propio PR.
 # `scripts/medicion_ia` se añade cuando el PR #164 (Etapa 0) esté en la rama. `api` entra entero
 # en el lote 12 de validación (2026-12-09; antes solo `api/errores.py`), con las excepciones de abajo.
+# `asistente/cotizaciones` (capacidad A) entra desde su primera tarea (T4, 2026-12-12), y
+# `asistente/sentido` (capacidad B), desde la revisión de su T3 (2026-12-14); el resto de
+# `asistente/` entra con las capacidades A y B (docs/ESTADO.md).
 [tool.mypy]
 python_version = "3.12"
 strict = true
 follow_imports = "silent"
-files = ["aplicacion", "api", "seguridad"]
+files = [
+    "aplicacion",
+    "api",
+    "seguridad",
+    # asistente/ entero desde el 2026-12-18 (validación antes del sello); los congelados con
+    # errores están en la excepción de abajo
+    "asistente",
+    # peldaño 1 de la medición (2026-12-17): el único guion que maneja la clave de Google
+    "scripts/medicion_ia/peldano_1.py",
+    # peldaño 3, la corrida oficial (2026-12-18): lo que comparte con el peldaño 1
+    "scripts/medicion_ia/capa_gratuita.py",
+    "scripts/medicion_ia/tanda.py",
+    "scripts/medicion_ia/llevado.py",
+    "scripts/medicion_ia/plan_oficial.py",
+    "scripts/medicion_ia/peldano_3.py",
+    "scripts/medicion_ia/corrida.py",
+    "scripts/destinos.py",
+]
 
 # Excepciones de `api` (lote 12). Cada una dice por qué y hasta cuándo; la lista solo se achica
 # (tests/unit/test_mypy_estricto.py).
@@ -103,6 +123,28 @@ module = [
     "aplicacion.composicion.ayudas",
     "aplicacion.composicion.tablas",
     "aplicacion.composicion.guardado",
+]
+ignore_errors = true
+
+# `asistente/` CONGELADO por el experimento (`archivos_del_auditor`) con errores: no se edita.
+# Sus errores (36 en `comparador`, 23 en `metricas`, que además está SELLADO, 12 en `ejecucion`,
+# 4 en `mutaciones`, 4 en `orquestador`, 3 en `validacion`, 2 en `congelado`, 1 en `modelo`, 1 en
+# `banco`, 1 en `ollama_local` y 1 en `claude`) se corrigen al descongelar el experimento, después
+# de la corrida oficial (2027-01-23), y entonces se quitan. Decisión del 2026-12-18: el sexto
+# re-congelado ya se hizo y Eugenio pidió uno solo («Uno solo al final», 2026-12-12).
+[[tool.mypy.overrides]]
+module = [
+    "asistente.experimento.comparador",
+    "asistente.experimento.metricas",
+    "asistente.experimento.ejecucion",
+    "asistente.experimento.mutaciones",
+    "asistente.experimento.congelado",
+    "asistente.experimento.modelo",
+    "asistente.experimento.banco",
+    "asistente.orquestador",
+    "asistente.validacion",
+    "asistente.proveedores.ollama_local",
+    "asistente.proveedores.claude",
 ]
 ignore_errors = true
 

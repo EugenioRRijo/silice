@@ -1,0 +1,118 @@
+{
+ "origen": "GRABADA en el peldaño 1d (2026-12-23, carpeta local peldano-1d) con gemini-helium: lectura (A) del caso construido COT-002 del banco de desarrollo, con el esquema que lleva los topes escritos (963cdbae). El esperado se calculó aparte: entrada = promptTokenCount − caché; salida = candidatesTokenCount + thoughtsTokenCount.",
+ "herramienta": "leer_cotizacion",
+ "respuesta": {
+  "candidates": [
+   {
+    "content": {
+     "parts": [
+      {
+       "text": "{\n  \"transcripcion\": null,\n  \"lineas\": [\n    {\n      \"insumo\": \"Gasoil\",\n      \"unidad\": \"lt\",\n      \"precio\": \"0,60\",\n      \"moneda\": \"USD\",\n      \"tasa_declarada\": \"36,50\",\n      \"fecha\": \"2026-11-18\",\n      \"validez_dias\": null,\n      \"proveedor\": \"Maquinarias Arévima\",\n      \"iva_incluido\": false,\n      \"flete_aparte\": false,\n      \"condiciones\": \"+ IVA. flete incluido\",\n      \"cita\": {\n        \"fragmento\": \"1) Gasoil (lt) ..... $0.60\",\n        \"fragmento_moneda\": null,\n        \"fragmento_tasa\": \"tasa 36,5. + IVA. flete incluido\"\n      }\n    },\n    {\n      \"insumo\": \"Cemento Portland tipo I\",\n      \"unidad\": \"saco\",\n      \"precio\": \"12,60\",\n      \"moneda\": \"USD\",\n      \"tasa_declarada\": \"36,50\",\n      \"fecha\": \"2026-11-18\",\n      \"validez_dias\": null,\n      \"proveedor\": \"Maquinarias Arévima\",\n      \"iva_incluido\": false,\n      \"flete_aparte\": false,\n      \"condiciones\": \"+ IVA. flete incluido\",\n      \"cita\": {\n        \"fragmento\": \"Cemento Portland tipo I saco: 12.60 $\",\n        \"fragmento_moneda\": null,\n        \"fragmento_tasa\": \"tasa 36,5. + IVA. flete incluido\"\n      }\n    },\n    {\n      \"insumo\": \"Emulsión asfáltica RC-250\",\n      \"unidad\": \"l\",\n      \"precio\": \"1,15\",\n      \"moneda\": \"USD\",\n      \"tasa_declarada\": \"36,50\",\n      \"fecha\": \"2026-11-18\",\n      \"validez_dias\": null,\n      \"proveedor\": \"Maquinarias Arévima\",\n      \"iva_incluido\": false,\n      \"flete_aparte\": false,\n      \"condiciones\": \"+ IVA. flete incluido\",\n      \"cita\": {\n        \"fragmento\": \"* Emulsión asfáltica RC-250 a 1.15 USD por l\",\n        \"fragmento_moneda\": null,\n        \"fragmento_tasa\": \"tasa 36,5. + IVA. flete incluido\"\n      }\n    }\n  ],\n  \"ilegibles\": []\n}",
+       "thoughtSignature": "EsgBCsUBAVjVB3vWuVuraMLtts8tMX0PlIJrDM3SpB4haqSRFWAWTFnPQfv7Z/khnajZbsYwD4aptbSpWkYI7HcwOZ9k0G/ey96wpkQkM7h7Cbe9HXI1s8ZRVBBoyasP8oH6QE+MdwH3kUlw1EXzei84pbCKCrpXGpY+XPXV5cfg5Lno4llqQCblKp5eWjyV/nPj2xvsLXCOQ2/OPK8CvWgnPiWCJoMPKR3iDq0kHx1saQHNDxzfxwb1SRuvpsidCZWCckWeFFBONk8="
+      }
+     ],
+     "role": "model"
+    },
+    "finishReason": "STOP",
+    "index": 0
+   }
+  ],
+  "modelVersion": "gemini-helium",
+  "responseId": "KjYsa72gOOik5NoP56vegQg",
+  "usageMetadata": {
+   "candidatesTokenCount": 665,
+   "candidatesTokensDetails": [
+    {
+     "modality": "TEXT",
+     "tokenCount": 665
+    }
+   ],
+   "promptTokenCount": 2064,
+   "promptTokensDetails": [
+    {
+     "modality": "TEXT",
+     "tokenCount": 2064
+    }
+   ],
+   "serviceTier": "standard",
+   "totalTokenCount": 2729
+  }
+ },
+ "esperado": {
+  "fin": "herramientas",
+  "llamadas": [
+   {
+    "id": "KjYsa72gOOik5NoP56vegQg",
+    "nombre": "leer_cotizacion",
+    "argumentos": {
+     "transcripcion": null,
+     "lineas": [
+      {
+       "insumo": "Gasoil",
+       "unidad": "lt",
+       "precio": "0,60",
+       "moneda": "USD",
+       "tasa_declarada": "36,50",
+       "fecha": "2026-11-18",
+       "validez_dias": null,
+       "proveedor": "Maquinarias Arévima",
+       "iva_incluido": false,
+       "flete_aparte": false,
+       "condiciones": "+ IVA. flete incluido",
+       "cita": {
+        "fragmento": "1) Gasoil (lt) ..... $0.60",
+        "fragmento_moneda": null,
+        "fragmento_tasa": "tasa 36,5. + IVA. flete incluido"
+       }
+      },
+      {
+       "insumo": "Cemento Portland tipo I",
+       "unidad": "saco",
+       "precio": "12,60",
+       "moneda": "USD",
+       "tasa_declarada": "36,50",
+       "fecha": "2026-11-18",
+       "validez_dias": null,
+       "proveedor": "Maquinarias Arévima",
+       "iva_incluido": false,
+       "flete_aparte": false,
+       "condiciones": "+ IVA. flete incluido",
+       "cita": {
+        "fragmento": "Cemento Portland tipo I saco: 12.60 $",
+        "fragmento_moneda": null,
+        "fragmento_tasa": "tasa 36,5. + IVA. flete incluido"
+       }
+      },
+      {
+       "insumo": "Emulsión asfáltica RC-250",
+       "unidad": "l",
+       "precio": "1,15",
+       "moneda": "USD",
+       "tasa_declarada": "36,50",
+       "fecha": "2026-11-18",
+       "validez_dias": null,
+       "proveedor": "Maquinarias Arévima",
+       "iva_incluido": false,
+       "flete_aparte": false,
+       "condiciones": "+ IVA. flete incluido",
+       "cita": {
+        "fragmento": "* Emulsión asfáltica RC-250 a 1.15 USD por l",
+        "fragmento_moneda": null,
+        "fragmento_tasa": "tasa 36,5. + IVA. flete incluido"
+       }
+      }
+     ],
+     "ilegibles": []
+    }
+   }
+  ],
+  "uso": {
+   "entrada": 2064,
+   "salida": 665,
+   "cache_lectura": 0,
+   "cache_escritura": 0
+  },
+  "modelo": "gemini-helium",
+  "motivo": ""
+ }
+}

@@ -1,0 +1,39 @@
+{
+  "origen": "SINTETICA (2026-12-14, T12): construida a mano con la forma documentada de GenerateContentResponse en https://aistudio.google.com/api-reference/generate-content (candidates, finishReason, usageMetadata, modelVersion, responseId, promptFeedback). No es una respuesta real de Google; las grabadas del peldano 1 se suman a esta carpeta.",
+  "herramienta": "leer_cotizacion",
+  "respuesta": {
+    "candidates": [
+      {
+        "content": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Cemento gris tipo I a Bs 1.250,00"
+            }
+          ]
+        },
+        "finishReason": "STOP",
+        "index": 0
+      }
+    ],
+    "usageMetadata": {
+      "promptTokenCount": 500,
+      "candidatesTokenCount": 12,
+      "totalTokenCount": 512
+    },
+    "modelVersion": "gemini-helium",
+    "responseId": "sintetica-5"
+  },
+  "esperado": {
+    "fin": "fin",
+    "llamadas": [],
+    "uso": {
+      "entrada": 500,
+      "salida": 12,
+      "cache_lectura": 0,
+      "cache_escritura": 0
+    },
+    "modelo": "gemini-helium",
+    "motivo": "salida_no_es_un_objeto_json"
+  }
+}

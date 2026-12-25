@@ -57,6 +57,7 @@ from aplicacion.listas_para_armar import declarar_moneda_de_la_carpeta
 from aplicacion.mercado import FUENTES, LADOS, MENSAJE_SIN_MONEDA, CarpetaSinMoneda
 from core import models
 from core.catalog import Catalogo, abrir_sesion, crear_motor
+from core.catalog.moneda import MONEDAS
 from core.contracts.apu import ComposicionAPU, LineaManoObra, LineaMaterial, ParametrosCosto
 from core.contracts.dominio import Dominio
 from core.costing import calcular_apu
@@ -80,7 +81,8 @@ RUTA = "/v1/mercado"
 MENSAJE_FORMA = (
     "Los datos del estudio de mercado no son válidos: el lado es compra o cobro; la fuente es "
     "proveedor, competidor, cotización, MaPreX o compra; la fecha va como aaaa-mm-dd; el precio "
-    "va como texto; los códigos admiten hasta 40 caracteres y la ventana va de 1 a 3.650 días."
+    "va como texto y su moneda, si se indica, es Bs o USD; los códigos admiten hasta 40 "
+    "caracteres y la ventana va de 1 a 3.650 días."
 )
 MENSAJE_BASE = "No se pudo leer ni guardar el estudio de mercado de la carpeta de trabajo."
 PRIVADO = "valor-que-nunca-debe-volver"
@@ -268,6 +270,7 @@ def _observar(ana, codigo: str, precios: list[str], *, lado: str = "compra") -> 
 def test_el_esquema_admite_los_lados_y_las_fuentes_de_la_logica() -> None:
     assert get_args(rutas_mercado.Lado) == LADOS
     assert get_args(rutas_mercado.FuenteTipo) == FUENTES
+    assert get_args(rutas_mercado.Moneda) == MONEDAS  # RF-230: la tabla del núcleo
 
 
 # --- leer el estudio ----------------------------------------------------------------------------
@@ -377,6 +380,76 @@ def test_una_observacion_en_usd_se_cita_convertida_con_la_tasa_de_su_dia(ana, ca
     assert equivalencia["fuente_tasa"].startswith("importacion:")
     assert por_id[sin_tasa]["cuenta"] is False and por_id[sin_tasa]["equivalencia"] is None
     assert por_id[sin_tasa]["sin_tasa"] == "sin tasa del BCV del 21/10/2026"
+
+
+# --- la moneda de la observación (RF-230, T2 de la capacidad A) ---------------------------------
+
+
+def _cuerpo_de_observacion(**cambios: object) -> dict[str, object]:
+    cuerpo: dict[str, object] = {
+        "lado": "compra",
+        "codigo": "MAT-001",
+        "fuente_tipo": "cotizacion",
+        "fuente": "Proveedor Ejemplo",
+        "fecha": "2026-10-20",
+        "precio": "3,00",
+        "nota": "",
+    }
+    cuerpo.update(cambios)
+    return cuerpo
+
+
+def test_rf230_una_observacion_tecleada_en_usd_se_registra_y_se_cita_convertida(
+    ana, caso: Path
+) -> None:
+    """La misma cuenta que la observación insertada a mano de arriba, ahora por la ruta: 20,00 y
+    22,50 Bs más 3,00 USD del 20/10 × 36,50 = 109,50 Bs; mediana 22,50, máximo 109,50."""
+    from tests.fixtures.hoja_versiones_api import registrar_tasa_en
+
+    _en_el_caso(caso, lambda s: registrar_tasa_en(s, date(2026, 10, 20), "36.50"))
+    _observar(ana, "MAT-001", ["20,00", "22,50"])
+    navegador, cabeceras = ana
+    respuesta = navegador.post(
+        f"{RUTA}/observaciones", json=_cuerpo_de_observacion(moneda="USD"), headers=cabeceras
+    )
+    assert respuesta.status_code == 201, respuesta.text
+    ident = respuesta.json()["id"]
+    cuerpo = navegador.get(f"{RUTA}/compra/MAT-001").json()
+    est = cuerpo["estadisticas"]
+    assert (est["n"], est["convertidas"], est["sin_tasa"]) == (3, 1, 0)
+    assert (est["mediana"], est["maximo"]) == ("22.50", "109.50")
+    leida = {o["id"]: o for o in cuerpo["observaciones"]}[ident]
+    assert (leida["precio"], leida["moneda"], leida["cuenta"]) == ("3.00", "USD", True)
+    assert Decimal(leida["equivalencia"]["convertido"]) == Decimal("109.50")
+
+
+@pytest.mark.parametrize("moneda", [None, "Bs"])
+def test_rf230_sin_moneda_la_observacion_queda_en_la_de_la_carpeta(ana, moneda) -> None:
+    navegador, cabeceras = ana
+    respuesta = navegador.post(
+        f"{RUTA}/observaciones", json=_cuerpo_de_observacion(moneda=moneda), headers=cabeceras
+    )
+    assert respuesta.status_code == 201, respuesta.text
+    leidas = navegador.get(f"{RUTA}/compra/MAT-001").json()["observaciones"]
+    assert [(o["moneda"], o["precio"]) for o in leidas] == [("Bs", "3.00")]
+
+
+def test_rf230_el_contrato_publicado_trae_la_moneda_de_la_observacion() -> None:
+    """`docs/api.json` es el contrato que lee el front (ADR 18): su `ObservacionNueva` es la de la
+    aplicación y su `moneda` es Bs, USD o nula (la de la carpeta)."""
+    import json
+
+    from api.main import app
+
+    publicado = json.loads(
+        (Path(__file__).resolve().parents[2] / "docs" / "api.json").read_text(encoding="utf-8")
+    )["components"]["schemas"]["ObservacionNueva"]
+    assert publicado == app.openapi()["components"]["schemas"]["ObservacionNueva"]
+    assert publicado["properties"]["moneda"]["anyOf"] == [
+        {"enum": ["Bs", "USD"], "type": "string"},
+        {"type": "null"},
+    ]
+    assert "moneda" not in publicado["required"]
 
 
 def test_la_ventana_se_cambia_con_dias(ana) -> None:
@@ -604,6 +677,8 @@ def test_usar_un_precio_de_cobro_y_leerlo_como_objetivo(ana) -> None:
         {"fecha": PRIVADO},
         {"codigo": PRIVADO * 2},
         {"precio": 20},
+        {"moneda": PRIVADO},
+        {"moneda": "EUR"},  # RF-230: fuera de la tabla de monedas
     ],
 )
 def test_una_observacion_mal_formada_es_422_fijo_sin_eco(ana, cambio: dict) -> None:

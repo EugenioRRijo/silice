@@ -1,0 +1,92 @@
+[
+  {
+    "texto": "",
+    "llamadas": [
+      {
+        "id": "c1",
+        "nombre": "leer_cotizacion",
+        "argumentos": {
+          "transcripcion": null,
+          "lineas": [
+            {
+              "insumo": "Alquiler de motoniveladora",
+              "unidad": "día",
+              "precio": "32,593.10",
+              "moneda": "Bs",
+              "tasa_declarada": null,
+              "fecha": "2026-09-23",
+              "validez_dias": null,
+              "proveedor": "Agregados Turbián C.A.",
+              "iva_incluido": false,
+              "flete_aparte": true,
+              "condiciones": "Tasa BCV del día de pago",
+              "cita": {
+                "fragmento": "• Alquiler de motoniveladora Bs.S. 32,593.10 x día",
+                "fragmento_moneda": null,
+                "fragmento_tasa": null
+              }
+            },
+            {
+              "insumo": "Piedra picada 3/4\"",
+              "unidad": "m3",
+              "precio": "1.574,64",
+              "moneda": "Bs",
+              "tasa_declarada": null,
+              "fecha": "2026-09-23",
+              "validez_dias": null,
+              "proveedor": "Agregados Turbián C.A.",
+              "iva_incluido": false,
+              "flete_aparte": true,
+              "condiciones": "Tasa BCV del día de pago",
+              "cita": {
+                "fragmento": "2) Piedra picada 3/4\" (m3) ..... Bs. 1,574.64",
+                "fragmento_moneda": null,
+                "fragmento_tasa": null
+              }
+            },
+            {
+              "insumo": "Gasoil",
+              "unidad": "l",
+              "precio": "23.76",
+              "moneda": "Bs",
+              "tasa_declarada": null,
+              "fecha": "2026-09-23",
+              "validez_dias": null,
+              "proveedor": "Agregados Turbián C.A.",
+              "iva_incluido": false,
+              "flete_aparte": true,
+              "condiciones": "Tasa BCV del día de pago",
+              "cita": {
+                "fragmento": "Gasoil lt: Bs 23.76",
+                "fragmento_moneda": null,
+                "fragmento_tasa": null
+              }
+            },
+            {
+              "insumo": "Flete hasta la obra",
+              "unidad": "viaje",
+              "precio": "2.387,23",
+              "moneda": "Bs",
+              "tasa_declarada": null,
+              "fecha": "2026-09-23",
+              "validez_dias": null,
+              "proveedor": "Agregados Turbián C.A.",
+              "iva_incluido": false,
+              "flete_aparte": true,
+              "condiciones": "Tasa BCV del día de pago",
+              "cita": {
+                "fragmento": "* Flete hasta la obra: Bs.S. 2,387.23 por viaje",
+                "fragmento_moneda": null,
+                "fragmento_tasa": null
+              }
+            }
+          ],
+          "ilegibles": []
+        }
+      }
+    ],
+    "fin": "herramientas",
+    "uso": {"entrada": 900, "salida": 600},
+    "modelo": "guion-1"
+  }
+]

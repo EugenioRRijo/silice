@@ -13,7 +13,8 @@ import json
 from collections.abc import Callable, Mapping
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
+from enum import StrEnum
+from typing import Any, Final
 
 from sqlalchemy import (
     Column,
@@ -30,9 +31,22 @@ from sqlalchemy import (
 )
 from sqlalchemy.engine import Connection, Engine
 
+from asistente.proveedores.base import a_json
 from core import reloj
 
 METADATA_IA = MetaData()
+
+
+class CapacidadIA(StrEnum):
+    """Que capacidad de IA corrio la sesion (RF-231): una sola enumeracion, comun a A y a B.
+
+    Las sesiones anteriores a la columna (`caso_0030_ia_capacidad`) son todas de «armar con IA»,
+    por eso `armar` es el valor por omision de la base."""
+
+    ARMAR = "armar"
+    COTIZACIONES = "cotizaciones"
+    SENTIDO = "sentido"
+
 
 ia_sesiones = Table(
     "ia_sesiones",
@@ -48,6 +62,8 @@ ia_sesiones = Table(
     Column("inicio", DateTime, nullable=False),
     Column("fin", DateTime),
     Column("motivo_fin", String(40)),
+    # Al final, donde la deja `caso_0030_ia_capacidad` en una base migrada (RF-231).
+    Column("capacidad", String(20), nullable=False, server_default=CapacidadIA.ARMAR.value),
 )
 ia_turnos = Table(
     "ia_turnos",
@@ -91,6 +107,13 @@ ia_propuestas = Table(
     Column("decidida_en", DateTime),
 )
 
+#: Los estados de una propuesta (RF-92, `EstadoPropuesta` de `propuestas.py`): `pendiente` y los
+#: tres finales, que no tienen salida. La guarda de `decidir_con_conteo` vive aqui y no en
+#: `propuestas.py` (que importa la Hoja) para que A y B la usen desde `aplicacion/`, que de
+#: `asistente` solo puede importar este modulo (capacidad A, §3.8; ruling junto a RP9-3).
+PENDIENTE: Final = "pendiente"
+ESTADOS_FINALES: Final = frozenset({"aceptada", "editada", "rechazada"})
+
 TABLAS = ("ia_sesiones", "ia_turnos", "ia_llamadas", "ia_propuestas")
 #: Claves que el anexo del paquete nunca lleva (uso de fichas, costo, topes): RV-19.
 CLAVES_FUERA_DEL_ANEXO = frozenset(
@@ -101,10 +124,6 @@ CLAVES_FUERA_DEL_ANEXO = frozenset(
 def crear_esquema_ia(motor: Engine) -> None:
     """Para pruebas y para una base nueva sin Alembic; el producto usa la revision de Alembic."""
     METADATA_IA.create_all(motor)
-
-
-def _json(datos: object) -> str:
-    return json.dumps(datos, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
 class RegistroIA:
@@ -135,6 +154,7 @@ class RegistroIA:
     def iniciar(
         self,
         *,
+        capacidad: CapacidadIA,
         proyecto: str,
         version_partida: str,
         proveedor: str,
@@ -144,16 +164,19 @@ class RegistroIA:
     ) -> int:
         resultado = self._con.execute(
             insert(ia_sesiones).values(
+                capacidad=CapacidadIA(capacidad).value,
                 proyecto=proyecto,
                 version_partida=version_partida,
                 proveedor=proveedor,
                 modelo_pedido=modelo,
                 pedido=pedido,
-                topes=_json(topes),
+                topes=a_json(topes),
                 inicio=self._ahora(),
             )
         )
-        numero = int(resultado.inserted_primary_key[0])
+        clave = resultado.inserted_primary_key
+        assert clave is not None  # un INSERT de una fila siempre la trae
+        numero = int(clave[0])
         if self._confirmar:
             self._con.commit()
         return numero
@@ -199,7 +222,7 @@ class RegistroIA:
                 sesion_id=sesion,
                 turno=turno,
                 herramienta=herramienta,
-                argumentos=_json(argumentos),
+                argumentos=a_json(argumentos),
                 resultado=resultado,
                 motivo=motivo,
                 respuesta=respuesta,
@@ -222,9 +245,9 @@ class RegistroIA:
                 propuesta=id_,
                 tipo=tipo,
                 estado=estado,
-                citas=_json(citas),
-                supuestos=_json(supuestos),
-                filas=_json(filas),
+                citas=a_json(citas),
+                supuestos=a_json(supuestos),
+                filas=a_json(filas),
             )
         )
 
@@ -234,6 +257,26 @@ class RegistroIA:
             .where(ia_propuestas.c.sesion_id == sesion, ia_propuestas.c.propuesta == id_)
             .values(estado=estado, decidida_por=quien, decidida_en=self._ahora())
         )
+
+    def decidir_con_conteo(self, sesion: int, id_: str, estado: str, quien: str) -> int:
+        """Pasa la propuesta de `pendiente` a `estado` (uno de `ESTADOS_FINALES`) y devuelve
+        cuantas filas cambio: 1 si estaba pendiente, 0 si no existe o ya estaba decidida.
+
+        `UPDATE ... WHERE estado = 'pendiente'`: entre dos decisiones de la misma propuesta solo
+        una cambia la fila. El llamador deshace todo si no cambio exactamente una (capacidad A,
+        §3.8; RF-229 y RF-239: el mismo para A y para B)."""
+        if estado not in ESTADOS_FINALES:
+            raise ValueError(f"{estado!r} no es un estado final de una propuesta")
+        resultado = self._escribir(
+            update(ia_propuestas)
+            .where(
+                ia_propuestas.c.sesion_id == sesion,
+                ia_propuestas.c.propuesta == id_,
+                ia_propuestas.c.estado == PENDIENTE,
+            )
+            .values(estado=estado, decidida_por=quien, decidida_en=self._ahora())
+        )
+        return int(resultado.rowcount)
 
     def cerrar(self, sesion: int, motivo: str) -> None:
         self._escribir(
@@ -365,4 +408,4 @@ def anexo_ia(conexion: Connection, proyecto: str, hasta_codigo: str) -> bytes | 
         )
     if not documento:
         return None
-    return _json({"formato": "silice-ia", "version_formato": 1, "sesiones": documento}).encode()
+    return a_json({"formato": "silice-ia", "version_formato": 1, "sesiones": documento}).encode()
