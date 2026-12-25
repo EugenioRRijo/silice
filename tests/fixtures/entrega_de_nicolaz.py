@@ -101,6 +101,19 @@ def pdf(*lineas: str, cifrado: Any = None) -> bytes:
     return salida.getvalue()
 
 
+def pdf_escaneado(imagen: bytes) -> bytes:
+    """Un PDF sin texto con una imagen en su página; una JPG queda dentro con todos sus bytes."""
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+
+    salida = io.BytesIO()
+    lienzo = canvas.Canvas(salida, invariant=1)
+    lienzo.drawImage(ImageReader(io.BytesIO(imagen)), 60, 400, 300, 225)
+    lienzo.showPage()
+    lienzo.save()
+    return salida.getvalue()
+
+
 def foto(formato: str = "JPEG", *, gps: Mapping[int, Any] | None = None, ancho: int = 64) -> bytes:
     """Una imagen en blanco; con `gps`, los datos del satélite en su EXIF (por su número)."""
     exif = Image.Exif()

@@ -8,9 +8,11 @@ aparece entera o no aparece. Un error inesperado se dice sin su mensaje, que pue
 from __future__ import annotations
 
 import logging
+import os
 import re
 import shlex
 import tempfile
+import time
 import warnings
 from pathlib import Path
 
@@ -22,6 +24,7 @@ from scripts.medicion_ia.entrega import banco_a, banco_b
 from scripts.medicion_ia.tanda import TANDA, EstadoDeGit, huellas_crudas
 from tests.fixtures.entrega_de_nicolaz import Entrega, Mesa, entrega_correcta, pdf
 from tests.fixtures.libros_empresa import APUS_LIMPIOS, con, construir_libro
+from tests.fixtures.subproceso import importar_en_limpio
 
 HUELLAS_DEL_CORREO = ("--huella-catalogos", "--huella-a", "--huella-b")
 
@@ -151,6 +154,17 @@ def test_la_orden_de_sellar_se_copia_tal_cual(mesa: Mesa, entrega: Entrega):
     assert (mesa.raiz / "corrida" / TANDA).is_file()
 
 
+@pytest.mark.parametrize("comilla", ["'", "’"])
+def test_una_comilla_en_la_carpeta_no_corta_la_orden_de_sellar(
+    mesa: Mesa, entrega: Entrega, comilla: str
+):
+    """PowerShell cierra el texto con cualquiera de las dos; doblada, es la comilla."""
+    mesa.bancos = mesa.raiz / f"los bancos d{comilla}Nico"
+    resultado = mesa.preparar(entrega)
+    escrita = str(mesa.bancos / "sentido").replace(comilla, 2 * comilla)
+    assert f" --banco-b '{escrita}' " in resultado.salida
+
+
 @pytest.mark.parametrize("orden", ["comprobar", "preparar"])
 def test_dice_lo_que_trae_la_entrega(mesa: Mesa, entrega: Entrega, orden: str):
     resultado = getattr(mesa, orden)(entrega)
@@ -202,6 +216,16 @@ def test_una_orden_a_la_que_le_falta_un_dato_no_corre(
 # --- cuando algo falla ----------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("componente", ["PIL", "pypdfium2"])
+def test_sin_lo_que_abre_las_fotos_o_los_pdf_la_orden_no_empieza(tmp_path: Path, componente: str):
+    """`uv sync --extra ia` los quita. Si se cargaran al mirar cada archivo, su falta se leería como
+    una foto dañada, y se pediría hacerla otra vez."""
+    (tmp_path / f"{componente}.py").write_text("raise ImportError('falta')")
+    al_empezar = importar_en_limpio(["scripts.medicion_ia.recibir_bancos"], cwd=tmp_path)
+    assert al_empezar.returncode == 1
+    assert al_empezar.stderr.rstrip().endswith("ImportError: falta")
+
+
 def test_un_error_inesperado_no_dice_su_mensaje(
     mesa: Mesa, entrega: Entrega, monkeypatch: pytest.MonkeyPatch
 ):
@@ -215,14 +239,63 @@ def test_un_error_inesperado_no_dice_su_mensaje(
     assert "Traceback" not in resultado.salida
 
 
+@pytest.mark.parametrize("orden", ["comprobar", "preparar"])
+def test_cortar_la_orden_no_muestra_lo_que_leia(
+    mesa: Mesa, entrega: Entrega, monkeypatch: pytest.MonkeyPatch, orden: str
+):
+    """Con Ctrl+C, Python enseña también el error que se atendía, y ese cita la clave."""
+
+    def cortar(*_: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(recibir_bancos, "plan_de_la_tanda", cortar)
+    try:
+        resultado = getattr(mesa, orden)(entrega)
+    except KeyboardInterrupt:
+        pytest.fail("el corte llega a la consola con su traza")
+    assert resultado.codigo == 3
+    assert resultado.salida == (
+        "Se interrumpió la orden. Repítala: da igual en qué punto se cortó.\n"
+    )
+    assert _carpetas(mesa) == ["bases", "entrega"]
+
+
+@pytest.fixture
+def temporal(mesa: Mesa, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """La carpeta temporal del equipo, vacía."""
+    carpeta = mesa.raiz / "temporal"
+    carpeta.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(carpeta))
+    return carpeta
+
+
+def test_los_bancos_que_dejo_una_orden_cortada_se_borran(
+    mesa: Mesa, entrega: Entrega, temporal: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Al cerrar la ventana a mitad, los bancos quedan a la vista en una carpeta temporal. Una
+    reciente no se toca: puede ser de otra orden que todavía corre."""
+    (temporal / "de otro programa").mkdir()
+    with monkeypatch.context() as parche:
+        parche.setattr(tempfile.TemporaryDirectory, "_rmtree", lambda *_, **__: None)
+        parche.setattr(recibir_bancos, "plan_de_la_tanda", lambda _: 1 / 0)
+        assert (mesa.comprobar(entrega).codigo, mesa.preparar(entrega).codigo) == (3, 3)
+    las_dos = [de for donde in (temporal, mesa.raiz) for de in donde.glob("*/bancos/cotizaciones")]
+    assert len(las_dos) == 2
+    for minutos, siguen in ((50, 2), (70, 0)):
+        for cotizaciones in las_dos:
+            hace = time.time() - 60 * minutos
+            os.utime(cotizaciones.parents[1], (hace, hace))
+        assert mesa.preparar(entrega, otra_vez=True).codigo == 0
+        assert sum(cotizaciones.exists() for cotizaciones in las_dos) == siguen
+    assert _carpetas(mesa) == ["bancos", "bases", "entrega", "temporal"]
+    assert [p.name for p in temporal.iterdir()] == ["de otro programa"]
+
+
 @pytest.mark.parametrize("pieza", ["_escribir_huellas", "plan_de_la_tanda"])
 def test_una_falla_a_mitad_no_deja_nada(
-    mesa: Mesa, entrega: Entrega, monkeypatch: pytest.MonkeyPatch, pieza: str
+    mesa: Mesa, entrega: Entrega, temporal: Path, monkeypatch: pytest.MonkeyPatch, pieza: str
 ):
     """Al escribir, o en el ensayo de lo que hará el peldaño 3."""
-    temporal = mesa.raiz / "temporal"
-    temporal.mkdir()
-    monkeypatch.setattr(tempfile, "tempdir", str(temporal))
 
     def fallar(*_: object) -> None:
         raise OSError("Cemento Quillón")

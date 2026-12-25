@@ -21,7 +21,7 @@ el de `B-L1.xlsx`): con ellos se comprueba que la clave diga las partidas que ca
 Las dos arman los bancos en una carpeta temporal y hacen con ellos el ensayo del peldaño 3 (abrirlos
 con sus comprobaciones y armar cada petición, sin enviar nada): lo que `comprobar` da por bueno se
 puede sellar. Salen con 0 si está lista, con 2 si hay algo que corregir y con 3 si falla el
-programa; una falla se dice sin su mensaje, que puede citar lo que trae el banco.
+programa o se interrumpe; una falla se dice sin su mensaje, que puede citar lo que trae el banco.
 """
 
 from __future__ import annotations
@@ -32,12 +32,14 @@ import json
 import logging
 import os
 import re
+import shutil
 import sys
 import tempfile
+import time
 import traceback
 import warnings
 from collections.abc import Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import asdict
 from pathlib import Path
 from typing import Final
@@ -73,6 +75,12 @@ LOS_TRES: Final = (CATALOGOS, BANCO_A, BANCO_B)
 #: De qué entrega salieron los bancos; es también la marca de la carpeta.
 ENTREGA: Final = "entrega.json"
 _HUELLA: Final = re.compile(r"[0-9a-f]{64}")
+#: Cómo se llaman las carpetas donde se arman los bancos antes de pasar a su sitio, y a partir de
+#: cuántos segundos una es de una orden que se cortó: ninguna tarda una hora.
+_TALLER: Final = ".bancos-a-medias-"
+_ABANDONADA: Final = 3600
+#: Las comillas con que PowerShell cierra un texto; doblada, cada una es ella misma.
+_COMILLA: Final = re.compile("(['‘’‚‛])")
 #: Las carpetas que proponen las guías: la de los bancos y la de la corrida oficial.
 _LOS_BANCOS: Final = r"C:\SiliceCorridas\bancos"
 _LA_CORRIDA: Final = r"C:\SiliceCorridas\peldano-3"
@@ -210,10 +218,20 @@ def _ensayar(bancos: Path) -> tuple[int, int]:
 def _taller(destino: Path | None) -> tempfile.TemporaryDirectory[str]:
     """Una carpeta temporal; junto al `destino`, si lo hay, para que los bancos pasen a él de una
     vez: enteros o nada."""
-    if destino is None:
-        return tempfile.TemporaryDirectory()
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    return tempfile.TemporaryDirectory(prefix=".preparando-", dir=destino.parent)
+    temporal = Path(tempfile.gettempdir())
+    donde = temporal if destino is None else destino.parent
+    donde.mkdir(parents=True, exist_ok=True)
+    for carpeta in {temporal, donde}:
+        _borrar_las_abandonadas(carpeta)
+    return tempfile.TemporaryDirectory(prefix=_TALLER, dir=donde)
+
+
+def _borrar_las_abandonadas(carpeta: Path) -> None:
+    """Las que dejó una orden que se cortó de golpe tienen los bancos a la vista."""
+    for resto in carpeta.glob(f"{_TALLER}*"):
+        with suppress(OSError):  # la de otra orden, que acaba de terminar
+            if time.time() - resto.stat().st_mtime > _ABANDONADA:
+                shutil.rmtree(resto)
 
 
 def _poner_en_su_sitio(armados: Path, destino: Path) -> str:
@@ -265,6 +283,9 @@ def main(
     except (CarpetaNoPermitida, DentroDelRepositorio) as error:
         print(f"No se hizo nada. {error}")
         return 2
+    except KeyboardInterrupt:  # su traza enseñaría también el error que se atendía
+        print("Se interrumpió la orden. Repítala: da igual en qué punto se cortó.")
+        return 3
     except Exception as error:  # noqa: BLE001 (lo que falle se dice sin su mensaje)
         print(_falla(error))
         return 3
@@ -402,7 +423,9 @@ def _decir_lo_que_sigue(huellas: Mapping[str, str], destino: Path | None) -> Non
     print("Para sellarlos, copie esta orden en una sola línea:\n")
     print(
         "uv run python -m scripts.medicion_ia.peldano_3 sellar "
-        + " ".join(f"{opcion} '{ruta}'" for opcion, ruta in rutas.items())
+        + " ".join(
+            f"{opcion} '{_COMILLA.sub(r'\1\1', str(ruta))}'" for opcion, ruta in rutas.items()
+        )
     )
 
 

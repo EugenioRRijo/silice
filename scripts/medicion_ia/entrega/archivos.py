@@ -31,6 +31,8 @@ BANCO_A: Final = "banco_A.zip"
 BANCO_B: Final = "banco_B.zip"
 #: Lo que puede ocupar un `.zip` descomprimido: 60 cotizaciones de 10 MB, con margen.
 MAXIMO_DESCOMPRIMIDO: Final = 700 * 1024 * 1024
+#: Los métodos que se expanden solo hasta donde se les pide: sin comprimir y el de Windows.
+_METODOS: Final = (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
 #: Con qué falla `zipfile` ante un archivo que no es un `.zip`, está cifrado o está dañado.
 _NO_SE_ABRE: Final = (
     zipfile.BadZipFile,
@@ -72,16 +74,18 @@ def _es_del_sistema(ruta: PurePosixPath) -> bool:
 
 def leer_zip(datos: bytes, nombre: str, revision: Revision) -> list[Archivo] | None:
     """Los archivos de un `.zip`, estén en la carpeta que estén; `None` si no se puede abrir. Sus
-    rutas nunca se usan para escribir."""
+    rutas nunca se usan para escribir, y de cada uno se lee como mucho lo que dice que ocupa."""
     try:
         with zipfile.ZipFile(io.BytesIO(datos)) as comprimido:
             piezas = [i for i in comprimido.infolist() if not i.is_dir()]
             if sum(i.file_size for i in piezas) > MAXIMO_DESCOMPRIMIDO:
                 revision.problema(nombre, "descomprimido pasa de lo que se admite; revise qué trae")
                 return None
+            if any(i.compress_type not in _METODOS for i in piezas):
+                raise zipfile.BadZipFile("comprimido con otro método")
             rutas = {i: PurePosixPath(i.filename.replace("\\", "/")) for i in piezas}
             return [
-                Archivo(ruta.name, comprimido.read(i))
+                Archivo(ruta.name, _leer(comprimido, i))
                 for i, ruta in rutas.items()
                 if not _es_del_sistema(ruta)
             ]
@@ -92,6 +96,12 @@ def leer_zip(datos: bytes, nombre: str, revision: Revision) -> list[Archivo] | N
             "archivo ZIP» de Windows",
         )
         return None
+
+
+def _leer(comprimido: zipfile.ZipFile, pieza: zipfile.ZipInfo) -> bytes:
+    """El contenido de una pieza. `ZipFile.read` la expande entera antes de cortarla."""
+    with comprimido.open(pieza) as abierta:
+        return abierta.read(pieza.file_size)
 
 
 def con_codigo(

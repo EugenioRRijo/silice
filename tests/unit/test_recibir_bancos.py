@@ -12,15 +12,18 @@ import io
 import json
 import re
 import shutil
+import tracemalloc
 import zipfile
 from collections.abc import Callable
 from datetime import date, datetime
 from pathlib import Path
 
+import openpyxl
 import pypdfium2
 import pytest
 import xlsxwriter
 from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 from reportlab.lib.pdfencrypt import StandardEncryption
 
 from asistente.cotizaciones.servicio import TOPES
@@ -33,7 +36,7 @@ from scripts.medicion_ia import (
     banco_sentido,
     peldano_3,
 )
-from scripts.medicion_ia.entrega import archivos
+from scripts.medicion_ia.entrega import Revision, archivos, banco_a, hojas
 from scripts.medicion_ia.tanda import TANDA, EstadoDeGit
 from tests.fixtures.entrega_de_nicolaz import (
     DUPLICADA,
@@ -53,6 +56,7 @@ from tests.fixtures.entrega_de_nicolaz import (
     foto,
     huella,
     pdf,
+    pdf_escaneado,
     tabla,
 )
 
@@ -216,8 +220,14 @@ def _danar(ruta: Path) -> None:
     ruta.write_bytes(datos)
 
 
-@pytest.mark.parametrize("estropear", [_con_contrasena, _danar])
-def test_un_zip_cifrado_o_danado(mesa: Mesa, entrega: Entrega, estropear: Cambio):
+def _con_otro_metodo(ruta: Path) -> None:
+    """Comprimido con LZMA, que se expande sin que se pueda poner un tope."""
+    with zipfile.ZipFile(ruta, "w", zipfile.ZIP_LZMA) as comprimido:
+        comprimido.writestr("A-001.txt", "Arena a 12,50")
+
+
+@pytest.mark.parametrize("estropear", [_con_contrasena, _danar, _con_otro_metodo])
+def test_un_zip_cifrado_danado_o_de_otro_metodo(mesa: Mesa, entrega: Entrega, estropear: Cambio):
     _negada(
         mesa.comprobar(entrega, cambio=lambda c: estropear(c / "banco_A.zip")),
         "banco_A.zip: no se puede abrir; tiene que ser un .zip sin contraseña, como el de "
@@ -234,6 +244,26 @@ def test_un_zip_que_se_expande_demasiado_no_se_lee(
         "banco_A.zip: descomprimido pasa de lo que se admite; revise qué trae",
         "banco_B.zip: descomprimido pasa de lo que se admite; revise qué trae",
     )
+
+
+def test_un_zip_que_miente_sobre_su_tamano_no_se_expande_entero():
+    """Dice que su pieza ocupa 1.000 bytes y trae 64 MB: se lee lo que dice, y no cuadra."""
+    salida = io.BytesIO()
+    with zipfile.ZipFile(salida, "w", zipfile.ZIP_DEFLATED) as comprimido:
+        comprimido.writestr("A-001.txt", bytes(64 * 1024 * 1024))
+    datos = bytearray(salida.getvalue())
+    for firma, tamano in ((b"PK\x03\x04", 22), (b"PK\x01\x02", 24)):
+        desde = datos.index(firma) + tamano
+        datos[desde : desde + 4] = (1000).to_bytes(4, "little")
+    revision = Revision()
+    tracemalloc.start()
+    try:
+        assert archivos.leer_zip(bytes(datos), "banco_A.zip", revision) is None
+        _, pico = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert pico < 4 * 1024 * 1024
+    assert [p.split(";")[0] for p in revision.problemas] == ["banco_A.zip: no se puede abrir"]
 
 
 def test_caben_sesenta_cotizaciones_del_tamano_que_admite_el_sistema():
@@ -283,15 +313,42 @@ def _con_macros(libro: bytes) -> bytes:
     return salida.getvalue()
 
 
-@pytest.mark.parametrize("estropear", [lambda _: b"no soy un libro", _con_macros])
+def _con_un_espacio_al_final(libro: bytes) -> bytes:
+    """Un espacio en la última fila de Excel: se ve igual, y la hoja dice que llega hasta ahí."""
+    abierto = openpyxl.load_workbook(io.BytesIO(libro))
+    abierto.active.cell(1_048_576, 15, " ")
+    salida = io.BytesIO()
+    abierto.save(salida)
+    return salida.getvalue()
+
+
+def _con_un_xml_cortado(libro: bytes) -> bytes:
+    salida = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(libro)) as sano, zipfile.ZipFile(salida, "w") as cortado:
+        for nombre in sano.namelist():
+            datos = sano.read(nombre)
+            cortado.writestr(nombre, datos[:90] if nombre == "xl/workbook.xml" else datos)
+    return salida.getvalue()
+
+
+@pytest.mark.parametrize(
+    "estropear",
+    [lambda _: b"no soy un libro", _con_macros, _con_un_espacio_al_final, _con_un_xml_cortado],
+    ids=["no-es-un-libro", "con-macros", "hasta-la-ultima-fila", "xml-cortado"],
+)
 def test_una_clave_que_no_se_abre_cuenta_como_que_no_esta(
     mesa: Mesa, entrega: Entrega, estropear: Callable[[bytes], bytes]
 ):
+    """Dice de una vez todo lo que puede ser. No dice cómo se llama el libro: el nombre puede contar
+    lo que trae, o cambiar la consola."""
     clave = excel({"Clave A": tabla(ENCABEZADO_A, entrega.clave_a)})
-    entrega.otros_a = {"clave A.xlsx": estropear(clave)}
+    entrega.hojas_a = {"Otra cosa": [["nada"]]}
+    entrega.otros_a = {"precios de Ferretería Zorzal\x1b[2J.xlsx": estropear(clave)}
     _negada(
         mesa.comprobar(entrega),
-        "clave A.xlsx: no se puede abrir como un libro de Excel (.xlsx)",
+        "banco_A.zip: su libro de Excel no se puede leer; ábralo en Excel, quítele la contraseña "
+        "si tiene, borre las filas y columnas vacías del final y guárdelo como «Libro de Excel "
+        "(.xlsx)»",
         "banco_A.zip: no trae la hoja «Clave A» de la plantilla en un .xlsx; se reconoce por sus "
         "encabezados",
     )
@@ -338,11 +395,32 @@ def test_el_encabezado_se_reconoce_aunque_cambie_de_fila_mayusculas_o_tildes(
     assert resultado.codigo == 0, resultado.salida
 
 
+@pytest.mark.parametrize(("fila", "columna"), [(31, 1), (1, 21)])
+def test_una_celda_perdida_lejos_de_la_tabla(
+    mesa: Mesa, entrega: Entrega, monkeypatch: pytest.MonkeyPatch, fila: int, columna: int
+):
+    """Google Sheets no guarda hasta dónde llega la hoja, así que la guardia no la ve: recorrer un
+    millón de filas vacías agotaría la memoria del equipo."""
+    monkeypatch.setattr(hojas, "MAX_FILAS_HOJA", 30)
+    monkeypatch.setattr(hojas, "MAX_COLUMNAS_HOJA", 20)
+    filas = [f + [None] * (20 - len(f)) for f in tabla(ENCABEZADO_A, entrega.clave_a)]
+    filas += [[None] * 20 for _ in range(30 - len(filas))]
+    filas[29][0] = filas[0][19] = " "  # en el borde caben
+    entrega.hojas_a = {"Clave A": filas}
+    assert mesa.comprobar(entrega).codigo == 0
+    if fila == 31:
+        filas.append([" "])
+    else:
+        filas[0].append(" ")
+    _negada(
+        mesa.comprobar(entrega),
+        "Clave A: tiene algo escrito después de la fila 30 o de la columna T; borre lo que sobra",
+    )
+
+
 def test_las_celdas_combinadas_se_piden_separadas(mesa: Mesa, entrega: Entrega):
     """Un código combinado sobre las líneas de su cotización se ve lleno y en el archivo no lo
     está: lo dice, en vez de decir que las celdas están vacías."""
-    import openpyxl
-
     libro = openpyxl.load_workbook(
         io.BytesIO(excel({"Clave A": tabla(ENCABEZADO_A, entrega.clave_a)}))
     )
@@ -546,8 +624,6 @@ def test_un_numero_con_formato_de_fecha_imposible_no_sale_en_un_aviso_de_openpyx
     mesa: Mesa, entrega: Entrega
 ):
     """openpyxl avisa citando el valor («serial value 98765432109…»): no puede verse."""
-    import openpyxl
-
     libro = openpyxl.Workbook()
     hoja = libro.active
     hoja.title = "Clave A"
@@ -666,7 +742,7 @@ OTRO_TIPO = (
     "su archivo no es un .txt, un PDF, un PNG ni un JPG; una foto .heic se guarda antes como .jpg"
 )
 PDF_CERRADO = "su PDF no se abre; está dañado o tiene contraseña"
-FOTO_DANADA = "su imagen está dañada y no se abre"
+FOTO_DANADA = "su imagen no se abre; está dañada o es demasiado grande"
 
 
 def _sin_paginas() -> bytes:
@@ -718,6 +794,20 @@ def test_el_formato_de_la_clave_es_el_del_archivo(mesa: Mesa, entrega: Entrega):
 
 
 UBICACION = {1: "N", 2: (10.0, 30.0, 0.0), 3: "W", 4: (66.0, 55.0, 0.0)}
+XMP = '<rdf:Description exif:GPSLatitude="10,30.5N"/>'
+COMO_SE_QUITA = (
+    "en Windows se quita con clic derecho, Propiedades, Detalles, «Quitar propiedades e "
+    "información personal»"
+)
+
+
+def _png_con_xmp(comprimido: bool) -> bytes:
+    """Una PNG que guarda la ubicación en un texto, después de la imagen."""
+    textos = PngInfo()
+    textos.add_itxt("XML:com.adobe.xmp", XMP, zip=comprimido)
+    salida = io.BytesIO()
+    Image.new("RGB", (64, 48), "white").save(salida, "PNG", pnginfo=textos)
+    return salida.getvalue()
 
 
 @pytest.mark.parametrize(
@@ -725,17 +815,28 @@ UBICACION = {1: "N", 2: (10.0, 30.0, 0.0), 3: "W", 4: (66.0, 55.0, 0.0)}
     [
         ("A-051.jpg", foto(gps=UBICACION)),
         ("A-051.png", foto("PNG", gps=UBICACION)),
-        ("A-051.jpg", foto() + b'<rdf:Description exif:GPSLatitude="10,30.5N"/>'),
+        ("A-051.jpg", foto() + XMP.encode()),
+        ("A-051.png", _png_con_xmp(comprimido=False)),
+        ("A-051.png", _png_con_xmp(comprimido=True)),
     ],
-    ids=["jpg", "png", "xmp"],
+    ids=["jpg", "png", "xmp", "png-xmp", "png-xmp-comprimido"],
 )
 def test_una_foto_que_dice_donde_se_tomo(mesa: Mesa, entrega: Entrega, nombre: str, datos: bytes):
     """La foto se envía a Google: la ubicación de una persona no viaja con ella."""
     _poner(entrega, nombre, datos)
+    _negada(mesa.comprobar(entrega), f"A-051: su foto dice dónde se tomó; {COMO_SE_QUITA}")
+
+
+@pytest.mark.parametrize(
+    "imagen", [foto(gps=UBICACION), foto() + XMP.encode()], ids=["exif", "xmp"]
+)
+def test_un_pdf_con_una_foto_que_dice_donde_se_tomo(mesa: Mesa, entrega: Entrega, imagen: bytes):
+    """Un escaneo viaja entero, con la foto que lleva dentro. Lo que se arregla es la foto."""
+    _poner(entrega, "A-041.pdf", pdf_escaneado(imagen))
     _negada(
         mesa.comprobar(entrega),
-        "A-051: su foto dice dónde se tomó; en Windows se quita con clic derecho, Propiedades, "
-        "Detalles, «Quitar propiedades e información personal»",
+        f"A-041: una foto de su PDF dice dónde se tomó; {COMO_SE_QUITA}, y después se hace otra "
+        "vez el PDF",
     )
 
 
@@ -751,9 +852,12 @@ def test_una_foto_que_dice_donde_se_tomo(mesa: Mesa, entrega: Entrega, nombre: s
         ("A-001.txt", b"\xef\xbb\xbfArena a 12,50", "A-001.txt"),  # la marca de UTF-8
         # Se abre sin contraseña y solo restringe copiar: es de las que llegan de verdad.
         ("A-041.pdf", pdf("Piedra", cifrado=StandardEncryption("", "x")), "A-041.pdf"),
+        ("A-041.pdf", pdf_escaneado(foto()), "A-041.pdf"),
+        ("A-041.pdf", pdf_escaneado(foto("PNG")), "A-041.pdf"),  # dentro ya no es una PNG
     ],
     ids=["jpeg", "jpg-como-png", "minusculas", "satelite-sin-coordenadas", "doble-extension",
-         "espacios", "marca-de-utf-8", "pdf-que-solo-restringe"],
+         "espacios", "marca-de-utf-8", "pdf-que-solo-restringe", "escaneo-de-una-jpg",
+         "escaneo-de-una-png"],
 )  # fmt: skip
 def test_un_archivo_que_vale_se_guarda_sin_tocar_sus_bytes(
     mesa: Mesa, entrega: Entrega, nombre: str, datos: bytes, guardado: str
@@ -772,6 +876,15 @@ def test_una_foto_de_muchos_megapixeles_no_se_toma_por_danada(
     resultado = mesa.comprobar(entrega)
     assert resultado.codigo == 0, resultado.salida
     assert Image.MAX_IMAGE_PIXELS == 10
+    assert banco_a.MAXIMO_DE_PUNTOS >= 200_000_000
+
+
+def test_una_imagen_con_mas_puntos_que_ningun_telefono_no_se_expande(
+    mesa: Mesa, entrega: Entrega, monkeypatch: pytest.MonkeyPatch
+):
+    """Unos pocos bytes pueden decir que la imagen ocupa más que la memoria del equipo."""
+    monkeypatch.setattr(banco_a, "MAXIMO_DE_PUNTOS", 64 * 48 - 2)
+    _negada(mesa.comprobar(entrega), f"A-051: {FOTO_DANADA}")
 
 
 # --- el catálogo de errores -----------------------------------------------------------------------

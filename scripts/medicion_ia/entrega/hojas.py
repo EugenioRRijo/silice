@@ -8,7 +8,8 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
-from adapters.hoja_empresa.guardia import verificar_archivo
+from adapters.hoja_empresa.guardia import MAX_COLUMNAS_HOJA, MAX_FILAS_HOJA, verificar_archivo
+from aplicacion.cifras import entero_con_miles
 from core.verification.texto import normalizar_texto
 from scripts.medicion_ia.entrega.archivos import Archivo
 from scripts.medicion_ia.entrega.revision import Revision
@@ -59,8 +60,16 @@ class _Hoja:
     nombres: Sequence[str]
 
 
-def _hojas(archivo: Archivo, revision: Revision) -> list[tuple[Any, Any]]:
-    """Las hojas de un libro de Excel, cada una con sus valores y con sus fórmulas."""
+#: Todo lo que puede ser, de una vez, y sin el mensaje de la guardia, que cita nombres del libro.
+_NO_SE_LEE: Final = (
+    "su libro de Excel no se puede leer; ábralo en Excel, quítele la contraseña si tiene, borre "
+    "las filas y columnas vacías del final y guárdelo como «Libro de Excel (.xlsx)»"
+)
+
+
+def _hojas(archivo: Archivo, de: str, revision: Revision) -> list[tuple[Any, Any]]:
+    """Las hojas de un libro de Excel, cada una con sus valores y con sus fórmulas. Si no se abre,
+    se dice de qué entrega es y no cómo se llama: el nombre puede decir lo que trae."""
     import openpyxl
 
     try:
@@ -70,7 +79,7 @@ def _hojas(archivo: Archivo, revision: Revision) -> list[tuple[Any, Any]]:
             for solo in (True, False)
         )
     except Exception:  # noqa: BLE001 (openpyxl lanza tipos muy variados ante un XML dañado)
-        revision.problema(archivo.nombre, "no se puede abrir como un libro de Excel (.xlsx)")
+        revision.problema(de, _NO_SE_LEE)
         return []
     return list(zip(valores.worksheets, formulas.worksheets, strict=True))
 
@@ -91,7 +100,7 @@ def _la_hoja(
     encontradas = [
         _Hoja(valores, formulas, *encabezado)
         for archivo in libros
-        for valores, formulas in _hojas(archivo, revision)
+        for valores, formulas in _hojas(archivo, de, revision)
         if (encabezado := _encabezado(valores, columnas)) is not None
     ]
     if not encontradas:
@@ -118,7 +127,7 @@ def tabla(
         revision.problema(nombre, f"falta la columna «{columna}»")
     for columna in repetidas:
         revision.problema(nombre, f"la columna «{columna}» está más de una vez")
-    if faltan or repetidas:
+    if faltan or repetidas or _es_enorme(hoja.valores, nombre, revision):
         return None
     if hoja.valores.merged_cells.ranges:
         revision.problema(
@@ -132,6 +141,21 @@ def tabla(
     )
     filas = [_fila(valores, formulas, donde, nombre, revision) for valores, formulas in pares]
     return [f for f in filas if any(f.valores.get(c) is not None for c in columnas)]
+
+
+def _es_enorme(hoja: Any, nombre: str, revision: Revision) -> bool:
+    """Si llega más lejos de lo que se recorre: la guardia solo mira lo que la hoja dice de sí."""
+    from openpyxl.utils.cell import get_column_letter
+
+    if hoja.max_row <= MAX_FILAS_HOJA and hoja.max_column <= MAX_COLUMNAS_HOJA:
+        return False
+    fila, columna = entero_con_miles(MAX_FILAS_HOJA), get_column_letter(MAX_COLUMNAS_HOJA)
+    revision.problema(
+        nombre,
+        f"tiene algo escrito después de la fila {fila} o de la columna {columna}; borre lo que "
+        "sobra",
+    )
+    return True
 
 
 def _fila(

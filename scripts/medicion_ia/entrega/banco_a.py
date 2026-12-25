@@ -7,10 +7,13 @@ import io
 import re
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from contextlib import suppress
+from contextlib import closing, suppress
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Final
+
+import pypdfium2
+from PIL import Image
 
 from aplicacion.cifras import cifras_en
 from aplicacion.plural import plural
@@ -178,8 +181,7 @@ def _defecto(archivo: Archivo) -> str | None:
                 "antes como .jpg"
             )
         case FormatoDelServicio.PDF:
-            abre = _abre_el_pdf(archivo.datos)
-            return None if abre else "su PDF no se abre; está dañado o tiene contraseña"
+            return _defecto_del_pdf(archivo.datos)
         case _:
             return _defecto_de_la_foto(archivo.datos)
 
@@ -197,40 +199,65 @@ def _es_utf8(datos: bytes) -> bool:
         return False
 
 
-def _abre_el_pdf(datos: bytes) -> bool:
-    """Si lo abre PDFium, el lector de Chrome, sin pedir contraseña. No abre uno sin páginas."""
-    import pypdfium2
+_COMO_SE_QUITA: Final = (
+    "en Windows se quita con clic derecho, Propiedades, Detalles, «Quitar propiedades e "
+    "información personal»"
+)
 
+
+def _defecto_del_pdf(datos: bytes) -> str | None:
+    """Se abre con PDFium, el lector de Chrome, que no abre uno con contraseña o sin páginas."""
     try:
-        pypdfium2.PdfDocument(datos).close()
+        with closing(pypdfium2.PdfDocument(datos)) as documento:
+            ubicado = any(_ubicadas(documento))
     except pypdfium2.PdfiumError:
-        return False
-    return True
+        return "su PDF no se abre; está dañado o tiene contraseña"
+    if ubicado:
+        return (
+            f"una foto de su PDF dice dónde se tomó; {_COMO_SE_QUITA}, y después se hace otra vez "
+            "el PDF"
+        )
+    return None
 
 
+def _ubicadas(documento: Any) -> Iterator[bool]:
+    """De cada foto que el PDF guarda tal como llegó, si dice dónde se tomó. De las demás solo
+    guarda los puntos, y las que Pillow no lee no son fotos."""
+    for pagina in documento:
+        for imagen in pagina.get_objects(filter=[pypdfium2.raw.FPDF_PAGEOBJ_IMAGE]):
+            if imagen.get_filters(skip_simple=True):
+                datos = bytes(imagen.get_data(decode_simple=True))
+                with suppress(Exception):
+                    yield _dice_donde(datos)
+
+
+def _defecto_de_la_foto(datos: bytes) -> str | None:
+    try:
+        ubicada = _dice_donde(datos)
+    except Exception:  # noqa: BLE001 (Pillow lanza tipos muy variados ante una imagen dañada)
+        return "su imagen no se abre; está dañada o es demasiado grande"
+    return f"su foto dice dónde se tomó; {_COMO_SE_QUITA}" if ubicada else None
+
+
+#: Los puntos de una foto que se expanden para mirarla. Pillow no admite tantos, y hay teléfonos con
+#: 200 millones.
+MAXIMO_DE_PUNTOS: Final = 250_000_000
 #: Dónde guarda el EXIF los datos del satélite, y entre ellos la latitud.
 _GPS, _LATITUD = 0x8825, 2
 
 
-def _defecto_de_la_foto(datos: bytes) -> str | None:
-    from PIL import Image
-
-    tope = Image.MAX_IMAGE_PIXELS
-    Image.MAX_IMAGE_PIXELS = None  # hay teléfonos con más puntos de los que Pillow admite
+def _dice_donde(datos: bytes) -> bool:
+    """Si una foto trae la latitud, en su EXIF o en su XMP. Si no se abre, el error de Pillow."""
+    antes = Image.MAX_IMAGE_PIXELS
+    Image.MAX_IMAGE_PIXELS = MAXIMO_DE_PUNTOS // 2  # se niega a partir del doble
     try:
         with Image.open(io.BytesIO(datos)) as foto:
-            gps = foto.getexif().get_ifd(_GPS)
             foto.load()
-    except Exception:  # noqa: BLE001 (Pillow lanza tipos muy variados ante una imagen dañada)
-        return "su imagen está dañada y no se abre"
+            gps = foto.getexif().get_ifd(_GPS)
+            textos = str(foto.info)  # una PNG puede llevar el XMP comprimido
     finally:
-        Image.MAX_IMAGE_PIXELS = tope
-    if _LATITUD in gps or b"GPSLatitude" in datos:  # en el EXIF o en el XMP
-        return (
-            "su foto dice dónde se tomó; en Windows se quita con clic derecho, Propiedades, "
-            "Detalles, «Quitar propiedades e información personal»"
-        )
-    return None
+        Image.MAX_IMAGE_PIXELS = antes
+    return _LATITUD in gps or b"GPSLatitude" in datos or "GPSLatitude" in textos
 
 
 def _lineas_de_la_clave(filas: Iterable[Fila], revision: Revision) -> dict[str, list[_Linea]]:

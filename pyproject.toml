@@ -174,7 +174,7 @@ module = ["reportlab", "reportlab.*"]
 ignore_missing_imports = true
 
 # pypdfium2 no trae tipos ni hay paquete que se los ponga: se importa sin tipos (en
-# `scripts/medicion_ia/entrega/banco_a.py`, solo para saber si un PDF se abre).
+# `scripts/medicion_ia/entrega/banco_a.py`, para saber si un PDF se abre y mirar sus fotos).
 [[tool.mypy.overrides]]
 module = ["pypdfium2"]
 ignore_missing_imports = true
