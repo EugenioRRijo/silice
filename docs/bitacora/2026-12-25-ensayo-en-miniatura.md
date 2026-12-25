@@ -21,15 +21,21 @@ Las órdenes de la [guía del peldaño 3](../guias/peldano-3.md), en PowerShell 
 | PDF | 2 de 3 | 7,8 y 10,5 |
 | Foto y captura pequeñas | 6 de 6 | de 7,6 a 38,4 |
 | Libro | 3 de 3 | de 8,5 a 38,0 |
-| Foto de 12 megapíxeles | 4 de 5 (la quinta encontró el cupo agotado) | 49,4; 49,9; 97,6 y 271,1 |
+| Foto de 12 megapíxeles | 4 de 5 (la quinta se envió y Google la rechazó: cupo del día agotado, 429) | 49,4; 49,9; 97,6 y 271,1 |
 
 - **El libro:** los cuatro errores, en las tres corridas, sin ninguna falsa alarma.
-- **Las fotos grandes:** todas las líneas bien, también en la acostada y en la que estaba cabeza abajo.
+- **Las fotos grandes:** todas las líneas bien, también en la acostada y en la que estaba cabeza abajo. Pero dos de las
+  cuatro pasaron de 90 segundos, y Sílice las habría cortado: en la corrida oficial contarían como fallidas (protocolo,
+  §3.6).
 - **Dos fallas rápidas de Google** (503, «high demand», a los 1,5 y 2,2 segundos). Se repiten al día siguiente, como manda
   el protocolo. Cuentan para las 20 del día.
 - **Una foto de 12 megapíxeles cuesta lo mismo que una pequeña:** 2.880 fichas de entrada.
 - **El cupo del día** se renueva a las 4:00 a. m. de Venezuela. Sílice cuenta además 24 horas desde cada envío, que es más
   estricto: la hora que dice la pantalla es la que vale.
+- **Dos respuestas quedaron como pruebas de contrato**, la de una foto y la del PDF enviado como archivo
+  (`tests/fixtures/medicion_ia/respuestas_gemini/grabada_ensayo_*.json`). Traen lo que ninguna grabada tenía: la
+  transcripción que escribe el modelo, las fichas que Google cuenta por el archivo y 823 fichas servidas desde su caché. La
+  foto costó 1.064 fichas y la página del PDF 520; Sílice reserva 1.120 y 560.
 
 ## 3. Lo que descubrió
 
@@ -63,7 +69,8 @@ palabras («15x20» por «15 x 20»), que la métrica sí cuenta como error.
 
 - El archivo de errores guardaba cada falla con la clave de la corrida 1. Corregido (`139f78a4`), igual que algunos textos
   en singular («1 días»).
-- **La lectura no llega a 60 líneas.** Cada una ocupa unas 230 fichas y la respuesta tiene un tope de 4.096: caben unas 16.
+- **La lectura no llega a 60 líneas.** Cada una ocupa unas 230 fichas y la respuesta tiene un tope de 4.096, que incluye lo
+  que el modelo gasta en pensar (hasta 888 en el ensayo): caben entre 14 y 17.
   El banco lleva de 2 a 6 por cotización, así que no afecta a la corrida. Queda para después.
 
 ## 4. Lo que falta saber

@@ -13,6 +13,17 @@ unos 5 minutos cada día de la corrida.
 
 Todas las órdenes se escriben en **PowerShell**. Copie cada orden tal cual, en **una sola línea**.
 
+**Palabras que salen en la pantalla:**
+
+- **Tanda:** todo lo que se va a enviar. Son los dos bancos, con cada cotización y cada libro repetidos
+  tres veces.
+- **Sellar:** anotar la huella de cada archivo y la versión del programa, para que después nada pueda
+  cambiar sin que se note.
+- **En vuelo:** una petición que ya salió y todavía no tiene respuesta.
+- **Fichas:** los trozos de palabra con que Google mide el tamaño de una petición.
+- **Tope de tiempo:** los 90 segundos que el producto espera una respuesta. Si tarda más, cuenta como
+  fallida.
+
 ---
 
 ## Paso 0. Preparar el equipo (una sola vez)
@@ -50,12 +61,12 @@ archivo.
 **2. Compruebe la entrega:**
 
 ```powershell
-uv run python -m scripts.medicion_ia.recibir_bancos comprobar --entrega C:\SiliceCorridas\entrega --bases "$HOME\OneDrive\Escritorio\Encargo Nicolaz\Libros base para sembrar (sin errores)"
+uv run python -m scripts.medicion_ia.recibir_bancos comprobar --entrega C:\SiliceCorridas\entrega --bases C:\SiliceCorridas\bases
 ```
 
-`--bases` es la carpeta de los siete libros sin errores que se le dieron a Nicolaz. La orden no
-guarda nada ni envía nada a Google, y no muestra ningún caso: solo dice en qué archivo, fila o
-columna hay algo. Puede repetirla cuantas veces quiera.
+`--bases` es la carpeta de los siete libros sin errores que se le dieron a Nicolaz; Claude ya dejó allí
+la copia. La orden no guarda nada ni envía nada a Google, y no muestra ningún caso: solo dice en qué
+archivo, fila o columna hay algo. Puede repetirla cuantas veces quiera.
 
 | Lo que dice | Qué hacer |
 |---|---|
@@ -70,7 +81,7 @@ que haya que corregir se corrige sin repetir el correo.
 `catalogos.xlsx`, `banco_A.zip` y `banco_B.zip`, copiadas **del correo** y no de la pantalla:
 
 ```powershell
-uv run python -m scripts.medicion_ia.recibir_bancos preparar --entrega C:\SiliceCorridas\entrega --bases "$HOME\OneDrive\Escritorio\Encargo Nicolaz\Libros base para sembrar (sin errores)" --carpeta C:\SiliceCorridas\bancos --huella-catalogos HUELLA-1 --huella-a HUELLA-2 --huella-b HUELLA-3
+uv run python -m scripts.medicion_ia.recibir_bancos preparar --entrega C:\SiliceCorridas\entrega --bases C:\SiliceCorridas\bases --carpeta C:\SiliceCorridas\bancos --huella-catalogos HUELLA-1 --huella-a HUELLA-2 --huella-b HUELLA-3
 ```
 
 Debe decir «Los bancos quedaron en C:\SiliceCorridas\bancos. Las tres huellas son las del correo.» Al
@@ -126,7 +137,7 @@ uv run python -m scripts.medicion_ia.peldano_3 correr --carpeta C:\SiliceCorrida
 pantalla dice **desde qué día y hora** puede volver a correr **la misma orden**. Al repetirla no se
 reenvía nada de lo que ya contestó Google.
 
-Si una petición tuvo una falla rápida de Google (por ejemplo, «sobrecargado» a los pocos segundos),
+Si una petición tuvo una falla rápida de Google (por ejemplo, un error 503 a los pocos segundos),
 Sílice la repite **una vez por día**, con la misma orden, hasta el 23 de enero; las demás peticiones
 siguen saliendo. La que falla también gasta una de las 20 del día. **Siga corriendo la orden cada
 día aunque solo falten esas.** Si Google no la contesta en ninguno de esos días, cuenta como fallida
@@ -145,8 +156,8 @@ Sistema → Inicio/apagado y suspensión (o «Energía»), ponga «Suspender» e
 corrida, con el cargador conectado. Tampoco cierre la ventana de PowerShell ni pulse Ctrl+C mientras
 espera una respuesta. Si se apaga el equipo o se cierra la ventana a mitad de una petición, repita la
 orden: Sílice guarda lo que ya había llegado y reenvía esa petición. No se sabe cuánto habría tardado
-Google, así que `progreso.md` y el informe la cuentan como «reenviada tras quedar en vuelo» (un límite
-de la medición). Si el equipo se **suspende**, Sílice sigue esperando al despertar y cuenta todo ese
+Google, así que `progreso.md` y el informe la cuentan entre las «reenviadas tras quedar en vuelo» (un
+límite de la medición). Si el equipo se **suspende**, Sílice sigue esperando al despertar y cuenta todo ese
 tiempo: la petición puede quedar como fallida por el tope de tiempo, y **no se repite**.
 
 **Use siempre la misma carpeta.** Las 20 peticiones por día son de la clave, no de la carpeta:
@@ -189,8 +200,8 @@ Después, en AI Studio, borre también la clave (el ícono de la papelera o «De
 |---|---|
 | «su huella no es la del correo» (al preparar) | Guarde otra vez el archivo que le mandó Nicolaz y repita la orden. Si lo dice de nuevo, no siga y avise a Claude. |
 | «la huella que escribió no está completa» (al preparar) | Cópiela otra vez del correo, entera, y repita la orden. |
-| «No existe la carpeta de los libros base» | Copie otra vez la orden, con las comillas. Si la carpeta cambió de sitio, escriba dónde está ahora. |
-| «sin comparar con su libro base» (al recibir los bancos) | No es cosa de Nicolaz. Revise que la carpeta de `--bases` tenga los siete `BASE-L….xlsx` y repita la orden. |
+| «No existe la carpeta de los libros base» | Copie otra vez la orden. Si lo dice de nuevo, avise a Claude: falta la copia de `C:\SiliceCorridas\bases`. |
+| «sin comparar con su libro base» (al recibir los bancos) | No es cosa de Nicolaz. Revise que `C:\SiliceCorridas\bases` tenga los siete `BASE-L….xlsx` y repita la orden. |
 | «Por sus límites, el sistema negaría …» (al recibir los bancos) | Nada, y no se lo diga a Nicolaz: es parte de lo que se mide. |
 | «no son los de esta entrega, o algo cambió en ellos» (al preparar) | Repita la orden con otra carpeta (por ejemplo `--carpeta C:\SiliceCorridas\bancos-2`) y avise a Claude. |
 | «El programa falló (…)» (al recibir los bancos) | No guardó nada. Copie el mensaje y páselo a Claude. |
@@ -208,7 +219,7 @@ Después, en AI Studio, borre también la clave (el ícono de la papelera o «De
 | «EN PAUSA» y «Vuelva a correr la misma orden desde el …» | Espere a ese día y hora y repita la orden del paso 4. |
 | «Google pidió esperar un minuto» | Espere 2 minutos y repita la orden del paso 4. |
 | «Google dice que se acabó el cupo del día» | Repita la orden mañana, después de las 4:00 a. m. |
-| «… se repiten solas desde el …» | Corra la orden del paso 4 ese día, desde esa hora: esas peticiones salen solas. |
+| «… se repite sola desde el …» o «… se repiten solas desde el …» | Corra la orden del paso 4 ese día, desde esa hora: lo que falló sale solo. |
 | «algo cambió desde el sello» | Compruebe que está en la carpeta del paso 0. Si lo está, no siga y avise a Claude con el mensaje completo (dice qué cambió). |
 | «el sello de la … no es el del acta» o «no tiene la forma de un sello» | Revise que copió bien los dos sellos del acta. Si están bien, no siga y avise a Claude. |
 | «Sílice tiene cambios sin commit» | Compruebe que está en la carpeta del paso 0. Si lo está, no siga y avise a Claude: el programa tiene cambios sin guardar. |
@@ -219,5 +230,5 @@ Después, en AI Studio, borre también la clave (el ícono de la papelera o «De
 | «la corrida no está completa» (al medir) | Siga con el paso 4 cada día hasta que diga «completa». |
 | «Hay otra corrida abierta en esta carpeta (corrida.lock)» | Cierre las otras ventanas de PowerShell. Si no hay ninguna corriendo, borre `C:\SiliceCorridas\peldano-3\corrida.lock` y repita la orden. |
 | «No hay una clave guardada» | Haga el paso 0 (guardar la clave). |
-| «Falta el componente que guarda la clave» | Corra `uv sync --all-extras` y repita la orden. |
+| «Falta el componente que guarda la clave», «falta el componente pdf» o «No module named …» | Corra `uv sync --all-extras` y repita la orden. |
 | «Falla inesperada» | Copie todo el texto de la pantalla y páseselo a Claude (la clave sale tapada). |

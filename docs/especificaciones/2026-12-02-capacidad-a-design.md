@@ -463,13 +463,14 @@ la [bitácora del carril](../bitacora/2026-12-12-carril-capacidad-a.md) (secció
 
 ### 3.13 La medición: el adaptador real tiene que poder medirse
 
-- **`ExtractorIA`**, en `scripts/medicion_ia/extractor_ia.py`, cumple el protocolo `Extractor` (`scripts/medicion_ia/__init__.py:107-115`):
+- **`ExtractorIA`**, en `scripts/medicion_ia/extractor_ia.py`, cumple el protocolo `Extractor` (`scripts/medicion_ia/__init__.py:119-126`):
   - `nombre = "ia"`;
-  - `formatos = {texto, pdf, png}` (`__init__.py:80-85`); *desde el 2026-12-25, `{texto, pdf, imagen}`: el banco de
+  - `formatos = {texto, pdf, png}`; *desde el 2026-12-25, `{texto, pdf, imagen}` (`Formato`, `__init__.py:90-96`; lo
+    declara `extractor_ia.py:159`): el banco de
     evaluación trae fotos `.jpg` y `.png`, y las dos se informan juntas, como pide el protocolo (§3.2)
     ([bitácora](../bitacora/2026-12-25-recibir-bancos.md))*;
-  - `extraer(ruta, formato)` llama a **la misma** `validar_lectura` del producto y devuelve `Extraccion(lineas)` (`__init__.py:88-104`). Cada línea lleva los 10 campos y su `fragmento`, como la línea base (`linea_base_cotizaciones.py:318`), y las cifras con coma decimal.
-- **Una línea que rechaza el validador no va en `lineas`:** cuenta como omitida (protocolo §3.5). `ExtractorIA` guarda además, por cotización, los rechazos con su causa, las fichas, el costo y los segundos, sacados de un registro `ia_*` en una base temporal fuera del repositorio (`crear_esquema_ia`, `registro.py:99-101`). `scripts/medir_cotizaciones.py` agrega, **solo para la IA**:
+  - `extraer(ruta, formato)` llama a **la misma** `validar_lectura` del producto y devuelve `Extraccion(lineas)` (`__init__.py:99-115`). Cada línea lleva los 10 campos y su `fragmento`, como la línea base (`linea_base_cotizaciones.py:320`), y las cifras con coma decimal.
+- **Una línea que rechaza el validador no va en `lineas`:** cuenta como omitida (protocolo §3.5). `ExtractorIA` guarda además, por cotización, los rechazos con su causa, las fichas, el costo y los segundos, sacados de un registro `ia_*` en una base temporal fuera del repositorio (`crear_esquema_ia`, `asistente/registro.py:124`). `scripts/medir_cotizaciones.py` agrega, **solo para la IA**:
   - rechazadas por la validación;
   - errores peligrosos;
   - estabilidad pass^k;

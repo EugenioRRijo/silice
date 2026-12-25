@@ -24,7 +24,7 @@ Fusionado desde el 2026-12-06, de más reciente a más antiguo:
 |---|---|---|
 | #264 | Recibir los bancos de evaluación sin ver su contenido (`scripts/medicion_ia/recibir_bancos.py`, [bitácora](bitacora/2026-12-25-recibir-bancos.md)), y lo que descubrió el [ensayo en miniatura](bitacora/2026-12-25-ensayo-en-miniatura.md): la medición trata un PDF como lo trata Sílice, y «Nº» y «N°» son el mismo signo | la que trae esta página |
 | #263 | La ventana de Sílice espera 60 s a que cargue la interfaz ([bitácora](bitacora/2026-12-24-ventana-60-s.md)) | `85ff94f1` |
-| #233 | Enmienda del plan del 2026-12-12: todo terminado el 31 de enero | `f1801728` |
+| #233 | Enmienda del 2026-12-12 al [plan maestro](planes/2026-11-29-plan-maestro-tesis.md), con las fechas del sello y de la corrida oficial (§4) | `f1801728` |
 | #231 | Pulido del borde numérico y del front (lote 17: N1, N2, N3, F1 y F3) | `13f65a3b` |
 | #262 | `core/` en mypy estricto (NUC-E2), sin cambio de conducta, y el re-sellado del núcleo (§2) | `ebc5634f` |
 | #261 | La cadena de la medición con IA, en una sola unión. Trae las capacidades A y B con el sexto re-congelado (#247, que contiene #232 y #234 a #236), `asistente/` en mypy estricto (#250), el peldaño 3 (#251), Gemini Helium (#252), B en el peldaño 1 (#253), las métricas de A (#254), la cota por imagen y por página (#256), las bombas de PDF D1 y D2 (#257), el séptimo re-congelado (#258), la espera de 300 s (#260) y los arreglos de las revisiones, con la repetición diaria de las fallas ([bitácora](bitacora/2026-12-24-revisiones-cadena.md)) | `b0f6186b` |
@@ -86,7 +86,7 @@ el estado al día, vuelva a correr ese comando.
 
 | PR | Qué trae | Estado |
 |---|---|---|
-| #237 a #245 (Dependabot) | Versiones menores de ezdxf, alembic, typescript-eslint, fastapi, uvicorn, sass, ifctester, univer y plugin-react | Esperan al fin de la corrida oficial, en un solo lote. #240 (fastapi), #243 (ifctester) y #244 (univer) rompen pruebas en la CI. Las alertas de seguridad abiertas están en la [bitácora](bitacora/2026-12-24-hallazgos-abiertos.md) |
+| #237 a #245 (Dependabot) | Versiones menores de ezdxf, alembic, typescript-eslint, fastapi, uvicorn, sass, ifctester, univer y plugin-react | Esperan al fin de la corrida oficial, en un solo lote. En la CI, #240 (fastapi) y #243 (ifctester) fallan en «pruebas», y #244 (univer), en «construir y probar (basico)» y en «interfaz». Las alertas de seguridad abiertas están en la [bitácora](bitacora/2026-12-24-hallazgos-abiertos.md) |
 | #178 (react 19.3.1 y @types/react) | Actualiza React y sus tipos en `frontend-desktop/` | Pospuesto: falla la interfaz en la CI tras el rebase |
 | #100 `feature/nucleo-alias-ton-litro` (`dd70dfa1`) | Alias «ton» → `t` y «lt»/«litro» → `l` en `core/contracts/unidades.py` (expediente NUC-E1, [bitácora](bitacora/2026-10-sf-expedientes.md)) | En conflicto con `main`; su CI del 2026-11-04 falló. Cambia `core/`: necesita su expediente al día y otro re-sellado |
 
@@ -196,10 +196,10 @@ GPU, el SDK de IA o la paleta (`.github/dependabot.yml`, bloques `ignore`; #193 
 - **Obtener el motor con la carpeta borrada.** Si la carpeta de la empresa se borra con el servidor encendido, `obtener_motor` (`api/dependencias.py:146`) llama a `preparar_base` (`operacion/base_datos.py:501`), que la prepara en su sitio; la cartera la omite unos segundos (riesgo bajo; T6 del cierre del front). El arreglo de raíz es crearla en un temporal y renombrarla, en `operacion/base_datos.py`.
 - **Tildes para el próximo re-congelado.** La nota que las anotaba no consta en el acta del re-congelado ni en #189: hay que revisar las tildes de `aplicacion/hoja/` antes del siguiente re-congelado. La referencia antigua a la línea 422 de `aplicacion/hoja.py` ya no vale, porque el archivo se partió (#189).
 - **Auditoría técnica, copias y R14 y R15:** preparar las copias v2 del SQL propuesto y del documento al tutor (H01, H04 y H05) es una tarea técnica pendiente. R14 y R15 van después de defender.
-- **D-1 pendiente:** la tarea 26 (TLS en la red local y cookie `Secure`) hay que probarla en la ventana real del programa. De la tarea 17 quedan fuera de `[tool.mypy] files` nueve guiones de `scripts/medicion_ia/` (los bancos, las líneas base, el diario, los extractores, las grabaciones y el manifiesto).
+- **D-1 pendiente:** la tarea 26 (TLS en la red local y cookie `Secure`) hay que probarla en la ventana real del programa. De la tarea 17 quedan fuera de `[tool.mypy] files` nueve guiones de `scripts/medicion_ia/` (los dos bancos, las dos líneas base, el diario, el extractor, la revisión de sentido, las grabaciones y el manifiesto).
 - **Ventana de escritorio:** RNF-08 y RF-98 dicen «0 conexiones salientes», pero WebView2 abre conexiones a servicios de Microsoft ([bitácora V0](bitacora/2026-11-06-ventana-v0.md)). RF-98 mide la ventana, y la excepción no está declarada en el ERS. La prueba de la ventana (V5) se hace a mano en un equipo real, fuera de la CI.
 - **Módulos cerca del tope de 1.000 líneas** (contados el 2026-12-25): `scripts/informe_ti001.py` (995), `api/rutas/libros.py` (994, sellado), `asistente/proveedores/gemini.py` (991) y `scripts/medicion_ia/peldano_3.py` (969). Conviene partirlos antes de su siguiente cambio.
-- **Una lectura no llega a 60 líneas.** `TOPES` (`asistente/cotizaciones/servicio.py`) admite 60 líneas y 4.096 fichas de respuesta, y con esas fichas caben unas 16. No afecta a la corrida: el banco lleva de 2 a 6 líneas por cotización.
+- **Una lectura no llega a 60 líneas.** El esquema admite 60 (`asistente/cotizaciones/esquema.py:66`), pero la respuesta tiene un tope de 4.096 fichas (`TOPES`, en `asistente/cotizaciones/servicio.py`) y en ellas caben entre 14 y 17 líneas, según lo que el modelo gaste en pensar. No afecta a la corrida: el banco lleva de 2 a 6 líneas por cotización.
 - **Duplicación en `core/`, para el próximo expediente:** el rearmado por grupos está en `verification/precios._con_delta` y en `budget/comparacion._revalorada`, y hay cinco copias de `_contexto` ([bitácora](bitacora/2026-12-23-nuc-e2-mypy-nucleo.md)).
 - **Pruebas que fallan a veces con el equipo muy cargado** y pasan solas: `test_api_hoja_guardado`, `test_api_hoja_versiones`, `test_arranque_real`, `test_limites` y `test_misma_entrada_mismos_bytes`.
 - **Front, después de medir:** el [plan del front tras medir](planes/2026-11-25-plan-front-tras-medir.md) (unos 170 hallazgos de cinco auditorías) y lo que la rama del front dejó para después: B1-11; B1-12, solo si editar una celda con 500 filas tarda más de 200 ms; el plazo «Responder antes del» en las notificaciones; el código por correo (SMTP, C9b); una familia propia para cada insumo; y los gráficos de Riesgo, Mercado histórico y Producción en oscuro.
@@ -218,7 +218,7 @@ GPU, el SDK de IA o la paleta (`.github/dependabot.yml`, bloques `ignore`; #193 
 - `crear_lista_desde_archivo` (`core/catalog/precios.py`) pierde la fila de un equipo o de una mano de obra que trae unidad, y no guarda la fecha ni la fuente de cada fila ([precios §5](bitacora/2026-11-13-e2e-precios.md)).
 - `Catalogo.cargar_composicion` y la colección de precios de la lista en la misma sesión, esquivado hoy en `aplicacion/libro_a_la_hoja.py` ([libro por frentes](bitacora/2026-11-13-ola2-libro-por-frentes.md)).
 - El saldo por renglón de las valuaciones: `origen_id` en `LineaValuacion` y `PartidaBase` ([re-congelado y plan §8](bitacora/2026-11-13-ola2-recongelado-y-plan.md)).
-- La ola 5 del desenredo: salir de los ciclos con `Catalogo.rendimiento_vigente`.
+- La ola 5 del [desenredo](planes/2026-11-17-plan-desenredo.md): salir de los ciclos. Pide un `Catalogo.rendimiento_vigente` público en `core/catalog/`, que todavía no existe; hoy el criterio está en `aplicacion/elaboracion.py:287` (`es_rendimiento_vigente`).
 - Los de arriba que tocan reglas selladas (`_num` y los mensajes del núcleo) esperan a un re-congelado.
 
 **Lo siguiente técnico**

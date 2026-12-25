@@ -63,5 +63,5 @@ solo queda la de `pillow`; no se subió.
 | `react-router` 7.18.4 | Alta | Las dos fallas son del lado del servidor. Sílice usa `HashRouter`, en el navegador |
 
 **Recomendación.** Subirlos en un solo lote de versiones menores después de la corrida oficial, junto
-con los PR de Dependabot #237 a #245. De esos nueve, tres rompen pruebas en la CI: #240 (fastapi),
-#243 (ifctester) y #244 (univer).
+con los PR de Dependabot #237 a #245. De esos nueve, tres fallan en la CI: #240 (fastapi) y #243
+(ifctester), en «pruebas»; #244 (univer), en «construir y probar (basico)» y en «interfaz».
