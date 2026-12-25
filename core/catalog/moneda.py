@@ -6,9 +6,10 @@ Toda división con 28 dígitos y ROUND_HALF_EVEN fijados dentro de la función. 
 from __future__ import annotations
 
 from collections.abc import Collection
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date
-from decimal import ROUND_HALF_EVEN, Decimal, localcontext
+from decimal import ROUND_HALF_EVEN, Context, Decimal, localcontext
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -21,7 +22,7 @@ MONEDAS = ("Bs", "USD")  # S1-R15
 _CERO = Decimal(0)
 
 
-def _contexto():
+def _contexto() -> AbstractContextManager[Context]:
     return localcontext(prec=28, rounding=ROUND_HALF_EVEN)
 
 
@@ -104,7 +105,7 @@ def copiar_precios(
     referencias = dict(session.execute(
         select(models.ReferenciaPrecio.precio_id, models.ReferenciaPrecio.referencia)
         .join(models.PrecioInsumo, models.PrecioInsumo.id == models.ReferenciaPrecio.precio_id)
-        .where(models.PrecioInsumo.lista_id == de.id)).all())
+        .where(models.PrecioInsumo.lista_id == de.id)).tuples().all())
     pares = []
     for precio in de.precios:
         if precio.insumo_id in excluir:
@@ -117,13 +118,15 @@ def copiar_precios(
     session.flush()
     for original, copia in pares:
         o = origenes[original.id]
-        convertida = tasa is not None and de.moneda != a_lista.moneda
+        # la tasa de esta conversión, o None si las monedas coinciden o no hay tasa
+        conversion = tasa if de.moneda != a_lista.moneda else None
         session.add(models.PrecioOrigen(
             precio_id=copia.id, moneda_original=o.moneda_original,
             precio_original=o.precio_original, fecha_precio=o.fecha_precio,
-            tasa=tasa.valor if convertida else o.tasa,
-            fecha_tasa=tasa.fecha if convertida else o.fecha_tasa,
-            fuente_tasa=tasa.fuente if convertida else o.fuente_tasa, fuente=o.fuente))
+            tasa=conversion.valor if conversion is not None else o.tasa,
+            fecha_tasa=conversion.fecha if conversion is not None else o.fecha_tasa,
+            fuente_tasa=conversion.fuente if conversion is not None else o.fuente_tasa,
+            fuente=o.fuente))
         if original.id in referencias:
             session.add(models.ReferenciaPrecio(precio_id=copia.id,
                                                 referencia=referencias[original.id]))

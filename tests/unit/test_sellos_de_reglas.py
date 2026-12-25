@@ -1,13 +1,16 @@
-"""Los archivos sellados por `reglas-congeladas-2026-12-07` no cambian (B2, ficha-b2 §6, R3).
+"""Los archivos sellados por `reglas-congeladas-2026-12-24` no cambian (B2, ficha-b2 §6, R3).
 
 La etiqueta `reglas-congeladas-2026-11-24` y el acta del 2026-11-25 (reestructuración del front)
 dejaron intactos `core/`, las reglas, los umbrales, `aplicacion/causas_raiz.py`, el plan no
 circular, la taxonomía de plantilla, `api/rutas/libros.py` y la Hoja. El re-congelado único con
 acta del 2026-12-07 (`docs/bitacora/2026-12-07-recongelado-unico.md`) volvió a sellarlos tras la
 deuda D-1, AUD-E5, las particiones y el carril del núcleo: la etiqueta nueva la pone el
-orquestador después de la revisión. Esta prueba compara la huella SHA-256 de cada uno (contenido
-con finales LF, como `aplicacion/manifiesto_corrida.py`) con la que tiene en la etiqueta. Las
-huellas se fijan aquí para no depender de que la etiqueta exista en el clon; si existe, otra
+orquestador después de la revisión. El re-sellado del núcleo del 2026-12-24 (carril NUC-E2, `core/`
+en mypy estricto con expediente; acta `docs/bitacora/2026-12-24-resellado-nucleo-nuc-e2.md`) cambió
+solo `HUELLA_DE_CORE` y pasó a la etiqueta `reglas-congeladas-2026-12-24`; las huellas de `SELLOS`
+no cambian. Esta prueba compara la huella SHA-256 de cada uno (contenido con finales LF, como
+`aplicacion/manifiesto_corrida.py`) con la que tiene en la etiqueta. Las huellas se fijan aquí para
+no depender de que la etiqueta exista en el clon; si existe, otra
 prueba comprueba que lo fijado es lo que la etiqueta dice.
 
 Una regla solo cambia con un acta de re-congelado: ese día se actualizan estas huellas junto con
@@ -23,7 +26,7 @@ from pathlib import Path
 import pytest
 
 RAIZ = Path(__file__).resolve().parents[2]
-ETIQUETA = "reglas-congeladas-2026-12-07"
+ETIQUETA = "reglas-congeladas-2026-12-24"
 
 #: Los de la etiqueta: las reglas (con los diez módulos de `adapters/hoja_empresa/reglas/`),
 #: los umbrales, `causas_raiz.py`, el plan no circular, la taxonomía, `libros.py`, los catorce
@@ -150,7 +153,7 @@ SELLOS: dict[str, str] = {
 }
 
 #: Los 64 módulos de `core/` en la etiqueta: la huella de las líneas «ruta huella» ordenadas.
-HUELLA_DE_CORE = "2c98ed4fcf6ecf582b34808d8d4cdb230bdaf2a6a11cf5834a6d855aadf70a4e"
+HUELLA_DE_CORE = "8e8b23747a27766c476417795e4a8122357b4bdaa3f503f82d059f10823330b2"
 MODULOS_DE_CORE = 64
 
 

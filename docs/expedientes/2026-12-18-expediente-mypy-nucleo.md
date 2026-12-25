@@ -1,6 +1,6 @@
 # Expediente NUC-E2: `core/` en mypy estricto (meta del plan maestro)
 
-**Fecha:** 2026-12-18 · **Estado:** propuesto, **espera la decisión de Eugenio** · **Origen:** meta «Archivos con mypy
+**Fecha:** 2026-12-18 · **Estado:** aprobado el 2026-12-18; carril abierto el 2026-12-23 · **Origen:** meta «Archivos con mypy
 estricto: todo `core/`, `aplicacion/`, `api/`, `seguridad/` y `asistente/`» del
 [plan maestro](../planes/2026-11-29-plan-maestro-tesis.md) (adoptada el 2026-12-06), adelantada a antes del sello del
 2027-01-08 por la enmienda del 2026-12-12 · **Método:** el de NUC-E1 y AUD-E1 a AUD-E6
@@ -66,4 +66,9 @@ al cerrarlo, como en el carril de la auditoría. Revisores independientes: arqui
 
 ## Decisión
 
-[Pendiente: Eugenio, con el aval del tutor del 2026-12-06 («el tutor avala toda decisión»).]
+**Aprobado.** Eugenio, el 2026-12-18: «Sí, hazlo antes del sello». Vale con el aval general del tutor del 2026-12-06
+(«el tutor avala toda decisión»).
+
+El carril se abre el 2026-12-23 en `feature/nucleo-mypy` (desde `feature/mypy-asistente`, que trae este expediente).
+Lo hecho y lo hallado queda en la bitácora del carril,
+[2026-12-23-nuc-e2-mypy-nucleo](../bitacora/2026-12-23-nuc-e2-mypy-nucleo.md).

@@ -24,8 +24,8 @@ from dataclasses import dataclass, replace
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 from typing import Any
 
-from core.budget.canonico import DocumentoLeido
-from core.contracts.apu import ComposicionAPU
+from core.budget.canonico import DocumentoLeido, LineaLeida
+from core.contracts.apu import ComposicionAPU, LineaEquipo, LineaManoObra, LineaMaterial
 from core.costing import calcular_apu
 
 __all__ = [
@@ -124,14 +124,16 @@ def diferencia_entre_versiones(
     for codigo in sorted(set(uno) | set(dos)):
         antes, despues = uno.get(codigo), dos.get(codigo)
         if antes is None:
+            vigente = dos[codigo]  # `codigo` sale de la unión: si no está en `uno`, está en `dos`
             q1, p1, q2, p2, estado = (
                 CERO,
-                despues.precio_unitario,
-                despues.cantidad,
-                despues.precio_unitario,
+                vigente.precio_unitario,
+                vigente.cantidad,
+                vigente.precio_unitario,
                 NUEVA,
             )
         elif despues is None:
+            vigente = antes
             q1, p1, q2, p2, estado = (
                 antes.cantidad,
                 antes.precio_unitario,
@@ -140,6 +142,7 @@ def diferencia_entre_versiones(
                 ELIMINADA,
             )
         else:
+            vigente = despues
             q1, p1, q2, p2 = (
                 antes.cantidad,
                 antes.precio_unitario,
@@ -150,7 +153,7 @@ def diferencia_entre_versiones(
         partidas.append(
             DiferenciaPartida(
                 codigo_partida=codigo,
-                descripcion=(despues or antes).descripcion,
+                descripcion=vigente.descripcion,
                 estado=estado,
                 cantidad_1=q1,
                 cantidad_2=q2,
@@ -216,13 +219,19 @@ class Revaloracion:
 
 def _revalorada(
     composicion: ComposicionAPU,
-    extras: Sequence,
+    extras: Sequence[LineaLeida],
     por_referencia: Mapping[str, Decimal],
     por_codigo: Mapping[str, Decimal],
     sin_par: list[NoContrastable],
 ) -> ComposicionAPU:
-    lineas = [*composicion.materiales, *composicion.equipos, *composicion.mano_obra]
-    nuevas = []
+    """`composicion` con el precio de lista de cada línea que tiene pareja. `extras` va alineado
+    con (*materiales, *equipos, *mano_obra); cada grupo se rearma con su propio tipo de línea."""
+    lineas: list[LineaMaterial | LineaEquipo | LineaManoObra] = [
+        *composicion.materiales,
+        *composicion.equipos,
+        *composicion.mano_obra,
+    ]
+    precios: list[Decimal | None] = []
     for linea, extra in zip(lineas, extras, strict=True):
         precio = por_referencia.get(extra.referencia) if extra.referencia else None
         if precio is None and extra.insumo is not None:
@@ -231,17 +240,22 @@ def _revalorada(
             sin_par.append(
                 NoContrastable(composicion.codigo_partida, linea.descripcion, extra.insumo)
             )
-            nuevas.append(linea)
-        elif hasattr(linea, "sueldo"):
-            nuevas.append(replace(linea, sueldo=precio))
-        else:
-            nuevas.append(replace(linea, precio=precio))
+        precios.append(precio)
     nm, ne = len(composicion.materiales), len(composicion.equipos)
     return replace(
         composicion,
-        materiales=tuple(nuevas[:nm]),
-        equipos=tuple(nuevas[nm : nm + ne]),
-        mano_obra=tuple(nuevas[nm + ne :]),
+        materiales=tuple(
+            m if p is None else replace(m, precio=p)
+            for m, p in zip(composicion.materiales, precios[:nm], strict=True)
+        ),
+        equipos=tuple(
+            e if p is None else replace(e, precio=p)
+            for e, p in zip(composicion.equipos, precios[nm : nm + ne], strict=True)
+        ),
+        mano_obra=tuple(
+            o if p is None else replace(o, sueldo=p)
+            for o, p in zip(composicion.mano_obra, precios[nm + ne :], strict=True)
+        ),
     )
 
 

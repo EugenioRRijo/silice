@@ -28,6 +28,7 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from functools import partial
 from pathlib import Path
+from typing import Literal, overload
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -270,7 +271,14 @@ def registrar_linea_base(
     return fila
 
 
-def _lineas(lineas: Sequence[LineaValuacion | tuple]) -> list[LineaValuacion]:
+# Los campos posicionales de `LineaValuacion`: partida y cantidad, y si se quiere la fecha de
+# medición y la observación.
+TuplaDeLinea = (
+    tuple[str, Decimal] | tuple[str, Decimal, date | None] | tuple[str, Decimal, date | None, str]
+)
+
+
+def _lineas(lineas: Sequence[LineaValuacion | TuplaDeLinea]) -> list[LineaValuacion]:
     return [
         linea if isinstance(linea, LineaValuacion) else LineaValuacion(*linea) for linea in lineas
     ]
@@ -285,7 +293,7 @@ def registrar_valuacion(
     hasta: date,
     fecha: date | None,
     inspector: str,
-    lineas: Sequence[LineaValuacion | tuple],
+    lineas: Sequence[LineaValuacion | TuplaDeLinea],
     fuente: str,
     responsable: str,
     origen: str = ORIGEN_MANUAL,
@@ -481,7 +489,7 @@ def instantanea_control(
     if not candidatas:
         raise ValueError(f"no hay linea base de control declarada al {corte.isoformat()}")
     fila = candidatas[-1]
-    version = session.get(models.Presupuesto, fila.presupuesto_id)
+    version = session.get_one(models.Presupuesto, fila.presupuesto_id)
     moneda = moneda_del_proyecto(session, proyecto)
     if version.moneda != moneda:
         raise LineaBaseInvalidada(f"{MENSAJE_INVALIDADA} sobre la version en {moneda}")
@@ -611,7 +619,7 @@ def ejecutado_por_periodo(
     candidatas = [f for f in _lineas_base(session, proyecto.id) if f.desde <= cierre]
     if not candidatas:
         raise ValueError(f"no hay linea base de control declarada al {cierre.isoformat()}")
-    version = session.get(models.Presupuesto, candidatas[-1].presupuesto_id)
+    version = session.get_one(models.Presupuesto, candidatas[-1].presupuesto_id)
     if version.moneda != moneda_del_proyecto(session, proyecto):
         raise LineaBaseInvalidada(MENSAJE_INVALIDADA)
     presupuestado = _cantidades_de_la_linea_base(version)
@@ -696,7 +704,12 @@ def _decimal(texto: str, donde: str, columna: str) -> Decimal:
     return valor
 
 
+@overload
+def _fecha(texto: str, donde: str, columna: str, *, opcional: Literal[False] = False) -> date: ...
+@overload
+def _fecha(texto: str, donde: str, columna: str, *, opcional: bool) -> date | None: ...
 def _fecha(texto: str, donde: str, columna: str, *, opcional: bool = False) -> date | None:
+    """La fecha ISO de `texto`; solo con `opcional`, un texto vacío es `None`."""
     if not texto and opcional:
         return None
     try:

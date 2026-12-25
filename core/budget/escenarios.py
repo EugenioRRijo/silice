@@ -195,9 +195,9 @@ def _variados(
 
 
 def _precios_de(composicion: ComposicionAPU) -> Iterator[tuple[str, Decimal]]:
-    for linea in composicion.materiales:
-        yield linea.descripcion, linea.precio
-    for linea in composicion.equipos:
-        yield linea.descripcion, linea.precio
-    for linea in composicion.mano_obra:
-        yield linea.descripcion, linea.sueldo
+    for material in composicion.materiales:
+        yield material.descripcion, material.precio
+    for equipo in composicion.equipos:
+        yield equipo.descripcion, equipo.precio
+    for obrero in composicion.mano_obra:
+        yield obrero.descripcion, obrero.sueldo

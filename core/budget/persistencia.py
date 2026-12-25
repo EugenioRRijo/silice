@@ -383,7 +383,7 @@ def _exigir_correspondencia(pendientes: Sequence[ItemComputo], informe: InformeA
         for hallazgo in informe.hallazgos
         if hallazgo.regla == CODIGO_PENDIENTE
     )
-    guardados = Counter(_clave_pendiente(item) for item in pendientes)
+    guardados: Counter[tuple[str, ...]] = Counter(_clave_pendiente(item) for item in pendientes)
     problemas = [
         *(
             f"el informe no declara el pendiente {codigo} ({origen})"

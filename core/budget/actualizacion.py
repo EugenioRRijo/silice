@@ -32,19 +32,19 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from core import models
+
+# `_buscar` y `_parametros_de` son ayudantes de `_modelo`, compartidos por el paquete: el contrato
+# `Presupuesto` no lleva los `ParametrosCosto` (insuficiencia registrada en la bitácora de
+# I0.5) y duplicar aquí su lectura de la fila sería repetir la única definición que existe.
+from core.budget._modelo import _buscar, _parametros_de
 from core.budget.curva import PeriodoPlan
 from core.budget.instantanea import composiciones_revaloradas, partidas_por_insumo
 
-# `_buscar` y `_parametros_de` son ayudantes del módulo hermano del mismo paquete: el contrato
-# `Presupuesto` no lleva los `ParametrosCosto` (insuficiencia registrada en la bitácora de
-# I0.5) y duplicar aquí su lectura de la fila sería repetir la única definición que existe.
-# `_cargar_pendientes`, por lo mismo: es la única lectura de los pendientes guardados (INV‑080),
-# sin la reauditoría de `cargar_elaboracion`, que aquí no hace falta.
+# `_cargar_pendientes` es ayudante del módulo hermano: es la única lectura de los pendientes
+# guardados (INV‑080), sin la reauditoría de `cargar_elaboracion`, que aquí no hace falta.
 from core.budget.persistencia import (
-    _buscar,
     _cargar_externos,
     _cargar_pendientes,
-    _parametros_de,
     cargar_presupuesto,
     guardar_presupuesto,
 )

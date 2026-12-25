@@ -335,7 +335,9 @@ def origen_de_precios(session: Session, version: models.Presupuesto) -> list[Ori
             select(models.ReferenciaPrecio.precio_id, models.ReferenciaPrecio.referencia).where(
                 models.ReferenciaPrecio.precio_id.in_([p.id for p in precios.values()])
             )
-        ).all()
+        )
+        .tuples()
+        .all()
     )
     cotizadas = {c.insumo_id: c for c in cotizaciones_activas(session, lista)}
     efectivos = origenes_efectivos(session, lista)

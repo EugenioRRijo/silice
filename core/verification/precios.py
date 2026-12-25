@@ -9,9 +9,10 @@ Importa solo contratos y el motor: la erosión llega precalculada en `PrecioAudi
 
 from __future__ import annotations
 
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field, replace
 from datetime import date
-from decimal import ROUND_HALF_EVEN, Decimal, localcontext
+from decimal import ROUND_HALF_EVEN, Context, Decimal, localcontext
 
 from core.contracts.apu import ComposicionAPU, ParametrosCosto
 from core.contracts.presupuesto import Presupuesto
@@ -82,28 +83,32 @@ class InstantaneaPrecios:
     parametros: ParametrosCosto = field(default_factory=ParametrosCosto)
 
 
-def _contexto():
+def _contexto() -> AbstractContextManager[Context]:
     return localcontext(prec=28, rounding=ROUND_HALF_EVEN)
 
 
 def _con_delta(p: PartidaPrecios, insumo_id: int, delta: Decimal) -> ComposicionAPU:
-    """La composición de `p` con `delta` sumado al precio de cada línea de `insumo_id`."""
+    """La composición de `p` con `delta` sumado al precio de cada línea de `insumo_id`.
+
+    `p.insumos` va alineado con (*materiales, *equipos, *mano_obra): cada grupo toma su tramo y se
+    rearma con su propio tipo de línea; un tramo que no casa con su grupo da `ValueError` (`zip`).
+    """
     c = p.composicion
     nm, ne = len(c.materiales), len(c.equipos)
-    lineas = [*c.materiales, *c.equipos, *c.mano_obra]
-    nuevas = []
-    for i, (linea, insumo) in enumerate(zip(lineas, p.insumos, strict=True)):
-        if insumo != insumo_id:
-            nuevas.append(linea)
-        elif i >= nm + ne:
-            nuevas.append(replace(linea, sueldo=linea.sueldo + delta))
-        else:
-            nuevas.append(replace(linea, precio=linea.precio + delta))
     return replace(
         c,
-        materiales=tuple(nuevas[:nm]),
-        equipos=tuple(nuevas[nm : nm + ne]),
-        mano_obra=tuple(nuevas[nm + ne :]),
+        materiales=tuple(
+            replace(m, precio=m.precio + delta) if insumo == insumo_id else m
+            for m, insumo in zip(c.materiales, p.insumos[:nm], strict=True)
+        ),
+        equipos=tuple(
+            replace(e, precio=e.precio + delta) if insumo == insumo_id else e
+            for e, insumo in zip(c.equipos, p.insumos[nm : nm + ne], strict=True)
+        ),
+        mano_obra=tuple(
+            replace(o, sueldo=o.sueldo + delta) if insumo == insumo_id else o
+            for o, insumo in zip(c.mano_obra, p.insumos[nm + ne :], strict=True)
+        ),
     )
 
 

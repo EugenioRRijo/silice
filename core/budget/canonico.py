@@ -45,6 +45,7 @@ from core.contracts.apu import (
     LineaEquipo,
     LineaManoObra,
     LineaMaterial,
+    ModalidadManoObra,
     ParametrosCosto,
 )
 from core.contracts.dominio import Dominio
@@ -107,7 +108,8 @@ def texto_decimal(valor: Decimal | None) -> str | None:
     que ninguna huella ni firma existente cambia. El error máximo es 0,5E-28."""
     if valor is None:
         return None
-    if _LEGADO.get() or not valor.is_finite() or valor.as_tuple().exponent >= -_DECIMALES_MAXIMOS:
+    exponente = valor.as_tuple().exponent  # texto ('n', 'N' o 'F') justo cuando no es finito
+    if _LEGADO.get() or not isinstance(exponente, int) or exponente >= -_DECIMALES_MAXIMOS:
         return format(valor, "f")
     with localcontext(prec=80, rounding=ROUND_HALF_EVEN):  # 20 enteros + 28 decimales caben
         return format(valor.quantize(_PASO), "f")
@@ -136,7 +138,9 @@ def estructura(session: Session, version: models.Presupuesto) -> dict[str, Any]:
             select(models.ReferenciaPrecio.precio_id, models.ReferenciaPrecio.referencia)
             .join(models.PrecioInsumo, models.PrecioInsumo.id == models.ReferenciaPrecio.precio_id)
             .where(models.PrecioInsumo.lista_id == lista.id)
-        ).all()
+        )
+        .tuples()
+        .all()
     )
     renglones = sorted(version.partidas, key=lambda r: r.orden)
     citados = {r.item_computo_id for r in renglones}
@@ -487,7 +491,7 @@ def _composicion(datos: Mapping[str, Any]) -> tuple[ComposicionAPU, tuple[LineaL
             dep = _dec(linea.get("depreciacion"), f"{aqui}.depreciacion")
             equipos.append((LineaEquipo(descripcion, cantidad, precio, dep), extra))
         elif tipo == models.TipoInsumo.MANO_OBRA:
-            modalidad = linea.get("modalidad") or "jornal"
+            modalidad = linea.get("modalidad") or ModalidadManoObra.JORNAL
             mano_obra.append((LineaManoObra(descripcion, cantidad, precio, modalidad), extra))
         else:
             raise DocumentoInvalido(f"{aqui}: tipo de insumo desconocido {tipo!r}")

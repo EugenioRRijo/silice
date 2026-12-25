@@ -207,7 +207,8 @@ def calcular_control(
     instantanea = instantanea_control(session, proyecto_nombre, catalogo=catalogo, corte=corte)
     parametros = parametros or parametros_de_control(session, proyecto_nombre)
     perspectiva = instantanea.linea_base.perspectiva
-    costo_real, sin_tasa = (None, ())
+    costo_real: Decimal | None = None
+    sin_tasa: tuple[CostoReal, ...] = ()
     motivo = ""
     if perspectiva == PERSPECTIVA_COSTO:
         costo_real, sin_tasa = costo_real_al_corte(session, instantanea, lado=lado)

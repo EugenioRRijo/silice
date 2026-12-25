@@ -3230,7 +3230,7 @@ requires-dist = [
     { name = "sentence-transformers", marker = "extra == 'ml'", specifier = ">=3.0" },
     { name = "sentence-transformers", marker = "extra == 'similitud'", specifier = ">=3.0" },
     { name = "shapely", marker = "extra == 'planos'", specifier = ">=2.1" },
-    { name = "sqlalchemy", specifier = ">=2.0" },
+    { name = "sqlalchemy", specifier = ">=2.0.22" },
     { name = "uvicorn", marker = "extra == 'api'", specifier = ">=0.29" },
     { name = "xgboost", marker = "extra == 'ml'", specifier = ">=2.0" },
     { name = "xlrd", marker = "extra == 'bcv'", specifier = ">=2.0" },

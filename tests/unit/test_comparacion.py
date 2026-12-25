@@ -226,3 +226,23 @@ def test_una_lista_vacia_deja_todo_no_contrastable_y_el_delta_en_cero() -> None:
     assert {n.insumo for n in revalorado.no_contrastables} == {"EQU-001", "MAT-001", "MO-001"}
     assert len(revalorado.no_contrastables) == 3
     assert diferencia_entre_versiones(filas_de(documento()), revalorado.filas).desvio_total == 0
+
+
+def test_revalorar_cambia_el_precio_de_un_equipo() -> None:
+    """Solo la compactadora cambia, de 71,00 a 81,00: equipos 1 x 10 x 0,10 / 8 = +0,125 de costo
+    directo, x 1,15 x 1,10 = +0,158125 de precio; 41,839875 + 0,158125 = 41,998000 (a mano)."""
+    lista = [
+        PrecioDeLista("MAT-001", "", Decimal("14.00")),
+        PrecioDeLista("MO-001", "", Decimal("10.25")),
+        PrecioDeLista("EQU-001", "", Decimal("81.00")),
+    ]
+    revalorado = revalorar(documento(), lista)
+    assert revalorado.no_contrastables == ()
+    assert revalorado.filas[0].precio_unitario == Decimal("41.998000")
+
+
+def test_la_descripcion_de_una_partida_que_sigue_es_la_de_la_version_nueva() -> None:
+    antes = FilaPresupuesto("A", "descripcion vieja", "m", Decimal(1), Decimal(1))
+    despues = FilaPresupuesto("A", "descripcion nueva", "m", Decimal(1), Decimal(1))
+    diferencia = diferencia_entre_versiones((antes,), (despues,))
+    assert [p.descripcion for p in diferencia.partidas] == ["descripcion nueva"]

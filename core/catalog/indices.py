@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from core import models, reloj
@@ -141,7 +141,7 @@ def registrar_importacion(
     return importacion
 
 
-def _consulta(codigo: str):
+def _consulta(codigo: str) -> Select[tuple[models.ValorIndice, str]]:
     return (select(models.ValorIndice, models.SerieIndice.codigo)
             .join(models.SerieIndice)
             .where(models.SerieIndice.codigo == codigo))

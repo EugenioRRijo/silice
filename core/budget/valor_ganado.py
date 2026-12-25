@@ -22,8 +22,9 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from decimal import ROUND_CEILING, ROUND_HALF_EVEN, Decimal, localcontext
+from decimal import ROUND_CEILING, ROUND_HALF_EVEN, Context, Decimal, localcontext
 
 from core.budget.curva import PeriodoPlan
 from core.budget.equilibrio import EstadoEquilibrio, PuntoEquilibrio, equilibrio
@@ -67,7 +68,7 @@ LIMITE_DE_PERIODOS = 10_000
 _ETIQUETA = re.compile(r"^(.*?)(\d+)$")
 
 
-def _contexto():
+def _contexto() -> AbstractContextManager[Context]:
     return localcontext(prec=28, rounding=ROUND_HALF_EVEN)
 
 
@@ -680,8 +681,8 @@ def _proyectar_partida(
         ultimo_n, ultima = n, tomado
         n += 1
     with _contexto():
-        base = estado.dia if ultimo_n == siguiente else (ultimo_n - 1) * largo
-        fin = Decimal(base) + ultima * largo / ritmo
+        dia_base = estado.dia if ultimo_n == siguiente else (ultimo_n - 1) * largo
+        fin = Decimal(dia_base) + ultima * largo / ritmo
     return fracciones, ProyeccionPartida(
         partida.codigo,
         indice,
