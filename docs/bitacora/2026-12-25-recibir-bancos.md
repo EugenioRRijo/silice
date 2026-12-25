@@ -46,6 +46,8 @@ Se puede cambiar hasta el sello.
 | Una cifra se reconoce en todas sus lecturas: «1,250» vale por 1,25 y por 1250 | Cómo se escribe una cifra es lo que se examina, y el aviso no puede empujar a cambiarla |
 | `--bases` es obligatoria: cada libro se compara con el libro sin errores del que salió, y se avisa si la clave nombra una partida que no cambió o calla una que sí | La clave pide el número de la fila de Excel, y es fácil escribir el de la partida. El ejemplo de la plantilla (fila 12, hoja «APU 12») invita a confundirlos |
 | La comparación va fila por fila | Según la carta, una duplicada reescribe una partida que ya estaba: no se insertan filas |
+| En el renglón del PRESUPUESTO vale la misma fórmula **o** el mismo valor; en la hoja del APU, el valor | El peso de una partida cambia con cualquier otra y su fórmula no. Excel, LibreOffice y Google Sheets escriben la misma fórmula de formas distintas |
+| Una cifra entera con separador de miles, en el precio o en la tasa, da un aviso | Ver §4: «0,850» puede haber quedado como 850 |
 | La verdad admite celdas vacías y líneas ilegibles | La carta pide dejar vacío lo que la cotización no dice. Lo correcto ante una línea ilegible es no proponer nada (protocolo, §3.4) |
 | Un tipo de error que agregue quien siembra se cuenta en lo sembrado, en su propia fila del informe | Los cuatro tipos del catálogo son un mínimo (§4.3) y la detección es sobre todo lo sembrado (§4.5) |
 | El formato del banco es texto, PDF o imagen; antes decía «png» | La carta admite fotos `.jpg`. Con «png» en el índice se sellaban y no se enviaban nunca: contaban como fallos de la IA |
@@ -54,7 +56,20 @@ Se puede cambiar hasta el sello.
 `catalogos.xlsx`: de él salen los tipos de error que se hayan agregado. Tiene que ser el mismo archivo cuya huella se
 mandó, porque cada descarga de la hoja de Google tiene otra huella.
 
-## 4. Cómo se comprobó
+## 4. Lo que hace Google Sheets
+
+Las plantillas están en Google Sheets, y los libros también pueden pasar por ahí. Se midió con tres hojas inventadas,
+descargadas como `.xlsx`:
+
+- **En la hoja de plantillas la coma separa los miles.** «12,50» y «1.250,00» quedan como texto y se leen bien. Pero
+  «0,850» se guarda como 850 y «36,512» como 36512, que en la pantalla se sigue viendo «36,512». Ni la clave ni el texto de
+  la cotización lo delatan. Lo que queda en el archivo es el formato de la celda, y con él se da el aviso. Se evita con un
+  apóstrofo delante de la cifra, o poniendo la hoja en español de Venezuela (Archivo, Configuración).
+- **Exporta `INDIRECT` como fórmula de matriz.** Así están escritos los renglones del PRESUPUESTO: antes de corregirlo,
+  todas las partidas de un libro sin tocar salían distintas.
+- **Exporta el error de una fórmula como un texto** («#REF!»): se habría leído como el nombre de un insumo.
+
+## 5. Cómo se comprobó
 
 - **Pruebas antes del código**, en `tests/unit/test_recibir_bancos.py`, `test_recibir_bancos_avisos.py` y
   `test_recibir_bancos_preparar.py`. La entrega de mentira la arma `tests/fixtures/entrega_de_nicolaz.py`, y una prueba la
@@ -62,8 +77,12 @@ mandó, porque cada descarga de la hoja de Google tiene otra huella.
 - **Ninguna prueba deja pasar un valor.** La mesa de pruebas mira que la pantalla no diga nada de lo que traen los bancos.
 - **Libros guardados por Excel y por LibreOffice.** Un libro base vuelto a guardar no da ninguna partida distinta, y con
   una partida cambiada en Excel solo sale esa.
+- **Un ensayo de punta a punta con programas de verdad.** Una entrega inventada del tamaño que pide la carta: la plantilla
+  llena y los libros sembrados en Excel, diez PDF exportados por Excel, diez fotos y los `.zip` de Windows. Se corrieron
+  las órdenes de la guía en PowerShell, hasta sellar en una carpeta de prueba: 60 cotizaciones, 7 libros y 31 errores, y
+  de los libros solo salieron distintas las partidas de la clave.
 
-## 5. Dos límites de la comprobación de la conexión
+## 6. Dos límites de la comprobación de la conexión
 
 Los dejó anotados la segunda revisión de la cadena (#261) y no estaban escritos en ningún sitio. Cuando una petición falla
 antes de los 90 s y sin código, Sílice comprueba si la dirección de Google contesta desde el equipo.

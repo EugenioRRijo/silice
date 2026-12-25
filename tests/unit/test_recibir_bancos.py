@@ -868,6 +868,8 @@ PAR = FILA.replace("una partida", "otra partida")
         (0, "celdas", None, "«celdas» está vacía"),
         (0, "celdas", "el rendimiento", "«celdas» no dice ninguna celda como APU-03!C8"),
         (0, "celdas", "F19", "«celdas» no dice ninguna celda como APU-03!C8"),
+        (0, "celdas", "APU-01!F1:F9999", "«celdas» no dice ninguna celda como APU-03!C8"),
+        (0, "celdas", "APU-01!A19:ZZZ19", "«celdas» no dice ninguna celda como APU-03!C8"),
         (0, "tipo", "Rendimiento raro", "«tipo» no es uno de los de «Catálogo B»"),
         (0, "tipo", None, "«tipo» está vacía"),
         (0, "par (solo duplicadas)", 6, "«par» va solo en las partidas duplicadas"),
@@ -932,6 +934,15 @@ def test_una_pareja_duplicada_se_dice_una_vez(mesa: Mesa, entrega: Entrega):
         mesa.comprobar(entrega),
         "Clave B, filas 5 y 6: son la misma pareja duplicada dicha dos veces; deje la fila de la "
         "partida que cambió",
+    )
+
+
+def test_la_misma_duplicada_dos_veces_da_un_solo_problema(mesa: Mesa, entrega: Entrega):
+    """También comparten su «par» y son la misma pareja: decirlo tres veces solo confunde."""
+    entrega.clave_b.append(dict(entrega.clave_b[3]))
+    _negada(
+        mesa.comprobar(entrega),
+        "Clave B, filas 5 y 6: son varios errores en la misma partida; va uno por partida",
     )
 
 
