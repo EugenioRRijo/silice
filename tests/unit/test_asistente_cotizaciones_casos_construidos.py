@@ -14,9 +14,11 @@ from __future__ import annotations
 import hashlib
 import json
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 
 import pytest
+from reportlab.lib.pdfencrypt import StandardEncryption
 
 from asistente.cotizaciones.casos_construidos import (
     BancoSellado,
@@ -28,16 +30,27 @@ from asistente.cotizaciones.casos_construidos import (
     es_peticion_de_caso,
     preparar_envio_de_caso,
 )
+from asistente.cotizaciones.entrada import MENSAJE_PDF, ArchivoNoAdmitido, documento_de_archivo
 from asistente.cotizaciones.envio import (
+    D2,
     EnvioNegado,
     MotivoDeNoEnvio,
     NombresConocidos,
+    _preparar_envio,
     preparar_envio,
 )
-from asistente.cotizaciones.servicio import Documento, Formato, LecturaNegada, ResultadoLectura
+from asistente.cotizaciones.servicio import (
+    Documento,
+    Formato,
+    LecturaNegada,
+    ResultadoLectura,
+    armar_pedido,
+)
 from asistente.proveedores.base import FinTurno, Mensaje, Tarifa, Turno, Uso
 from asistente.proveedores.guionado import ProveedorGuionado
+from tests.fixtures.entrega_de_nicolaz import foto, pdf
 from tests.fixtures.medicion_ia.bancos import escribir_indice, manifiesto_minimo, sellado
+from tests.fixtures.pdf_paginas import pdf_de_paginas
 
 FIPS_ABC = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
 BANCO_DE_DESARROLLO = Path(__file__).resolve().parents[1] / "fixtures" / "cotizaciones"
@@ -263,22 +276,86 @@ def test_la_marca_sobrevive_al_replace_del_servicio(tmp_path: Path):
 # --- el documento que sale del caso --------------------------------------------------------------
 
 
-def test_el_documento_de_un_caso_sigue_a_su_extension(tmp_path: Path):
-    pdf = b"%PDF-1.4 ficticio"
-    png = b"\x89PNG\r\n\x1a\n"
-    banco, archivo = _banco(tmp_path, "c.txt", b"Cemento: Bs 10,00")
-    (banco / "c.pdf").write_bytes(pdf)
-    (banco / "c.png").write_bytes(png)
-    huellas = {"c.txt": _huella(archivo.read_bytes()), "c.pdf": _huella(pdf), "c.png": _huella(png)}
+def _caso(tmp_path: Path, nombre: str, contenido: bytes) -> CasoConstruido:
+    banco, archivo = _banco(tmp_path, nombre, contenido)
+    return CasoConstruido.cargar(archivo, banco=sellado(banco, {nombre: _huella(contenido)}))
 
-    texto, de_pdf, de_png = (
-        CasoConstruido.cargar(banco / n, banco=sellado(banco, huellas)).documento()
-        for n in ("c.txt", "c.pdf", "c.png")
+
+@pytest.mark.parametrize(
+    ("nombre", "contenido", "formato", "texto"),
+    [
+        ("c.txt", b"Cemento: Bs 10,00", Formato.TEXTO, "Cemento: Bs 10,00"),
+        ("c.pdf", pdf("Cemento: Bs 10,00"), Formato.PDF, "Cemento: Bs 10,00"),
+        ("c.pdf", pdf(), Formato.PDF, None),
+        ("c.png", foto("PNG"), Formato.PNG, None),
+        ("c.jpg", foto(), Formato.JPEG, None),
+    ],
+    ids=["texto", "pdf-con-texto", "pdf-escaneado", "png", "jpg"],
+)
+def test_el_documento_de_un_caso_sigue_a_su_extension(
+    tmp_path: Path, nombre: str, contenido: bytes, formato: Formato, texto: str | None
+):
+    documento = _caso(tmp_path, nombre, contenido).documento()
+    assert (documento.formato, documento.texto) == (formato, texto)
+    assert documento.datos == contenido
+
+
+@pytest.mark.parametrize(
+    ("nombre", "contenido"),
+    [
+        ("c.txt", "Cemento «gris»: Bs 10,00\n".encode()),
+        ("c.pdf", pdf("Cemento gris: Bs 10,00", "Validez: 5 dias")),
+        ("c.pdf", pdf()),
+        ("c.pdf", pdf_de_paginas(6)),
+        ("c.png", foto("PNG")),
+        ("c.jpg", foto()),
+    ],
+    ids=["texto", "pdf-con-texto", "pdf-escaneado", "pdf-de-seis-paginas", "png", "jpg"],
+)
+def test_un_caso_pide_lo_mismo_que_el_producto_con_ese_archivo(
+    tmp_path: Path, nombre: str, contenido: bytes
+):
+    """La cifra de la tesis es la de Sílice: lo que sale en la medición es lo que saldría del
+    producto. Hasta el 2026-12-25 un PDF con texto se medía como archivo, y Sílice envía de él solo
+    su texto, contra el que después comprueba las citas."""
+    caso = _caso(tmp_path, nombre, contenido)
+    subido = (
+        Documento.de_texto(contenido.decode()) if nombre == "c.txt"
+        else documento_de_archivo(contenido)
+    )  # fmt: skip
+    pedir = partial(
+        armar_pedido, proveedor=_gemini(), tarifa=Tarifa(Decimal(1), Decimal(2)),
+        nombres=SIN_NOMBRES,
+    )  # fmt: skip
+    del_producto = pedir(subido, preparar=partial(_preparar_envio, d2=D2.SI))
+    del_caso = pedir(
+        caso.documento(),
+        preparar=lambda _t, _a, proveedor, nombres: preparar_envio_de_caso(
+            caso, proveedor, nombres
+        ),
+    )
+    if isinstance(del_producto, LecturaNegada):
+        assert del_caso == del_producto
+        return
+    assert not isinstance(del_caso, LecturaNegada)
+    assert (del_caso.enviado, del_caso.fichas) == (del_producto.enviado, del_producto.fichas)
+    assert (del_caso.mensaje.texto, del_caso.mensaje.adjuntos) == (
+        del_producto.mensaje.texto,
+        del_producto.mensaje.adjuntos,
     )
 
-    assert (texto.formato, texto.texto) == (Formato.TEXTO, "Cemento: Bs 10,00")
-    assert (de_pdf.formato, de_pdf.texto, de_pdf.datos) == (Formato.PDF, None, pdf)
-    assert (de_png.formato, de_png.texto, de_png.datos) == (Formato.PNG, None, png)
+
+@pytest.mark.parametrize(
+    "contenido",
+    [b"%PDF-1.4\nesto no es un pdf", pdf("Cemento", cifrado=StandardEncryption("", "x"))],
+    ids=["danado", "que-restringe-copiar"],
+)
+def test_un_pdf_que_el_producto_no_admite_tampoco_lo_admite_la_medicion(
+    tmp_path: Path, contenido: bytes
+):
+    with pytest.raises(ArchivoNoAdmitido) as error:
+        _caso(tmp_path, "c.pdf", contenido).documento()
+    assert str(error.value) == MENSAJE_PDF
 
 
 @pytest.mark.parametrize(
@@ -295,12 +372,11 @@ def test_un_caso_cuyos_bytes_no_son_de_su_extension_es_invalido(
 ):
     """B1 de la revisión de seguridad de F9: el tipo del adjunto sale de la extensión, así que la
     firma de los bytes tiene que coincidir con ella (la misma detección que `entrada.py`)."""
-    banco, archivo = _banco(tmp_path, nombre, contenido)
-    caso = CasoConstruido.cargar(archivo, banco=sellado(banco, {nombre: _huella(contenido)}))
+    caso = _caso(tmp_path, nombre, contenido)
     with pytest.raises(CasoInvalido, match="no son de"):
         caso.documento()
     with pytest.raises(CasoInvalido, match="no son de"):
-        caso.adjuntos()
+        caso.formato()
 
 
 def test_un_texto_que_no_es_utf8_es_un_caso_invalido(tmp_path: Path):

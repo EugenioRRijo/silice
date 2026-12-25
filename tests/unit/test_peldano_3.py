@@ -13,19 +13,23 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import sys
 from collections.abc import Mapping
 from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 
+from adapters.hoja_empresa.guardia import ArchivoRechazado
 from aplicacion.cifras import entero_con_miles
+from asistente.cotizaciones import entrada
 from asistente.proveedores.base import Uso
 from asistente.proveedores.gemini import FICHAS_POR_MINUTO, MODELO
 from scripts.medicion_ia import capa_gratuita, llevado, peldano_1, peldano_3
 from scripts.medicion_ia.banco_sentido import cargar_banco
 from scripts.medicion_ia.grabaciones import GRATIS, Grabacion, anexar_grabacion, leer_grabaciones
 from scripts.medicion_ia.tanda import TANDA, EstadoDeGit, leer_tanda
+from tests.fixtures.entrega_de_nicolaz import pdf
 from tests.fixtures.pdf_paginas import pdf_de_paginas
 from tests.fixtures.peldano_3_falso import (
     ACTAS,
@@ -316,7 +320,7 @@ def test_la_cotizacion_que_google_nunca_contesta_sale_cada_dia_y_al_final_cuenta
         assert _orden("correr", carpeta, reloj, google) == 1
         salida = capsys.readouterr().out
         assert "EN PAUSA" in salida and "se detuvo" not in salida
-        assert "1 peticiones tuvieron una falla de Google y se repiten solas desde el" in salida
+        assert "1 petición tuvo una falla de Google y se repite sola desde el" in salida
         assert "dentro de 2 minutos" not in salida  # hoy ya no hay nada más que enviar
         assert _orden("medir", carpeta, reloj) == 2  # todavía puede contestar
     reloj.ahora = _dia(14)  # el 23, el último día
@@ -327,7 +331,7 @@ def test_la_cotizacion_que_google_nunca_contesta_sale_cada_dia_y_al_final_cuenta
     assert len(google.pedidos) == 20  # cerrada: no sale más
     progreso = (carpeta / "progreso.md").read_text(encoding="utf-8")
     assert (
-        "- Peticiones que Google no contestó hasta el final de la ventana (cuentan como fallidas "
+        "- Peticiones que Google no había contestado al cerrar la ventana (cuentan como fallidas "
         "por falla del servicio): 1 de la lectura de cotizaciones y 0 de la revisión de sentido."
     ) in progreso
 
@@ -354,7 +358,7 @@ def test_la_cotizacion_que_google_nunca_contesta_sale_cada_dia_y_al_final_cuenta
     repetidas = informe.split("## Las fallas rápidas de Google\n\n")[1].split("\n\n")[0]
     assert re.fullmatch(
         r"- COT-001, corrida [123]: 15 fallas rápidas de Google \(la última, el 23/01/2027 a las "
-        r"14:20\); no contestó hasta el final de la ventana y cuenta como fallida por falla del "
+        r"14:20\); no había contestado al cerrar la ventana y cuenta como fallida por falla del "
         r"servicio\.",
         repetidas,
     )
@@ -780,17 +784,18 @@ def test_medir_con_a_completa_y_b_incompleta_dice_cuantas_faltan(
 
 
 def _sellar_con_negadas(tmp_path: Path, generado: Path) -> Path:
-    """Un banco de A con un PDF de 6 páginas (la cota no lo puede contar y el servicio lo niega por
-    costo) y un .txt que el índice dice PNG (lo niega por el formato; el desglose es por formato).
-    Hasta F9 el negado por costo era una PNG de 60 KB, contada por sus bytes en base64; con la
-    cuenta de Gemini (1.120 fichas por imagen) esa PNG ya se envía."""
+    """Un banco de A con lo que el producto no lee: un PDF de 6 páginas, uno dañado y un texto que
+    pasa del tope de caracteres. Se sella igual (son fallos de la lectura, no del banco) y el
+    desglose es por formato y motivo, con el mensaje que da Sílice a quien sube ese archivo."""
     a, b = _bancos(tmp_path, generado, 1)
     (a / "COT-090.pdf").write_bytes(pdf_de_paginas(6))
-    (a / "COT-092.txt").write_bytes((a / "COT-001.txt").read_bytes())
+    (a / "COT-091.pdf").write_bytes(b"%PDF-1.4\nse corto la descarga")
+    (a / "COT-092.txt").write_text("Cemento gris: $ 12,50 el saco\n" * 1000, encoding="utf-8")
     indice = json.loads((a / "indice.json").read_text(encoding="utf-8"))
     indice["cotizaciones"] += [
         {"id": "COT-090", "formato": "pdf", "archivo": "COT-090.pdf", "verdad": "COT-001.json"},
-        {"id": "COT-092", "formato": "png", "archivo": "COT-092.txt", "verdad": "COT-001.json"},
+        {"id": "COT-091", "formato": "pdf", "archivo": "COT-091.pdf", "verdad": "COT-001.json"},
+        {"id": "COT-092", "formato": "texto", "archivo": "COT-092.txt", "verdad": "COT-001.json"},
     ]
     (a / "indice.json").write_text(json.dumps(indice), encoding="utf-8")
     carpeta = tmp_path / "corrida"
@@ -820,10 +825,12 @@ def test_estado_da_las_negadas_los_turnos_la_cota_y_los_dias(
     maxima = max([p.fichas for p in plan.a.peticiones] + [p.fichas for p in ronda.peticiones])
     venir = max(p.fichas for p in ronda.por_venir)
     esperadas = [
-        "- Lectura de cotizaciones: 0 de 3 peticiones respondidas (3 cotizaciones × 3 corridas).",
-        "- Negadas antes de enviar: 1 de pdf («La cotización es demasiado larga para la lectura "
-        "automática; tecléela.»).",
-        "- Negadas antes de enviar: 1 de png («el archivo es texto»).",
+        "- Lectura de cotizaciones: 0 de 3 peticiones respondidas (4 cotizaciones × 3 corridas).",
+        "- Negadas antes de enviar: 1 de pdf («El PDF no se pudo leer: está dañado, protegido o es "
+        "demasiado largo. Pegue el texto de la cotización o tecléela.»).",
+        "- Negadas antes de enviar: 1 de pdf («El PDF pasa de 5 páginas; teclee la observación.»).",
+        "- Negadas antes de enviar: 1 de texto («La cotización pasa de 20.000 caracteres; teclee "
+        "la observación.»).",
         "- Revisión de sentido: turnos 1: 0 de 3 respondidos; por enviar ahora: 3; turnos de "
         "corrección que pueden venir: 3.",
         f"- La petición más grande: {entero_con_miles(maxima)} fichas de cota; el tope por "
@@ -834,9 +841,119 @@ def test_estado_da_las_negadas_los_turnos_la_cota_y_los_dias(
         "- En las últimas 24 horas salieron 0 de 20 peticiones.",
         "- Peticiones con alguna falla rápida de Google: 0.",
         "- Faltan 14 días para el 23/01/2027; quedan 6 peticiones (y hasta 3 turnos de "
-        "corrección): a 20 por día, unos 1 días como mucho.",
+        "corrección): a 20 por día, 1 día como mucho.",
     ]
     assert lineas[-len(esperadas) :] == esperadas
+
+
+#: Una foto de teléfono y una captura, con su firma escrita a mano (no la tabla del programa).
+FOTO_JPG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
+CAPTURA_PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+
+
+def _sellar_con(tmp_path: Path, generado: Path, archivos: Mapping[str, tuple[str, bytes]]) -> int:
+    """Sella un banco de A con COT-001 y estos `archivos` (nombre: formato del índice y bytes)."""
+    a, b = _bancos(tmp_path, generado, 1)
+    indice = json.loads((a / "indice.json").read_text(encoding="utf-8"))
+    for nombre, (formato, datos) in archivos.items():
+        (a / nombre).write_bytes(datos)
+        indice["cotizaciones"].append(
+            {
+                "id": Path(nombre).stem,
+                "formato": formato,
+                "archivo": nombre,
+                "verdad": "COT-001.json",
+            }
+        )
+    (a / "indice.json").write_text(json.dumps(indice), encoding="utf-8")
+    carpeta = tmp_path / "corrida"
+    codigo = peldano_3.main(
+        ["sellar", "--carpeta", str(carpeta), "--banco-a", str(a), "--banco-b", str(b),
+         "--huellas-a", str(escribir_huellas(a, tmp_path / "ha.txt")),
+         "--huellas-b", str(escribir_huellas(b, tmp_path / "hb.txt"))],
+        git=lambda: GIT, entorno={},
+    )  # fmt: skip
+    if codigo == 0:
+        tanda = leer_tanda(carpeta)
+        ACTAS[carpeta] = (
+            str(tanda.manifiesto_a["sha256"])[:16],
+            str(tanda.manifiesto_b["sha256"])[:16],
+        )
+    return codigo
+
+
+def test_las_fotos_jpg_y_las_capturas_png_se_envian_como_imagen(
+    tmp_path: Path, generado: Path, capsys
+):
+    """La carta pide las imágenes en `.jpg` o `.png`. Hasta el 2026-12-25 una `.jpg` se sellaba y no
+    se enviaba nunca: la corrida quedaba «completa» y la foto contaba como fallo de la IA."""
+    fotos = {"A-051.jpg": ("imagen", FOTO_JPG), "A-052.png": ("imagen", CAPTURA_PNG)}
+    assert _sellar_con(tmp_path, generado, fotos) == 0
+    reloj = Reloj()
+    google = Google(reloj)
+    _orden("correr", tmp_path / "corrida", reloj, google)
+    assert "Negadas" not in capsys.readouterr().out
+    assert len(google.de("A")) == 3 * 3  # COT-001 y las dos imágenes, en las tres corridas
+    assert sum("image/jpeg" in cuerpo for cuerpo in google.cuerpos) == 3
+    assert sum("image/png" in cuerpo for cuerpo in google.cuerpos) == 3
+
+
+def test_de_un_pdf_con_texto_sale_su_texto_y_de_uno_escaneado_el_archivo(
+    tmp_path: Path, generado: Path
+):
+    """Como en Sílice. Hasta el 2026-12-25 los dos salían como archivo."""
+    pdfs = {
+        "A-041.pdf": ("pdf", pdf("Cabilla inventada: Bs 7.777,00")),
+        "A-042.pdf": ("pdf", pdf()),
+    }
+    assert _sellar_con(tmp_path, generado, pdfs) == 0
+    reloj = Reloj()
+    google = Google(reloj)
+    assert _orden("correr", tmp_path / "corrida", reloj, google) == 0
+    con_su_texto = [c for c in google.cuerpos if "Cabilla inventada: Bs 7.777,00" in c]
+    como_archivo = [c for c in google.cuerpos if "application/pdf" in c]
+    assert (len(con_su_texto), len(como_archivo)) == (3, 3)
+    assert not set(con_su_texto) & set(como_archivo)
+    assert _orden("medir", tmp_path / "corrida", reloj) == 0
+
+
+@pytest.mark.parametrize("orden", ["estado", "correr", "medir"])
+def test_sin_el_lector_de_pdf_ninguna_orden_sigue(
+    tmp_path: Path, generado: Path, capsys, monkeypatch, orden: str
+):
+    """Le pasa a quien instala solo lo de la IA. Cada PDF saldría negado, como si fuera un fallo de
+    la lectura."""
+    pdfs = {"A-041.pdf": ("pdf", pdf("Cabilla inventada: Bs 7.777,00"))}
+    with monkeypatch.context() as parche:
+        parche.setitem(sys.modules, "pdfplumber", None)
+        assert _sellar_con(tmp_path / "sin", generado, pdfs) == 2
+    assert _sellar_con(tmp_path, generado, pdfs) == 0
+    capsys.readouterr()
+    monkeypatch.setitem(sys.modules, "pdfplumber", None)
+    google = Google(Reloj())
+    assert _orden(orden, tmp_path / "corrida", Reloj(), google) == 2
+    assert "falta el componente pdf. Corra «uv sync --all-extras»" in capsys.readouterr().out
+    assert google.cuerpos == []
+
+
+@pytest.mark.parametrize(
+    ("nombre", "formato", "datos", "real"),
+    [
+        ("A-051.jpg", "pdf", FOTO_JPG, "imagen"),
+        ("A-041.pdf", "imagen", pdf_de_paginas(1), "pdf"),
+        ("A-002.txt", "imagen", b"Cemento gris: $ 12,50 el saco\n", "texto"),
+    ],
+)
+def test_no_se_sella_un_banco_cuyo_indice_dice_otro_formato(  # noqa: PLR0913 (el caso)
+    tmp_path: Path, generado: Path, capsys, nombre: str, formato: str, datos: bytes, real: str
+):
+    """Es un banco mal armado, no un fallo de la IA: sellado así, esa cotización nunca saldría."""
+    assert _sellar_con(tmp_path, generado, {nombre: (formato, datos)}) == 2
+    assert capsys.readouterr().out == (
+        f"No se selló nada: «{nombre}»: el índice dice «{formato}» y el archivo es de formato "
+        f"«{real}»\n"
+    )
+    assert not (tmp_path / "corrida" / TANDA).exists()
 
 
 def test_despues_del_23_de_enero_el_estado_dice_que_la_fecha_ya_paso(
@@ -1225,6 +1342,33 @@ def test_p2_sin_las_latencias_de_b_tampoco_se_mide(tmp_path: Path, generado: Pat
     assert _orden("medir", carpeta, reloj) == 2
     pantalla = capsys.readouterr().out
     assert "No se midió nada" in pantalla and "3 respuestas" in pantalla
+    assert not (carpeta / "salida").exists()
+
+
+def _no_se_lee(*_: object, **__: object) -> tuple[str | None, int]:
+    raise ArchivoRechazado("el PDF no se puede leer")
+
+
+def _se_lee_distinto(*_: object, **__: object) -> tuple[str | None, int]:
+    return "Cabilla inventada: Bs 1,00", 1
+
+
+@pytest.mark.parametrize("lector", [_no_se_lee, _se_lee_distinto])
+def test_si_hoy_un_pdf_no_se_lee_como_al_correr_no_se_mide(
+    tmp_path: Path, generado: Path, capsys, monkeypatch, lector
+):
+    """Google contestó por ese PDF las tres veces. Medido con el plan de hoy, que ya no pide eso,
+    sus tres respuestas quedarían fuera y contarían como fallos de la IA."""
+    pdfs = {"A-041.pdf": ("pdf", pdf("Cabilla inventada: Bs 7.777,00"))}
+    assert _sellar_con(tmp_path, generado, pdfs) == 0
+    carpeta, reloj = tmp_path / "corrida", Reloj()
+    assert _orden("correr", carpeta, reloj, Google(reloj)) == 0
+    capsys.readouterr()
+    monkeypatch.setattr(entrada, "capa_de_texto", lector)
+    assert _orden("medir", carpeta, reloj) == 2
+    pantalla = capsys.readouterr().out
+    assert pantalla.startswith("No se midió nada: la carpeta tiene 3 respuestas que ")
+    assert "Avise a Claude" in pantalla
     assert not (carpeta / "salida").exists()
 
 

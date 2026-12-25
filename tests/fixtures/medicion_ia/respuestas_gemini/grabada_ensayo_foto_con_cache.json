@@ -1,0 +1,170 @@
+{
+ "origen": "GRABADA en el ensayo en miniatura (2026-12-25) con gemini-helium: lectura (A) de una foto inventada (PNG) de 5 líneas; Google sirvió 823 fichas desde su caché. El esperado se calculó aparte: entrada = promptTokenCount − caché; salida = candidatesTokenCount + thoughtsTokenCount.",
+ "herramienta": "leer_cotizacion",
+ "respuesta": {
+  "candidates": [
+   {
+    "content": {
+     "parts": [
+      {
+       "text": "{\"transcripcion\": \"[3/12/2026, 9:41 a. m.] Ferretería Inventada El Ejemplo: Buenos días Fecha: 03/12/2026 - Clavos de 3\\\" x kg ..... 41,91$ - Arena lavada x m³ ..... 4.135,52$ - Bloque de concreto 15 cm x und ..... 30,04$ - Cemento gris tipo I (saco 42,5 kg) x saco ..... 35,05$ - Piedra picada N° 1 x m3 ..... 6,57$ Precios a tasa BCV del día Validez: 48 horas Más IVA\", \"lineas\": [{\"insumo\": \"Clavos de 3\\\"\", \"unidad\": \"kg\", \"precio\": \"41,91\", \"moneda\": \"USD\", \"tasa_declarada\": null, \"fecha\": \"2026-12-03\", \"validez_dias\": 2, \"proveedor\": \"Ferretería Inventada El Ejemplo\", \"iva_incluido\": false, \"flete_aparte\": null, \"condiciones\": \"Precios a tasa BCV del día\", \"cita\": {\"fragmento\": \"- Clavos de 3\\\" x kg ..... 41,91$\", \"fragmento_moneda\": null, \"fragmento_tasa\": null}}, {\"insumo\": \"Arena lavada\", \"unidad\": \"m³\", \"precio\": \"4.135,52\", \"moneda\": \"USD\", \"tasa_declarada\": null, \"fecha\": \"2026-12-03\", \"validez_dias\": 2, \"proveedor\": \"Ferretería Inventada El Ejemplo\", \"iva_incluido\": false, \"flete_aparte\": null, \"condiciones\": \"Precios a tasa BCV del día\", \"cita\": {\"fragmento\": \"- Arena lavada x m³ ..... 4.135,52$\", \"fragmento_moneda\": null, \"fragmento_tasa\": null}}, {\"insumo\": \"Bloque de concreto 15 cm\", \"unidad\": \"und\", \"precio\": \"30,04\", \"moneda\": \"USD\", \"tasa_declarada\": null, \"fecha\": \"2026-12-03\", \"validez_dias\": 2, \"proveedor\": \"Ferretería Inventada El Ejemplo\", \"iva_incluido\": false, \"flete_aparte\": null, \"condiciones\": \"Precios a tasa BCV del día\", \"cita\": {\"fragmento\": \"- Bloque de concreto 15 cm x und ..... 30,04$\", \"fragmento_moneda\": null, \"fragmento_tasa\": null}}, {\"insumo\": \"Cemento gris tipo I (saco 42,5 kg)\", \"unidad\": \"saco\", \"precio\": \"35,05\", \"moneda\": \"USD\", \"tasa_declarada\": null, \"fecha\": \"2026-12-03\", \"validez_dias\": 2, \"proveedor\": \"Ferretería Inventada El Ejemplo\", \"iva_incluido\": false, \"flete_aparte\": null, \"condiciones\": \"Precios a tasa BCV del día\", \"cita\": {\"fragmento\": \"- Cemento gris tipo I (saco 42,5 kg) x saco ..... 35,05$\", \"fragmento_moneda\": null, \"fragmento_tasa\": null}}, {\"insumo\": \"Piedra picada N° 1\", \"unidad\": \"m3\", \"precio\": \"6,57\", \"moneda\": \"USD\", \"tasa_declarada\": null, \"fecha\": \"2026-12-03\", \"validez_dias\": 2, \"proveedor\": \"Ferretería Inventada El Ejemplo\", \"iva_incluido\": false, \"flete_aparte\": null, \"condiciones\": \"Precios a tasa BCV del día\", \"cita\": {\"fragmento\": \"- Piedra picada N° 1 x m3 ..... 6,57$\", \"fragmento_moneda\": null, \"fragmento_tasa\": null}}], \"ilegibles\": []}",
+       "thoughtSignature": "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"
+      }
+     ],
+     "role": "model"
+    },
+    "finishReason": "STOP",
+    "index": 0
+   }
+  ],
+  "modelVersion": "gemini-helium",
+  "responseId": "9TAua9T6O8zZytMP78zvmAs",
+  "usageMetadata": {
+   "cacheTokensDetails": [
+    {
+     "modality": "TEXT",
+     "tokenCount": 520
+    },
+    {
+     "modality": "IMAGE",
+     "tokenCount": 303
+    }
+   ],
+   "cachedContentTokenCount": 823,
+   "candidatesTokenCount": 985,
+   "candidatesTokensDetails": [
+    {
+     "modality": "TEXT",
+     "tokenCount": 985
+    }
+   ],
+   "promptTokenCount": 2880,
+   "promptTokensDetails": [
+    {
+     "modality": "TEXT",
+     "tokenCount": 1816
+    },
+    {
+     "modality": "IMAGE",
+     "tokenCount": 1064
+    }
+   ],
+   "serviceTier": "standard",
+   "thoughtsTokenCount": 888,
+   "totalTokenCount": 4753
+  }
+ },
+ "esperado": {
+  "fin": "herramientas",
+  "llamadas": [
+   {
+    "id": "9TAua9T6O8zZytMP78zvmAs",
+    "nombre": "leer_cotizacion",
+    "argumentos": {
+     "transcripcion": "[3/12/2026, 9:41 a. m.] Ferretería Inventada El Ejemplo: Buenos días Fecha: 03/12/2026 - Clavos de 3\" x kg ..... 41,91$ - Arena lavada x m³ ..... 4.135,52$ - Bloque de concreto 15 cm x und ..... 30,04$ - Cemento gris tipo I (saco 42,5 kg) x saco ..... 35,05$ - Piedra picada N° 1 x m3 ..... 6,57$ Precios a tasa BCV del día Validez: 48 horas Más IVA",
+     "lineas": [
+      {
+       "insumo": "Clavos de 3\"",
+       "unidad": "kg",
+       "precio": "41,91",
+       "moneda": "USD",
+       "tasa_declarada": null,
+       "fecha": "2026-12-03",
+       "validez_dias": 2,
+       "proveedor": "Ferretería Inventada El Ejemplo",
+       "iva_incluido": false,
+       "flete_aparte": null,
+       "condiciones": "Precios a tasa BCV del día",
+       "cita": {
+        "fragmento": "- Clavos de 3\" x kg ..... 41,91$",
+        "fragmento_moneda": null,
+        "fragmento_tasa": null
+       }
+      },
+      {
+       "insumo": "Arena lavada",
+       "unidad": "m³",
+       "precio": "4.135,52",
+       "moneda": "USD",
+       "tasa_declarada": null,
+       "fecha": "2026-12-03",
+       "validez_dias": 2,
+       "proveedor": "Ferretería Inventada El Ejemplo",
+       "iva_incluido": false,
+       "flete_aparte": null,
+       "condiciones": "Precios a tasa BCV del día",
+       "cita": {
+        "fragmento": "- Arena lavada x m³ ..... 4.135,52$",
+        "fragmento_moneda": null,
+        "fragmento_tasa": null
+       }
+      },
+      {
+       "insumo": "Bloque de concreto 15 cm",
+       "unidad": "und",
+       "precio": "30,04",
+       "moneda": "USD",
+       "tasa_declarada": null,
+       "fecha": "2026-12-03",
+       "validez_dias": 2,
+       "proveedor": "Ferretería Inventada El Ejemplo",
+       "iva_incluido": false,
+       "flete_aparte": null,
+       "condiciones": "Precios a tasa BCV del día",
+       "cita": {
+        "fragmento": "- Bloque de concreto 15 cm x und ..... 30,04$",
+        "fragmento_moneda": null,
+        "fragmento_tasa": null
+       }
+      },
+      {
+       "insumo": "Cemento gris tipo I (saco 42,5 kg)",
+       "unidad": "saco",
+       "precio": "35,05",
+       "moneda": "USD",
+       "tasa_declarada": null,
+       "fecha": "2026-12-03",
+       "validez_dias": 2,
+       "proveedor": "Ferretería Inventada El Ejemplo",
+       "iva_incluido": false,
+       "flete_aparte": null,
+       "condiciones": "Precios a tasa BCV del día",
+       "cita": {
+        "fragmento": "- Cemento gris tipo I (saco 42,5 kg) x saco ..... 35,05$",
+        "fragmento_moneda": null,
+        "fragmento_tasa": null
+       }
+      },
+      {
+       "insumo": "Piedra picada N° 1",
+       "unidad": "m3",
+       "precio": "6,57",
+       "moneda": "USD",
+       "tasa_declarada": null,
+       "fecha": "2026-12-03",
+       "validez_dias": 2,
+       "proveedor": "Ferretería Inventada El Ejemplo",
+       "iva_incluido": false,
+       "flete_aparte": null,
+       "condiciones": "Precios a tasa BCV del día",
+       "cita": {
+        "fragmento": "- Piedra picada N° 1 x m3 ..... 6,57$",
+        "fragmento_moneda": null,
+        "fragmento_tasa": null
+       }
+      }
+     ],
+     "ilegibles": []
+    }
+   }
+  ],
+  "uso": {
+   "entrada": 2057,
+   "salida": 1873,
+   "cache_lectura": 823,
+   "cache_escritura": 0
+  },
+  "modelo": "gemini-helium",
+  "motivo": ""
+ }
+}

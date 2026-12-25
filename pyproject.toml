@@ -89,6 +89,9 @@ files = [
     "scripts/medicion_ia/plan_oficial.py",
     "scripts/medicion_ia/peldano_3.py",
     "scripts/medicion_ia/corrida.py",
+    # la recepción de los bancos de evaluación (2026-12-25)
+    "scripts/medicion_ia/entrega",
+    "scripts/medicion_ia/recibir_bancos.py",
     "scripts/destinos.py",
 ]
 
@@ -168,6 +171,12 @@ ignore_missing_imports = true
 # `types-reportlab` al grupo `dev`, en un lote aparte.
 [[tool.mypy.overrides]]
 module = ["reportlab", "reportlab.*"]
+ignore_missing_imports = true
+
+# pypdfium2 no trae tipos ni hay paquete que se los ponga: se importa sin tipos (en
+# `scripts/medicion_ia/entrega/banco_a.py`, para saber si un PDF se abre y mirar sus fotos).
+[[tool.mypy.overrides]]
+module = ["pypdfium2"]
 ignore_missing_imports = true
 
 [tool.ruff]

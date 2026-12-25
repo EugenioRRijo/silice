@@ -1,0 +1,177 @@
+{
+ "origen": "GRABADA en el ensayo en miniatura (2026-12-25) con gemini-helium: lectura (A) de un PDF inventado de una página y 6 líneas, enviado como archivo (así viaja el escaneado). El esperado se calculó aparte: entrada = promptTokenCount − caché; salida = candidatesTokenCount + thoughtsTokenCount.",
+ "herramienta": "leer_cotizacion",
+ "respuesta": {
+  "candidates": [
+   {
+    "content": {
+     "parts": [
+      {
+       "text": "{\"transcripcion\": \"Distribuidora Ñandú Inventado Fecha: 15/12/2026 - Mezcla asfáltica en caliente x t ..... Bs 2.431,44 - Arena lavada x m³ ..... Bs 2.039,69 - Piedra picada Nº 1 x m3 ..... Bs 52,06 - Malla electrosoldada 6x6 x rollo ..... Bs 19,78 - Cinta plástica de peligro x rollo ..... Bs 20,33 - Cemento gris tipo I (saco 42,5 kg) x saco ..... Bs 23,96 Tasa 36,5 Validez: 48 horas Más IVA Puesto en obra, flete incluido\", \"lineas\": [{\"insumo\": \"Mezcla asfáltica en caliente\", \"unidad\": \"t\", \"precio\": \"2.431,44\", \"moneda\": \"Bs\", \"tasa_declarada\": \"36,5\", \"fecha\": \"2026-12-15\", \"validez_dias\": 2, \"proveedor\": \"Distribuidora Ñandú Inventado\", \"iva_incluido\": false, \"flete_aparte\": false, \"condiciones\": \"Más IVA. Puesto en obra, flete incluido. Validez: 48 horas.\", \"cita\": {\"fragmento\": \"- Mezcla asfáltica en caliente x t ..... Bs 2.431,44\", \"fragmento_moneda\": null, \"fragmento_tasa\": \"Tasa 36,5\"}}, {\"insumo\": \"Arena lavada\", \"unidad\": \"m³\", \"precio\": \"2.039,69\", \"moneda\": \"Bs\", \"tasa_declarada\": \"36,5\", \"fecha\": \"2026-12-15\", \"validez_dias\": 2, \"proveedor\": \"Distribuidora Ñandú Inventado\", \"iva_incluido\": false, \"flete_aparte\": false, \"condiciones\": \"Más IVA. Puesto en obra, flete incluido. Validez: 48 horas.\", \"cita\": {\"fragmento\": \"- Arena lavada x m³ ..... Bs 2.039,69\", \"fragmento_moneda\": null, \"fragmento_tasa\": \"Tasa 36,5\"}}, {\"insumo\": \"Piedra picada Nº 1\", \"unidad\": \"m3\", \"precio\": \"52,06\", \"moneda\": \"Bs\", \"tasa_declarada\": \"36,5\", \"fecha\": \"2026-12-15\", \"validez_dias\": 2, \"proveedor\": \"Distribuidora Ñandú Inventado\", \"iva_incluido\": false, \"flete_aparte\": false, \"condiciones\": \"Más IVA. Puesto en obra, flete incluido. Validez: 48 horas.\", \"cita\": {\"fragmento\": \"- Piedra picada Nº 1 x m3 ..... Bs 52,06\", \"fragmento_moneda\": null, \"fragmento_tasa\": \"Tasa 36,5\"}}, {\"insumo\": \"Malla electrosoldada 6x6\", \"unidad\": \"rollo\", \"precio\": \"19,78\", \"moneda\": \"Bs\", \"tasa_declarada\": \"36,5\", \"fecha\": \"2026-12-15\", \"validez_dias\": 2, \"proveedor\": \"Distribuidora Ñandú Inventado\", \"iva_incluido\": false, \"flete_aparte\": false, \"condiciones\": \"Más IVA. Puesto en obra, flete incluido. Validez: 48 horas.\", \"cita\": {\"fragmento\": \"- Malla electrosoldada 6x6 x rollo ..... Bs 19,78\", \"fragmento_moneda\": null, \"fragmento_tasa\": \"Tasa 36,5\"}}, {\"insumo\": \"Cinta plástica de peligro\", \"unidad\": \"rollo\", \"precio\": \"20,33\", \"moneda\": \"Bs\", \"tasa_declarada\": \"36,5\", \"fecha\": \"2026-12-15\", \"validez_dias\": 2, \"proveedor\": \"Distribuidora Ñandú Inventado\", \"iva_incluido\": false, \"flete_aparte\": false, \"condiciones\": \"Más IVA. Puesto en obra, flete incluido. Validez: 48 horas.\", \"cita\": {\"fragmento\": \"- Cinta plástica de peligro x rollo ..... Bs 20,33\", \"fragmento_moneda\": null, \"fragmento_tasa\": \"Tasa 36,5\"}}, {\"insumo\": \"Cemento gris tipo I (saco 42,5 kg)\", \"unidad\": \"saco\", \"precio\": \"23,96\", \"moneda\": \"Bs\", \"tasa_declarada\": \"36,5\", \"fecha\": \"2026-12-15\", \"validez_dias\": 2, \"proveedor\": \"Distribuidora Ñandú Inventado\", \"iva_incluido\": false, \"flete_aparte\": false, \"condiciones\": \"Más IVA. Puesto en obra, flete incluido. Validez: 48 horas.\", \"cita\": {\"fragmento\": \"- Cemento gris tipo I (saco 42,5 kg) x saco ..... Bs 23,96\", \"fragmento_moneda\": null, \"fragmento_tasa\": \"Tasa 36,5\"}}], \"ilegibles\": []}",
+       "thoughtSignature": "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"
+      }
+     ],
+     "role": "model"
+    },
+    "finishReason": "STOP",
+    "index": 0
+   }
+  ],
+  "modelVersion": "gemini-helium",
+  "responseId": "kDAua7zVE7b7ytMPrP_N4Qo",
+  "usageMetadata": {
+   "candidatesTokenCount": 1301,
+   "candidatesTokensDetails": [
+    {
+     "modality": "TEXT",
+     "tokenCount": 1301
+    }
+   ],
+   "promptTokenCount": 2365,
+   "promptTokensDetails": [
+    {
+     "modality": "TEXT",
+     "tokenCount": 1845
+    },
+    {
+     "modality": "IMAGE",
+     "tokenCount": 520
+    }
+   ],
+   "serviceTier": "standard",
+   "thoughtsTokenCount": 598,
+   "totalTokenCount": 4264
+  }
+ },
+ "esperado": {
+  "fin": "herramientas",
+  "llamadas": [
+   {
+    "id": "kDAua7zVE7b7ytMPrP_N4Qo",
+    "nombre": "leer_cotizacion",
+    "argumentos": {
+     "transcripcion": "Distribuidora Ñandú Inventado Fecha: 15/12/2026 - Mezcla asfáltica en caliente x t ..... Bs 2.431,44 - Arena lavada x m³ ..... Bs 2.039,69 - Piedra picada Nº 1 x m3 ..... Bs 52,06 - Malla electrosoldada 6x6 x rollo ..... Bs 19,78 - Cinta plástica de peligro x rollo ..... Bs 20,33 - Cemento gris tipo I (saco 42,5 kg) x saco ..... Bs 23,96 Tasa 36,5 Validez: 48 horas Más IVA Puesto en obra, flete incluido",
+     "lineas": [
+      {
+       "insumo": "Mezcla asfáltica en caliente",
+       "unidad": "t",
+       "precio": "2.431,44",
+       "moneda": "Bs",
+       "tasa_declarada": "36,5",
+       "fecha": "2026-12-15",
+       "validez_dias": 2,
+       "proveedor": "Distribuidora Ñandú Inventado",
+       "iva_incluido": false,
+       "flete_aparte": false,
+       "condiciones": "Más IVA. Puesto en obra, flete incluido. Validez: 48 horas.",
+       "cita": {
+        "fragmento": "- Mezcla asfáltica en caliente x t ..... Bs 2.431,44",
+        "fragmento_moneda": null,
+        "fragmento_tasa": "Tasa 36,5"
+       }
+      },
+      {
+       "insumo": "Arena lavada",
+       "unidad": "m³",
+       "precio": "2.039,69",
+       "moneda": "Bs",
+       "tasa_declarada": "36,5",
+       "fecha": "2026-12-15",
+       "validez_dias": 2,
+       "proveedor": "Distribuidora Ñandú Inventado",
+       "iva_incluido": false,
+       "flete_aparte": false,
+       "condiciones": "Más IVA. Puesto en obra, flete incluido. Validez: 48 horas.",
+       "cita": {
+        "fragmento": "- Arena lavada x m³ ..... Bs 2.039,69",
+        "fragmento_moneda": null,
+        "fragmento_tasa": "Tasa 36,5"
+       }
+      },
+      {
+       "insumo": "Piedra picada Nº 1",
+       "unidad": "m3",
+       "precio": "52,06",
+       "moneda": "Bs",
+       "tasa_declarada": "36,5",
+       "fecha": "2026-12-15",
+       "validez_dias": 2,
+       "proveedor": "Distribuidora Ñandú Inventado",
+       "iva_incluido": false,
+       "flete_aparte": false,
+       "condiciones": "Más IVA. Puesto en obra, flete incluido. Validez: 48 horas.",
+       "cita": {
+        "fragmento": "- Piedra picada Nº 1 x m3 ..... Bs 52,06",
+        "fragmento_moneda": null,
+        "fragmento_tasa": "Tasa 36,5"
+       }
+      },
+      {
+       "insumo": "Malla electrosoldada 6x6",
+       "unidad": "rollo",
+       "precio": "19,78",
+       "moneda": "Bs",
+       "tasa_declarada": "36,5",
+       "fecha": "2026-12-15",
+       "validez_dias": 2,
+       "proveedor": "Distribuidora Ñandú Inventado",
+       "iva_incluido": false,
+       "flete_aparte": false,
+       "condiciones": "Más IVA. Puesto en obra, flete incluido. Validez: 48 horas.",
+       "cita": {
+        "fragmento": "- Malla electrosoldada 6x6 x rollo ..... Bs 19,78",
+        "fragmento_moneda": null,
+        "fragmento_tasa": "Tasa 36,5"
+       }
+      },
+      {
+       "insumo": "Cinta plástica de peligro",
+       "unidad": "rollo",
+       "precio": "20,33",
+       "moneda": "Bs",
+       "tasa_declarada": "36,5",
+       "fecha": "2026-12-15",
+       "validez_dias": 2,
+       "proveedor": "Distribuidora Ñandú Inventado",
+       "iva_incluido": false,
+       "flete_aparte": false,
+       "condiciones": "Más IVA. Puesto en obra, flete incluido. Validez: 48 horas.",
+       "cita": {
+        "fragmento": "- Cinta plástica de peligro x rollo ..... Bs 20,33",
+        "fragmento_moneda": null,
+        "fragmento_tasa": "Tasa 36,5"
+       }
+      },
+      {
+       "insumo": "Cemento gris tipo I (saco 42,5 kg)",
+       "unidad": "saco",
+       "precio": "23,96",
+       "moneda": "Bs",
+       "tasa_declarada": "36,5",
+       "fecha": "2026-12-15",
+       "validez_dias": 2,
+       "proveedor": "Distribuidora Ñandú Inventado",
+       "iva_incluido": false,
+       "flete_aparte": false,
+       "condiciones": "Más IVA. Puesto en obra, flete incluido. Validez: 48 horas.",
+       "cita": {
+        "fragmento": "- Cemento gris tipo I (saco 42,5 kg) x saco ..... Bs 23,96",
+        "fragmento_moneda": null,
+        "fragmento_tasa": "Tasa 36,5"
+       }
+      }
+     ],
+     "ilegibles": []
+    }
+   }
+  ],
+  "uso": {
+   "entrada": 2365,
+   "salida": 1899,
+   "cache_lectura": 0,
+   "cache_escritura": 0
+  },
+  "modelo": "gemini-helium",
+  "motivo": ""
+ }
+}

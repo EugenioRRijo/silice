@@ -143,7 +143,7 @@ def test_lo_que_llego_antes_del_corte_no_se_reenvia_y_lo_que_fallo_espera_su_dia
     assert google.pedidos[3:] == [("A", 1)] + [("B", 1)] * 3
     assert salida.count("quedó en vuelo en un corte") == 1
     assert "- Peticiones reenviadas tras quedar en vuelo" in _progreso(carpeta)
-    assert "1 peticiones tuvieron una falla de Google y se repiten solas" in salida
+    assert "1 petición tuvo una falla de Google y se repite sola" in salida
 
 
 # --- G2: una respuesta que llegó y no se recogió no es una falla de Google ------------------------
@@ -338,7 +338,7 @@ def test_m2_una_sola_falla_el_9_y_ninguna_orden_mas_dice_cuantas_y_cuando(
     repetidas = informe.split("## Las fallas rápidas de Google\n\n")[1].split("\n\n")[0]
     assert re.fullmatch(
         r"- COT-001, corrida [123]: 1 falla rápida de Google \(la última, el 09/01/2027 a las "
-        r"12:00\); no contestó hasta el final de la ventana y cuenta como fallida por falla del "
+        r"12:00\); no había contestado al cerrar la ventana y cuenta como fallida por falla del "
         r"servicio\.",
         repetidas,
     )
@@ -437,7 +437,7 @@ def test_m3_con_una_falla_y_un_429_se_dicen_las_dos_cosas(tmp_path: Path, genera
     assert _orden("correr", carpeta, reloj, google) == 1
     salida = capsys.readouterr().out
     assert "Google pidió esperar un minuto" in salida
-    assert "1 peticiones tuvieron una falla de Google y se repiten solas" in salida
+    assert "1 petición tuvo una falla de Google y se repite sola" in salida
 
 
 def test_m3_con_una_falla_y_el_cupo_lleno_se_dicen_las_dos_cosas(
@@ -449,7 +449,7 @@ def test_m3_con_una_falla_y_el_cupo_lleno_se_dicen_las_dos_cosas(
     assert _orden("correr", carpeta, reloj, Google(reloj, {1: _http(503)})) == 1
     salida = capsys.readouterr().out
     assert "el límite diario de la capa gratuita" in salida
-    assert "1 peticiones tuvieron una falla de Google y se repiten solas" in salida
+    assert "1 petición tuvo una falla de Google y se repite sola" in salida
 
 
 def test_m3_la_hora_de_volver_es_la_de_la_ultima_falla(tmp_path: Path, generado: Path, capsys):
@@ -471,3 +471,30 @@ def test_m3_dos_revisiones_sin_respuesta_suman_dos(tmp_path: Path, generado: Pat
     _, b, _ = _medida(carpeta, reloj)
     aparte = b["fallas_del_servicio"]
     assert (aparte["total"], sorted(aparte["por_corrida"])) == (2, [0, 1, 1])
+
+
+# --- lo que enseñó la corrida en miniatura del 2026-12-25 -----------------------------------------
+
+
+def test_cada_error_de_google_queda_con_la_clave_de_la_corrida_que_fallo(
+    tmp_path: Path, generado: Path
+):
+    """Las tres corridas de un caso envían el mismo cuerpo: la falla de la corrida 3 quedaba en
+    `errores_de_google.jsonl` con la clave de la corrida 1."""
+    carpeta = _sellar(tmp_path, generado)
+    reloj = Reloj()
+    google = Google(reloj, {n: _http(503) for n in range(1, 7)})
+    assert _orden("correr", carpeta, reloj, google) == 1
+    fallidas = [e["clave"] for e in _eventos(carpeta) if e["evento"] == "falla"]
+    assert len(set(fallidas)) == 6  # tres de A y tres de B
+    assert [e["clave"] for e in capa_gratuita.errores_de_google(carpeta)] == fallidas
+
+
+def test_lo_que_es_uno_solo_va_en_singular(tmp_path: Path, generado: Path, capsys):
+    carpeta = _sellar(tmp_path, generado)
+    reloj = Reloj(_dia(13))  # el 22: falta un día
+    assert _orden("correr", carpeta, reloj, Google(reloj, {2: _http(503)})) == 1
+    salida = capsys.readouterr().out
+    assert "Falta 1 día para el 23/01/2027; queda 1 petición (y hasta 0 turnos" in salida
+    assert "a 20 por día, 1 día como mucho." in salida
+    assert "1 petición tuvo una falla de Google y se repite sola desde el 23/01/2027" in salida

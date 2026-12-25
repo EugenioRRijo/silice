@@ -8,7 +8,7 @@ Cada cotización llega en uno de tres formatos, como llegan en el oficio:
 
 - **texto** tipo WhatsApp (la mayoría): un chat exportado, un mensaje pegado o una nota formal;
 - **PDF** (con `reportlab`, del extra `informes`): una cotización formal con su tabla;
-- **imagen PNG** (con `matplotlib`): la foto de una lista escrita.
+- **imagen** (una PNG, con `matplotlib`): la foto de una lista escrita.
 
 Las variaciones: «$», «USD», «Bs», «Bs.S», «a tasa BCV», «a BCV del día», «tasa 36,5», cifras con
 punto de miles y coma decimal y también en formato anglosajón («1,250.00»), IVA incluido o no,
@@ -23,7 +23,10 @@ la línea base por reglas, y sin ellas el texto solo traería lo que las reglas 
 `precio` (texto con coma decimal), `moneda` («Bs» o «USD»), `tasa_declarada` («BCV», la cifra
 escrita o `null`), `fecha` (ISO), `validez_dias` (entero o `null`), `proveedor`, `iva_incluido` y
 `flete_aparte` (booleano o `null` si la cotización no lo dice). Todo dato de la verdad está escrito
-en la cotización; lo que la cotización no dice es `null`.
+en la cotización; lo que la cotización no dice es `null` (el insumo, el precio y la moneda nunca:
+sin ellos no hay línea que leer). Una verdad puede llevar además `ilegibles`: cuántas líneas de la
+cotización no se pueden leer ni para una persona («precio a convenir», protocolo §3.4). No van en
+`lineas`, porque lo correcto es no proponerlas. Este generador no escribe ninguna.
 
 **Los PDF y las PNG no se versionan.** `scripts/meta_datos.py` (D4) no admite un PDF versionado
 fuera de su lista blanca, así que `tests/fixtures/cotizaciones/` guarda el texto, la verdad y el
@@ -79,6 +82,8 @@ SEMILLA = 20261129
 #: Cotizaciones del banco: 36 en texto, 6 en PDF y 6 en imagen.
 CANTIDAD = 48
 FORMATOS = tuple(Formato)
+#: La extensión con que este generador escribe cada formato.
+_EXTENSION = {Formato.TEXTO: "txt", Formato.PDF: "pdf", Formato.IMAGEN: "png"}
 CARPETA_FIXTURE = RAIZ / "tests" / "fixtures" / "cotizaciones"
 
 #: Los campos de cada línea de la verdad, en este orden (el de la tarjeta E0-03).
@@ -228,7 +233,7 @@ class Cotizacion:
 
     @property
     def archivo(self) -> str:
-        return f"{self.id}.{'txt' if self.formato == 'texto' else self.formato}"
+        return f"{self.id}.{_EXTENSION[self.formato]}"
 
     @property
     def verdad(self) -> str:
@@ -359,7 +364,7 @@ def _formato(i: int, cantidad: int) -> Formato:
     # Uno de cada ocho en PDF y uno de cada ocho en imagen; el resto en texto.
     if cantidad <= 1:
         return Formato.TEXTO
-    return {3: Formato.PDF, 7: Formato.PNG}.get(i % 8, Formato.TEXTO)
+    return {3: Formato.PDF, 7: Formato.IMAGEN}.get(i % 8, Formato.TEXTO)
 
 
 def _es_chat(i: int) -> bool:
@@ -511,6 +516,11 @@ def _texto_no_vacio(valor: object) -> bool:
     return isinstance(valor, str) and valor.strip() != ""
 
 
+def _o_no_lo_dice(cumple: Callable[[object], bool]) -> Callable[[object], bool]:
+    """`cumple`, o `None`: lo que la cotización no dice."""
+    return lambda valor: valor is None or cumple(valor)
+
+
 def _cifra_positiva(valor: object) -> bool:
     cifra = leer_cifra(valor)
     return cifra is not None and cifra > 0
@@ -526,23 +536,24 @@ def _fecha_iso(valor: object) -> bool:
 #: Qué vale en cada campo de una línea de la verdad.
 _FORMA_VERDAD: dict[str, Callable[[object], bool]] = {
     "insumo": _texto_no_vacio,
-    "unidad": _texto_no_vacio,
+    "unidad": _o_no_lo_dice(_texto_no_vacio),
     "precio": _cifra_positiva,
     "moneda": lambda v: v in ("Bs", "USD"),
-    "tasa_declarada": lambda v: v is None or v == "BCV" or _cifra_positiva(v),
-    "fecha": _fecha_iso,
-    "validez_dias": lambda v: v is None or (type(v) is int and v > 0),
-    "proveedor": _texto_no_vacio,
-    "iva_incluido": lambda v: v is None or type(v) is bool,
-    "flete_aparte": lambda v: v is None or type(v) is bool,
+    "tasa_declarada": _o_no_lo_dice(lambda v: v == "BCV" or _cifra_positiva(v)),
+    "fecha": _o_no_lo_dice(_fecha_iso),
+    "validez_dias": _o_no_lo_dice(lambda v: type(v) is int and v > 0),
+    "proveedor": _o_no_lo_dice(_texto_no_vacio),
+    "iva_incluido": _o_no_lo_dice(lambda v: type(v) is bool),
+    "flete_aparte": _o_no_lo_dice(lambda v: type(v) is bool),
 }
 
 
 def validar_linea_verdad(linea: Mapping) -> None:
     """`VerdadInvalida` si `linea` no tiene exactamente los campos de `CAMPOS_VERDAD`, cada uno con
-    su forma: el precio y la tasa, cifras positivas que lee `cifra_escrita`; la moneda, «Bs» o
-    «USD»; la fecha, ISO; la validez, un entero positivo o `null`; el IVA y el flete, booleanos o
-    `null`."""
+    su forma: el precio y la tasa, cifras positivas que lee `cifra_escrita` (la tasa, también
+    «BCV»); la moneda, «Bs» o «USD»; la fecha, ISO; la validez, un entero positivo; el IVA y el
+    flete, booleanos. Todos admiten `null` (la cotización no lo dice) menos el insumo, el precio y
+    la moneda."""
     faltan = [c for c in CAMPOS_VERDAD if c not in linea]
     sobran = [c for c in linea if c not in CAMPOS_VERDAD]
     if faltan or sobran:
@@ -658,7 +669,7 @@ def main(argv: list[str] | None = None) -> int:
     cuenta = {f: sum(1 for c in banco if c.formato == f) for f in FORMATOS}
     print(
         f"Banco de {len(banco)} cotizaciones ({cuenta['texto']} texto, {cuenta['pdf']} PDF, "
-        f"{cuenta['png']} imagen) escrito en {args.destino}"
+        f"{cuenta['imagen']} imagen) escrito en {args.destino}"
     )
     return 0
 

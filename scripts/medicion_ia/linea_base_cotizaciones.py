@@ -58,6 +58,7 @@ __all__ = [
     "exactitud_por_campo",
     "extraer_por_reglas",
     "lineas_sobrantes",
+    "normalizado",
 ]
 
 #: Los campos que se miden, en el orden de la verdad del banco.
@@ -352,10 +353,10 @@ class ExtractorPorReglas:
 # --- la métrica ----------------------------------------------------------------------------------
 
 
-def _normal(valor: object) -> str:
+def normalizado(valor: object) -> str:
     """Minúsculas, sin acentos y sin signos: «Emulsión asfáltica RC-250» = «emulsion asfaltica rc
-    250»."""
-    plano = unicodedata.normalize("NFKD", str(valor))
+    250». El de ordinal es un signo como el de grado («Nº 1» = «N° 1»): NFKD lo haría una «o»."""
+    plano = unicodedata.normalize("NFKD", str(valor).replace("º", "°"))
     plano = "".join(c for c in plano if not unicodedata.combining(c)).casefold()
     return " ".join(re.sub(r"[^0-9a-zñ]+", " ", plano).split())
 
@@ -364,13 +365,13 @@ def _tasa_normal(valor: object) -> object:
     if valor is None:
         return None
     cifra = leer_cifra(valor)
-    return cifra if cifra is not None else _normal(valor)
+    return cifra if cifra is not None else normalizado(valor)
 
 
 def _texto_igual(propuesto: object, verdadero: object) -> bool:
     if propuesto is None or verdadero is None:
         return propuesto is verdadero
-    return _normal(propuesto) == _normal(verdadero)
+    return normalizado(propuesto) == normalizado(verdadero)
 
 
 def _acierta(campo: str, propuesto: object, verdadero: object) -> bool:
@@ -395,10 +396,10 @@ def _emparejar(
     libres = list(range(len(propuestas)))
     parejas: list[tuple[Mapping, Mapping | None]] = []
     for linea in verdad:
-        clave = _normal(linea["insumo"])
+        clave = normalizado(linea["insumo"])
         elegida = next(
             (i for i in libres if propuestas[i].get("insumo")
-             and _normal(propuestas[i]["insumo"]) == clave),
+             and normalizado(propuestas[i]["insumo"]) == clave),
             None,
         )  # fmt: skip
         if elegida is not None:

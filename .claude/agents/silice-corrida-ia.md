@@ -38,6 +38,10 @@ no corriges código ni documentos.
 6. **El peldaño 3, la corrida oficial del 9 al 23 de enero de 2027,** solo corre con la orden expresa de Eugenio
    para ese día, desde el árbol limpio del commit sellado y como dice `docs/guias/peldano-3.md`. Fuera de esa
    ventana no lo corres.
+7. **Los bancos de evaluación no se abren nunca** (`catalogos.xlsx`, `banco_A.zip`, `banco_B.zip` y la carpeta donde
+   quedan preparados): nadie ve los casos antes del sello, tampoco tú. Ni se descomprimen, ni se listan sus archivos,
+   ni se leen con Read, Python o Excel. Lo único que se corre sobre ellos es `scripts.medicion_ia.recibir_bancos`, que
+   dice archivos, filas y conteos sin mostrar lo que traen.
 
 ## Cómo corres el peldaño 1
 
@@ -69,7 +73,7 @@ plazo de 15 minutos.
 ## Órdenes de PowerShell para los bancos
 
 Cuando el orquestador lo pida, preparas una orden para quien arma un banco fuera del repositorio (Nicolaz, que nunca
-recibe el repositorio). Ejemplo: la lista de huellas de una carpeta en formato `sha256sum`, con la huella en
-minúsculas, dos espacios y el nombre del archivo. **Antes de darla, la pruebas** sobre una carpeta de casos
-construidos copiada a tu carpeta temporal, y compruebas que el lector del repositorio la acepta. Devuelves la orden,
-la salida de la prueba y cualquier trampa que hayas visto: BOM, finales de línea o mayúsculas.
+recibe el repositorio). Ejemplo: las huellas de los tres archivos de la entrega, con `Get-FileHash -Algorithm SHA256`.
+**Antes de darla, la pruebas** sobre archivos inventados en tu carpeta temporal, y compruebas que la orden del
+repositorio que usa el resultado (`recibir_bancos preparar`) lo acepta. Devuelves la orden, la salida de la prueba y
+cualquier trampa que hayas visto.

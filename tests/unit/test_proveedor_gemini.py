@@ -10,8 +10,9 @@ Contrato verificado el 2026-12-14 en la documentación oficial (bitácora del ca
 
 En `tests/fixtures/medicion_ia/respuestas_gemini/`, las `sintetica_*` son SINTÉTICAS (construidas
 a mano con esa forma) y las `grabada_*` son respuestas reales de gemini-helium a casos construidos
-(peldaño 1d, 2026-12-23); todas pasan por las mismas pruebas de contrato. Los oráculos de `Uso`
-son cuentas a mano: entrada = prompt − caché y salida = candidatos + razonamiento.
+(peldaño 1d, 2026-12-23, y ensayo en miniatura, 2026-12-25: una foto y un PDF enviado como
+archivo); todas pasan por las mismas pruebas de contrato. Los oráculos de `Uso` son cuentas a mano:
+entrada = prompt − caché y salida = candidatos + razonamiento.
 """
 
 from __future__ import annotations
@@ -30,12 +31,14 @@ from asistente.cotizaciones.casos_construidos import CasoConstruido, preparar_en
 from asistente.cotizaciones.envio import D2, D2_VIGENTE, NombresConocidos
 from asistente.cotizaciones.servicio import HERRAMIENTA_DE_LECTURA, INSTRUCCIONES, TOPES
 from asistente.proveedores.base import (
+    FIRMAS,
     Adjunto,
     ErrorDeProveedor,
     EsquemaHerramienta,
     FinTurno,
     Mensaje,
     Uso,
+    fichas_de_entrada_cota,
 )
 from asistente.proveedores.gemini import (
     MODELO,
@@ -707,3 +710,28 @@ def test_gemini_declara_la_cuenta_de_google_por_imagen_y_por_pagina():
     pdf = Adjunto("application/pdf", b"%PDF-1.7")
     cuerpo = peticion_gemini("s", (Mensaje("usuario", "t", adjuntos=(pdf,)),), (HERRAMIENTA,))
     assert "esolution" not in json.dumps(cuerpo)
+
+
+@pytest.mark.parametrize(
+    ("archivo", "adjunto"),
+    [
+        ("grabada_ensayo_foto_con_cache", Adjunto("image/png", FIRMAS["image/png"])),
+        ("grabada_ensayo_pdf_como_archivo", Adjunto("application/pdf", FIRMAS["application/pdf"])),
+    ],
+    ids=["foto", "pdf"],
+)
+def test_la_cota_cubre_lo_que_google_conto_de_verdad(archivo: str, adjunto: Adjunto):
+    """El ensayo del 2026-12-25: Google contó 1.064 fichas por la foto y 520 por la página del PDF;
+    el resto son las instrucciones y el esquema. La página se cuenta aquí sin su texto, que es lo
+    menos que puede dar la cota."""
+    datos = json.loads((RESPUESTAS / f"{archivo}.json").read_text("utf-8"))
+    uso = datos["respuesta"]["usageMetadata"]
+    del_adjunto = [x["tokenCount"] for x in uso["promptTokensDetails"] if x["modality"] == "IMAGE"]
+    cuenta = ProveedorGemini.fichas_por_adjunto.fichas(adjunto, lambda _: (1, ""))
+    assert del_adjunto in ([1_064], [520]) and del_adjunto[0] <= cuenta
+    assert uso["promptTokenCount"] <= fichas_de_entrada_cota(
+        INSTRUCCIONES,
+        (Mensaje("usuario", adjuntos=(adjunto,)),),
+        (HERRAMIENTA_DE_LECTURA,),
+        por_adjunto=lambda _: cuenta,
+    )

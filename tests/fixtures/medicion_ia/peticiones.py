@@ -55,9 +55,14 @@ def respuesta_de_lineas(
     entrada: int = 900,
     salida: int = 700,
     fin: str = "herramientas",
+    ilegibles: Sequence[Mapping[str, object]] = (),
 ) -> dict[str, object]:
     """La respuesta cruda de una lectura que devuelve `lineas` (cada una, con sus 12 campos)."""
-    argumentos = {"transcripcion": None, "lineas": [dict(x) for x in lineas], "ilegibles": []}
+    argumentos = {
+        "transcripcion": None,
+        "lineas": [dict(x) for x in lineas],
+        "ilegibles": [dict(x) for x in ilegibles],
+    }
     return {
         "texto": "",
         "llamadas": [{"id": "c1", "nombre": "leer_cotizacion", "argumentos": argumentos}],

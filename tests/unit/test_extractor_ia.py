@@ -26,9 +26,11 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from reportlab.lib.pdfencrypt import StandardEncryption
 from sqlalchemy import create_engine
 
 from asistente.cotizaciones.casos_construidos import CasoInvalido
+from asistente.cotizaciones.entrada import MENSAJE_PDF
 from asistente.cotizaciones.servicio import HERRAMIENTA_DE_LECTURA, INSTRUCCIONES, TOPES
 from asistente.proveedores.base import (
     FinTurno,
@@ -39,13 +41,19 @@ from asistente.proveedores.base import (
     Uso,
     fichas_de_entrada_cota,
 )
+from asistente.proveedores.gemini import peticion_gemini
 from asistente.proveedores.guionado import ProveedorGuionado
 from asistente.registro import volcado
 from scripts.medicion_ia import BancoInvalido, DestinoInvalido, Extraccion, Formato
 from scripts.medicion_ia.banco_cotizaciones import CAMPOS_VERDAD
 from scripts.medicion_ia.corrida import Corrida, ProveedorGrabado
 from scripts.medicion_ia.extractor_ia import ExtractorIA, peticiones_del_banco
-from scripts.medicion_ia.grabaciones import PAGADA, leer_grabaciones, respuestas_por_clave
+from scripts.medicion_ia.grabaciones import (
+    PAGADA,
+    Grabacion,
+    leer_grabaciones,
+    respuestas_por_clave,
+)
 from scripts.medicion_ia.linea_base_cotizaciones import aciertos_por_linea, exactitud_por_campo
 from scripts.medicion_ia.manifiesto import manifiesto_de_a
 from scripts.medir_cotizaciones import (
@@ -55,6 +63,7 @@ from scripts.medir_cotizaciones import (
     ejecutar_ia,
     main,
 )
+from tests.fixtures.entrega_de_nicolaz import pdf
 from tests.fixtures.medicion_ia.bancos import sellado
 from tests.fixtures.medicion_ia.clientes import ClienteDeLotesDeMentira
 from tests.fixtures.medicion_ia.peticiones import (
@@ -569,7 +578,157 @@ def test_el_extractor_declara_su_nombre_y_los_formatos_que_lee(tmp_path: Path):
         carpeta_de_trabajo=tmp_path / "reg",
     )
     assert extractor.nombre == "ia"
-    assert extractor.formatos == {Formato.TEXTO, Formato.PDF, Formato.PNG}
+    assert extractor.formatos == {Formato.TEXTO, Formato.PDF, Formato.IMAGEN}
+
+
+# --- el formato del índice y el del archivo -------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("nombre", "datos"),
+    [
+        ("A-051.jpg", b"\xff\xd8\xff\xe0" + b"\x00" * 64),
+        ("A-052.jpeg", b"\xff\xd8\xff\xe1" + b"\x00" * 64),
+        ("A-053.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 64),
+    ],
+)
+def test_una_imagen_es_una_png_o_una_jpeg(nombre: str, datos: bytes, tmp_path: Path):
+    """La lectura llega al proveedor (queda pendiente de su grabación): no se niega antes."""
+    (tmp_path / nombre).write_bytes(datos)
+    banco = sellado(tmp_path, {nombre: hashlib.sha256(datos).hexdigest()})
+    proveedor = ProveedorGrabado({}, constructor=peticion_gemini, lector=lector_de_mentira, r=1)
+    extractor = ExtractorIA(
+        proveedor, tarifa=TARIFA, carpeta_de_trabajo=tmp_path / "reg", banco=banco
+    )
+    extractor.extraer(tmp_path / nombre, Formato.IMAGEN)
+    assert extractor.detalles[nombre].pendiente is True
+    assert len(proveedor.pendientes) == 1
+
+
+def test_un_formato_del_indice_que_no_es_el_del_archivo_es_un_banco_invalido(tmp_path: Path):
+    """Ni se arma la petición ni se mide: contarlo como no leída sería cargarle a la IA un error
+    de quien armó el banco."""
+    datos = b"Cemento gris: $ 12,50 el saco\n"
+    (tmp_path / "A-001.txt").write_bytes(datos)
+    banco = sellado(tmp_path, {"A-001.txt": hashlib.sha256(datos).hexdigest()})
+    ruta = tmp_path / "A-001.txt"
+    mensaje = "«A-001.txt»: el índice dice «pdf» y el archivo es de formato «texto»"
+    with pytest.raises(BancoInvalido, match=mensaje):
+        peticiones_del_banco(
+            [("A-001", ruta, Formato.PDF)],
+            constructor=cuerpo_de_mentira, tarifa=TARIFA, k=K, banco=banco,
+        )  # fmt: skip
+    proveedor = ProveedorGrabado({}, constructor=cuerpo_de_mentira, lector=lector_de_mentira, r=1)
+    extractor = ExtractorIA(
+        proveedor, tarifa=TARIFA, carpeta_de_trabajo=tmp_path / "reg", banco=banco
+    )
+    with pytest.raises(BancoInvalido, match=mensaje):
+        extractor.extraer(ruta, Formato.PDF)
+
+
+# --- los PDF, como en el producto -----------------------------------------------------------------
+
+
+def _linea_citada(insumo: str, precio: str) -> dict:
+    return {
+        **{c: None for c in CAMPOS_VERDAD},
+        "insumo": insumo, "precio": precio, "moneda": "Bs", "condiciones": None,
+        "cita": {
+            "fragmento": f"{insumo}: Bs {precio}",
+            "fragmento_moneda": None,
+            "fragmento_tasa": None,
+        },
+    }  # fmt: skip
+
+
+def test_las_citas_de_un_pdf_con_texto_se_comprueban_contra_el_pdf(tmp_path: Path):
+    """El modelo leyó 609,10 donde el PDF dice 906,10, y así lo escribió en su transcripción. En
+    Sílice esa línea se rechaza; medida contra la transcripción, era un error peligroso."""
+    datos = pdf("Cemento gris: Bs 1.250,00", "Arena lavada: Bs 906,10")
+    (tmp_path / "A-041.pdf").write_bytes(datos)
+    lectura = {
+        "transcripcion": "Cemento gris: Bs 1.250,00\nArena lavada: Bs 609,10",
+        "lineas": [
+            _linea_citada("Cemento gris", "1.250,00"),
+            _linea_citada("Arena lavada", "609,10"),
+        ],
+        "ilegibles": [],
+    }
+    llamada = LlamadaHerramienta("c1", "leer_cotizacion", lectura)
+    guion = ProveedorGuionado(
+        [Turno("", (llamada,), FinTurno.HERRAMIENTAS, Uso(10, 5))],
+        envia_fuera_del_equipo=True,
+        admite_adjuntos=True,
+    )
+    extractor = ExtractorIA(
+        guion,
+        tarifa=TARIFA,
+        carpeta_de_trabajo=tmp_path / "reg",
+        banco=sellado(tmp_path, {"A-041.pdf": hashlib.sha256(datos).hexdigest()}),
+    )
+    extraccion = extractor.extraer(tmp_path / "A-041.pdf", Formato.PDF)
+    assert [x["insumo"] for x in extraccion.lineas] == ["Cemento gris"]
+    assert [r.causa for r in extractor.detalles["A-041.pdf"].rechazos] == ["cita_no_literal"]
+    ((_, (enviado,), _),) = guion.recibidos
+    assert enviado.adjuntos == ()
+    assert "Arena lavada: Bs 906,10" in enviado.texto
+
+
+PDF_NO_ADMITIDOS = pytest.mark.parametrize(
+    "datos",
+    [b"%PDF-1.7\nroto", pdf("Piedra", cifrado=StandardEncryption("", "x"))],
+    ids=["danado", "que-restringe-copiar"],
+)
+
+
+@PDF_NO_ADMITIDOS
+def test_un_pdf_que_el_producto_no_admite_queda_negado_y_los_demas_siguen(
+    tmp_path: Path, datos: bytes
+):
+    """Sílice no deja subirlo: cuenta como no leída, con el mismo mensaje, y no impide sellar ni
+    enviar las demás cotizaciones."""
+    texto = b"Cemento gris: $ 12,50 el saco\n"
+    (tmp_path / "A-041.pdf").write_bytes(datos)
+    (tmp_path / "A-001.txt").write_bytes(texto)
+    banco = sellado(
+        tmp_path,
+        {
+            "A-041.pdf": hashlib.sha256(datos).hexdigest(),
+            "A-001.txt": hashlib.sha256(texto).hexdigest(),
+        },
+    )
+    del_banco = peticiones_del_banco(
+        [
+            ("A-041", tmp_path / "A-041.pdf", Formato.PDF),
+            ("A-001", tmp_path / "A-001.txt", Formato.TEXTO),
+        ],
+        constructor=peticion_gemini, tarifa=TARIFA, k=K, banco=banco,
+    )  # fmt: skip
+    assert del_banco.negadas == (("A-041", MENSAJE_PDF),)
+    assert list(del_banco.clave_de) == [("A-001", 1), ("A-001", 2)]
+
+    proveedor = ProveedorGrabado({}, constructor=peticion_gemini, lector=lector_de_mentira, r=1)
+    extractor = ExtractorIA(
+        proveedor, tarifa=TARIFA, carpeta_de_trabajo=tmp_path / "reg", banco=banco
+    )
+    extraccion = extractor.extraer(tmp_path / "A-041.pdf", Formato.PDF)
+    assert (extraccion.leida, extraccion.lineas, extraccion.motivo) == (False, [], MENSAJE_PDF)
+    assert extractor.detalles["A-041.pdf"].estado == "negada"
+    assert proveedor.pendientes == []
+
+
+@PDF_NO_ADMITIDOS
+def test_el_formato_del_indice_se_exige_tambien_de_un_pdf_que_no_se_admite(
+    tmp_path: Path, datos: bytes
+):
+    ruta = tmp_path / "A-041.pdf"
+    ruta.write_bytes(datos)
+    with pytest.raises(BancoInvalido, match="el índice dice «imagen» y el archivo es de formato"):
+        peticiones_del_banco(
+            [("A-041", ruta, Formato.IMAGEN)],
+            constructor=peticion_gemini, tarifa=TARIFA, k=K,
+            banco=sellado(tmp_path, {"A-041.pdf": hashlib.sha256(datos).hexdigest()}),
+        )  # fmt: skip
 
 
 # --- la métrica por línea que usa pass^k ---------------------------------------------------------
@@ -724,6 +883,76 @@ def test_la_lectura_que_tardo_90_segundos_o_mas_cuenta_como_fallida_por_el_tope(
     # La latencia de todas queda anotada: 90,5 + 89,75 + 90,0 en r = 1; 12,25 en r = 2.
     assert (primera["segundos"], segunda["segundos"]) == (270.25, 12.25)
     assert "Pasaron el tope de 90 s por lectura (cuentan como fallidas): 2 [2, 0]" in resumen
+
+
+def test_el_informe_dice_cuantas_ilegibles_habia_y_cuantas_declaro_la_ia(tmp_path: Path):
+    """Protocolo §3.4: el cemento no tiene UN precio, y lo correcto es no proponerlo. En r = 1 la IA
+    lo declara ilegible; en r = 2 propone el 8, que está en la cita y pasa el validador: es una
+    línea inventada (1 de 2 propuestas), no un acierto ni un error peligroso."""
+    arena, cemento = "Arena lavada: $ 12,50 el m3", "Cemento gris: entre $ 8 y $ 10 el saco"
+    datos = f"{arena}\n{cemento}\n".encode()
+    (tmp_path / "A-001.txt").write_bytes(datos)
+    calla = dict.fromkeys(
+        ("tasa_declarada", "fecha", "validez_dias", "proveedor", "iva_incluido", "flete_aparte")
+    )
+    verdad = {"insumo": "Arena lavada", "unidad": "m3", "precio": "12,50", "moneda": "USD", **calla}
+    (tmp_path / "A-001.json").write_text(
+        json.dumps({"lineas": [verdad], "ilegibles": 1}), encoding="utf-8"
+    )
+    una = {"id": "A-001", "formato": "texto", "archivo": "A-001.txt", "verdad": "A-001.json"}
+    (tmp_path / "indice.json").write_text(
+        json.dumps({"banco": "evaluacion", "cotizaciones": [una]}), encoding="utf-8"
+    )
+    banco = sellado(tmp_path, {"A-001.txt": hashlib.sha256(datos).hexdigest()})
+
+    def leida(insumo: str, unidad: str, precio: str, fragmento: str) -> dict:
+        cita = {"fragmento": fragmento, "fragmento_moneda": None, "fragmento_tasa": None}
+        propia = {"insumo": insumo, "unidad": unidad, "precio": precio, "moneda": "USD"}
+        return {**propia, **calla, "condiciones": None, "cita": cita}
+
+    buena = leida("Arena lavada", "m3", "12,50", arena)
+    respuestas = {
+        1: respuesta_de_lineas(
+            [buena], ilegibles=[{"fragmento": cemento, "motivo": "da dos precios"}]
+        ),
+        2: respuesta_de_lineas([buena, leida("Cemento gris", "saco", "8", cemento)]),
+    }
+    lote = peticiones_del_banco(
+        [("A-001", tmp_path / "A-001.txt", Formato.TEXTO)],
+        constructor=cuerpo_de_mentira, tarifa=TARIFA, k=K, banco=banco,
+    )  # fmt: skip
+    grabadas = {
+        clave: Grabacion(
+            clave, r, Uso(900, 700), "gemini-helium", PAGADA, respuesta_cruda=respuestas[r]
+        )
+        for (_, r), clave in lote.clave_de.items()
+    }
+    destino, resumen = ejecutar_ia(
+        tmp_path, tmp_path / "m", raiz_repo=RAIZ_REAL,
+        extractores=[
+            ExtractorIA(
+                ProveedorGrabado(
+                    grabadas, constructor=cuerpo_de_mentira, lector=lector_de_mentira, r=r
+                ),
+                tarifa=TARIFA, carpeta_de_trabajo=tmp_path / f"reg-{r}", banco=banco,
+            )
+            for r in (1, 2)
+        ],
+    )  # fmt: skip
+    informe = json.loads(destino.read_text(encoding="utf-8"))
+    assert informe["banco"] == {"cotizaciones": 1, "lineas": 1, "ilegibles": 1}
+    primera, segunda = informe["corridas"]
+    assert [
+        (c["cotizaciones"][0]["ilegibles_en_la_verdad"],
+         c["cotizaciones"][0]["ilegibles_declaradas"])
+        for c in (primera, segunda)
+    ] == [(1, 1), (1, 0)]  # fmt: skip
+    assert [
+        (c["lineas_omitidas"]["cuenta"], c["lineas_inventadas"]["cuenta"],
+         c["lineas_inventadas"]["total"], c["errores_peligrosos"]["total"])
+        for c in (primera, segunda)
+    ] == [(0, 0, 1, 0), (0, 1, 2, 0)]  # fmt: skip
+    assert "1 líneas en la verdad y 1 ilegibles (lo correcto es no proponerlas)" in resumen
 
 
 def test_sin_latencias_grabadas_ninguna_lectura_pasa_el_tope(corrida_grabada, tmp_path: Path):

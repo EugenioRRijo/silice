@@ -403,6 +403,20 @@ def test_cargar_rechaza_una_clave_mal_formada(copia: Path, cambio, mensaje: str)
         bs.cargar_banco(copia)
 
 
+def test_cargar_acepta_un_error_de_un_tipo_que_agrego_quien_sembro(copia: Path) -> None:
+    """Protocolo §4.3: el catálogo mínimo son cuatro tipos, y quien siembra puede agregar otros
+    antes del sello. Los avisos siguen con los cuatro: ningún sistema conoce los demás."""
+
+    def agregar(clave: dict) -> None:
+        uno = next(e for e in clave["errores"] if e["tipo"] != "partida_duplicada")
+        uno.update(tipo="agregado")
+
+    _editar(copia / "clave.json", agregar)
+    assert [e.tipo for e in bs.cargar_banco(copia).clave].count("agregado") == 1
+    with pytest.raises(ValueError, match="tipo"):
+        Aviso(fila=5, tipo="agregado", evidencia="x", celdas=("PRESUPUESTO!D5",))
+
+
 def test_cargar_rechaza_dos_duplicadas_del_mismo_par(copia: Path) -> None:
     """Dos copias de la misma partida: el emparejamiento no sabría a cuál acreditar un aviso sobre
     el original. La clave se rechaza al entrar."""

@@ -49,7 +49,7 @@ motivo y se informa en la tesis como desviación del protocolo.
 IA a Sílice con IA, lo que aporta **la IA**.
 
 **Qué no mide este protocolo.** El contraste de una observación ya leída con MaPreX lo hace el módulo determinista
-(`aplicacion/mercado.py`, que trata `maprex` como una fuente más: [mercado.py:108](../../aplicacion/mercado.py)), no
+(`aplicacion/mercado.py`, que trata `maprex` como una fuente más: [mercado.py:115](../../aplicacion/mercado.py)), no
 la IA. Por eso la Parte I mide solo la **lectura** de la cotización; el contraste con MaPreX entra en el tiempo de la
 Parte II. La calidad de la auditoría por reglas tiene su propio protocolo
 ([medición de la auditoría](2026-11-23-protocolo-medicion-auditoria.md)) y no se repite aquí.
@@ -87,6 +87,12 @@ comparación sea justa, todo se informa **por formato**:
 - **PDF e imagen**: lo que la regla no puede hacer; se informa aparte, como capacidad nueva, junto con el tiempo que
   ahorra frente a teclear (Parte II). No se suma al texto para inflar la ventaja.
 
+**Cómo le llega cada archivo a la IA: igual que en el producto** (precisión del 2026-12-25, antes del sello). De un PDF que
+trae su texto, Sílice saca ese texto en el equipo, envía **solo el texto** y comprueba contra él cada cita. De un PDF
+escaneado o de una imagen envía el archivo, y la cita se comprueba contra la transcripción que hace el propio modelo. La
+medición usa para eso la misma función que el producto. Hasta ese día enviaba todo PDF como archivo, un camino que Sílice
+no usa cuando el PDF trae su texto ([ensayo en miniatura](../bitacora/2026-12-25-ensayo-en-miniatura.md), §3).
+
 Qué subconjunto decide cada criterio queda en la §7.
 
 ### 3.3 Dos bancos que no se mezclan
@@ -111,17 +117,29 @@ a la nube) y del permiso de la empresa; queda como pregunta abierta ([Q3](#13-pr
    experto). Una escritura ambigua de verdad («precio a convenir») se marca «ilegible» y la respuesta correcta de un
    sistema es **no proponer nada**.
 
+**Contra qué verdad sale cada cifra** (precisión del 2026-12-25, antes del sello). La orden que mide
+(`peldano_3 medir`) compara siempre con la **clave sellada** de Nicolaz, en A y en B.
+- *Sin experto externo*, esas son las cifras de la tesis, con el nombre que les da la §12.
+- *Con experto externo*, se informan las dos: contra la clave sellada y contra la verdad conciliada (puntos 2 y 3; en B,
+  la §4.4). La que se compara con la §7 es la segunda. Se calcula después de la corrida, con las mismas respuestas
+  guardadas y la misma métrica del commit sellado. El programa que lo hace se escribe entonces, aparte, y no cambia nada
+  de la carpeta sellada.
+
 ### 3.5 Métricas
 
 **Unidad:** el campo de una línea, con la métrica `exactitud_por_campo` de E0-03
-([linea_base_cotizaciones.py:409-424](../../scripts/medicion_ia/linea_base_cotizaciones.py)).
+([linea_base_cotizaciones.py:411-423](../../scripts/medicion_ia/linea_base_cotizaciones.py)).
 
 **Cómo se emparejan las líneas.** El insumo no es un campo que se acierte: es la **llave** del emparejamiento.
 - El nombre del insumo se normaliza así: descomposición Unicode, sin acentos, en minúsculas, cada signo que no sea
   letra o dígito pasa a espacio y los espacios se juntan («Emulsión asfáltica RC-250» = «emulsion asfaltica rc 250»;
-  [linea_base_cotizaciones.py:354-359](../../scripts/medicion_ia/linea_base_cotizaciones.py)).
+  [linea_base_cotizaciones.py:356-361](../../scripts/medicion_ia/linea_base_cotizaciones.py)).
+- El signo de ordinal («º») y el de grado («°») son el mismo («Piedra picada Nº 1» = «Piedra picada N° 1»; precisión del
+  2026-12-25, antes del sello). Una persona los lee igual, y en el
+  [ensayo en miniatura](../bitacora/2026-12-25-ensayo-en-miniatura.md) (§3) el modelo devolvió uno por el otro. Vale para la
+  regla y para la IA.
 - Cada línea de la verdad se empareja con la **primera** propuesta libre que tenga **el mismo** insumo normalizado
-  ([linea_base_cotizaciones.py:390-406](../../scripts/medicion_ia/linea_base_cotizaciones.py)). No hay sinónimos:
+  ([linea_base_cotizaciones.py:392-408](../../scripts/medicion_ia/linea_base_cotizaciones.py)). No hay sinónimos:
   «cemento gris» y «cemento Portland» no se emparejan, y la línea cuenta como omitida y como inventada (límite en la
   §12).
 - Una línea de la verdad sin pareja falla en todos sus campos.
@@ -249,7 +267,7 @@ con su cobertura, y se congelan con su hash junto con las instrucciones de la IA
 1. **Catálogo antes que nada.** Nicolaz fija el catálogo de tipos de error de sentido **antes** de leer las reglas y
    las instrucciones de la IA. El punto de partida mínimo (encargo E0-04): un componente obligatorio que falta, un
    rendimiento fuera de rango, una unidad que no corresponde a la descripción y una partida duplicada con otra
-   redacción. Lo que agregue del diagnóstico (Etapa 1) entra antes del sello.
+   redacción. Lo que agregue del diagnóstico (Etapa 1) entra antes del sello (cómo cuenta, en la §4.5).
 2. **Siembra.** Sobre libros **construidos** (los de `tests/fixtures/libros_empresa.py` sirven solo para el banco de
    desarrollo de E0-04; el de evaluación lo arma Nicolaz). Cada error se anota en la clave: libro, partida (fila del
    PRESUPUESTO), celdas, tipo del catálogo y qué cambió. La clave se sella con SHA-256 antes de correr nada.
@@ -275,6 +293,8 @@ clave, marca cada aviso de cada sistema como Verdadero o Falso.
    sembrado. En los dos casos decide el experto, y el acuerdo entre la clave y el experto se informa.
 4. La verdad del kappa es la revisión del experto; la de la detección, las partidas sembradas que el experto confirmó.
 
+La orden que mide compara con la clave; la cifra contra esta verdad sale después de la corrida (§3.4).
+
 **El kappa es inestable cuando hay pocas partidas con error.** Si casi todas las partidas están sanas, el kappa puede
 salir bajo aunque el acuerdo bruto sea alto, y cambiar mucho con una sola partida. Por eso se informan siempre junto
 al kappa la prevalencia (partidas con error / partidas revisadas) y el acuerdo bruto, y la siembra apunta a que al
@@ -295,6 +315,26 @@ cuentan una vez, como la causa raíz de la auditoría.
 | Costo y tiempo | tokens, USD y segundos por libro | (c) |
 
 Las cifras de (a) se informan como piso; el criterio compara (c) con (b) (§4.2 y §7.2).
+
+**Lo que ni (b) ni (c) pueden señalar** (precisión del 2026-12-25, antes del sello). Las palabras clave y la IA reciben
+los mismos campos de cada partida: su fila, su descripción, su unidad, su rendimiento y sus insumos (cada uno con su
+código, su descripción, su unidad y su cantidad), y la celda de cada dato. No reciben los precios, la cantidad de obra
+ni el código de la partida. Además, sus avisos solo pueden llevar uno de los cuatro tipos mínimos de la §4.3. Quedan
+fuera de su alcance dos clases de error:
+- el que se sembró en un dato que no reciben;
+- el de un tipo que Nicolaz agregó al catálogo.
+
+Contra la clave sellada (§3.4), los dos **cuentan en lo sembrado y salen como no detectados**, para (b) y para (c) por
+igual: no se quitan del denominador. Su partida cuenta en el kappa como una con error, y un aviso de otro tipo sobre
+ella cuenta como falso aviso. Con experto externo decide él, como en los demás casos (§4.4): si la partida tiene error y
+si el aviso es verdadero; los que confirme tampoco se quitan. El informe pone los tipos agregados en una fila aparte, y
+la tesis dice cuántos errores hubo de cada clase. De los cuatro tipos mínimos, la recepción de los bancos avisa antes
+del sello si un error no quedó en ninguno de esos datos, y quien siembra decide si lo cambia.
+
+**La IA ve los textos como salen del equipo.** Los campos son los mismos, pero en los textos que recibe la IA no van los
+nombres de la empresa ni de la obra, y donde había una cifra igual a un precio del libro, escrita con decimales, con
+separador de miles o junto a una moneda, dice «<cifra>», igual que en Sílice. Las palabras clave leen el texto del libro
+tal como está.
 
 **Los avisos de B son informativos** (diseño §13, decisión 3): no entran en los conteos, las severidades ni el
 dictamen de la auditoría por reglas. Así la medición de las reglas sigue limpia.
@@ -341,7 +381,7 @@ cómo se llega a cada dato.
 | Condición | De dónde sale el precio de la cotización | De dónde sale el precio de MaPreX |
 |---|---|---|
 | X | La persona lo lee y lo transcribe | Las listas de MaPreX en Excel o en papel, como hoy |
-| S | La persona lo teclea como observación en «Estudio de mercado», con fuente `cotizacion` (las fuentes admitidas están en [mercado.py:108](../../aplicacion/mercado.py)) | La búsqueda de referencia de MaPreX que ya tiene el producto ([composicion.py:474-480](../../aplicacion/composicion.py) y `buscar_referencia`, [composicion.py:531](../../aplicacion/composicion.py)) |
+| S | La persona lo teclea como observación en «Estudio de mercado», con fuente `cotizacion` (las fuentes admitidas están en [mercado.py:115](../../aplicacion/mercado.py)) | La búsqueda de referencia de MaPreX que ya tiene el producto (`buscar_referencia`, [referencia.py:79](../../aplicacion/composicion/referencia.py)) |
 | S+IA | A propone la observación desde la cotización; la persona la acepta, la edita o la rechaza | La misma búsqueda que en S |
 
 **En S no hay un flujo dedicado** de «contrastar una cotización con MaPreX»: la persona registra la observación por un
@@ -614,12 +654,13 @@ en la tesis y se agregan a [referencias.md](referencias.md).
 - Los bancos son construidos; la cifra dice cómo lee la IA cotizaciones y APU **como los del catálogo**, no todos los
   que existen.
 - La línea base por reglas no lee PDF ni imágenes; en esos formatos la comparación es contra teclear, no contra una
-  regla.
+  regla. De un PDF que trae su texto (§3.2) la regla podría recibir ese mismo texto y no se le da: lo que la IA acierte
+  ahí no se presenta como algo imposible para una regla.
 - El modelo y su versión cambian con el tiempo; la cifra vale para el que se anotó.
 - **Sin experto externo** (D5), se sigue el plan maestro, §9: siembra el autor que no escribió las reglas (Nicolaz) y
   se declara como límite. En ese caso:
-  - la verdad de referencia de A y de B es la **clave de Nicolaz**, sin la segunda marca a ciegas; no se informa el
-    acuerdo clave–experto, y el kappa de B pasa a ser clave–sistema;
+  - la verdad de referencia de A y de B es la **clave de Nicolaz** (con la que ya compara la orden que mide, §3.4), sin
+    la segunda marca a ciegas; no se informa el acuerdo clave–experto, y el kappa de B pasa a ser clave–sistema;
   - la **referencia del reajuste** de la Parte II la prepara Nicolaz en Excel, con su método y a partir de la verdad de
     la clave, sin usar Sílice;
   - los economistas **no** marcan la verdad: son los participantes de la Parte II;
@@ -644,6 +685,8 @@ en la tesis y se agregan a [referencias.md](referencias.md).
 - **El kappa de B depende de la prevalencia** (§4.4): con pocas partidas con error es inestable, y se informa junto
   con la prevalencia y el acuerdo bruto.
 - **La comparación de B es contra palabras clave**, no contra las reglas de hoy, que solo son un piso (§4.2).
+- **La detección de B se calcula también sobre errores que ni la IA ni las palabras clave podían señalar** (§4.5): los
+  de un tipo que agregó Nicolaz y los que cayeron en un dato que B no recibe. Los dos sistemas los pierden por igual.
 - **El mínimo por tipo del banco B** (Anexo P.4): 6 errores de cada tipo en 30 solo cabe si el catálogo tiene 5 tipos o
   menos; con más tipos, o crece el banco o algún tipo queda con menos casos, y su detección por tipo es solo
   ilustrativa.

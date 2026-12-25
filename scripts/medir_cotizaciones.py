@@ -95,7 +95,7 @@ EXTRACTORES: dict[str, Callable[[], Extractor]] = {
 CRITICOS = ("precio", "moneda", "tasa_declarada")
 
 _LINEA_BASE = RAIZ / "scripts" / "medicion_ia" / "linea_base_cotizaciones.py"
-_NOMBRE_FORMATO = {Formato.TEXTO: "texto", Formato.PDF: "PDF", Formato.PNG: "imagen"}
+_NOMBRE_FORMATO = {Formato.TEXTO: "texto", Formato.PDF: "PDF", Formato.IMAGEN: "imagen"}
 _CLAVES_INDICE = ("id", "formato", "archivo", "verdad")
 _TOPE_DE_TIEMPO = MotivoFin.TOPE_DE_TIEMPO.value
 
@@ -111,11 +111,18 @@ class Entrada:
     formato: Formato
     archivo: Path
     verdad: list[dict]
+    #: Las líneas que no se pueden leer ni para una persona. No están en `verdad`: lo correcto es
+    #: no proponer nada por ellas (protocolo §3.4), y una propuesta cuenta como inventada.
+    ilegibles: int
 
 
-def _verdad(cot_id: str, ruta: Path) -> list[dict]:
-    lineas = leer_json(ruta).get("lineas")
-    if not isinstance(lineas, list) or not lineas:
+def _verdad(cot_id: str, ruta: Path) -> tuple[list[dict], int]:
+    """Las líneas de la verdad y cuántas ilegibles hay, validadas."""
+    cruda = leer_json(ruta)
+    lineas, ilegibles = cruda.get("lineas"), cruda.get("ilegibles", 0)
+    if type(ilegibles) is not int or ilegibles < 0:
+        raise BancoInvalido(f"{cot_id}: «ilegibles» tiene que ser un conteo, no {ilegibles!r}")
+    if not isinstance(lineas, list) or not (lineas or ilegibles):
         raise BancoInvalido(f"{cot_id}: la verdad no tiene líneas")
     for linea in lineas:
         if not isinstance(linea, dict):
@@ -124,7 +131,7 @@ def _verdad(cot_id: str, ruta: Path) -> list[dict]:
             validar_linea_verdad(linea)
         except VerdadInvalida as error:
             raise BancoInvalido(f"{cot_id}: {error}") from None
-    return lineas
+    return lineas, ilegibles
 
 
 def _entrada(banco: Path, cruda: object) -> Entrada:
@@ -141,12 +148,12 @@ def _entrada(banco: Path, cruda: object) -> Entrada:
     archivo, verdad = (
         dentro_del_banco(banco, cruda[c], cruda["id"]) for c in ("archivo", "verdad")
     )
-    return Entrada(cruda["id"], formato, archivo, _verdad(cruda["id"], verdad))
+    return Entrada(cruda["id"], formato, archivo, *_verdad(cruda["id"], verdad))
 
 
 def _comprobar_archivos(entradas: list[Entrada], motor: Extractor) -> None:
-    """Cada cotización en un formato que el extractor lee tiene su archivo (los PDF y las PNG
-    pueden faltar si el extractor no los lee: la fixture versionada no los trae)."""
+    """Cada cotización en un formato que el extractor lee tiene su archivo (los PDF y las
+    imágenes pueden faltar si el extractor no los lee: la fixture versionada no los trae)."""
     for entrada in entradas:
         if entrada.formato in motor.formatos and not entrada.archivo.is_file():
             raise BancoInvalido(
@@ -307,6 +314,7 @@ def _resultado(entrada: Entrada, extraccion: Extraccion) -> dict[str, object]:
         "leida": extraccion.leida,
         "motivo": extraccion.motivo,
         "lineas_verdad": len(entrada.verdad),
+        "ilegibles_en_la_verdad": entrada.ilegibles,
         "lineas_propuestas": len(extraccion.lineas),
         "lineas_sobrantes": lineas_sobrantes(extraccion.lineas, entrada.verdad),
         "por_campo": exactitud_por_campo(extraccion.lineas, entrada.verdad),
@@ -337,6 +345,7 @@ def _carga(extractor: str, indice: dict, ruta_indice: Path, detalle: list[dict])
         "banco": {
             "cotizaciones": len(detalle),
             "lineas": sum(una["lineas_verdad"] for una in detalle),
+            "ilegibles": sum(una["ilegibles_en_la_verdad"] for una in detalle),
             "por_formato": por_formato,
         },
         "por_campo": _tabla(todo),
@@ -361,6 +370,14 @@ def _carga(extractor: str, indice: dict, ruta_indice: Path, detalle: list[dict])
     }
 
 
+def _de_la_verdad(banco: Mapping) -> str:
+    """Cuántas líneas trae la verdad del banco y cuántas son ilegibles."""
+    return (
+        f"{banco['lineas']} líneas en la verdad y {banco['ilegibles']} ilegibles "
+        "(lo correcto es no proponerlas)"
+    )
+
+
 def resumen_pantalla(carga: Mapping, *, destino: Path) -> str:
     """Resumen en español con coma decimal, solo en caracteres cp1252."""
     banco = carga["banco"]
@@ -369,7 +386,7 @@ def resumen_pantalla(carga: Mapping, *, destino: Path) -> str:
     )
     lineas = [
         f"Extractor «{carga['extractor']}» sobre {banco['cotizaciones']} cotizaciones "
-        f"({formatos}); {banco['lineas']} líneas en la verdad",
+        f"({formatos}); {_de_la_verdad(banco)}",
     ]
     if no_leidas := carga["no_leidas"]:
         lineas.append(f"No leyó {len(no_leidas)} cotizaciones: {no_leidas[0]['motivo']}")
@@ -431,6 +448,8 @@ def _cotizacion_ia(
         "estado": detalle.estado,
         "motivo": detalle.motivo,
         "lineas_verdad": una["lineas_verdad"],
+        "ilegibles_en_la_verdad": una["ilegibles_en_la_verdad"],
+        "ilegibles_declaradas": detalle.ilegibles,
         "lineas_propuestas": una["lineas_propuestas"],
         "rechazos": [{"causa": r.causa, "motivo": r.motivo} for r in detalle.rechazos],
         "errores_peligrosos": dict(peligrosos),
@@ -586,6 +605,7 @@ def _carga_ia(
         "banco": {
             "cotizaciones": len(entradas),
             "lineas": sum(len(e.verdad) for e in entradas),
+            "ilegibles": sum(e.ilegibles for e in entradas),
         },
         "corridas": corridas,
         "exactitud_media_pass_1": _media(corridas),
@@ -613,7 +633,7 @@ def resumen_ia(carga: Mapping, *, destino: Path) -> str:
     """Resumen en español con coma decimal, solo en caracteres cp1252."""
     lineas = [
         f"Extractor «ia» sobre {carga['banco']['cotizaciones']} cotizaciones, "
-        f"{carga['k']} corridas; {carga['banco']['lineas']} líneas en la verdad",
+        f"{carga['k']} corridas; {_de_la_verdad(carga['banco'])}",
         "Exactitud por campo crítico (media pass@1 y estabilidad pass^k):",
     ]
     for campo in CRITICOS:

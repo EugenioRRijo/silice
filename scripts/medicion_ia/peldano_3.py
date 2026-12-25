@@ -57,6 +57,7 @@ from pathlib import Path
 from typing import Any, Final, Protocol, cast
 
 from aplicacion.cifras import entero_con_miles, texto_de_cifra
+from aplicacion.plural import plural
 from asistente.clave import almacen_del_sistema
 from asistente.cotizaciones.casos_construidos import CasoInvalido
 from asistente.proveedores.gemini import (
@@ -251,15 +252,25 @@ def _exigir_cota(plan: Plan, ronda: RondaDeSentido, peticiones: Sequence[_ConFic
         )
 
 
+def _respuestas_ajenas(plan: Plan, ronda: RondaDeSentido, carpeta: Path) -> str:
+    """Lo que se dice si la carpeta tiene respuestas a algo que el plan de hoy no pide; vacío si
+    no las tiene. Son de otra tanda, o de un PDF que hoy no se lee como el día en que se envió:
+    `correr` no las mezcla y `medir` no las deja fuera de las cuentas."""
+    propias = set(plan.de_a) | set(ronda.de_quien)
+    ajenas = claves_ajenas(propias, leer_grabaciones(carpeta / "grabaciones.jsonl"))
+    if not ajenas:
+        return ""
+    return (
+        f"la carpeta tiene {len(ajenas)} respuestas que hoy no son de ninguna petición de esta "
+        f"tanda (la primera: {ajenas[0][:12]}…). Avise a Claude."
+    )
+
+
 def _exigir_plan(plan: Plan, carpeta: Path, ahora: float) -> None:
     """Antes de anotar nada: ninguna grabación ajena al plan y ninguna cota que pase el tope."""
     ronda = plan.ronda(leer_lo_llevado(carpeta, ahora))
-    propias = set(plan.de_a) | set(ronda.de_quien)
-    if ajenas := claves_ajenas(propias, leer_grabaciones(carpeta / "grabaciones.jsonl")):
-        raise TandaNegada(
-            f"la carpeta tiene {len(ajenas)} respuestas que no son de esta tanda (la primera: "
-            f"{ajenas[0][:12]}…). Avise a Claude."
-        )
+    if ajenas := _respuestas_ajenas(plan, ronda, carpeta):
+        raise TandaNegada(ajenas)
     _exigir_cota(plan, ronda, [*plan.a.peticiones, *ronda.peticiones])
 
 
@@ -410,7 +421,7 @@ def _sin_servicio(c: Cuenta) -> list[str]:
     if not (c.sin_servicio_a or c.sin_servicio_b):
         return []
     return [
-        "- Peticiones que Google no contestó hasta el final de la ventana (cuentan como fallidas "
+        "- Peticiones que Google no había contestado al cerrar la ventana (cuentan como fallidas "
         f"por falla del servicio): {entero_con_miles(c.sin_servicio_a)} de la lectura de "
         f"cotizaciones y {entero_con_miles(c.sin_servicio_b)} de la revisión de sentido."
     ]
@@ -434,13 +445,17 @@ def _dias(c: Cuenta) -> str:
             f"{-faltan} días). Avise a Claude."
         )
     quedan = c.a_total - c.a_respondidas - c.a_cerradas + c.b_por_enviar
-    fin = f"- Faltan {faltan} días para el {FIN_DE_LA_CORRIDA:%d/%m/%Y}"
+    fin = (
+        f"- Falta{'' if faltan == 1 else 'n'} {plural(faltan, 'día', 'días')} para el "
+        f"{FIN_DE_LA_CORRIDA:%d/%m/%Y}"
+    )
     if quedan == 0 and c.b_por_venir == 0:
         return f"{fin}; no queda ninguna petición por enviar."
     dias = math.ceil((quedan + c.b_por_venir) / LIMITE_DIARIO)
     return (
-        f"{fin}; quedan {entero_con_miles(quedan)} peticiones (y hasta {c.b_por_venir} turnos de "
-        f"corrección): a {LIMITE_DIARIO} por día, unos {dias} días como mucho."
+        f"{fin}; queda{'' if quedan == 1 else 'n'} {plural(quedan, 'petición', 'peticiones')} (y "
+        f"hasta {plural(c.b_por_venir, 'turno', 'turnos')} de corrección): a {LIMITE_DIARIO} por "
+        f"día, {plural(dias, 'día', 'días')} como mucho."
     )
 
 
@@ -628,11 +643,17 @@ def _cerrar_el_dia(  # noqa: PLR0913 (lo que dice cómo quedó el día)
         salida(cuando_reintentar(recientes, cliente.enviadas_en_24_horas(), proxima=proxima))
     if repetir:
         salida(
-            f"{len(repetir)} peticiones tuvieron una falla de Google y se repiten solas desde el "
+            f"{_tuvieron_una_falla(len(repetir))} desde el "
             f"{hora(max(repetir) + DIA)} (24 horas después), con la misma orden."
         )
     salida("Al reanudar no se reenvía nada de lo ya grabado.")
     return 1
+
+
+def _tuvieron_una_falla(cuantas: int) -> str:
+    if cuantas == 1:
+        return "1 petición tuvo una falla de Google y se repite sola"
+    return f"{cuantas} peticiones tuvieron una falla de Google y se repiten solas"
 
 
 def _fallas_de_hoy(carpeta: Path, ahora: float) -> list[float]:
@@ -672,6 +693,9 @@ def medir(contexto: Contexto) -> int:
         )
         return 2
     ronda = plan.ronda(llevado)
+    if ajenas := _respuestas_ajenas(plan, ronda, destino):
+        salida(f"No se midió nada: {ajenas}")
+        return 2
     hechas = {*llevado.respuestas, *llevado.cerradas}
     faltan = sum(c not in hechas for c in plan.de_a) + len(ronda.peticiones)
     if faltan:
@@ -810,7 +834,7 @@ def _fallas(plan: Plan, ronda: RondaDeSentido, llevado: Llevado) -> list[str]:
     def como_termino(clave: str, n: int) -> str:
         if clave in llevado.sin_servicio:
             return (
-                "no contestó hasta el final de la ventana y cuenta como fallida por falla del "
+                "no había contestado al cerrar la ventana y cuenta como fallida por falla del "
                 "servicio"
             )
         return "se repitió otro día" if n == 1 else "se repitió otro día cada vez"

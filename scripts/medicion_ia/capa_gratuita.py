@@ -46,7 +46,7 @@ from asistente.cotizaciones.servicio import TOPES
 from asistente.jsonl import anexar_linea, lineas_del_archivo
 from asistente.proveedores.base import a_json
 from asistente.proveedores.gemini import LIMITE_DIARIO, URL_BASE, ClienteUnoPorUno, Transporte
-from asistente.proveedores.trabajos import ErrorDeTransporte, clave_de_peticion, en_vuelo
+from asistente.proveedores.trabajos import ErrorDeTransporte, en_vuelo
 from scripts.destinos import DentroDelRepositorio, destino_fuera_del_repo
 from scripts.medicion_ia.corrida import CERROJO
 from scripts.medicion_ia.grabaciones import GRATIS
@@ -97,11 +97,17 @@ RESPALDO: Final = Path.home() / ".silice-medicion" / f"{GRATIS}.cifrada"
 #: Las variables de Windows que nombran las carpetas de OneDrive del equipo.
 VARIABLES_DE_ONEDRIVE: Final = ("OneDrive", "OneDriveCommercial", "OneDriveConsumer")
 #: Los nombres de carpeta que sincronizan con una nube aunque ninguna variable los nombre (S6):
-#: los que empiezan por «OneDrive» y los de Google Drive.
-_NOMBRES_DE_NUBE: Final = frozenset({"my drive", "mi unidad", "googledrive", "google drive"})
+#: por como empiezan (les sigue la cuenta: «OneDrive - Empresa», «Dropbox (Personal)») y enteros.
+_EMPIEZAN_COMO_UNA_NUBE: Final = ("onedrive", "dropbox")
+_NOMBRES_DE_NUBE: Final = frozenset(
+    {
+        "my drive", "mi unidad", "shared drives", "unidades compartidas", "googledrive",
+        "google drive", "iclouddrive", "icloud drive", "mega",
+    }
+)  # fmt: skip
 FALTA_KEYRING: Final = (
     "Falta el componente que guarda la clave en Windows (keyring). Corra primero:\n"
-    "    uv sync --extra ia\n"
+    "    uv sync --all-extras\n"
     "y repita la orden."
 )
 _IP_DEL_EQUIPO: Final = "127.0.0.1"
@@ -125,7 +131,7 @@ class AlmacenNoSeguro(Exception):  # noqa: N818 (nombre de dominio)
 
 
 class FaltaKeyring(Exception):  # noqa: N818 (nombre de dominio)
-    """Falta `keyring` (`uv sync --extra ia`): el mensaje dice cómo instalarlo."""
+    """Falta `keyring` (extra `ia`): el mensaje dice cómo instalarlo sin quitar los demás."""
 
 
 # --- la clave -------------------------------------------------------------------------------------
@@ -229,17 +235,23 @@ def _en_la_nube(destino: Path, nubes: Sequence[Path]) -> bool:
     if any(destino.is_relative_to(Path(nube).resolve()) for nube in nubes):
         return True
     nombres = [parte.casefold() for parte in destino.parts]
-    return any(n.startswith("onedrive") or n in _NOMBRES_DE_NUBE for n in nombres)
+    return any(n.startswith(_EMPIEZAN_COMO_UNA_NUBE) or n in _NOMBRES_DE_NUBE for n in nombres)
 
 
 def carpeta_de_la_corrida(
-    carpeta: Path, marca: str, raiz_repo: Path, *, nubes: Sequence[Path] | None = None
+    carpeta: Path,
+    marca: str,
+    raiz_repo: Path,
+    *,
+    nubes: Sequence[Path] | None = None,
+    ejemplo: str = r"C:\SiliceCorridas\peldano-3",
 ) -> Path:
     """`carpeta` resuelta si cae fuera de todo repositorio (`destino_fuera_del_repo`: también
     fuera del checkout principal, la carpeta TESIS) y, si ya existe, está vacía o es una corrida
     del mismo peldaño (tiene `marca`). Una carpeta con archivos de otra cosa no se toca (P1).
     Con `nubes` (el peldaño 3), además fuera de esas carpetas y de toda carpeta con nombre de nube
-    (OneDrive, Google Drive); sin él (el peldaño 1), la nube no se mira."""
+    (OneDrive, Google Drive, Dropbox…), y `ejemplo` es la carpeta que se propone; sin él (el
+    peldaño 1), la nube no se mira."""
     try:
         destino = destino_fuera_del_repo(Path(carpeta), raiz_repo)
     except DentroDelRepositorio as error:
@@ -247,7 +259,7 @@ def carpeta_de_la_corrida(
     if nubes is not None and _en_la_nube(destino, nubes):
         raise CarpetaNoPermitida(
             f"«{destino}» está dentro de OneDrive u otra nube, que sube sus archivos a internet. "
-            "Elija una carpeta fuera de la nube, por ejemplo C:\\SiliceCorridas\\peldano-3."
+            f"Elija una carpeta fuera de la nube, por ejemplo {ejemplo}."
         )
     if destino.exists():
         if not destino.is_dir():
@@ -340,8 +352,9 @@ def _de_los_detalles(partes: object, detalle: dict[str, object]) -> list[str]:
 
 class Envio:
     """El transporte de los peldaños: anota cada error de Google (tapado) en
-    `errores_de_google.jsonl` antes de dejarlo seguir. La espera entre envíos no va aquí sino en
-    `ClienteUnoPorUno` (`separacion`), antes de anotar el envío (P3)."""
+    `errores_de_google.jsonl` antes de dejarlo seguir, con la clave de la petición que falló. La
+    espera entre envíos no va aquí sino en `ClienteUnoPorUno` (`separacion`), antes de anotar el
+    envío (P3)."""
 
     def __init__(
         self,
@@ -361,7 +374,7 @@ class Envio:
             return self._transporte(modelo, cuerpo)
         except ErrorDeTransporte as error:
             registro = {
-                "clave": clave_de_peticion({"modelo": modelo, "cuerpo": dict(cuerpo)}, 1),
+                "clave": self._en_vuelo(),
                 "cuando": cuando,
                 "codigo": error.codigo,
                 "aviso": tapar(str(error))[:_MENSAJE_MAXIMO],
@@ -369,6 +382,13 @@ class Envio:
             }
             anexar_linea(self._errores, a_json(registro))
             raise
+
+    def _en_vuelo(self) -> str | None:
+        """La clave de la petición que está en vuelo: la del último `enviando` de la carpeta, que
+        `ClienteUnoPorUno` anota antes de llamar. Del cuerpo no sale: las tres corridas de un caso
+        envían el mismo."""
+        salieron = [e for e in _envios(self._errores.parent) if e["evento"] == "enviando"]
+        return str(salieron[-1]["clave"]) if salieron else None
 
 
 def errores_de_google(carpeta: Path) -> list[dict[str, Any]]:

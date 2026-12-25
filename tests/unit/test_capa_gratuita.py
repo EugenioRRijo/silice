@@ -179,7 +179,9 @@ def test_el_registro_de_la_clave_vive_en_la_carpeta_local_de_windows(tmp_path: P
 
 
 @pytest.mark.parametrize("nube", ["OneDrive", "OneDrive - Empresa", "My Drive", "Mi unidad",
-                                  "GoogleDrive"])  # fmt: skip
+                                  "GoogleDrive", "Unidades compartidas", "Shared drives",
+                                  "Dropbox", "Dropbox (Personal)", "iCloudDrive", "iCloud Drive",
+                                  "MEGA"])  # fmt: skip
 def test_una_carpeta_con_nombre_de_nube_se_niega_aunque_no_haya_variable(tmp_path: Path, nube):
     with pytest.raises(capa_gratuita.CarpetaNoPermitida, match="nube"):
         capa_gratuita.carpeta_de_la_corrida(tmp_path / nube / "corrida", "x.marca", RAIZ, nubes=[])

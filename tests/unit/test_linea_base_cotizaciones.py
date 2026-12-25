@@ -270,7 +270,7 @@ def test_los_numeros_del_nombre_del_insumo_no_son_el_precio() -> None:
 # --- el extractor por reglas no lee PDF ni imágenes, y lo declara ----------------------------
 
 
-@pytest.mark.parametrize("formato", ["pdf", "png"])
+@pytest.mark.parametrize("formato", ["pdf", "imagen"])
 def test_el_extractor_por_reglas_no_lee_pdf_ni_imagen(formato: str, tmp_path: Path) -> None:
     extraccion = lb.ExtractorPorReglas().extraer(tmp_path / f"no_existe.{formato}", formato)
     assert extraccion.leida is False
@@ -317,7 +317,7 @@ def test_una_extraccion_legal_se_construye() -> None:
 
 def test_los_formatos_son_un_conjunto_cerrado() -> None:
     assert issubclass(Formato, StrEnum)
-    assert {f.value for f in Formato} == {"texto", "pdf", "png"}
+    assert {f.value for f in Formato} == {"texto", "pdf", "imagen"}
     assert bc.FORMATOS == tuple(Formato)
     with pytest.raises(ValueError):
         Formato("docx")
@@ -381,6 +381,29 @@ def test_empareja_por_insumo_normalizado_sin_importar_el_orden() -> None:
     propuestas = [_linea(insumo="EMULSION  asfaltica rc 250"), _linea(insumo="arena LAVADA.")]
     assert lb.exactitud_por_campo(propuestas, verdad)["insumo"] == (2, 2)
     assert lb.exactitud_por_campo(propuestas, verdad)["precio"] == (2, 2)
+
+
+@pytest.mark.parametrize(
+    ("escrito", "en_la_clave"),
+    [
+        ("Piedra picada Nº 1", "Piedra picada N° 1"),
+        ("Piedra picada N° 1", "Piedra picada Nº 1"),
+        ("Piedra picada N.º1", "Piedra picada N° 1"),
+        ("Codo de 45º", "Codo de 45°"),
+    ],
+)
+def test_el_signo_de_ordinal_y_el_de_grado_son_el_mismo(escrito: str, en_la_clave: str) -> None:
+    """Se ven iguales y se teclean uno por otro. En el ensayo del 2026-12-25 una línea bien leída
+    contó como omitida y también como inventada solo por eso."""
+    propuestas, verdad = [_linea(insumo=escrito)], [_linea(insumo=en_la_clave)]
+    assert lb.exactitud_por_campo(propuestas, verdad) == {c: (1, 1) for c in CAMPOS}
+    assert lb.lineas_sobrantes(propuestas, verdad) == 0
+
+
+@pytest.mark.parametrize("escrito", ["Piedra picada Nº 2", "Piedra picada Nº 11", "Piedra picada"])
+def test_el_signo_no_junta_insumos_distintos(escrito: str) -> None:
+    propuestas, verdad = [_linea(insumo=escrito)], [_linea(insumo="Piedra picada N° 1")]
+    assert lb.exactitud_por_campo(propuestas, verdad)["insumo"] == (0, 1)
 
 
 @pytest.mark.parametrize(
@@ -710,6 +733,10 @@ def _main_en(banco: Path, tmp_path: Path) -> int:
         (lambda v: v["lineas"][0].update(iva_incluido="sí"), "iva_incluido"),
         (lambda v: v["lineas"][0].update(tasa_declarada="36.5"), "tasa_declarada"),
         (lambda v: v.update(lineas=[]), "líneas"),
+        (lambda v: v.update(lineas=[], ilegibles=0), "líneas"),
+        (lambda v: v.update(ilegibles=-1), "ilegibles"),
+        (lambda v: v.update(ilegibles="1"), "ilegibles"),
+        (lambda v: v.update(ilegibles=True), "ilegibles"),
     ],
 )
 def test_medir_rechaza_una_verdad_mal_formada(
@@ -795,7 +822,7 @@ def test_medir_acepta_cualquier_extractor_con_la_interfaz(
 
     class Falso:
         nombre = "falso"
-        formatos = frozenset({"texto", "pdf", "png"})
+        formatos = frozenset({"texto", "pdf", "imagen"})
 
         def extraer(self, ruta: Path, formato: str) -> Extraccion:
             return Extraccion([])

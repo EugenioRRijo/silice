@@ -463,11 +463,14 @@ la [bitácora del carril](../bitacora/2026-12-12-carril-capacidad-a.md) (secció
 
 ### 3.13 La medición: el adaptador real tiene que poder medirse
 
-- **`ExtractorIA`**, en `scripts/medicion_ia/extractor_ia.py`, cumple el protocolo `Extractor` (`scripts/medicion_ia/__init__.py:107-115`):
+- **`ExtractorIA`**, en `scripts/medicion_ia/extractor_ia.py`, cumple el protocolo `Extractor` (`scripts/medicion_ia/__init__.py:119-126`):
   - `nombre = "ia"`;
-  - `formatos = {texto, pdf, png}` (`__init__.py:80-85`);
-  - `extraer(ruta, formato)` llama a **la misma** `validar_lectura` del producto y devuelve `Extraccion(lineas)` (`__init__.py:88-104`). Cada línea lleva los 10 campos y su `fragmento`, como la línea base (`linea_base_cotizaciones.py:318`), y las cifras con coma decimal.
-- **Una línea que rechaza el validador no va en `lineas`:** cuenta como omitida (protocolo §3.5). `ExtractorIA` guarda además, por cotización, los rechazos con su causa, las fichas, el costo y los segundos, sacados de un registro `ia_*` en una base temporal fuera del repositorio (`crear_esquema_ia`, `registro.py:99-101`). `scripts/medir_cotizaciones.py` agrega, **solo para la IA**:
+  - `formatos = {texto, pdf, png}`; *desde el 2026-12-25, `{texto, pdf, imagen}` (`Formato`, `__init__.py:90-96`; lo
+    declara `extractor_ia.py:159`): el banco de
+    evaluación trae fotos `.jpg` y `.png`, y las dos se informan juntas, como pide el protocolo (§3.2)
+    ([bitácora](../bitacora/2026-12-25-recibir-bancos.md))*;
+  - `extraer(ruta, formato)` llama a **la misma** `validar_lectura` del producto y devuelve `Extraccion(lineas)` (`__init__.py:99-115`). Cada línea lleva los 10 campos y su `fragmento`, como la línea base (`linea_base_cotizaciones.py:320`), y las cifras con coma decimal.
+- **Una línea que rechaza el validador no va en `lineas`:** cuenta como omitida (protocolo §3.5). `ExtractorIA` guarda además, por cotización, los rechazos con su causa, las fichas, el costo y los segundos, sacados de un registro `ia_*` en una base temporal fuera del repositorio (`crear_esquema_ia`, `asistente/registro.py:124`). `scripts/medir_cotizaciones.py` agrega, **solo para la IA**:
   - rechazadas por la validación;
   - errores peligrosos;
   - estabilidad pass^k;
@@ -489,6 +492,8 @@ la [bitácora del carril](../bitacora/2026-12-12-carril-capacidad-a.md) (secció
 - **`preparar_envio_de_caso(caso, proveedor, nombres)`** salta **solo** la tabla de D2. Sigue negando un secreto y sigue reemplazando los nombres conocidos. El `Mensaje` que devuelve lleva la marca de caso construido.
 - **El adaptador de Gemini** rechaza en `turno` todo `Mensaje` sin esa marca mientras D2 sea «No». Así una cotización de la empresa no sale aunque alguien llame al adaptador directamente.
 - **Una guardia de arquitectura** comprueba que `api/`, `aplicacion/` y `asistente/servicio*` no importan el módulo de los casos construidos: el producto no puede tomar la ruta de la medición.
+
+*Nota del 2026-12-25: un PDF se mide como lo trata el producto.* `CasoConstruido.documento` arma el documento con `documento_de_archivo` (§3.6 y §3.11): de un PDF con capa de texto viaja ese texto, y contra él se comprueban las citas; de un PDF escaneado o de una imagen, el archivo. Antes viajaba todo PDF como adjunto, porque T11 es anterior a la extracción del texto (T9). El que el producto no admite cuenta como no leído, con su mismo mensaje. `sha256_adaptador` sella además `asistente/cotizaciones/entrada.py` y `adapters/hoja_empresa/pdf.py` ([bitácora](../bitacora/2026-12-25-ensayo-en-miniatura.md)).
 
 ### 3.14 Requisitos nuevos propuestos para el ERS
 

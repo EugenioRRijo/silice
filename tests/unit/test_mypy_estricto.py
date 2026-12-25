@@ -36,6 +36,8 @@ MYPY_ESTRICTO_MINIMO = {
     "scripts/medicion_ia/tanda.py",
     "scripts/medicion_ia/peldano_3.py",
     "scripts/medicion_ia/corrida.py",
+    "scripts/medicion_ia/entrega",
+    "scripts/medicion_ia/recibir_bancos.py",
 }
 
 #: Los pares (módulo, clave) de los `[[tool.mypy.overrides]]`, cada uno con su porqué y su fin en
@@ -62,6 +64,8 @@ EXCEPCIONES_PERMITIDAS = frozenset(
         ("pandas.*", "ignore_missing_imports"),
         ("reportlab", "ignore_missing_imports"),  # sin tipos; hasta que entre types-reportlab
         ("reportlab.*", "ignore_missing_imports"),
+        # sin tipos y sin paquete que se los ponga; la usa la recepción de los bancos (2026-12-25)
+        ("pypdfium2", "ignore_missing_imports"),
         # asistente/ congelado por el experimento (archivos_del_auditor) con errores; hasta
         # descongelar el experimento, después de la corrida oficial (2027-01-23). Decisión del
         # 2026-12-18: el sexto re-congelado ya se hizo y Eugenio pidió uno solo (2026-12-12).

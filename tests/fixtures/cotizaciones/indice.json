@@ -47,7 +47,7 @@
     },
     {
       "id": "COT-008",
-      "formato": "png",
+      "formato": "imagen",
       "archivo": "COT-008.png",
       "verdad": "COT-008.json"
     },
@@ -95,7 +95,7 @@
     },
     {
       "id": "COT-016",
-      "formato": "png",
+      "formato": "imagen",
       "archivo": "COT-016.png",
       "verdad": "COT-016.json"
     },
@@ -143,7 +143,7 @@
     },
     {
       "id": "COT-024",
-      "formato": "png",
+      "formato": "imagen",
       "archivo": "COT-024.png",
       "verdad": "COT-024.json"
     },
@@ -191,7 +191,7 @@
     },
     {
       "id": "COT-032",
-      "formato": "png",
+      "formato": "imagen",
       "archivo": "COT-032.png",
       "verdad": "COT-032.json"
     },
@@ -239,7 +239,7 @@
     },
     {
       "id": "COT-040",
-      "formato": "png",
+      "formato": "imagen",
       "archivo": "COT-040.png",
       "verdad": "COT-040.json"
     },
@@ -287,7 +287,7 @@
     },
     {
       "id": "COT-048",
-      "formato": "png",
+      "formato": "imagen",
       "archivo": "COT-048.png",
       "verdad": "COT-048.json"
     }
