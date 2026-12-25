@@ -34,6 +34,7 @@ from tests.fixtures.libros_empresa import (
     APUS_LIMPIOS,
     INSUMOS,
     ApuSint,
+    Insumo,
     Siembra,
     con,
     construir_libro,
@@ -325,6 +326,11 @@ OTRA_TASA = (
         ("a tasa BCV 36,50", "BCV", True),
         ("a tasa BCV del lunes, 36.50", "BCV", True),
         ("a tasa BCV (Bs. 36)", "BCV", True),
+        ("a tasa BCV de 36", "BCV", True),
+        ("a tasa BCV de hoy 36", "BCV", True),
+        ("a tasa BCV del día: 36", "BCV", True),
+        ("a tasa 36,50 según el BCV", "BCV", True),
+        ("a tasa BCV (3 % por transferencia)", "BCV", False),
         ("a tasa 36,50", "36,50", False),
         ("a tasa 36,50", "35,60", True),
         ("a tasa 36,50", "BCV", True),
@@ -335,9 +341,11 @@ OTRA_TASA = (
         ("a la tasa del día", "BCV", True),
         ("sujetos a cambio sin previo aviso", None, False),
         ("sujetos a cambio sin previo aviso", "BCV", True),
+        ("sujetos a cambio sin previo aviso. Flete: 35,50", None, False),
         ("a tasa BCV del 18/12/2026, 9:30 a. m.", "BCV", False),
         ("a tasa BCV 18/12/2026", "BCV", False),
         ("a tasa BCV: Cemento Quillón 12,50", "BCV", False),
+        ("flete 35,50 a tasa BCV", "BCV", False),
         ("a tasa BCV, referencia " + "0102012345" * 4, "BCV", False),
     ],
 )
@@ -353,15 +361,22 @@ def test_la_tasa_de_la_clave_es_la_que_dice_el_texto(
 
 
 @pytest.mark.parametrize(
-    "raro", ["1" * 20_000 + "/1", "BCV " * 10_000], ids=["una-cifra-larguisima", "bcv-repetido"]
+    "raro", ["1" * 40_000 + "/1", "BCV " * 20_000], ids=["una-cifra-larguisima", "bcv-repetido"]
 )
-def test_un_renglon_raro_no_deja_la_recepcion_colgada(mesa: Mesa, entrega: Entrega, raro: str):
+def test_un_renglon_raro_no_deja_la_recepcion_colgada(mesa: Mesa, raro: str):
     """Lo que tardaba crecía con el cuadrado de lo largo del renglón: 60.000 dígitos seguidos, más
-    de dos minutos."""
-    _reescribir(entrega, "a tasa BCV", f"a tasa BCV {raro}")
-    antes = time.perf_counter()
-    assert mesa.comprobar(entrega).codigo == 0
-    assert time.perf_counter() - antes < 4
+    de dos minutos. Uno ocho veces más largo no puede costar más de ocho veces más. Se cuenta el
+    procesador gastado y no el reloj, que también corre mientras el equipo atiende otra cosa."""
+
+    def gasto(renglon: str) -> float:
+        entrega = entrega_correcta()
+        _reescribir(entrega, "a tasa BCV", f"a tasa BCV {renglon}")
+        antes = time.process_time()
+        assert mesa.comprobar(entrega).codigo == 0
+        return time.process_time() - antes
+
+    el_corto = gasto(raro[: len(raro) // 8])
+    assert gasto(raro) < 8 * el_corto
 
 
 def test_la_medida_de_un_insumo_no_es_la_tasa(mesa: Mesa, entrega: Entrega):
@@ -529,6 +544,7 @@ def test_donde_puede_cambiar_una_partida(
     assert _dicen(resultado, "celdas") == []
 
 
+_LOS_DOS, _OTROS = APUS_LIMPIOS[1].materiales[:2], APUS_LIMPIOS[1].materiales[1:]
 EN_OTRO_DATO = (
     "su partida cambió, pero su descripción, su unidad, su rendimiento y sus insumos son los del "
     "libro sin errores. La descripción y la unidad se escriben en PRESUPUESTO (la unidad, también "
@@ -565,9 +581,9 @@ def test_un_error_que_no_quedo_en_los_datos_de_su_partida(
         (con(APUS_LIMPIOS[1], descripcion="Pared de vidrio"), APUS_LIMPIOS[2]),
         (con(APUS_LIMPIOS[1], unidad="m3"), APUS_LIMPIOS[2]),
         (con(APUS_LIMPIOS[1], rendimiento=Decimal(80)), APUS_LIMPIOS[2]),
-        (con(APUS_LIMPIOS[1], materiales=(("MT-01", Decimal("0.9")),)), APUS_LIMPIOS[2]),
+        (con(APUS_LIMPIOS[1], materiales=(("MT-01", Decimal("0.9")), *_OTROS)), APUS_LIMPIOS[2]),
     ],
-    ids=["la-descripcion", "la-unidad", "el-rendimiento", "los-insumos"],
+    ids=["la-descripcion", "la-unidad", "el-rendimiento", "la-cantidad-de-un-insumo"],
 )
 def test_un_error_en_cualquiera_de_los_datos_de_su_partida(
     mesa: Mesa, entrega: Entrega, en_el_libro: tuple[ApuSint, ...]
@@ -580,12 +596,23 @@ def test_un_error_en_cualquiera_de_los_datos_de_su_partida(
     assert _dicen(mesa.comprobar(entrega), "su partida cambió") == []
 
 
-def test_el_nombre_de_un_insumo_es_un_dato_de_su_partida(mesa: Mesa, entrega: Entrega):
+@pytest.mark.parametrize(
+    "bloque",
+    [
+        replace(INSUMOS[2], descripcion="Vidrio"),
+        replace(INSUMOS[2], unidad="m3"),
+        replace(INSUMOS[2], codigo="MT-99"),
+    ],
+    ids=["su-nombre", "su-unidad", "su-codigo"],
+)
+def test_lo_que_dice_un_insumo_es_un_dato_de_su_partida(
+    mesa: Mesa, entrega: Entrega, bloque: Insumo
+):
     """Se escribe en INSUMOS y a la partida le llega por una fórmula."""
-    otro = tuple(replace(i, descripcion="Vidrio") if i.codigo == "MT-03" else i for i in INSUMOS)
+    pared = con(APUS_LIMPIOS[1], materiales=(*_LOS_DOS, (bloque.codigo, Decimal("12.5"))))
     entrega.libros["B-L1.xlsx"] = construir_libro(
-        (con(APUS_LIMPIOS[0], rendimiento=Decimal("9876.5")), *APUS_LIMPIOS[1:]),
-        Siembra(insumos=otro),
+        (con(APUS_LIMPIOS[0], rendimiento=Decimal("9876.5")), pared, APUS_LIMPIOS[2]),
+        Siembra(insumos=(*INSUMOS[:2], bloque, *INSUMOS[3:])),
     ).datos
     assert _dicen(mesa.comprobar(entrega), "su partida cambió") == []
 

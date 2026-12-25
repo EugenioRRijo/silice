@@ -170,7 +170,7 @@ _ESCRITA: Final = re.compile(r"\d[\d.,]*")
 #: Una cifra entera pegada al nombre de la tasa: «BCV 40», «al cambio de Bs. 40». Una fecha, una
 #: hora y un porcentaje no lo son.
 _ENTERA_PEGADA: Final = re.compile(
-    r"[\s:=(]*(?:(?:de|de hoy|del d[ií]a)\s+)?(?:bs\.?s?\.?\s*)?(\d++)(?![.,/:-]+\d|\s?%)",
+    r"[\s:=(]*(?:(?:de|de hoy|del d[ií]a)[\s:=(]+)?(?:bs\.?s?\.?\s*)?(\d++)(?![.,/:-]+\d|\s?%)",
     re.IGNORECASE,
 )
 
