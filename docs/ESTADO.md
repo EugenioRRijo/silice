@@ -1,6 +1,6 @@
 # Estado técnico del proyecto
 
-**Actualizado:** 2026-12-21 · lo mantiene el orquestador (Claude) al fusionar un PR o cerrar una fase.
+**Actualizado:** 2026-12-25 · lo mantiene el orquestador (Claude) al fusionar un PR o cerrar una fase.
 
 Los pendientes de Eugenio, el calendario de la tesis y las decisiones con personas viven fuera del repositorio, en el documento de Drive de Eugenio. Este archivo solo tiene el estado técnico.
 
@@ -10,9 +10,10 @@ Las referencias «ESTADO §N» de bitácoras, CHANGELOG y comentarios de pruebas
 
 ## 1. Qué hay en `main`
 
-`origin/main` está en `a2f82669` (2026-12-09, fusión del PR #221). Es **el programa completo**:
+`origin/main` trae lo de la tabla, hasta el PR #264 (2026-12-25). Es **el programa completo**:
 - la API FastAPI (`api/`) y la interfaz React (`frontend-desktop/`), en un solo proceso Uvicorn;
 - los módulos Auditoría, Presupuestos y obras, y Producción;
+- las capacidades con IA A (lectura de cotizaciones) y B (revisión de sentido), construidas y a la espera de su corrida oficial (§4);
 - el instalador con huella SHA-256 firmada.
 
 Streamlit se retiró el 2026-10-21 y el Visor 3D el 2026-10-19 ([arquitectura.md](arquitectura.md)).
@@ -21,6 +22,24 @@ Fusionado desde el 2026-12-06, de más reciente a más antiguo:
 
 | PR | Qué trae | Unión |
 |---|---|---|
+| #264 | Recibir los bancos de evaluación sin ver su contenido (`scripts/medicion_ia/recibir_bancos.py`, [bitácora](bitacora/2026-12-25-recibir-bancos.md)), y lo que descubrió el [ensayo en miniatura](bitacora/2026-12-25-ensayo-en-miniatura.md): la medición trata un PDF como lo trata Sílice, y «Nº» y «N°» son el mismo signo | la que trae esta página |
+| #263 | La ventana de Sílice espera 60 s a que cargue la interfaz ([bitácora](bitacora/2026-12-24-ventana-60-s.md)) | `85ff94f1` |
+| #233 | Enmienda del plan del 2026-12-12: todo terminado el 31 de enero | `f1801728` |
+| #231 | Pulido del borde numérico y del front (lote 17: N1, N2, N3, F1 y F3) | `13f65a3b` |
+| #262 | `core/` en mypy estricto (NUC-E2), sin cambio de conducta, y el re-sellado del núcleo (§2) | `ebc5634f` |
+| #261 | La cadena de la medición con IA, en una sola unión. Trae las capacidades A y B con el sexto re-congelado (#247, que contiene #232 y #234 a #236), `asistente/` en mypy estricto (#250), el peldaño 3 (#251), Gemini Helium (#252), B en el peldaño 1 (#253), las métricas de A (#254), la cota por imagen y por página (#256), las bombas de PDF D1 y D2 (#257), el séptimo re-congelado (#258), la espera de 300 s (#260) y los arreglos de las revisiones, con la repetición diaria de las fallas ([bitácora](bitacora/2026-12-24-revisiones-cadena.md)) | `b0f6186b` |
+| #259 | Ficha del subagente que corre la medición en PowerShell (`silice-corrida-ia`) | `08502bb8` |
+| #255 | El respaldo encuentra la memoria de Claude por la ruta del repositorio, no por la de OneDrive | `135c3fd1` |
+| #249 | El recorrido guiado empieza por el Inicio, y Reajuste ya no llena «Responsable» | `6255888e` |
+| #248 | El repositorio vive en `C:\dev\TESIS`, fuera de OneDrive | `e9caf716` |
+| #246 | La prueba de `NuevaObra` deja de caducar con la fecha | `0c54cc2a` |
+| #230 | CodeQL sin bloquear, y la decisión de los hallazgos H08, H12, H20 y H21 | `01a19b3f` |
+| #228 | Reloj único (H07): el día del producto es el de Caracas, no el del equipo | `503395ed` |
+| #229 | Pruebas sin pausas de reloj (H21) | `ba73851e` |
+| #227 | Estado de los hallazgos H01 a H22 de la auditoría técnica | `75e54b51` |
+| #226 | Informe ISO/IEC 25010 al día | `2642bec3` |
+| #225, #224, #223 | Validación, lotes 13B, 13A y 12: `aplicacion/` y `api/` en mypy estricto | `77918efe`, `b9d41a5a`, `560ea806` |
+| #222 | Cierre de la ronda 3 de validación; línea base del trinquete de complejidad en 40 | `7ee01a3b` |
 | #221 | Validación, lote 10: los cuatro módulos grandes del producto se parten (`MODULOS_GRANDES` de 4 a 0); la complejidad baja de 41 a 40 | `a2f82669` |
 | #220 | Validación, lote 11: los cuatro scripts grandes bajan de 1.000 líneas (`MODULOS_GRANDES` de 8 a 4) | `128e3a1f` |
 | #218 | Validación, lote 8: ninguna ruta de la API entra al núcleo por dentro (`NUCLEO_PROFUNDO_EN_RUTAS` de 21 a 0), con cinco casos de uso nuevos en `aplicacion/`. `CatalogoIncompleto` tiene una sola puerta, `aplicacion/errores_del_nucleo.py` (no `aplicacion/errores.py`, que está congelado) | `68423361` |
@@ -50,36 +69,29 @@ Lo que quedó de D-1 y del carril del núcleo, y lo que falta, está en §7.
 
 | Qué | Dónde | Estado |
 |---|---|---|
-| Etiqueta `reglas-congeladas-2026-12-07` | `e384f2b4`, publicada en GitHub | **Vigente.** Sella los archivos de reglas. Los fija `tests/unit/test_sellos_de_reglas.py` (`ETIQUETA` y `SELLOS`). Acta: [re-congelado único](bitacora/2026-12-07-recongelado-unico.md) |
-| `HUELLA_DE_CORE` | `tests/unit/test_sellos_de_reglas.py` | Huella de `core/` que comprueba la prueba del sello. Cambiar `core/` exige expediente |
-| Etiqueta `reglas-congeladas-2026-11-24` | `723fb7ed` | Anterior. Reemplazada por la de 2026-12-07; no se borra |
+| Etiqueta `reglas-congeladas-2026-12-24` | `685aba2b`, publicada en GitHub | **Vigente.** Sella los archivos de reglas y `core/`. La fija `tests/unit/test_sellos_de_reglas.py` (`ETIQUETA` y `SELLOS`). Respecto de la anterior solo cambió la huella de `core/`. Acta: [re-sellado del núcleo](bitacora/2026-12-24-resellado-nucleo-nuc-e2.md) |
+| `HUELLA_DE_CORE` | `tests/unit/test_sellos_de_reglas.py:156` | `8e8b2374…330b2`, de los 64 módulos de `core/`. Cambiar `core/` exige expediente y otro re-sellado |
+| Etiqueta `reglas-congeladas-2026-12-07` | `e384f2b4`, publicada en GitHub | Anterior ([re-congelado único](bitacora/2026-12-07-recongelado-unico.md)); no se borra |
+| Etiqueta `reglas-congeladas-2026-11-24` | `723fb7ed`, publicada en GitHub | Anterior; no se borra |
 | Marca `medicion-v1` | etiqueta anotada, objeto `f4905816`, sobre `073b8202`, publicada en GitHub | Versión que se mide con personas. No cambia |
-| Experimento congelado | `asistente/experimento/congelado.json` | En `main`: quinto re-congelado del 2026-12-07 ([acta](bitacora/2026-12-07-recongelado-unico.md)). En el carril de A y B: sexto re-congelado del 2026-12-17 ([acta](bitacora/2026-12-17-recongelado-capacidades-a-y-b.md), árbitro aprobado) |
+| Experimento congelado | `asistente/experimento/congelado.json` | Séptimo re-congelado, del 2026-12-23: Gemini Helium y la cota por imagen y por página ([acta](bitacora/2026-12-23-recongelado-helium-y-f9.md), con árbitro). El sexto es del 2026-12-17 ([acta](bitacora/2026-12-17-recongelado-capacidades-a-y-b.md)) |
 | `aplicacion/hoja.py` | Ya no existe: quedó partido en `aplicacion/hoja/` (#189, tarea 4.4) | Ver el [acta del re-congelado](bitacora/2026-12-07-recongelado-unico.md) |
 | Etiqueta `v1.0-tesis` | `5aa3da20`, sobre `v1.0.0` | Existente (2026-10-15). No se mueve |
 | Etiqueta `v2.0-tesis` | — | **No existe.** Se pone al cerrar el código terminado |
 
 ## 3. PR y ramas
 
-Comprobado el 2026-12-17 a las 14:58 (hora de Caracas), con `gh pr list --state open` (Dependabot abre PR nuevos cada
-semana: para el estado al día, vuelva a correr ese comando). Abiertos, además de los de Dependabot (#237 a #245): #231 a #236 y #100 (abajo).
-El 2026-12-09 estaban abiertos #178 y #100. #213 se fusionó el 2026-12-08, y #205, #210, #211
-y #212, que solo cambiaban `requirements.txt`, se cerraron sin fusionar. Los lotes de mypy se fusionaron: 12 (#223, `api/`), 13A (#224) y 13B (`aplicacion/`).
+Comprobado el 2026-12-25 (hora de Caracas), con `gh pr list --state open`. Dependabot abre PR nuevos cada semana: para
+el estado al día, vuelva a correr ese comando.
 
 | PR | Qué trae | Estado |
 |---|---|---|
-| #231 `feature/pulido-borde-numerico` (`f709df62`) | Lote 17: pulido del borde numérico y del front (N1, N2, N3, F1, F3) | CI en verde; espera la fusión |
-| #232 `feature/pulido-antes-de-gemini` (`ea93c105`) | Lote 16: pulido de seguridad antes de Gemini (A1, A2, A4, A6, A9) | CI en verde; va antes que el carril de las capacidades, que lo contiene |
-| #233 `docs/cronograma-enero` (`524f7521`) | Enmienda del plan del 2026-12-12: todo terminado el 31 de enero | CI en verde; espera la fusión |
-| #234, #235 y #236 (`feature/capacidad-a-t1`, `-t2`, `-t4`) | T1, T2 y T4 de la capacidad A, cada una con su PR | CI en verde (#236 por `workflow_dispatch`); también están en el carril de abajo |
-| #178 (react 19.3.1 y @types/react) | Actualiza React y los tipos de React en `frontend-desktop/` | Pospuesto: falla la interfaz en la CI tras el rebase |
-| #100 `feature/nucleo-alias-ton-litro` (`dd70dfa1`) | Alias «ton» → `t` y «lt»/«litro» → `l` en `core/contracts/unidades.py` (expediente NUC-E1, [bitácora](bitacora/2026-10-sf-expedientes.md)) | En conflicto con `main`; su CI del 2026-11-04 falló. Cambia `core/` y la huella del experimento: hay que ponerlo al día con su expediente antes de fusionar |
+| #237 a #245 (Dependabot) | Versiones menores de ezdxf, alembic, typescript-eslint, fastapi, uvicorn, sass, ifctester, univer y plugin-react | Esperan al fin de la corrida oficial, en un solo lote. #240 (fastapi), #243 (ifctester) y #244 (univer) rompen pruebas en la CI. Las alertas de seguridad abiertas están en la [bitácora](bitacora/2026-12-24-hallazgos-abiertos.md) |
+| #178 (react 19.3.1 y @types/react) | Actualiza React y sus tipos en `frontend-desktop/` | Pospuesto: falla la interfaz en la CI tras el rebase |
+| #100 `feature/nucleo-alias-ton-litro` (`dd70dfa1`) | Alias «ton» → `t` y «lt»/«litro» → `l` en `core/contracts/unidades.py` (expediente NUC-E1, [bitácora](bitacora/2026-10-sf-expedientes.md)) | En conflicto con `main`; su CI del 2026-11-04 falló. Cambia `core/`: necesita su expediente al día y otro re-sellado |
 
-**Dependabot, 2026-12-08:**
-- Fusionados: #168, #174 y #177 (menores), y #193 (la configuración que deja fuera las mayores y el motor de similitud hasta la defensa).
-- Cerrados sin fusionar: #167, #169, #170, #171, #172, #173, #175, #176 y #179. Las mayores se retoman después de defender. #175 (huggingface-hub) y #179 (sentence-transformers) tocan la similitud de partidas.
-- Abiertos por Dependabot justo después de #193 y cerrados el mismo día: #194 (@carbon/styles) y #195 (@carbon/colors), que cambian la interfaz que se medirá con personas; #198 (httpx2, solo pruebas, reescribe `uv.lock` con `revision = 5`); #199 (triton) y #201 (nvidia-cublas), de GPU y solo Linux, que Dependabot cambiaba en `requirements.txt` sin `uv.lock`; #200 (narwhals); y #202 (anthropic, el SDK del proveedor de IA del asistente). #203 los añade a la regla hasta la defensa.
-- Por la tarde: fusionados #197, #208, #209, #207 y #206, cada uno puesto al día con `main` y con su CI en verde antes de fusionar (#206 se rehízo con `@dependabot recreate` porque chocaba en `package-lock.json`). #205 (cuda-bindings), #210 (streamlit), #211 (numpy) y #212 (annotated-doc) solo tocaban `requirements.txt`, que ya no existe: se cierran sin fusionar.
+**Dependabot.** Hasta la defensa no propone versiones mayores, ni `sentence-transformers`, `huggingface-hub`, las bibliotecas de
+GPU, el SDK de IA o la paleta (`.github/dependabot.yml`, bloques `ignore`; #193 y #203).
 
 `.worktrees/` y `.claude/worktrees/` son copias de ramas de trabajo; no describen el programa actual ([AGENTS.md](../AGENTS.md)).
 
@@ -87,71 +99,63 @@ y #212, que solo cambiaban `requirements.txt`, se cerraron sin fusionar. Los lot
 
 | Rama | Qué trae | Estado técnico |
 |---|---|---|
-| `feature/capacidad-a-carril` (`a05412f8`; `.worktrees/sf` sigue en `carril-integra`, `3c9dd8b7`, para el peldaño 1) | Las capacidades A (T1 a T12) y B (T0 a T10, sin la corrida real), con tres revisiones de seguridad y una de diseño; los mensajes sin «IA»; el ERS con los nombres reales de las pruebas; el guion del peldaño 1 ([guía](guias/peldano-1.md)) | Sexto re-congelado hecho el 2026-12-17 ([acta](bitacora/2026-12-17-recongelado-capacidades-a-y-b.md)). Suite completa en verde, salvo dos pruebas de arranque de servidor real que fallan bajo carga y pasan solas. PR en borrador; contiene #232 y #234 a #236. Detalle en la [bitácora del carril](bitacora/2026-12-12-carril-capacidad-a.md) |
-| `feature/capacidad-b-t10` y `feature/capacidad-b-t10-g7` | T10 de B sin red: «Ver qué se enviaría» (RF-240), el turno 2 con Gemini y la guarda que rehace lo enviado desde el caso construido (dos pasadas de seguridad y una de diseño) | Contenidas en el carril |
 | `archivo/b1-11-intento` (`f13ad7f1`) | El intento de B1-11 de Gemini, que no quedó en verde (tarea T11 del plan de cierre del front) | No está contenida en `main` ni en `feature/deuda-d1`. No se fusiona; su trabajo no está en otra rama |
-| `feature/deuda-d1` (`9e1f4b9e`; solo local, contiene la unión `788a07ad`) | D-1 unida, con los índices de `instalacion.db` | Contenida en `main` (#183, `1075e179`) |
-| `feature/auditoria-nucleo` | El carril del núcleo; estuvo en `.worktrees/sf` | Contenida en `main` (#189, `f8230f70`). Hoy no es la rama de ningún worktree |
-| `feature/etapa2-especificaciones` (solo local) | Especificaciones A y B, el plan de D-1, las enmiendas del ERS y los expedientes de la auditoría técnica | Contenida en `main` (#165, `3e41b178`) |
-| `feature/auditoria-tutor-ci` (`dc9e4ab5`; solo local) | R8 (Actions fijadas por SHA y vigilancia de dependencias) y la CI de R13 | Contenida en `main` (#166, `5197bb16`) |
 
 **Worktrees:**
-- `.worktrees/sf`: hoy en `carril-integra`, la copia local de `feature/capacidad-a-carril`.
-- `.worktrees/tanda`: hoy en `feature/capacidad-b-t10`.
+- `.worktrees/sf` y `.worktrees/tanda`: los dos árboles donde trabajan los agentes. Su rama cambia con cada tarea; la dice `git worktree list`.
 - Los datos de los worktrees retirados el 2026-12-02 están fuera del repositorio, en una carpeta local.
 
-**Ramas contenidas en `main`** (su trabajo está en `main`; se pueden borrar sin perder nada):
-- **En `main` (10):** `docs/plan-f6`, `feature/f6-t7-cartera`, `feature/integracion-fases`, `feature/lector-topes`, `feature/manual-f4`, `feature/tanda-2026-11-12`, `feature/tanda-detalles`, `feature/ventana-v4`, `feature/vial-16c` y `fix/ventana-arbitro`.
-- **En `feature/deuda-d1` y en `main` (8):** `feature/deuda-d1-calidad`, `feature/deuda-d1-cifras`, `feature/deuda-d1-datos`, `feature/deuda-d1-errores`, `feature/deuda-d1-front`, `feature/deuda-d1-frontera`, `feature/deuda-d1-membresia` y `feature/deuda-d1-seguridad`.
-- **En `main` con su PR (4):** `feature/deuda-d1` (#183), `feature/auditoria-nucleo` (#189), `feature/etapa2-especificaciones` (#165) y `feature/auditoria-tutor-ci` (#166).
+**Ramas contenidas en `main`.** Su trabajo está en `main` y se pueden borrar sin perder nada. La lista del día sale de
+`git branch -a --merged origin/main`.
 
 ## 4. Trabajo técnico en curso
 
-- **Mutación:** pasadas 1 y 2 en `core/costing/` y `core/verification/` cerradas en #192 (§5).
-- **Validación, ronda 3:** los lotes 4 a 11 están fusionados (#214 a #221). Quedan:
-  - **Lote 12** (#223): `api/` entero en mypy estricto; solo queda fuera `api.rutas.libros`, sellado (y `openpyxl`, sin tipos). La guardia `tests/unit/test_mypy_estricto.py` compara todos los overrides con una lista cerrada que solo se achica.
-  - **Lotes 13A (#224) y 13B:** `aplicacion/` entero en mypy estricto (271 archivos con `api/` y `seguridad/`). Excepciones vigiladas por `tests/unit/test_mypy_estricto.py`: los sellados de `aplicacion/hoja/` (`trabajo`, `espacio`, `versiones`, `elaborar`, `plan`) y los congelados de `aplicacion/composicion/` (`ayudas`, `tablas`, `guardado`) hasta el re-congelado; y `openpyxl`, `reportlab`, `defusedxml` y `pandas`, sin tipos, hasta añadir sus paquetes de tipos al grupo `dev`.
-  - **mypy estricto pendiente:** `core/`: 154 errores en 25 archivos, con el expediente NUC-E2 (`docs/expedientes/2026-12-18-expediente-mypy-nucleo.md`), que Eugenio aprobó para antes del sello. `asistente/` ya entró entero (PR #250), con 11 congelados en una lista cerrada.
-  - **Complejidad fuera de `adapters/espacio/`:** lo que falta, por encima de 10, está en `operacion/lanzador.py`, y `adapters/espacio/` espera al próximo re-congelado (§7).
-- **Trazabilidad:** RF-226 a RF-242 tienen fila en el plan de pruebas en el carril; `RF_SIN_PRUEBA` queda vacía.
-- **Capacidades A (cotizaciones) y B (sentido de los APU):** especificaciones aprobadas en `docs/especificaciones/` ([A](especificaciones/2026-12-02-capacidad-a-design.md), [B](especificaciones/2026-12-02-capacidad-b-design.md)). Construidas en el carril `feature/capacidad-a-carril` (§3): A y B enteras en código; falta solo la corrida real (peldaños 1 a 3), que corre Eugenio con su clave. Con D2 = «No» (2026-12-12) nada de la empresa sale a la nube: Gemini solo recibe casos construidos. Tocan nueve archivos de `archivos_del_auditor`, que entraron en el sexto re-congelado del 2026-12-17. Si el peldaño 1 obliga a tocar uno congelado (la tarifa de Gemini, la lista blanca de B o la cota del puerto), hace falta otra acta antes del peldaño 3.
-- **Front:** reabierto solo para las pantallas de A y B y la de miembros. El resto del plan del front está en §7.
-- **Corrida con la API real:** es el último paso, en la capa gratuita de Gemini. Diseño en [corrida-api-design](especificaciones/2026-12-02-corrida-api-design.md). Al 2026-12-21:
-  - **Modelo: Gemini Helium (`gemini-helium`)**, decidido por Eugenio el 2026-12-21 (PR #252; [bitácora](bitacora/2026-12-21-modelo-helium.md)). Sucede a Hydrogen, que respondió 503 a las 6 peticiones del primer intento del peldaño 1. Toca `asistente/precios_ia.json`, que está congelado: `test_experimento_congelado_vigente` queda en rojo hasta el **séptimo re-congelado**.
-  - **Séptimo re-congelado:** una sola acta, con su árbitro, antes del sello del 2027-01-08. Lleva Helium, F9 (la cota cuenta los adjuntos en base64 y niega las PNG de más de ~34 KB; se pasa a la cuenta por imagen y por página que publica Google) y lo que obligue a cambiar el peldaño 1. F9 se construye después del informe del peldaño 1.
-  - **Peldaño 1** ([guía](guias/peldano-1.md)): A (3 cotizaciones) y, desde F11, B (`LIB-01`, como mucho 2 turnos; PR #253, con revisión de seguridad independiente). Lo corre Eugenio desde `.worktrees/sf`.
-  - **Peldaño 3**, la corrida oficial del 9 al 23 de enero: la orden está en el PR #251 ([guía](guias/peldano-3.md)). F7(b), decidido sin consulta y anotado en el diseño: una falla técnica cuenta como máximo una vez por clave y por día de 24 horas. Google descuenta del cupo diario también las peticiones fallidas, y el cliente ya las cuenta (`asistente/proveedores/gemini.py:796`).
-  - **F12:** las métricas de la §3.5 que faltaban en el JSON de A (PR #254).
-  - **Cadena de PR en borrador:** #247 (carril) ← #250 ← #251 ← #252 ← #253 ← #254. Se fusiona en ese orden.
-  - **Deudas que esperan al fin de la corrida oficial (2027-01-23):** la complejidad de `adapters/espacio`, mypy de `aplicacion/composicion`, las tildes, `_num` de `core` y la copia de `destinos.py`.
-- **Hallazgos H01 a H22** de la auditoría técnica: su estado al 2026-12-09 está en la [bitácora del cierre](bitacora/2026-12-09-cierre-hallazgos-tutor.md). Ninguno queda vigente sin razón: H08 pasa a después de defender, H20 queda declarado por diseño, CodeQL (H12) está activo sin bloquear y H21 quitó las pausas de reloj (#229).
+- **Medición con IA.** Es el último paso técnico y usa la capa gratuita de Gemini. Con D2 = «No» (2026-12-12) nada de la empresa sale a la nube: Gemini solo recibe casos construidos. Diseño en [corrida-api-design](especificaciones/2026-12-02-corrida-api-design.md) y reglas en el [protocolo](tesis/2026-11-29-protocolo-evaluacion-ia.md).
+  - **Modelo:** Gemini Helium (`gemini-helium`, [bitácora](bitacora/2026-12-21-modelo-helium.md)). La clave gratuita deja enviar 20 peticiones por día.
+  - **Peldaño 1:** hecho el 2026-12-23 ([bitácora](bitacora/2026-12-23-peldano-1d.md)). El contrato de A y el de B quedaron confirmados con tres cotizaciones y un libro construidos. El segundo turno de B se probó contra Google el 2026-12-25 ([bitácora](bitacora/2026-12-25-peldano-1e.md)).
+  - **Los bancos de evaluación:** se reciben con `scripts/medicion_ia/recibir_bancos.py`, que dice lo que no cuadra sin mostrar ningún caso ([bitácora](bitacora/2026-12-25-recibir-bancos.md)).
+  - **Ensayo en miniatura:** el 2026-12-25, con casos inventados y Google de verdad ([bitácora](bitacora/2026-12-25-ensayo-en-miniatura.md)). Falta repetirlo con el código corregido, con un PDF escaneado y con fotos grandes y reducidas.
+  - **Peldaño 3, la corrida oficial:** construida. Va del 9 al 23 de enero de 2027, con una orden por día ([guía](guias/peldano-3.md)).
+  - **El sello es el 2027-01-08.** Desde ese día la carpeta de la corrida solo acepta el mismo commit y sin cambios: el árbol desde el que se corre no se toca hasta terminar.
+  - **Fallas de Google** (§3.6 del protocolo, enmienda del 2026-12-24): lo que el producto habría cortado a los 90 s cuenta como fallida y no se repite. Una falla rápida se repite una vez por día hasta el final de la ventana; lo que no responda cuenta como fallida y se informa aparte ([bitácora](bitacora/2026-12-24-repeticion-diaria-y-pillow.md)).
+- **Lo que espera al fin de la corrida oficial (2027-01-23)**, porque está congelado o sellado:
+  - la complejidad de `adapters/espacio/`;
+  - los 20 módulos que mypy todavía ignora: 11 de `asistente/`, 5 de `aplicacion/hoja/`, 3 de `aplicacion/composicion/` y `api/rutas/libros.py`;
+  - las tildes de los mensajes, `_num` de `core/` y la copia de `destinos.py`.
+- **Hallazgos abiertos del 2026-12-24** ([bitácora](bitacora/2026-12-24-hallazgos-abiertos.md)). Ninguno afecta la corrida:
+  - un PDF pequeño puede gastar mucho tiempo y memoria al leerse. Se recomienda leerlo en un proceso aparte, con topes, después de la corrida y antes de cerrar el código;
+  - quedan alertas de seguridad en dependencias de la capa de similitud y de la interfaz. La de Pillow tiene una excepción aprobada por Eugenio que **vence el 2027-01-31** ([bitácora](bitacora/2026-12-24-repeticion-diaria-y-pillow.md), §2): desde el 1 de febrero el instalador vuelve a fallar si no se actualizó.
+- **Front:** las pantallas de A y B están construidas. El resto del plan del front está en §7.
+- **Hallazgos H01 a H22** de la auditoría técnica: su estado está en la [bitácora del cierre](bitacora/2026-12-09-cierre-hallazgos-tutor.md). Ninguno queda vigente sin razón: H08 pasa a después de defender, H20 queda declarado por diseño, CodeQL (H12) está activo sin bloquear y H21 quitó las pausas de reloj (#229).
 - **Pruebas de navegador (e2e):** sin fecha.
 
 ## 5. Trinquetes y metas técnicas
 
-| Meta | Hoy (2026-12-09) | Objetivo | Dónde se vigila |
+| Meta | Hoy (2026-12-25) | Objetivo | Dónde se vigila |
 |---|---|---|---|
-| Requisitos sin fila de trazabilidad (`RF_SIN_PRUEBA`) | 17 (eran 31 antes de #216 y 87 antes de #185) | 0 | `tests/unit/test_arquitectura.py:2216` |
-| Funciones con complejidad ciclomática mayor que 10 | 40 en `main`. **Cumplida**: 40 o menos y ninguna del producto por encima de 20 (`arrancar` bajó de 29 en #214). Línea base del trinquete actualizada al cerrar la ronda 3 (60 entradas → 40) | 40 o menos; ninguna del producto por encima de 20 | `scripts/trinquete_complejidad.json` |
-| Módulos del producto de más de 1.000 líneas (`MODULOS_GRANDES`) | 0: el diccionario está vacío. **Cumplida** (9 antes de #215, que lo bajó a 8; #220 a 4 y #221 a 0) | 0 | `tests/unit/test_arquitectura.py:1784` |
-| Rutas que llegan al núcleo profundo (`NUCLEO_PROFUNDO_EN_RUTAS`) | 0. **Cumplida** (eran 21 antes de #218) | 0 | `tests/unit/test_arquitectura.py:1085` |
-| mypy estricto (`[tool.mypy] files`) | `aplicacion` (#224 y 13B), `api` (#223) y `seguridad`, con las excepciones selladas, congeladas y de librerías sin tipos de §4 | `core/`, `aplicacion/`, `api/`, `seguridad/` y `asistente/` | `pyproject.toml` |
-| Mutantes detectados en `core/costing/` y `core/verification/` | 98,6 % (209 de 212) | 80 % o más. **Cumplida** | §5, abajo |
+| Requisitos sin fila de trazabilidad (`RF_SIN_PRUEBA`) | 0. **Cumplida** (eran 87 antes de #185) | 0 | `tests/unit/test_arquitectura.py:2220` |
+| Funciones con complejidad ciclomática mayor que 10 | 40, y ninguna del producto por encima de 20. **Cumplida** | 40 o menos; ninguna del producto por encima de 20 | `scripts/trinquete_complejidad.json` |
+| Módulos de más de 1.000 líneas fuera de `core/` (`MODULOS_GRANDES`) | 0. **Cumplida** | 0 | `tests/unit/test_arquitectura.py:1788` |
+| Rutas que llegan al núcleo profundo (`NUCLEO_PROFUNDO_EN_RUTAS`) | 0. **Cumplida** | 0 | `tests/unit/test_arquitectura.py:1089` |
+| mypy estricto (`[tool.mypy] files`) | `core/`, `aplicacion/`, `api/`, `seguridad/`, `asistente/` y, de `scripts/`, ocho guiones de `medicion_ia/`, su paquete `entrega/` y `destinos.py`: 411 archivos sin errores. **Cumplida**, con 20 módulos sellados o congelados en una lista cerrada (§4) | `core/`, `aplicacion/`, `api/`, `seguridad/` y `asistente/` | `pyproject.toml` y `tests/unit/test_mypy_estricto.py` |
+| Mutantes detectados en `core/costing/` y `core/verification/` | 98,6 % (212 de 215) | 80 % o más. **Cumplida** | §5, abajo |
 | Informe de calidad ISO/IEC 25010 | `docs/calidad_iso25010.md`, con las ocho características como secciones | Cada característica comprobada | — |
 
-**Mutación (pasada 2, #192).** Herramienta `mutator`. Las pruebas están en `tests/unit/test_*_mutantes.py`. El puntaje es detectados / (detectados + sobrevivientes).
+**Mutación (pasada 2, #192, y pasada 3 de `precios`, #262).** Herramienta `mutator`. Las pruebas están en `tests/unit/test_*_mutantes.py`. El puntaje es detectados / (detectados + sobrevivientes).
 
-| Archivo | Pasada 1 (antes de #192) | Pasada 2 (#192) |
-|---|---|---|
-| `motor` | 15/15 | 15/15 |
-| `directivas` | 1/1 | 1/1 |
-| `expresiones` | 11/12 | 12/12 |
-| `informe` | 12/13 | 13/13 |
-| `precios` | 18/26 | 37/37 |
-| `reglas` | 36/46 | 44/46 |
-| `texto` | 15/37 | 36/37 |
-| `valuaciones` | 44/51 | 51/51 |
-| **Total** | **152/201 (75,6 %)** | **209/212 (98,6 %)** |
+| Archivo | Pasada 1 (antes de #192) | Pasada 2 (#192) | Con la pasada 3 (#262) |
+|---|---|---|---|
+| `motor` | 15/15 | 15/15 | 15/15 |
+| `directivas` | 1/1 | 1/1 | 1/1 |
+| `expresiones` | 11/12 | 12/12 | 12/12 |
+| `informe` | 12/13 | 13/13 | 13/13 |
+| `precios` | 18/26 | 37/37 | 40/40 |
+| `reglas` | 36/46 | 44/46 | 44/46 |
+| `texto` | 15/37 | 36/37 | 36/37 |
+| `valuaciones` | 44/51 | 51/51 | 51/51 |
+| **Total** | **152/201 (75,6 %)** | **209/212 (98,6 %)** | **212/215 (98,6 %)** |
+
+- La pasada 3 se corrió solo sobre `core/verification/precios.py`, el único de estos archivos que cambió NUC-E2 ([bitácora](bitacora/2026-12-23-nuc-e2-mypy-nucleo.md)). El [esqueleto de resultados](tesis/2026-11-23-esqueleto-capitulo-resultados.md) cita la pasada 2.
 
 - El denominador de `precios` pasa de 26 a 37. La causa esperada es que las pruebas nuevas ejecutan líneas de `core/verification/precios.py` que antes no corrían, porque la herramienta solo genera mutantes en líneas ejecutadas; no se contó mutante por mutante. Por eso las dos pasadas no comparten denominador.
 - Hay 3 sobrevivientes equivalentes, revisados a mano, que no cambian ningún resultado: `core/verification/reglas.py:456`, `core/verification/reglas.py:714` y `core/verification/texto.py:224` (este último solo para decimales ≥ 0). El denominador no descuenta equivalentes, así que la cifra es una cota inferior ([esqueleto de resultados](tesis/2026-11-23-esqueleto-capitulo-resultados.md), Tabla 5.1).
@@ -161,7 +165,8 @@ y #212, que solo cambiaban `requirements.txt`, se cerraron sin fusionar. Los lot
 
 - **`core/` no cambia sin expediente** ([AGENTS.md](../AGENTS.md)). `scripts/guardia_nucleo.py` lo vigila en la CI. La regla de hookify `.claude/hookify.bloquear-core-sin-expediente.local.md` está encendida, y también sus copias de `.worktrees/sf` y `.worktrees/tanda`.
 - **Guardia del núcleo** (`scripts/meta_alpha.py`, `_ramas_adaptador`): cuenta como incorporación de un dominio solo la creación de `adapters/<X>/` o `ml/<X>/`. `NORMAS.md:168` nombra solo `adapters/<dominio>/` como alta de dominio; la guardia cuenta también `ml/<X>/`, según su docstring. Ese límite está en el docstring: un dominio troceado en PR sucesivos lo cubre la revisión humana.
-- **Archivos sellados** por `reglas-congeladas-2026-12-07` no cambian. Lo comprueba `tests/unit/test_sellos_de_reglas.py`. Cambiarlos exige acta y un re-congelado único. `medicion-v1` no cambia.
+- **Archivos sellados** por `reglas-congeladas-2026-12-24` no cambian. Lo comprueba `tests/unit/test_sellos_de_reglas.py`. Cambiarlos exige acta y un re-congelado único. `medicion-v1` no cambia.
+- **Archivos congelados del experimento:** los 72 de `archivos_del_auditor` (`asistente/experimento/protocolo.json`). Cada commit se cruza con esa lista; cambiarlos exige acta, árbitro y otro re-congelado.
 - **TDD:** prueba en rojo antes del código. Suite completa al cerrar una fase:
   - `uv run pytest -W error -q -n auto --dist loadfile`
   - `uv run ruff check .`
@@ -179,7 +184,7 @@ y #212, que solo cambiaban `requirements.txt`, se cerraron sin fusionar. Los lot
 - **`MotivoFin` de «armar» con dos motivos de A** (`asistente/orquestador.py`, congelado): no tienen entrada en `MENSAJES`. «Armar» no los produce y lo vigila `tests/unit/test_asistente_orquestador.py`; se ordena después de la corrida oficial (observación 4 del árbitro del sexto re-congelado).
 - **Complejidad pendiente en `adapters/espacio/`.** #214 revirtió los refactors de `geometria.py`, `modelo.py` y `reglas.py` porque están en `archivos_del_auditor` del congelado del experimento. Quedan en `scripts/trinquete_complejidad.json` (`_segmentos_de_fuente` 17, `_hallazgos_r8` 16, `_exigir_referencias` 12, `_hallazgos_r9` 11) hasta el próximo re-congelado.
 - **RF-168, código sin confirmar.** Un código que existe en el catálogo pero que la búsqueda aún no devolvió se confirma como partida nueva. Si su cabecera difiere de la registrada, el servidor responde 422 al guardar. Ver la [bitácora de la ronda 3](bitacora/2026-12-09-validacion-ronda-3-trazabilidad.md).
-- **Reloj único** (H07; lote 15, rama `feature/reloj-unico`). Desde el lote 15, el día del producto fuera de `core/` sale del reloj de Caracas: `reloj.ahora().date()` en `aplicacion/`, `fusion/`, `start.py` y los scripts que alimentan al producto, y `api.sesion_web.ahora().date()` en las rutas, que no importan `core.reloj` (`test_las_rutas_no_entran_al_nucleo_por_dentro`). Un equipo fuera de UTC−4 ya no da otro día en las horas en que su desfase cruza la medianoche de Caracas. `tests/unit/test_reloj.py` vigila `date.today()` y `datetime.now()` sin zona, y sus listas `PENDIENTES` y `PENDIENTES_DEL_NUCLEO` solo se achican. Queda:
+- **Reloj único** (H07; lote 15, #228). Desde el lote 15, el día del producto fuera de `core/` sale del reloj de Caracas: `reloj.ahora().date()` en `aplicacion/`, `fusion/`, `start.py` y los scripts que alimentan al producto, y `api.sesion_web.ahora().date()` en las rutas, que no importan `core.reloj` (`test_las_rutas_no_entran_al_nucleo_por_dentro`). Un equipo fuera de UTC−4 ya no da otro día en las horas en que su desfase cruza la medianoche de Caracas. `tests/unit/test_reloj.py` vigila `date.today()` y `datetime.now()` sin zona, y sus listas `PENDIENTES` y `PENDIENTES_DEL_NUCLEO` solo se achican. Queda:
   - `core/catalog/repositorio.py:107`, `:133` y `:143` (`date.today()`): requieren expediente de `core/` (AUD-E2, H07).
   - `operacion/primer_arranque.py:93` y `:106`, `operacion/eventos_perdidos.py:162`, `operacion/lanzador.py:521`, `operacion/respaldo.py:207` y `:446` (`datetime.now()`): `operacion -> core` no está en la matriz de dependencias. Necesitan una decisión: abrir esa arista o pasar la hora desde quien llama.
   - `produccion/inventario.py:64` y `:330`: RT-7, `produccion/` no importa `core`. La API ya le pasa el día de Caracas al registrar un conteo (`hoy`). El `registrado` de las entradas, los despachos, los conteos y la báscula sigue tomando la hora del equipo.
@@ -188,12 +193,15 @@ y #212, que solo cambiaban `requirements.txt`, se cerraron sin fusionar. Los lot
 - **AUD-E4, huella de hallazgos** (`aplicacion/huella_hallazgo.py`, en `main` desde #189). Tiene colisiones conocidas: dos insumos de R11 o R12 usados por las mismas partidas, un insumo con varios R12 en la misma versión, insumos sin partidas, y el aviso de tolerancia de `BalanceVolumetrico`. Las dos primeras están fijadas por `tests/integration/test_huella_hallazgo.py`; la del aviso no. Corregirlo toca `core/verification/`, así que hace falta un expediente nuevo antes de construir P2.
 - **AUD-E6, rebanada 2** (PRAGMA de SQLite): unos 192 archivos cambiarían de import. Queda después de la rebanada 3 (repositorios).
 - **Mensajes del núcleo:** `_num` de `core/verification/reglas.py` escribe R1 con punto decimal, y R6 y otros mensajes van sin tildes. Están en reglas selladas: esperan a un re-congelado con expediente.
-- **Obtener el motor con la carpeta borrada.** Si la carpeta de la empresa se borra con el servidor encendido, `obtener_motor` (`api/dependencias.py:136`) llama a `preparar_base` (`operacion/base_datos.py:501`), que la prepara en su sitio; la cartera la omite unos segundos (riesgo bajo; T6 del cierre del front). El arreglo de raíz es crearla en un temporal y renombrarla, en `operacion/base_datos.py`.
+- **Obtener el motor con la carpeta borrada.** Si la carpeta de la empresa se borra con el servidor encendido, `obtener_motor` (`api/dependencias.py:146`) llama a `preparar_base` (`operacion/base_datos.py:501`), que la prepara en su sitio; la cartera la omite unos segundos (riesgo bajo; T6 del cierre del front). El arreglo de raíz es crearla en un temporal y renombrarla, en `operacion/base_datos.py`.
 - **Tildes para el próximo re-congelado.** La nota que las anotaba no consta en el acta del re-congelado ni en #189: hay que revisar las tildes de `aplicacion/hoja/` antes del siguiente re-congelado. La referencia antigua a la línea 422 de `aplicacion/hoja.py` ya no vale, porque el archivo se partió (#189).
 - **Auditoría técnica, copias y R14 y R15:** preparar las copias v2 del SQL propuesto y del documento al tutor (H01, H04 y H05) es una tarea técnica pendiente. R14 y R15 van después de defender.
-- **D-1 pendiente:** la tarea 26 (TLS en la red local y cookie `Secure`) hay que probarla en la ventana real del programa. La tarea 17 está en parte: `scripts/medicion_ia` sigue fuera de `[tool.mypy] files`.
+- **D-1 pendiente:** la tarea 26 (TLS en la red local y cookie `Secure`) hay que probarla en la ventana real del programa. De la tarea 17 quedan fuera de `[tool.mypy] files` nueve guiones de `scripts/medicion_ia/` (los bancos, las líneas base, el diario, los extractores, las grabaciones y el manifiesto).
 - **Ventana de escritorio:** RNF-08 y RF-98 dicen «0 conexiones salientes», pero WebView2 abre conexiones a servicios de Microsoft ([bitácora V0](bitacora/2026-11-06-ventana-v0.md)). RF-98 mide la ventana, y la excepción no está declarada en el ERS. La prueba de la ventana (V5) se hace a mano en un equipo real, fuera de la CI.
-- **`aplicacion/revision.py`:** 999 líneas (comprobado el 2026-12-09, sin cambios). La guardia tiene tope en 1.000; conviene partirlo antes del siguiente cambio.
+- **Módulos cerca del tope de 1.000 líneas** (contados el 2026-12-25): `scripts/informe_ti001.py` (995), `api/rutas/libros.py` (994, sellado), `asistente/proveedores/gemini.py` (991) y `scripts/medicion_ia/peldano_3.py` (969). Conviene partirlos antes de su siguiente cambio.
+- **Una lectura no llega a 60 líneas.** `TOPES` (`asistente/cotizaciones/servicio.py`) admite 60 líneas y 4.096 fichas de respuesta, y con esas fichas caben unas 16. No afecta a la corrida: el banco lleva de 2 a 6 líneas por cotización.
+- **Duplicación en `core/`, para el próximo expediente:** el rearmado por grupos está en `verification/precios._con_delta` y en `budget/comparacion._revalorada`, y hay cinco copias de `_contexto` ([bitácora](bitacora/2026-12-23-nuc-e2-mypy-nucleo.md)).
+- **Pruebas que fallan a veces con el equipo muy cargado** y pasan solas: `test_api_hoja_guardado`, `test_api_hoja_versiones`, `test_arranque_real`, `test_limites` y `test_misma_entrada_mismos_bytes`.
 - **Front, después de medir:** el [plan del front tras medir](planes/2026-11-25-plan-front-tras-medir.md) (unos 170 hallazgos de cinco auditorías) y lo que la rama del front dejó para después: B1-11; B1-12, solo si editar una celda con 500 filas tarda más de 200 ms; el plazo «Responder antes del» en las notificaciones; el código por correo (SMTP, C9b); una familia propia para cada insumo; y los gráficos de Riesgo, Mercado histórico y Producción en oscuro.
 - **Mejoras anotadas, sin fecha:**
   - «Versiones» y «Revisar» siguen sin el insumo en el rótulo del desglose (DS-75).
@@ -214,14 +222,14 @@ y #212, que solo cambiaban `requirements.txt`, se cerraron sin fusionar. Los lot
 - Los de arriba que tocan reglas selladas (`_num` y los mensajes del núcleo) esperan a un re-congelado.
 
 **Lo siguiente técnico**
-1. mypy estricto de `core/` (160 errores, con expediente) y de `asistente/` (junto con las capacidades A y B).
-2. Llevar a 0 los 17 requisitos sin prueba (RF-226 a RF-242, al construirse la cadena con IA).
-3. H01 a H22 de la auditoría técnica, y el informe ISO/IEC 25010 con la evidencia de cada característica.
-4. Construir las capacidades A y B, con sus pantallas.
-5. Corrida con la API real, al final, con el tope de gasto de su diseño.
-6. Expedientes de `core/` de la lista de arriba, y #100 (`NUC-E1`) con el suyo antes de fusionar. Complejidad de `adapters/espacio/` en el próximo re-congelado.
+1. Sellar la corrida oficial el 2027-01-08 y correrla del 9 al 23 de enero.
+2. Al terminar la corrida, la orden `medir`, que calcula las cifras de A y de B ([guía](guias/peldano-3.md)).
+3. Leer los PDF en un proceso aparte, con topes de memoria y de tiempo (§4).
+4. Un re-congelado con lo que espera desde §4: complejidad de `adapters/espacio/`, los 20 módulos sin mypy y las tildes.
+5. Los menores de Dependabot (#237 a #245), en un lote.
+6. Expedientes de `core/` de la lista de arriba, y #100 (`NUC-E1`) con el suyo antes de fusionar.
 7. Etiqueta `v2.0-tesis` al cerrar el código terminado.
-8. Dependabot: #178 cuando la CI de la interfaz pase; las mayores y lo que ignora `.github/dependabot.yml`, después de defender.
+8. Después de defender: las versiones mayores y lo que ignora `.github/dependabot.yml`, y #178.
 
 ## 8. Auditorías en paralelo
 
