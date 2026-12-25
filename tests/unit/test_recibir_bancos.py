@@ -13,14 +13,17 @@ import json
 import re
 import shutil
 import zipfile
+from collections.abc import Callable
 from datetime import date, datetime
 from pathlib import Path
 
+import pypdfium2
 import pytest
 import xlsxwriter
 from PIL import Image
 from reportlab.lib.pdfencrypt import StandardEncryption
 
+from asistente.cotizaciones.servicio import TOPES
 from scripts import medir_cotizaciones
 from scripts.medicion_ia import (
     TIPO_AGREGADO,
@@ -33,13 +36,10 @@ from scripts.medicion_ia import (
 from scripts.medicion_ia.entrega import archivos
 from scripts.medicion_ia.tanda import TANDA, EstadoDeGit
 from tests.fixtures.entrega_de_nicolaz import (
-    CUATRO_TIPOS,
     DUPLICADA,
     EJEMPLO_A,
     EJEMPLO_B,
     ENCABEZADO_A,
-    ENCABEZADO_B,
-    ENCABEZADO_DEL_CATALOGO_B,
     LOS_TRES,
     RENDIMIENTO,
     UNIDAD,
@@ -232,6 +232,10 @@ def test_un_zip_que_se_expande_demasiado_no_se_lee(
     )
 
 
+def test_caben_sesenta_cotizaciones_del_tamano_que_admite_el_sistema():
+    assert archivos.MAXIMO_DESCOMPRIMIDO >= 60 * TOPES.bytes
+
+
 def test_las_carpetas_de_dentro_y_la_basura_del_sistema_no_estorban(mesa: Mesa, entrega: Entrega):
     entrega.cotizaciones = {f"banco A/{n}": d for n, d in entrega.cotizaciones.items()}
     entrega.otros_a = {
@@ -249,20 +253,8 @@ def test_las_carpetas_de_dentro_y_la_basura_del_sistema_no_estorban(mesa: Mesa, 
 # --- la hoja de la clave --------------------------------------------------------------------------
 
 
-def _plantilla_entera(entrega: Entrega) -> dict[str, list[list[object]]]:
-    """Las dos claves y los catálogos en un solo libro, como lo exporta la hoja de plantillas."""
-    return {
-        "Léeme": [["Plantillas de los bancos de evaluación"]],
-        "Catálogo A": [["N.º", "Variación", "Notas"], [1.0, "Moneda con «$»", None]],
-        "Catálogo B": [list(ENCABEZADO_DEL_CATALOGO_B), *([t, "x"] for t in CUATRO_TIPOS)],
-        "Clave A": tabla(ENCABEZADO_A, entrega.clave_a),
-        "Clave B": tabla(ENCABEZADO_B, entrega.clave_b),
-        "Sello": [["Archivo", "Huella SHA-256"]],
-    }
-
-
 def test_la_clave_se_encuentra_en_el_libro_entero_de_las_plantillas(mesa: Mesa, entrega: Entrega):
-    entrega.hojas_a = entrega.hojas_b = _plantilla_entera(entrega)
+    entrega.hojas_a = entrega.hojas_b = entrega.plantilla()
     resultado = mesa.comprobar(entrega)
     assert resultado.codigo == 0, resultado.salida
 
@@ -279,8 +271,20 @@ def test_un_zip_sin_la_clave(mesa: Mesa, entrega: Entrega):
     )
 
 
-def test_una_clave_que_no_es_un_excel_cuenta_como_que_no_esta(mesa: Mesa, entrega: Entrega):
-    entrega.otros_a = {"clave A.xlsx": b"no soy un libro"}
+def _con_macros(libro: bytes) -> bytes:
+    """El mismo libro con un programa dentro: openpyxl lo abriría sin decir nada."""
+    salida = io.BytesIO(libro)
+    with zipfile.ZipFile(salida, "a") as comprimido:
+        comprimido.writestr("xl/vbaProject.bin", b"x")
+    return salida.getvalue()
+
+
+@pytest.mark.parametrize("estropear", [lambda _: b"no soy un libro", _con_macros])
+def test_una_clave_que_no_se_abre_cuenta_como_que_no_esta(
+    mesa: Mesa, entrega: Entrega, estropear: Callable[[bytes], bytes]
+):
+    clave = excel({"Clave A": tabla(ENCABEZADO_A, entrega.clave_a)})
+    entrega.otros_a = {"clave A.xlsx": estropear(clave)}
     _negada(
         mesa.comprobar(entrega),
         "clave A.xlsx: no se puede abrir como un libro de Excel (.xlsx)",
@@ -310,6 +314,14 @@ def test_una_columna_que_falta_y_otra_repetida(mesa: Mesa, entrega: Entrega):
         "Clave A: falta la columna «fecha»",
         "Clave A: la columna «precio» está más de una vez",
     )
+
+
+def test_sin_la_columna_de_los_codigos_no_se_mira_nada_mas(mesa: Mesa, entrega: Entrega):
+    """Diría que ninguna cotización está en la clave."""
+    filas = tabla(ENCABEZADO_A, entrega.clave_a)
+    filas[0][0] = "código"
+    entrega.hojas_a = {"Clave A": filas}
+    _negada(mesa.comprobar(entrega), "Clave A: falta la columna «cotizacion_id»")
 
 
 def test_el_encabezado_se_reconoce_aunque_cambie_de_fila_mayusculas_o_tildes(
@@ -360,12 +372,17 @@ def _con_formula(entrega: Entrega, columna: str, guardado: object) -> None:
 def _con_resultado_vacio(libro: bytes) -> bytes:
     """Un resultado que es un texto vacío, como lo guarda Excel (`t="str"`); XlsxWriter no pone el
     tipo y se leería como una fórmula sin calcular."""
+    return _con_otra_hoja(libro, rb'(<c r="[A-Z]+3")(><f>A1</f><v></v>)', rb'\1 t="str"\2')
+
+
+def _con_otra_hoja(libro: bytes, patron: bytes, otro: bytes) -> bytes:
+    """El libro con lo que casa con `patron` en su primera hoja cambiado por `otro`."""
     salida = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(libro)) as antes, zipfile.ZipFile(salida, "w") as despues:
         for pieza in antes.namelist():
             datos = antes.read(pieza)
             if pieza == "xl/worksheets/sheet1.xml":
-                datos = re.sub(rb'(<c r="[A-Z]+3")(><f>A1</f><v></v>)', rb'\1 t="str"\2', datos)
+                datos = re.sub(patron, otro, datos)
             despues.writestr(pieza, datos)
     return salida.getvalue()
 
@@ -393,9 +410,16 @@ def test_una_formula_que_no_guarda_su_resultado(mesa: Mesa, entrega: Entrega):
     )
 
 
-def test_una_celda_con_un_error_de_excel(mesa: Mesa, entrega: Entrega):
-    _con_formula(entrega, "precio", "#DIV/0!")
-    _negada(mesa.comprobar(entrega), "Clave A, fila 3: «precio» tiene un error de Excel, como #N/A")
+@pytest.mark.parametrize("error", ["#DIV/0!", "#N/A", "#NAME?", "#ERROR!"])
+@pytest.mark.parametrize("como", [b"e", b"str"], ids=["como-excel", "como-google-sheets"])
+def test_una_celda_con_un_error(mesa: Mesa, entrega: Entrega, error: str, como: bytes):
+    """Google Sheets exporta el error como un texto: se leería como el nombre del insumo."""
+    _con_formula(entrega, "insumo", error)
+    clave = entrega.otros_a["clave.xlsx"]
+    entrega.otros_a["clave.xlsx"] = _con_otra_hoja(clave, rb't="(?:e|str)"', b't="%s"' % como)
+    _negada(
+        mesa.comprobar(entrega), "Clave A, fila 3: «insumo» tiene un error de fórmula, como #N/A"
+    )
 
 
 # --- los valores de la clave A --------------------------------------------------------------------
@@ -454,7 +478,7 @@ TASA = "tiene que ser BCV, una cifra con coma decimal o quedar vacía"
 FECHA = "tiene que ser una fecha como 2026-12-20 o quedar vacía"
 DIAS = "tiene que ser un número entero de días o quedar vacía"
 SI_NO = "tiene que ser sí, no o quedar vacía"
-TEXTO = "tiene que ser un texto; Excel lo cambió por otra cosa, como una fecha"
+TEXTO = "tiene que ser un texto; la hoja lo cambió por otra cosa, como una fecha"
 
 
 @pytest.mark.parametrize(
@@ -533,7 +557,7 @@ def test_un_numero_con_formato_de_fecha_imposible_no_sale_en_un_aviso_de_openpyx
     entrega.otros_a = {"clave.xlsx": salida.getvalue()}
     resultado = mesa.comprobar(entrega)
     assert "98765432109" not in resultado.salida
-    _negada(resultado, "Clave A, fila 3: «precio» tiene un error de Excel, como #N/A")
+    _negada(resultado, "Clave A, fila 3: «precio» tiene un error de fórmula, como #N/A")
 
 
 def test_una_linea_ilegible_no_necesita_sus_datos(mesa: Mesa, entrega: Entrega):
@@ -641,6 +665,15 @@ PDF_CERRADO = "su PDF no se abre; está dañado o tiene contraseña"
 FOTO_DANADA = "su imagen está dañada y no se abre"
 
 
+def _sin_paginas() -> bytes:
+    """Un PDF que se abre y no tiene ninguna página."""
+    salida = io.BytesIO()
+    documento = pypdfium2.PdfDocument.new()
+    documento.save(salida)
+    documento.close()
+    return salida.getvalue()
+
+
 @pytest.mark.parametrize(
     ("nombre", "datos", "motivo"),
     [
@@ -654,14 +687,15 @@ FOTO_DANADA = "su imagen está dañada y no se abre"
         ("A-051.jpg", b"RIFF\x24\x00\x00\x00WEBPVP8 ", OTRO_TIPO),
         ("A-041.docx", b"PK\x03\x04\x14\x00", OTRO_TIPO),
         ("A-041.pdf", b"%PDF-1.7\nroto", PDF_CERRADO),
+        ("A-041.pdf", _sin_paginas(), PDF_CERRADO),
         ("A-041.pdf", pdf("Piedra", cifrado=StandardEncryption("clave")), PDF_CERRADO),
         ("A-051.jpg", foto()[:-120], FOTO_DANADA),
         ("A-051.png", foto("PNG")[:-60], FOTO_DANADA),
         ("A-051.jpg", b"\xff\xd8\xff\xe0 nada", FOTO_DANADA),
     ],
     ids=["texto-vacio", "texto-en-blanco", "pdf-vacio", "cp1252", "utf-16", "utf-16-sin-marca",
-         "heic", "webp", "docx", "pdf-roto", "pdf-con-contrasena", "jpg-a-medias", "png-a-medias",
-         "jpg-que-no-lo-es"],
+         "heic", "webp", "docx", "pdf-roto", "pdf-sin-paginas", "pdf-con-contrasena",
+         "jpg-a-medias", "png-a-medias", "jpg-que-no-lo-es"],
 )  # fmt: skip
 def test_un_archivo_que_nadie_podria_leer(
     mesa: Mesa, entrega: Entrega, nombre: str, datos: bytes, motivo: str
@@ -707,7 +741,7 @@ def test_una_foto_que_dice_donde_se_tomo(mesa: Mesa, entrega: Entrega, nombre: s
         ("A-051.JPEG", foto(), "A-051.jpg"),
         ("A-051.png", foto(), "A-051.jpg"),  # una JPG con otra extensión: lo dicen sus bytes
         ("a-051.png", foto("PNG"), "A-051.png"),
-        ("A-051.jpg", foto(gps={0: b"\x02\x03\x00\x00"}), "A-051.jpg"),  # sin coordenadas
+        ("A-051.jpg", foto(gps={1: "N", 3: "E"}), "A-051.jpg"),  # sin coordenadas
         ("A-001.txt.txt", b"Arena a 12,50", "A-001.txt"),  # Windows oculta la segunda
         (" A-001 .TXT", b"Arena a 12,50\r\n", "A-001.txt"),
         ("A-001.txt", b"\xef\xbb\xbfArena a 12,50", "A-001.txt"),  # la marca de UTF-8

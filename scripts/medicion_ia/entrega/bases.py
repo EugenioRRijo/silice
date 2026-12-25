@@ -17,6 +17,10 @@ from scripts.medicion_ia.banco_sentido import vista_de_bytes
 
 __all__ = ["las_que_cambiaron"]
 
+#: Las celdas de una partida, por su fila y su columna: lo que tienen escrito y lo que valen.
+_Celdas = Mapping[tuple[int, int], tuple[object, object]]
+_VACIA = (None, None)
+
 
 def las_que_cambiaron(
     datos: bytes, partidas: Mapping[int, PartidaVista], base: bytes | None
@@ -34,15 +38,12 @@ def las_que_cambiaron(
     return {fila for fila, trae in ahora.items() if not _iguales(trae, antes.get(fila, {}))}
 
 
-def _lo_que_trae(
-    datos: bytes, partidas: Iterable[PartidaVista]
-) -> dict[int, dict[tuple[int, int], object]]:
+def _lo_que_trae(datos: bytes, partidas: Iterable[PartidaVista]) -> dict[int, _Celdas]:
     """Las celdas de cada partida, por su fila: las de su renglón del PRESUPUESTO (en la fila 0) y
     las de la hoja de su APU.
 
-    Del renglón se miran las fórmulas: trae el peso en el total, que cambia con cualquier partida.
-    De la hoja del APU, los valores: traen lo que cambió en INSUMOS y no dependen de cómo escribe
-    una fórmula el programa que guardó el libro."""
+    De la hoja del APU solo cuenta lo que valen: lo que cambió en INSUMOS les llega por una fórmula
+    que sigue igual."""
     import openpyxl
 
     escrito, calculado = (
@@ -50,26 +51,34 @@ def _lo_que_trae(
         for solo in (False, True)
     )
     presupuesto = next(
-        hoja for hoja in escrito.worksheets if normalizar_texto(hoja.title) == "presupuesto"
+        hoja.title for hoja in escrito.worksheets if normalizar_texto(hoja.title) == "presupuesto"
     )
-    traen = {}
+    traen: dict[int, _Celdas] = {}
     for p in partidas:
-        celdas = {(0, celda.column): celda.value for celda in presupuesto[p.fila]}
+        renglon = zip(escrito[presupuesto][p.fila], calculado[presupuesto][p.fila], strict=True)
+        celdas = {(0, una.column): (una.value, valor.value) for una, valor in renglon}
         if p.hoja is not None:
             for fila in calculado[p.hoja].iter_rows():
-                celdas |= {(celda.row, celda.column): celda.value for celda in fila}
+                celdas |= {(una.row, una.column): (una.value, una.value) for una in fila}
         traen[p.fila] = celdas
     return traen
 
 
-def _iguales(
-    unas: Mapping[tuple[int, int], object], otras: Mapping[tuple[int, int], object]
-) -> bool:
-    return all(_el_mismo(unas.get(c), otras.get(c)) for c in unas.keys() | otras.keys())
+def _iguales(unas: _Celdas, otras: _Celdas) -> bool:
+    return all(
+        _la_misma(unas.get(c, _VACIA), otras.get(c, _VACIA)) for c in unas.keys() | otras.keys()
+    )
+
+
+def _la_misma(una: tuple[object, object], otra: tuple[object, object]) -> bool:
+    """Si las dos celdas tienen escrito lo mismo o valen lo mismo. El peso de una partida cambia con
+    cualquier otra, y su fórmula no; y cada programa escribe las fórmulas a su manera."""
+    (escrita, valor), (la_otra, su_valor) = una, otra
+    return _el_mismo(escrita, la_otra) or (valor is not None and _el_mismo(valor, su_valor))
 
 
 def _el_mismo(uno: object, otro: object) -> bool:
-    """Si las dos celdas dicen lo mismo: Excel guarda un cálculo con otro último decimal."""
+    """Si dicen lo mismo: Excel guarda un cálculo con otro último decimal."""
     if isinstance(uno, int | float) and isinstance(otro, int | float):
         return math.isclose(uno, otro, rel_tol=1e-9, abs_tol=1e-9)
     return uno == otro

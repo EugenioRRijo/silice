@@ -60,6 +60,11 @@ _EJEMPLO_A: Final[Mapping[str, str | None]] = {
     "ilegible": None,
 }
 _VACIA_Y_LEGIBLE: Final = "está vacía y la línea no dice «ilegible»"
+#: La coma que se teclea en una hoja con punto decimal, como las de Google, separa los miles.
+_CON_MILES: Final = (
+    "tiene separador de miles; si su coma era decimal, la hoja cambió la cifra (0,850 queda como "
+    "850): escríbala con un apóstrofo delante, como '0,850"
+)
 _SI_O_NO: Final = Columna(valores.si_no, "tiene que ser sí, no o quedar vacía")
 _DE_LA_LINEA: Final[Mapping[str, Columna]] = {
     "cotizacion_id": Columna(
@@ -239,6 +244,9 @@ def _lineas_de_la_clave(filas: Iterable[Fila], revision: Revision) -> dict[str, 
         linea = leer_fila(fila, _DE_LA_LINEA, _CLAVE_A, revision)
         if not linea.get("ilegible"):
             linea |= leer_fila(fila, _DE_LA_VERDAD, _CLAVE_A, revision)
+            for columna in _CIFRAS:
+                if columna in fila.con_miles:
+                    revision.aviso(_CLAVE_A, f"«{columna}» {_CON_MILES}", fila.numero)
         elif _es_cifra(fila.valores.get("precio")):
             revision.aviso(_CLAVE_A, "dice «ilegible» y trae un precio", fila.numero)
         if "cotizacion_id" in linea:
@@ -351,7 +359,7 @@ def _cifras_de(texto: str) -> set[Decimal]:
     escribe una cifra es lo que se examina, y el aviso no puede empujar a cambiarlo."""
     sin_espacios = re.sub(r"(?<=\d)\s(?=\d{3}(?!\d))", "", texto)
     lecturas = (texto, sin_espacios, texto.replace(",", ""), texto.replace(".", ","))
-    return {cifra for una in lecturas for cifra in cifras_en(una, con_punto_decimal=True)}
+    return {cifra for una in lecturas for cifra in cifras_en(una, con_punto_decimal=False)}
 
 
 def _es_cifra(valor: object) -> bool:

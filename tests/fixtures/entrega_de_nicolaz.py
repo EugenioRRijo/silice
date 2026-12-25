@@ -63,14 +63,21 @@ DUPLICADA = "Partida duplicada con otra redacción"
 CUATRO_TIPOS = (FALTA_COMPONENTE, RENDIMIENTO, UNIDAD, DUPLICADA)
 
 
-def excel(hojas: Mapping[str, Sequence[Sequence[Any]]]) -> bytes:
-    """Un `.xlsx` con esas hojas, cada una una lista de filas."""
+def excel(
+    hojas: Mapping[str, Sequence[Sequence[Any]]], formatos: Mapping[str, str] | None = None
+) -> bytes:
+    """Un `.xlsx` con esas hojas, cada una una lista de filas; `formatos`, el de los números de
+    cada columna, por su encabezado."""
     libro = openpyxl.Workbook()
     libro.remove(libro.active)
     for nombre, filas in hojas.items():
         hoja = libro.create_sheet(nombre)
         for fila in filas:
             hoja.append(list(fila))
+        for columna in hoja.iter_cols():
+            if formato := (formatos or {}).get(columna[0].value):
+                for celda in columna:
+                    celda.number_format = formato
     salida = io.BytesIO()
     libro.save(salida)
     return salida.getvalue()
@@ -119,14 +126,28 @@ class Entrega:
     #: Otros archivos de cada `.zip`, con la ruta que llevan dentro.
     otros_a: dict[str, bytes] = field(default_factory=dict)
     otros_b: dict[str, bytes] = field(default_factory=dict)
+    #: El formato de los números de la clave A, por columna.
+    formatos_a: dict[str, str] = field(default_factory=dict)
     #: Los libros sin errores de los que salieron los de `libros`.
     bases: dict[str, bytes] = field(default_factory=dict)
 
+    def plantilla(self) -> dict[str, list[list[Any]]]:
+        """La hoja de plantillas entera, como se exporta: los catálogos y las dos claves."""
+        return {
+            "Léeme": [["Plantillas de los bancos de evaluación"]],
+            "Catálogo A": [["N.º", "Variación", "Notas"], [1.0, "Moneda con «$»", None]],
+            "Catálogo B": [list(ENCABEZADO_DEL_CATALOGO_B), *map(list, self.catalogo.items())],
+            "Clave A": tabla(ENCABEZADO_A, self.clave_a),
+            "Clave B": tabla(ENCABEZADO_B, self.clave_b),
+            "Sello": [["Archivo", "Huella SHA-256"]],
+        }
+
     def escribir(self, carpeta: Path) -> Path:
         carpeta.mkdir(parents=True, exist_ok=True)
-        catalogo = [ENCABEZADO_DEL_CATALOGO_B, *self.catalogo.items()]
-        (carpeta / "catalogos.xlsx").write_bytes(excel({"Catálogo B": catalogo}))
-        clave_a = excel(self.hojas_a or {"Clave A": tabla(ENCABEZADO_A, self.clave_a)})
+        (carpeta / "catalogos.xlsx").write_bytes(excel(self.plantilla()))
+        clave_a = excel(
+            self.hojas_a or {"Clave A": tabla(ENCABEZADO_A, self.clave_a)}, self.formatos_a
+        )
         clave_b = excel(self.hojas_b or {"Clave B": tabla(ENCABEZADO_B, self.clave_b)})
         _comprimir(
             carpeta / "banco_A.zip", {**self.cotizaciones, "clave A.xlsx": clave_a, **self.otros_a}

@@ -8,6 +8,9 @@ y por eso da siempre los avisos de las cantidades: `_dicen` toma solo los que se
 
 from __future__ import annotations
 
+import io
+import re
+import zipfile
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -55,12 +58,14 @@ NO_APARECE = "no aparece en el texto de su cotización"
         (0, "unidad", "tonelada"),
         (0, "proveedor", "Ferretería Sorzal"),
         (0, "precio", "21,50"),
+        (1, "precio", "1,2345"),  # el texto dice 1.234,50
         (0, "tasa_declarada", "40,25"),
         (4, "insumo", "Piedra Ojo del Agua"),
         (4, "precio", 37.08),
     ],
-    ids=["insumo", "unidad", "proveedor", "precio", "tasa", "insumo-del-pdf", "precio-del-pdf"],
-)
+    ids=["insumo", "unidad", "proveedor", "precio", "precio-corrido", "tasa", "insumo-del-pdf",
+         "precio-del-pdf"],
+)  # fmt: skip
 def test_lo_que_la_clave_copia_y_la_cotizacion_no_dice(
     mesa: Mesa, entrega: Entrega, n: int, columna: str, escrito: object
 ):
@@ -149,6 +154,27 @@ def test_una_linea_ilegible_que_trae_su_precio(
     assert _dicen(mesa.comprobar(entrega), "ilegible") == (esperados if avisa else [])
 
 
+@pytest.mark.parametrize("columna", ["precio", "tasa_declarada"])
+@pytest.mark.parametrize(
+    ("formato", "avisa"),
+    [("#,##0", True), ('"$"#,##0', True), ("#,##0.00", False), ("General", False)],
+)
+def test_una_coma_decimal_que_la_hoja_tomo_por_miles(
+    mesa: Mesa, entrega: Entrega, columna: str, formato: str, avisa: bool
+):
+    """La hoja muestra «38,512», que es lo que se tecleó, y guarda 38512; el texto de la cotización
+    también se puede leer así, y nadie lo notaría. En las demás líneas es un texto o está vacía."""
+    entrega.formatos_a = {columna: formato}
+    for linea in entrega.clave_a[:2]:
+        linea[columna] = 38512
+    esperado = (
+        f"Clave A, filas 2 y 3: «{columna}» tiene separador de miles; si su coma era decimal, la "
+        "hoja cambió la cifra (0,850 queda como 850): escríbala con un apóstrofo delante, como "
+        "'0,850"
+    )
+    assert _dicen(mesa.comprobar(entrega), "miles") == ([esperado] if avisa else [])
+
+
 # --- los errores de la clave B --------------------------------------------------------------------
 
 
@@ -209,11 +235,13 @@ _NOTA = {"APU-02!J5": ("otra cuadrilla", None)}
     [
         (Siembra(parches={"PRESUPUESTO!E6": ("m3", None)}), Siembra()),
         (Siembra(insumos=_CARO), Siembra()),
+        (Siembra(parches={"APU-02!E10": ("s/d", None)}), Siembra()),
         (Siembra(parches=_NOTA), Siembra()),
         (Siembra(), Siembra(parches=_NOTA)),
     ],
-    ids=["solo-en-el-presupuesto", "por-un-precio-de-insumos", "una-celda-mas", "una-celda-menos"],
-)
+    ids=["solo-en-el-presupuesto", "por-un-precio-de-insumos", "un-texto-por-una-cifra",
+         "una-celda-mas", "una-celda-menos"],
+)  # fmt: skip
 def test_donde_puede_cambiar_una_partida(
     mesa: Mesa, entrega: Entrega, en_el_libro: Siembra, en_la_base: Siembra
 ):
@@ -233,6 +261,34 @@ def test_lo_que_cambia_el_programa_al_guardar_no_es_un_cambio(mesa: Mesa, entreg
     guardado = Siembra(parches={"APU-03!G15": (Decimal("30.000000000000004"), "=SUM(G14)")})
     entrega.bases["BASE-L1.xlsx"] = construir_libro(siembra=guardado).datos
     assert _dicen(mesa.comprobar(entrega), "libro base") == []
+
+
+def test_un_libro_que_paso_por_google_sheets(mesa: Mesa, entrega: Entrega):
+    """Escribe de otra forma las fórmulas de cada partida, y valen lo mismo: distintas siguen siendo
+    solo las que dice la clave."""
+    for nombre, datos in entrega.libros.items():
+        entrega.libros[nombre] = _como_lo_exporta_google(datos)
+    assert _dicen(mesa.comprobar(entrega), "libro base") == []
+
+
+def _como_lo_exporta_google(libro: bytes) -> bytes:
+    """`INDIRECT`, como fórmula de matriz, y `SUM(G26:G26)`, como `SUM(G26)`: visto el 2026-12-25 en
+    un `.xlsx` descargado de Google Sheets."""
+    salida, cambios = io.BytesIO(), 0
+    with zipfile.ZipFile(io.BytesIO(libro)) as antes, zipfile.ZipFile(salida, "w") as despues:
+        for pieza in antes.namelist():
+            datos = antes.read(pieza)
+            if pieza.startswith("xl/worksheets/"):
+                datos, n = re.subn(
+                    rb'(<c r="([A-Z]+[0-9]+)"[^>]*>)<f>(?=INDIRECT)',
+                    rb'\1<f t="array" ref="\2">',
+                    datos,
+                )
+                datos, m = re.subn(rb"SUM\(([A-Z]+[0-9]+):\1\)", rb"SUM(\1)", datos)
+                cambios += n + m
+            despues.writestr(pieza, datos)
+    assert cambios, "el libro de prueba ya no trae esas fórmulas"
+    return salida.getvalue()
 
 
 @pytest.mark.parametrize("base", [None, b"no es un libro"], ids=["no-esta", "no-se-lee"])

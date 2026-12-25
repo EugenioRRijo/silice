@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import io
 import re
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -21,14 +21,20 @@ _NOTAS: Final = "notas"
 _ENTRE_PARENTESIS: Final = re.compile(r"\([^)]*\)")
 #: Hasta qué fila se busca el encabezado de una clave.
 _FILAS_DEL_ENCABEZADO: Final = 10
+#: Cómo se ve el error de una fórmula: Google Sheets lo exporta como un texto cualquiera.
+_ERROR: Final = re.compile(r"#(?:N/A|[¡¿]?[A-Z0/]+[!?])")
+#: El formato de una cifra entera con separador de miles, como «36,512».
+_CON_MILES: Final = re.compile(r"#,##0(?!\.)")
 
 
 @dataclass(frozen=True)
 class Fila:
-    """Una fila de una clave: su número en la hoja y lo que trae cada columna (`None`, vacía)."""
+    """Una fila de una clave: su número en la hoja, lo que trae cada columna (`None`, vacía) y las
+    columnas con una cifra entera que lleva separador de miles."""
 
     numero: int
     valores: Mapping[str, Any]
+    con_miles: Collection[str]
 
 
 def _sin_blancos(valor: Any) -> Any:
@@ -143,14 +149,20 @@ def _fila(
             revision.problema(nombre, f"«{columna}» {motivo}", numero)
         else:
             leidas[columna] = _sin_blancos(valores[i].value)
-    return Fila(numero, leidas)
+    con_miles = [
+        columna
+        for columna, valor in leidas.items()
+        if isinstance(valor, int | float)
+        and _CON_MILES.search(valores[donde[columna]].number_format)
+    ]
+    return Fila(numero, leidas, con_miles)
 
 
 def _ilegible(valor: Any, formula: Any) -> str | None:
     """Por qué no se sabe lo que vale la celda, si no se sabe. Una fórmula que dio un texto vacío
     (tipo «str») es una celda vacía; la que no guarda resultado, no."""
-    if valor.data_type == "e":
-        return "tiene un error de Excel, como #N/A"
+    if valor.data_type == "e" or (isinstance(valor.value, str) and _ERROR.fullmatch(valor.value)):
+        return "tiene un error de fórmula, como #N/A"
     if formula.data_type == "f" and valor.value is None and valor.data_type != "str":
         return (
             "es una fórmula sin su resultado; abra el libro en Excel, guárdelo y vuelva a "
@@ -202,7 +214,7 @@ def filas_de_verdad(
 # --- lo que dice cada columna ---------------------------------------------------------------------
 
 VACIA: Final = "está vacía"
-UN_TEXTO: Final = "tiene que ser un texto; Excel lo cambió por otra cosa, como una fecha"
+UN_TEXTO: Final = "tiene que ser un texto; la hoja lo cambió por otra cosa, como una fecha"
 
 
 @dataclass(frozen=True)
