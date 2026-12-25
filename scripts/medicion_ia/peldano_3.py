@@ -252,15 +252,25 @@ def _exigir_cota(plan: Plan, ronda: RondaDeSentido, peticiones: Sequence[_ConFic
         )
 
 
+def _respuestas_ajenas(plan: Plan, ronda: RondaDeSentido, carpeta: Path) -> str:
+    """Lo que se dice si la carpeta tiene respuestas a algo que el plan de hoy no pide; vacío si
+    no las tiene. Son de otra tanda, o de un PDF que hoy no se lee como el día en que se envió:
+    `correr` no las mezcla y `medir` no las deja fuera de las cuentas."""
+    propias = set(plan.de_a) | set(ronda.de_quien)
+    ajenas = claves_ajenas(propias, leer_grabaciones(carpeta / "grabaciones.jsonl"))
+    if not ajenas:
+        return ""
+    return (
+        f"la carpeta tiene {len(ajenas)} respuestas que hoy no son de ninguna petición de esta "
+        f"tanda (la primera: {ajenas[0][:12]}…). Avise a Claude."
+    )
+
+
 def _exigir_plan(plan: Plan, carpeta: Path, ahora: float) -> None:
     """Antes de anotar nada: ninguna grabación ajena al plan y ninguna cota que pase el tope."""
     ronda = plan.ronda(leer_lo_llevado(carpeta, ahora))
-    propias = set(plan.de_a) | set(ronda.de_quien)
-    if ajenas := claves_ajenas(propias, leer_grabaciones(carpeta / "grabaciones.jsonl")):
-        raise TandaNegada(
-            f"la carpeta tiene {len(ajenas)} respuestas que no son de esta tanda (la primera: "
-            f"{ajenas[0][:12]}…). Avise a Claude."
-        )
+    if ajenas := _respuestas_ajenas(plan, ronda, carpeta):
+        raise TandaNegada(ajenas)
     _exigir_cota(plan, ronda, [*plan.a.peticiones, *ronda.peticiones])
 
 
@@ -683,6 +693,9 @@ def medir(contexto: Contexto) -> int:
         )
         return 2
     ronda = plan.ronda(llevado)
+    if ajenas := _respuestas_ajenas(plan, ronda, destino):
+        salida(f"No se midió nada: {ajenas}")
+        return 2
     hechas = {*llevado.respuestas, *llevado.cerradas}
     faltan = sum(c not in hechas for c in plan.de_a) + len(ronda.peticiones)
     if faltan:

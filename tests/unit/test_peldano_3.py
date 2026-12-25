@@ -20,7 +20,9 @@ from pathlib import Path
 
 import pytest
 
+from adapters.hoja_empresa.guardia import ArchivoRechazado
 from aplicacion.cifras import entero_con_miles
+from asistente.cotizaciones import entrada
 from asistente.proveedores.base import Uso
 from asistente.proveedores.gemini import FICHAS_POR_MINUTO, MODELO
 from scripts.medicion_ia import capa_gratuita, llevado, peldano_1, peldano_3
@@ -1340,6 +1342,33 @@ def test_p2_sin_las_latencias_de_b_tampoco_se_mide(tmp_path: Path, generado: Pat
     assert _orden("medir", carpeta, reloj) == 2
     pantalla = capsys.readouterr().out
     assert "No se midió nada" in pantalla and "3 respuestas" in pantalla
+    assert not (carpeta / "salida").exists()
+
+
+def _no_se_lee(*_: object, **__: object) -> tuple[str | None, int]:
+    raise ArchivoRechazado("el PDF no se puede leer")
+
+
+def _se_lee_distinto(*_: object, **__: object) -> tuple[str | None, int]:
+    return "Cabilla inventada: Bs 1,00", 1
+
+
+@pytest.mark.parametrize("lector", [_no_se_lee, _se_lee_distinto])
+def test_si_hoy_un_pdf_no_se_lee_como_al_correr_no_se_mide(
+    tmp_path: Path, generado: Path, capsys, monkeypatch, lector
+):
+    """Google contestó por ese PDF las tres veces. Medido con el plan de hoy, que ya no pide eso,
+    sus tres respuestas quedarían fuera y contarían como fallos de la IA."""
+    pdfs = {"A-041.pdf": ("pdf", pdf("Cabilla inventada: Bs 7.777,00"))}
+    assert _sellar_con(tmp_path, generado, pdfs) == 0
+    carpeta, reloj = tmp_path / "corrida", Reloj()
+    assert _orden("correr", carpeta, reloj, Google(reloj)) == 0
+    capsys.readouterr()
+    monkeypatch.setattr(entrada, "capa_de_texto", lector)
+    assert _orden("medir", carpeta, reloj) == 2
+    pantalla = capsys.readouterr().out
+    assert pantalla.startswith("No se midió nada: la carpeta tiene 3 respuestas que ")
+    assert "Avise a Claude" in pantalla
     assert not (carpeta / "salida").exists()
 
 
