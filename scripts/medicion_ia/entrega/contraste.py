@@ -148,6 +148,8 @@ _OTRAS_MARCAS: Final[Mapping[Moneda, re.Pattern[str]]] = {
     "USD": re.compile(r"(?<![^\W\d_])(?i:dls|dlls|ref)(?![^\W\d_])"),
     "Bs": re.compile(r"(?<![^\W\d_])(?:VES|(?i:bs[dfs]))(?![^\W\d_])"),
 }
+#: Puede decir en qué van los precios o solo cómo se puede pagar.
+_DIVISAS: Final = re.compile(r"\bdivisas?\b", re.IGNORECASE)
 
 
 def _marcadas_en(renglones: Iterable[str]) -> frozenset[Moneda]:
@@ -157,13 +159,15 @@ def _marcadas_en(renglones: Iterable[str]) -> frozenset[Moneda]:
 
 def _monedas_de(texto: str, linea: Linea) -> frozenset[Moneda]:
     """Las que marca el renglón del precio. Si no marca ninguna, las que marca el resto del texto,
-    y solo en último lugar las que van con la tasa, que suele nombrar las dos."""
+    y solo en último lugar las que van con la tasa, que suele nombrar las dos. Ninguna, si el texto
+    habla de divisas: no se sabe."""
     renglones = texto.splitlines()
     sin_la_tasa = [renglon for renglon in renglones if not _LA_TASA.search(renglon)]
-    for suyos in (_los_suyos(texto, linea), sin_la_tasa, renglones):
-        if marcadas := _marcadas_en(suyos):
-            return marcadas
-    return frozenset()
+    if marcadas := _marcadas_en(_los_suyos(texto, linea)):
+        return marcadas
+    if _DIVISAS.search(texto):
+        return frozenset()
+    return _marcadas_en(sin_la_tasa) or _marcadas_en(renglones)
 
 
 # --- la tasa --------------------------------------------------------------------------------------
@@ -172,11 +176,15 @@ _BCV: Final = r"bcv|\bb\. ?c\. ?v\b|\bbanco central\b"
 _EL_BCV: Final = re.compile(_BCV, re.IGNORECASE)
 #: «Sujetos a cambio sin previo aviso» no la nombra.
 _LA_TASA: Final = re.compile(rf"{_BCV}|\btasas?\b|\b(?:tipo de|al) cambio\b", re.IGNORECASE)
-_ESCRITA: Final = re.compile(r"\d[\d.,]*")
+#: Una cifra entera o con decimales que no es un porcentaje ni una hora.
+_ESCRITA: Final = re.compile(
+    r"(?<!\d)(?<!\d[.,])\d[\d.,]*+(?!\s?(?:%|[ap]\.?\s?m\b))", re.IGNORECASE
+)
 #: Una cifra entera pegada al nombre de la tasa: «BCV 40», «al cambio de Bs. 40». Una fecha, una
 #: hora y un porcentaje no lo son.
 _ENTERA_PEGADA: Final = re.compile(
-    r"[\s:=(]*(?:(?:de|de hoy|del d[ií]a)[\s:=(]+)?(?:bs\.?s?\.?\s*)?(\d++)(?![.,/:-]+\d|\s?%)",
+    r"[\s:=(]*(?:(?:de|de hoy|del d[ií]a)[\s:=(]+)?(?:bs\.?s?\.?\s*)?(\d++)"
+    r"(?![.,/:-]+\d|\s?%|\s+de\b)",
     re.IGNORECASE,
 )
 

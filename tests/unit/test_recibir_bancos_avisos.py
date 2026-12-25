@@ -258,11 +258,15 @@ OTRA_MONEDA = "«moneda» no es la que marca el texto de su cotización"
         ("Precios en $\nCabilla Corrugada Nube BsD 456,75 el kg", "Bs", False),
         ("Precios en $\nCabilla Corrugada Nube BsF 456,75 el kg", "Bs", False),
         ("Como ves, en $\nCabilla Corrugada Nube 456,75 el kg", "Bs", True),
+        ("Precios en divisas\nCabilla Corrugada Nube 456,75 el kg\nFlete Bs 500", "USD", False),
+        ("Cabilla Corrugada Nube 456,75 el kg\nAceptamos divisas\nFlete $ 5", "Bs", False),
+        ("Cabilla Corrugada Nube Bs 456,75 el kg\nAceptamos divisas", "USD", True),
     ],
     ids=["en-su-renglon", "detras-del-precio", "dicha-una-vez", "dicha-una-vez-y-es",
          "solo-con-la-tasa", "solo-con-la-tasa-y-es", "la-de-la-tasa-no-cuenta",
          "manda-su-renglon", "las-dos-en-su-renglon", "sin-ninguna-marca", "dls", "dlls",
-         "dls-pegado", "ref", "ves", "bss", "bsd", "bsf", "ves-de-ver"],
+         "dls-pegado", "ref", "ves", "bss", "bsd", "bsf", "ves-de-ver",
+         "en-divisas", "aceptan-divisas", "divisas-y-la-suya"],
 )  # fmt: skip
 def test_la_moneda_de_la_clave_es_la_que_marca_el_texto(
     mesa: Mesa, entrega: Entrega, texto: str, en_la_clave: str, avisa: bool
@@ -345,6 +349,10 @@ OTRA_TASA = (
         ("a tasa BCV del día: 36", "BCV", True),
         ("a tasa 36,50 según el BCV", "BCV", True),
         ("a tasa BCV (3 % por transferencia)", "BCV", False),
+        ("a tasa BCV, con 2,5% de descuento", "BCV", False),
+        ("a tasa BCV del día 25 de diciembre", "BCV", False),
+        ("a tasa BCV de las 9.30 a. m.", "BCV", False),
+        ("a tasa BCV de las 9.30am", "BCV", False),
         ("a tasa 36,50", "36,50", False),
         ("a tasa 36,50", "35,60", True),
         ("a tasa 36,50", "BCV", True),
