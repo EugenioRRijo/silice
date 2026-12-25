@@ -103,14 +103,18 @@ antes de los 90 s y sin código, Sílice comprueba si la dirección de Google co
 
 Tres revisores independientes leyeron la recepción sin tocar nada: uno de seguridad, uno de hechos y uno de la validez de
 la medición. Los dos primeros la aprobaron con observaciones. El de validez **la rechazó**, y en lo principal tenía razón.
+Con las correcciones hechas volvió a mirarla, y otro revisor comprobó los textos nuevos: los dos la aprobaron con
+observaciones.
 
 | Revisión | Qué encontró | Qué se hizo |
 |---|---|---|
 | Validez | La recepción no miraba la moneda ni la tasa de la clave. Una cotización que dice «tasa BCV 36,50» con la clave en «BCV» cuenta un error peligroso en cada línea, y con más de dos en todo el banco A no cumple el A4 propuesto (Anexo P) | Las compara con el texto de la cotización y con las reglas de la carta |
 | Validez | Dos precios cruzados en la clave están los dos en el texto, y no salía ningún aviso | Avisa si el precio está en el renglón de otro insumo |
 | Validez | Un error de unidad puesto solo en la hoja del APU, o un rendimiento escrito sobre la fórmula del PRESUPUESTO, no le llega a ningún sistema y contaría como no detectado | Avisa si la partida cambió y su descripción, su unidad, su rendimiento y sus insumos son los del libro base |
-| Validez | Si el día de medir un PDF no se podía leer como el día en que se envió, `medir` dejaba fuera respuestas buenas, las contaba como fallos de la IA y escribía el informe | Hace la misma comprobación que `correr`, y no mide |
+| Quien la construye | Si el día de medir un PDF no se podía leer como el día en que se envió, `medir` dejaba fuera respuestas buenas, las contaba como fallos de la IA y escribía el informe | Hace la misma comprobación que `correr`, y no mide |
 | Validez | El protocolo no decía contra qué verdad sale cada cifra, ni cómo cuenta un error que ningún sistema puede señalar | Dos precisiones en el [protocolo](../tesis/2026-11-29-protocolo-evaluacion-ia.md), §3.4 y §4.5 |
+| Validez, segunda vuelta | Con la clave bien, pedía revisar la moneda si el texto habla de «divisas», y la tasa si en su renglón hay un porcentaje, una hora o una fecha | Ya no avisa en esos casos |
+| Hechos, segunda vuelta | El protocolo decía que B no recibe la fila de la partida, y no decía que la IA lee los textos sin nombres ni precios | Corregido en la §4.5 |
 | Seguridad | Una pieza de un `.zip` podía inflarse más de lo que declara; una foto con ubicación pasaba dentro de un PDF | Se lee como mucho lo que declara, y la ubicación se busca también dentro de un PDF y en los textos de una PNG |
 | Seguridad | Si al equipo de la corrida le faltaba el lector de PDF, la tanda se sellaba sin un aviso y cada PDF contaba como un fallo de la IA | Ni la recepción ni el sello siguen sin él; antes daban el PDF por dañado |
 | Seguridad | La guardia de los libros del producto cree el tamaño que declara cada pieza | No afecta la corrida. Queda anotado en los [hallazgos abiertos](2026-12-24-hallazgos-abiertos.md), §3 |
@@ -118,20 +122,29 @@ la medición. Los dos primeros la aprobaron con observaciones. El de validez **l
 Al volver a mirar el código de la tasa aparecieron dos defectos más: una cifra de más de 28 dígitos en ese renglón paraba
 el programa, y un renglón larguísimo lo dejaba minutos trabajando (60.000 dígitos seguidos: 142 s; ahora, 0,7 s).
 
-**Cuánto ve la comparación de la clave A.** Se probó con 360 cotizaciones inventadas de clave exacta: 45 son fotos y no se
-comparan. En las otras 315 no salió ningún aviso de más por la moneda, la tasa o el precio. (Por la unidad salieron 171,
-porque ese banco la guarda ya normalizada; la carta pide copiarla como está escrita.) Después se estropeó la clave a
-propósito:
+**Cuánto ve la comparación de la clave A.** La midió quien la construyó, con dos bancos inventados de clave exacta:
 
-| Descuido en la clave | Avisó |
-|---|---|
-| La otra moneda | 315 de 315 |
-| La tasa vacía | 224 de 225 |
-| «BCV» cuando la cotización escribe la cifra | 180 de 180 |
-| Otra cifra en la tasa | 90 de 90 |
-| Una errata en el precio | 313 de 315 |
-| Dos precios cruzados | 314 de 314 |
-| El insumo abreviado («Tubo PVC» por «Tubo PVC sanitario») | 0 de 238 |
+- **El que ya había**, de 360 cotizaciones hechas con plantillas. 45 son fotos y no se comparan. En las otras 315 no salió
+  ningún aviso de más por la moneda, la tasa o el precio. (Por la unidad salieron 171, porque ese banco la guarda ya
+  normalizada; la carta pide copiarla como está escrita.)
+- **Uno nuevo**, de 30 cotizaciones y 125 líneas, escrito por un agente que solo tenía las reglas de la carta y no conocía
+  el programa. Salió un aviso de más: «4,10» leído sin la coma es también 410, el precio de otro renglón en la otra moneda.
+  Se corrigió; los dos que quedan son ciertos.
 
-El último es un **límite conocido**: un nombre abreviado sí está en el texto, y la métrica exige el nombre entero. Lo cubre
-un recordatorio para quien escribe la clave ([guía](../guias/peldano-3.md), paso 1).
+Después se estropeó la clave a propósito, y se contó en cuántas cotizaciones avisaba:
+
+| Descuido en la clave | Banco de plantillas | Banco nuevo |
+|---|---|---|
+| La otra moneda en todas las líneas | 315 de 315 | 24 de 30 |
+| La tasa vacía | 224 de 225 | 14 de 17 |
+| «BCV» cuando la cotización escribe la cifra | 180 de 180 | 10 de 10 |
+| Otra cifra en la tasa | 90 de 90 | 10 de 10 |
+| Una errata en el precio | 313 de 315 | 30 de 30 |
+| Dos precios cruzados | 314 de 314 | 22 de 29 |
+| El insumo abreviado («Tubo PVC» por «Tubo PVC sanitario») | 0 de 238 | no se probó |
+
+El banco nuevo se parece más a lo que llega de verdad. **La recepción no sustituye el repaso de quien escribe la clave.**
+Calla cuando el renglón trae las dos monedas o el texto habla de divisas, cuando la cotización escribe la tasa sin
+nombrarla («calculado a 36,50»), cuando el precio va en otro renglón que su insumo o todo está en un solo párrafo, y ante un
+nombre abreviado, que sí está en el texto aunque la métrica exige el nombre entero. Para eso están los recordatorios de la
+[guía](../guias/peldano-3.md), paso 1.
