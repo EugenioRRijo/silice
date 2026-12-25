@@ -23,6 +23,8 @@ from scripts.medicion_ia.tanda import TANDA, EstadoDeGit, huellas_crudas
 from tests.fixtures.entrega_de_nicolaz import Entrega, Mesa, entrega_correcta, pdf
 from tests.fixtures.libros_empresa import APUS_LIMPIOS, con, construir_libro
 
+HUELLAS_DEL_CORREO = ("--huella-catalogos", "--huella-a", "--huella-b")
+
 
 @pytest.fixture
 def entrega() -> Entrega:
@@ -137,6 +139,7 @@ def test_la_entrega_no_se_lee_dentro_del_repositorio(mesa: Mesa, entrega: Entreg
 def test_la_orden_de_sellar_se_copia_tal_cual(mesa: Mesa, entrega: Entrega):
     mesa.bancos = mesa.raiz / "los bancos de Nico"
     resultado = mesa.preparar(entrega)
+    assert "Para sellarlos, copie esta orden en una sola línea:" in resultado.salida
     (orden,) = (r for r in resultado.salida.splitlines() if " sellar " in r)
     uv, run, python, menos_m, modulo, *argumentos = shlex.split(orden)
     assert [uv, run, python, menos_m] == ["uv", "run", "python", "-m"]
@@ -158,18 +161,42 @@ def test_dice_lo_que_trae_la_entrega(mesa: Mesa, entrega: Entrega, orden: str):
 
 
 def test_lo_que_el_sistema_negaria_se_cuenta_y_no_se_pide_cambiar(mesa: Mesa, entrega: Entrega):
-    """Un PDF que restringe copiar y un libro con algo que parece una clave: el sistema no los
-    lee, y eso es parte de lo que se mide."""
+    """Un PDF que restringe copiar, un texto de más de 20.000 caracteres y un libro con algo que
+    parece una clave: el sistema no los lee, y eso es parte de lo que se mide."""
     entrega.cotizaciones["A-041.pdf"] = pdf("Piedra", cifrado=StandardEncryption("", "x"))
+    entrega.cotizaciones["A-001.txt"] += b"Gracias por su compra\n" * 1000
     clave = con(APUS_LIMPIOS[2], descripcion="Acarreo sk-ant-api03-" + "a1B2" * 12)
     entrega.libros["B-L1.xlsx"] = construir_libro((APUS_LIMPIOS[0], APUS_LIMPIOS[1], clave)).datos
     resultado = mesa.comprobar(entrega)
     assert resultado.codigo == 0, resultado.salida
     (renglon,) = (r for r in resultado.salida.splitlines() if "negaría" in r)
     assert renglon == (
-        "Por sus límites, el sistema negaría 1 cotización y 1 libro sin enviarlos a Google. Es "
+        "Por sus límites, el sistema negaría 2 cotizaciones y 1 libro sin enviarlos a Google. Es "
         "parte de lo que se mide: no pida que los cambien."
     )
+
+
+# --- lo que pide cada orden -----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("orden", "opciones"),
+    [
+        ("comprobar", ("--entrega", "--bases")),
+        ("preparar", ("--entrega", "--bases", "--carpeta", *HUELLAS_DEL_CORREO)),
+    ],
+)
+def test_una_orden_a_la_que_le_falta_un_dato_no_corre(
+    capsys: pytest.CaptureFixture[str], orden: str, opciones: tuple[str, ...]
+):
+    """Sin `--bases` no se compararía ningún libro y sin una huella no se sabría si el archivo es el
+    del correo: en vez de seguir y avisar, se pide."""
+    for falta in opciones:
+        otras = [pieza for opcion in opciones if opcion != falta for pieza in (opcion, "x")]
+        with pytest.raises(SystemExit) as corte:
+            recibir_bancos.main([orden, *otras])
+        assert corte.value.code == 2
+        assert capsys.readouterr().err.rstrip().endswith(f": {falta}")
 
 
 # --- cuando algo falla ----------------------------------------------------------------------------

@@ -76,6 +76,10 @@ def test_comprobar_acepta_la_entrega_correcta_dice_sus_huellas_y_no_deja_nada(
     resultado = mesa.comprobar(entrega)
     assert resultado.codigo == 0, resultado.salida
     assert resultado.problemas == []
+    assert "La entrega está lista para preparar los bancos. No se guardó nada." in resultado.salida
+    assert "Las huellas de los tres archivos, para compararlas con las del correo:" in (
+        resultado.salida
+    )
     for nombre in LOS_TRES:
         assert f"{huella(mesa.entrega / nombre)}  {nombre}" in resultado.salida
     assert sorted(p.name for p in mesa.raiz.iterdir()) == ["bases", "entrega"]
@@ -870,6 +874,7 @@ PAR = FILA.replace("una partida", "otra partida")
         (0, "celdas", "F19", "«celdas» no dice ninguna celda como APU-03!C8"),
         (0, "celdas", "APU-01!F1:F9999", "«celdas» no dice ninguna celda como APU-03!C8"),
         (0, "celdas", "APU-01!A19:ZZZ19", "«celdas» no dice ninguna celda como APU-03!C8"),
+        (0, "celdas", "APU-01!A1:CV100", "«celdas» no dice ninguna celda como APU-03!C8"),
         (0, "tipo", "Rendimiento raro", "«tipo» no es uno de los de «Catálogo B»"),
         (0, "tipo", None, "«tipo» está vacía"),
         (0, "par (solo duplicadas)", 6, "«par» va solo en las partidas duplicadas"),

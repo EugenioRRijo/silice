@@ -16,7 +16,6 @@ from aplicacion.cifras import cifras_en
 from aplicacion.plural import plural
 from asistente.cotizaciones import entrada
 from asistente.cotizaciones.servicio import Formato as FormatoDelServicio
-from core.verification.texto import normalizar_texto
 from scripts.medicion_ia import Formato, leer_cifra
 from scripts.medicion_ia.banco_cotizaciones import CAMPOS_VERDAD
 from scripts.medicion_ia.entrega import valores
@@ -37,6 +36,7 @@ from scripts.medicion_ia.entrega.hojas import (
     leer_fila,
 )
 from scripts.medicion_ia.entrega.revision import Revision
+from scripts.medicion_ia.linea_base_cotizaciones import normalizado
 
 __all__ = ["Cotizacion", "leer_banco_a"]
 
@@ -198,17 +198,14 @@ def _es_utf8(datos: bytes) -> bool:
 
 
 def _abre_el_pdf(datos: bytes) -> bool:
-    """Si lo abre PDFium, el lector de Chrome, sin pedir contraseña."""
+    """Si lo abre PDFium, el lector de Chrome, sin pedir contraseña. No abre uno sin páginas."""
     import pypdfium2
 
     try:
-        documento = pypdfium2.PdfDocument(datos)
+        pypdfium2.PdfDocument(datos).close()
     except pypdfium2.PdfiumError:
         return False
-    try:
-        return len(documento) > 0
-    finally:
-        documento.close()
+    return True
 
 
 #: Dónde guarda el EXIF los datos del satélite, y entre ellos la latitud.
@@ -287,8 +284,6 @@ _PEDIDAS: Final[Mapping[Formato, int]] = {
     Formato.IMAGEN: 10,
 }
 _LINEAS_PEDIDAS: Final = range(2, 7)
-#: Lo que la clave escribe «como lo nombra la cotización», y sus cifras.
-_NOMBRES: Final = ("insumo", "unidad", "proveedor")
 _CIFRAS: Final = ("precio", "tasa_declarada")
 #: Lo que una cotización dice una vez para todas sus líneas.
 _DE_TODA: Final = (
@@ -312,7 +307,7 @@ def _avisar_de_las_cantidades(lineas: Mapping[str, Sequence[_Linea]], revision: 
 
 def _avisar_de_la_clave(una: Cotizacion, revision: Revision) -> None:
     """Lo que parece un descuido de la clave: en la medición contaría como un error del sistema. La
-    métrica empareja cada línea por el nombre exacto de su insumo."""
+    métrica empareja cada línea por el nombre de su insumo."""
     texto = _texto_de(una)
     for linea in una.lineas:
         if texto is not None and not linea["ilegible"]:
@@ -338,10 +333,13 @@ def _texto_de(una: Cotizacion) -> str | None:
 
 
 def _lo_que_no_dice(texto: str, linea: _Linea) -> Iterator[str]:
-    """Las columnas de la línea que no están en el texto de su cotización."""
-    letras, cifras = _solo_letras(texto), _cifras_de(texto)
-    for columna in _NOMBRES:
-        if _solo_letras(linea[columna] or "") not in letras:
+    """Las columnas de la línea que no están en el texto de su cotización. El insumo tiene que estar
+    palabra por palabra, que es como lo empareja la métrica."""
+    palabras, cifras = normalizado(texto), _cifras_de(texto)
+    if f" {normalizado(linea['insumo'])} " not in f" {palabras} ":
+        yield "insumo"
+    for columna in ("unidad", "proveedor"):
+        if _pegado(normalizado(linea[columna] or "")) not in _pegado(palabras):
             yield columna
     for columna in _CIFRAS:
         cifra = leer_cifra(linea[columna])  # `None` si está vacía o dice «BCV»
@@ -349,9 +347,8 @@ def _lo_que_no_dice(texto: str, linea: _Linea) -> Iterator[str]:
             yield columna
 
 
-def _solo_letras(texto: str) -> str:
-    """Sus letras y sus números, sin tildes, mayúsculas, signos ni espacios."""
-    return "".join(c for c in normalizar_texto(texto) if c.isalnum())
+def _pegado(texto: str) -> str:
+    return texto.replace(" ", "")
 
 
 def _cifras_de(texto: str) -> set[Decimal]:

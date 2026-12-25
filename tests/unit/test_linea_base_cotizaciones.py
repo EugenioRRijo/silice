@@ -384,6 +384,29 @@ def test_empareja_por_insumo_normalizado_sin_importar_el_orden() -> None:
 
 
 @pytest.mark.parametrize(
+    ("escrito", "en_la_clave"),
+    [
+        ("Piedra picada Nº 1", "Piedra picada N° 1"),
+        ("Piedra picada N° 1", "Piedra picada Nº 1"),
+        ("Piedra picada N.º1", "Piedra picada N° 1"),
+        ("Codo de 45º", "Codo de 45°"),
+    ],
+)
+def test_el_signo_de_ordinal_y_el_de_grado_son_el_mismo(escrito: str, en_la_clave: str) -> None:
+    """Se ven iguales y se teclean uno por otro. En el ensayo del 2026-12-25 una línea bien leída
+    contó como omitida y también como inventada solo por eso."""
+    propuestas, verdad = [_linea(insumo=escrito)], [_linea(insumo=en_la_clave)]
+    assert lb.exactitud_por_campo(propuestas, verdad) == {c: (1, 1) for c in CAMPOS}
+    assert lb.lineas_sobrantes(propuestas, verdad) == 0
+
+
+@pytest.mark.parametrize("escrito", ["Piedra picada Nº 2", "Piedra picada Nº 11", "Piedra picada"])
+def test_el_signo_no_junta_insumos_distintos(escrito: str) -> None:
+    propuestas, verdad = [_linea(insumo=escrito)], [_linea(insumo="Piedra picada N° 1")]
+    assert lb.exactitud_por_campo(propuestas, verdad)["insumo"] == (0, 1)
+
+
+@pytest.mark.parametrize(
     ("propuesto", "acierta"),
     [("1.250,00", True), ("1250", True), ("1250,0", True), ("1.250", True),
      ("1,250.00", False), ("1.250,01", False), (None, False), ("mil", False)],

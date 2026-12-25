@@ -103,12 +103,68 @@ def test_una_cifra_se_reconoce_aunque_este_escrita_de_otra_forma(
     assert _dicen(mesa.comprobar(entrega), NO_APARECE) == []
 
 
-@pytest.mark.parametrize("escrito", ["CEMENTO  QUILLON", "cemento-quillón", "Cemento\nQuillón"])
-def test_un_nombre_se_reconoce_sin_mirar_mayusculas_tildes_ni_signos(
-    mesa: Mesa, entrega: Entrega, escrito: str
-):
+def _nombrar(entrega: Entrega, en_el_texto: str, en_la_clave: str) -> None:
+    """El insumo de la primera línea, con esas escrituras en la cotización y en la clave."""
     texto = entrega.cotizaciones["A-001.txt"].decode("utf-8")
-    entrega.cotizaciones["A-001.txt"] = texto.replace("Cemento Quillón", escrito).encode("utf-8")
+    entrega.cotizaciones["A-001.txt"] = texto.replace("Cemento Quillón", en_el_texto).encode()
+    entrega.clave_a[0]["insumo"] = en_la_clave
+
+
+@pytest.mark.parametrize(
+    ("en_el_texto", "en_la_clave"),
+    [
+        ("CEMENTO  QUILLON", "Cemento Quillón"),
+        ("cemento-quillón", "Cemento Quillón"),
+        ("Cemento\nQuillón", "Cemento Quillón"),
+        ("Piedra Nº 1", "Piedra N° 1"),
+        ("Piedra N°1", "Piedra Nº 1"),
+        ("•Bloque(15x20)", "Bloque 15x20"),
+    ],
+)
+def test_un_nombre_se_reconoce_sin_mirar_mayusculas_tildes_ni_signos(
+    mesa: Mesa, entrega: Entrega, en_el_texto: str, en_la_clave: str
+):
+    _nombrar(entrega, en_el_texto, en_la_clave)
+    assert _dicen(mesa.comprobar(entrega), NO_APARECE) == []
+
+
+@pytest.mark.parametrize(
+    ("en_el_texto", "en_la_clave"),
+    [
+        ("Bloque 15 x 20", "Bloque 15x20"),
+        ("Malla electro soldada", "Malla electrosoldada"),
+        ("Tubo 1 1/2", "Tubo 11/2"),
+        ("Cementos Quillón", "Cemento Quillón"),
+        ("Tubo PVC 40", "Tubo PVC 4"),
+    ],
+)
+def test_un_insumo_que_la_metrica_no_emparejaria_se_avisa(
+    mesa: Mesa, entrega: Entrega, en_el_texto: str, en_la_clave: str
+):
+    """La métrica compara palabra por palabra: si la clave junta o separa lo que la cotización no,
+    una lectura perfecta cuenta como línea omitida y como inventada."""
+    _nombrar(entrega, en_el_texto, en_la_clave)
+    assert _dicen(mesa.comprobar(entrega), NO_APARECE) == [
+        f"Clave A, fila 2: «insumo» {NO_APARECE}"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("columna", "antes", "en_el_texto", "en_la_clave"),
+    [
+        ("unidad", "el saco", "x100kg", "kg"),
+        ("proveedor", "Ferretería Zorzal", "@FerreteriaElSol", "Ferretería El Sol"),
+    ],
+)
+def test_la_unidad_y_el_proveedor_se_reconocen_aunque_vayan_pegados(  # noqa: PLR0913 (el caso)
+    mesa: Mesa, entrega: Entrega, columna: str, antes: str, en_el_texto: str, en_la_clave: str
+):
+    """No emparejan la línea: basta con que estén, y un aviso de más haría corregir en vano."""
+    texto = entrega.cotizaciones["A-001.txt"].decode("utf-8")
+    entrega.cotizaciones["A-001.txt"] = texto.replace(antes, en_el_texto).encode()
+    for linea in entrega.clave_a[:2]:
+        if linea[columna] in antes:
+            linea[columna] = en_la_clave
     assert _dicen(mesa.comprobar(entrega), NO_APARECE) == []
 
 
