@@ -233,13 +233,19 @@ def _en_la_nube(destino: Path, nubes: Sequence[Path]) -> bool:
 
 
 def carpeta_de_la_corrida(
-    carpeta: Path, marca: str, raiz_repo: Path, *, nubes: Sequence[Path] | None = None
+    carpeta: Path,
+    marca: str,
+    raiz_repo: Path,
+    *,
+    nubes: Sequence[Path] | None = None,
+    ejemplo: str = r"C:\SiliceCorridas\peldano-3",
 ) -> Path:
     """`carpeta` resuelta si cae fuera de todo repositorio (`destino_fuera_del_repo`: también
     fuera del checkout principal, la carpeta TESIS) y, si ya existe, está vacía o es una corrida
     del mismo peldaño (tiene `marca`). Una carpeta con archivos de otra cosa no se toca (P1).
     Con `nubes` (el peldaño 3), además fuera de esas carpetas y de toda carpeta con nombre de nube
-    (OneDrive, Google Drive); sin él (el peldaño 1), la nube no se mira."""
+    (OneDrive, Google Drive), y `ejemplo` es la carpeta que se propone; sin él (el peldaño 1), la
+    nube no se mira."""
     try:
         destino = destino_fuera_del_repo(Path(carpeta), raiz_repo)
     except DentroDelRepositorio as error:
@@ -247,7 +253,7 @@ def carpeta_de_la_corrida(
     if nubes is not None and _en_la_nube(destino, nubes):
         raise CarpetaNoPermitida(
             f"«{destino}» está dentro de OneDrive u otra nube, que sube sus archivos a internet. "
-            "Elija una carpeta fuera de la nube, por ejemplo C:\\SiliceCorridas\\peldano-3."
+            f"Elija una carpeta fuera de la nube, por ejemplo {ejemplo}."
         )
     if destino.exists():
         if not destino.is_dir():

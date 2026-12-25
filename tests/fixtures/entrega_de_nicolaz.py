@@ -297,21 +297,30 @@ class Mesa:
         return self.correr(entrega, "comprobar", "--entrega", str(self.entrega), *mas)
 
     def preparar(
-        self, entrega: Entrega, *mas: str, huellas: Mapping[str, str] | None = None
+        self,
+        entrega: Entrega,
+        *mas: str,
+        huellas: Mapping[str, str] | None = None,
+        entorno: Mapping[str, str] | None = None,
+        otra_vez: bool = False,
     ) -> Resultado:
-        """`huellas`: las que no son las de los archivos (las del correo, por omisión, sí)."""
-        entrega.escribir(self.entrega)
+        """`huellas`: las que no son las de los archivos (las del correo, por omisión, sí).
+        `otra_vez`: con los mismos tres archivos de la orden anterior."""
+        if not otra_vez:
+            entrega.escribir(self.entrega)
         del_correo = {n: huella(self.entrega / n).upper() for n in LOS_TRES} | dict(huellas or {})
         opciones = ("--huella-catalogos", "--huella-a", "--huella-b")
         return self.correr(
             entrega, "preparar", "--entrega", str(self.entrega), "--carpeta", str(self.bancos),
             *(p for o, n in zip(opciones, LOS_TRES, strict=True) for p in (o, del_correo[n])),
-            *mas,
+            *mas, entorno=entorno,
         )  # fmt: skip
 
-    def correr(self, entrega: Entrega, *argumentos: str) -> Resultado:
+    def correr(
+        self, entrega: Entrega, *argumentos: str, entorno: Mapping[str, str] | None = None
+    ) -> Resultado:
         self._capsys.readouterr()
-        codigo = recibir_bancos.main(argumentos, entorno={})
+        codigo = recibir_bancos.main(argumentos, entorno=entorno or {})
         capturado = self._capsys.readouterr()
         salida = capturado.out + capturado.err
         dicho = sorted(texto for texto in entrega.contenido() if texto in salida)

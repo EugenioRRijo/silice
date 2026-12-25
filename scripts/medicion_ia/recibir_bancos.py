@@ -7,10 +7,16 @@ Quien los arma entrega tres archivos (carta del 2026-12-12): `catalogos.xlsx`, `
     uv run python -m scripts.medicion_ia.recibir_bancos preparar --entrega <carpeta>
         --carpeta <los bancos> --huella-catalogos <H> --huella-a <H> --huella-b <H>
 
-- `comprobar` dice todo lo que no cuadra y las tres huellas SHA-256; no escribe nada.
-- `preparar` exige además las huellas que llegaron por correo y escribe en la carpeta los dos bancos
+- `comprobar` dice todo lo que no cuadra, los avisos y las tres huellas SHA-256; no guarda nada.
+- `preparar` exige además las huellas que llegaron por correo y deja en la carpeta los dos bancos
   (`cotizaciones`, `sentido`), la lista de huellas de cada uno y `entrega.json`: de qué entrega
-  salieron. De los mismos tres archivos salen siempre los mismos bytes.
+  salieron. De los mismos tres archivos salen siempre los mismos bytes, así que repetir la orden no
+  cambia nada.
+
+Las dos arman los bancos en una carpeta temporal y hacen con ellos el ensayo del peldaño 3 (abrirlos
+con sus comprobaciones y armar cada petición, sin enviar nada): lo que `comprobar` da por bueno se
+puede sellar. Salen con 0 si está lista, con 2 si hay algo que corregir y con 3 si falla el
+programa; una falla se dice sin su mensaje, que puede citar lo que trae el banco.
 """
 
 from __future__ import annotations
@@ -18,16 +24,28 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import logging
+import os
 import re
 import sys
 import tempfile
-from collections.abc import Mapping, Sequence
+import traceback
+import warnings
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
 from typing import Final
 
 from aplicacion.plural import plural
 from asistente.cotizaciones.casos_construidos import MARCA_DE_EVALUACION
+from asistente.sentido.preparacion import RevisionNegada
+from scripts.destinos import DentroDelRepositorio, destino_fuera_del_repo
+from scripts.medicion_ia.capa_gratuita import (
+    CarpetaNoPermitida,
+    carpeta_de_la_corrida,
+    carpetas_de_onedrive,
+)
 from scripts.medicion_ia.entrega import (
     BANCO_A,
     BANCO_B,
@@ -39,7 +57,9 @@ from scripts.medicion_ia.entrega import (
     leer_banco_b,
     leer_catalogo,
 )
-from scripts.medicion_ia.tanda import huellas_crudas
+from scripts.medicion_ia.llevado import Llevado
+from scripts.medicion_ia.plan_oficial import plan_de_la_tanda
+from scripts.medicion_ia.tanda import huellas_crudas, tanda_actual
 
 __all__ = ["main"]
 
@@ -48,6 +68,9 @@ LOS_TRES: Final = (CATALOGOS, BANCO_A, BANCO_B)
 #: De qué entrega salieron los bancos; es también la marca de la carpeta.
 ENTREGA: Final = "entrega.json"
 _HUELLA: Final = re.compile(r"[0-9a-f]{64}")
+#: Las carpetas que proponen las guías: la de los bancos y la de la corrida oficial.
+_LOS_BANCOS: Final = r"C:\SiliceCorridas\bancos"
+_LA_CORRIDA: Final = r"C:\SiliceCorridas\peldano-3"
 
 
 # --- lo que llegó ---------------------------------------------------------------------------------
@@ -159,6 +182,43 @@ def _armar(
     _escribir_json(carpeta / ENTREGA, {"archivos": huellas})
 
 
+# --- el ensayo y el sitio -------------------------------------------------------------------------
+
+
+def _ensayar(bancos: Path) -> tuple[int, int]:
+    """Lo que hará el peldaño 3 con los bancos, sin enviar nada: abrirlos con sus comprobaciones y
+    armar cada petición. Da cuántas cotizaciones y cuántos libros negaría el servicio."""
+    plan = plan_de_la_tanda(tanda_actual(bancos / "cotizaciones", bancos / "sentido", "ensayo"))
+    revisiones = plan.ronda(Llevado()).revisiones.items()
+    libros = {libro for (libro, _), una in revisiones if isinstance(una, RevisionNegada)}
+    return len({id_ for id_, _ in plan.a.negadas}), len(libros)
+
+
+def _taller(destino: Path | None) -> tempfile.TemporaryDirectory[str]:
+    """Una carpeta temporal; junto al `destino`, si lo hay, para que los bancos pasen a él de una
+    vez: enteros o nada."""
+    if destino is None:
+        return tempfile.TemporaryDirectory()
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    return tempfile.TemporaryDirectory(prefix=".preparando-", dir=destino.parent)
+
+
+def _poner_en_su_sitio(armados: Path, destino: Path) -> str:
+    """Los bancos `armados` pasan a `destino`, si no están ya. `CarpetaNoPermitida` si tiene otros:
+    no se tocan."""
+    if (destino / ENTREGA).is_file():
+        if huellas_crudas(destino) == huellas_crudas(armados):
+            return f"Los bancos ya estaban preparados en {destino}: no se cambió nada."
+        raise CarpetaNoPermitida(
+            f"Los bancos que hay en «{destino}» no son los de esta entrega, o algo cambió en ellos "
+            "después de prepararlos. Elija otra carpeta, nueva o vacía, y avise a Claude."
+        )
+    if destino.exists():
+        destino.rmdir()  # vacía: lo comprobó `carpeta_de_la_corrida`
+    armados.rename(destino)
+    return f"Los bancos quedaron en {destino}. Las tres huellas son las del correo."
+
+
 # --- la línea de órdenes --------------------------------------------------------------------------
 
 
@@ -168,7 +228,7 @@ def _analizador() -> argparse.ArgumentParser:
         description="Recibe los bancos de evaluación sin mostrar su contenido.",
     )
     ordenes = analizador.add_subparsers(dest="orden", required=True)
-    comprobar = ordenes.add_parser("comprobar", help="dice lo que no cuadra; no escribe nada")
+    comprobar = ordenes.add_parser("comprobar", help="dice lo que no cuadra; no guarda nada")
     preparar = ordenes.add_parser("preparar", help="deja los bancos listos para sellar")
     for orden in (comprobar, preparar):
         orden.add_argument("--entrega", type=Path, required=True)
@@ -185,10 +245,48 @@ def main(
     raiz_repo: Path = RAIZ,
 ) -> int:
     argumentos = _analizador().parse_args(argv)
+    try:
+        with _sin_avisos_ajenos():
+            return _atender(argumentos, os.environ if entorno is None else entorno, raiz_repo)
+    except (CarpetaNoPermitida, DentroDelRepositorio) as error:
+        print(f"No se hizo nada. {error}")
+        return 2
+    except Exception as error:  # noqa: BLE001 (lo que falle se dice sin su mensaje)
+        print(_falla(error))
+        return 3
+
+
+@contextmanager
+def _sin_avisos_ajenos() -> Iterator[None]:
+    """openpyxl y pdfminer citan en sus avisos lo que leen: mientras se atiende la orden, callan."""
+    antes = logging.root.manager.disable
+    logging.disable(logging.CRITICAL)
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            yield
+    finally:
+        logging.disable(antes)
+
+
+def _falla(error: Exception) -> str:
+    """Qué falló y en qué renglón de Sílice, sin el mensaje del error."""
+    pasos = traceback.extract_tb(error.__traceback__)
+    nuestros = [p for p in pasos if Path(p.filename).is_relative_to(RAIZ)]
+    ultimo = [p for p in nuestros if "site-packages" not in p.filename][-1]
+    return (
+        f"El programa falló ({type(error).__name__}, en {Path(ultimo.filename).name}:"
+        f"{ultimo.lineno}) y no guardó nada. Copie este mensaje y páselo a Claude."
+    )
+
+
+def _atender(argumentos: argparse.Namespace, entorno: Mapping[str, str], raiz_repo: Path) -> int:
+    entrega = destino_fuera_del_repo(argumentos.entrega, raiz_repo)
+    destino = _destino(argumentos, entorno, raiz_repo)
     revision = Revision()
-    datos = _leer_los_tres(argumentos.entrega, revision)
-    huellas = {n: hashlib.sha256(d).hexdigest() for n, d in datos.items()}
-    if argumentos.orden == "preparar":
+    datos = _leer_los_tres(entrega, revision)
+    huellas = {nombre: hashlib.sha256(d).hexdigest() for nombre, d in datos.items()}
+    if destino is not None:
         del_correo = (argumentos.huella_catalogos, argumentos.huella_a, argumentos.huella_b)
         _exigir_las_del_correo(huellas, dict(zip(LOS_TRES, del_correo, strict=True)), revision)
     if revision.problemas:
@@ -196,26 +294,44 @@ def main(
     cotizaciones, libros = _revisar(datos, revision)
     if revision.problemas:
         return _con_problemas(revision)
-    if argumentos.orden == "comprobar":
-        with tempfile.TemporaryDirectory() as temporal:
-            _armar(cotizaciones, libros, huellas, Path(temporal))
-    else:
-        argumentos.carpeta.mkdir()
-        _armar(cotizaciones, libros, huellas, argumentos.carpeta)
+    with _taller(destino) as taller:
+        armados = Path(taller) / "bancos"
+        armados.mkdir()
+        _armar(cotizaciones, libros, huellas, armados)
+        negadas = _ensayar(armados)
+        if destino is None:
+            print("La entrega está lista para preparar los bancos. No se guardó nada.\n")
+        else:
+            print(_poner_en_su_sitio(armados, destino) + "\n")
+    _decir_lo_que_trae(cotizaciones, libros, negadas)
     _decir_avisos(revision)
-    print("\n".join(f"{huella}  {nombre}" for nombre, huella in huellas.items()))
+    _decir_lo_que_sigue(huellas, destino)
     return 0
 
 
+def _destino(
+    argumentos: argparse.Namespace, entorno: Mapping[str, str], raiz_repo: Path
+) -> Path | None:
+    """Dónde quedan los bancos: fuera del repositorio y de la nube. `comprobar` no los guarda."""
+    if argumentos.orden == "comprobar":
+        return None
+    return carpeta_de_la_corrida(
+        argumentos.carpeta, ENTREGA, raiz_repo, nubes=carpetas_de_onedrive(entorno),
+        ejemplo=_LOS_BANCOS,
+    )  # fmt: skip
+
+
+# --- lo que se dice -------------------------------------------------------------------------------
+
+
 def _con_problemas(revision: Revision) -> int:
-    print(f"La entrega no está lista. {_cosas(len(revision.problemas))} que corregir:")
+    print(
+        f"La entrega no está lista. Hay {plural(len(revision.problemas), 'cosa', 'cosas')} que "
+        "corregir:"
+    )
     _decir(revision.problemas)
     _decir_avisos(revision)
     return 2
-
-
-def _cosas(n: int) -> str:
-    return f"Hay {plural(n, 'cosa', 'cosas')}"
 
 
 def _decir_avisos(revision: Revision) -> None:
@@ -230,6 +346,49 @@ def _decir_avisos(revision: Revision) -> None:
 
 def _decir(hallazgos: Sequence[str]) -> None:
     print("\n".join(f"- {hallazgo}" for hallazgo in hallazgos), end="\n\n")
+
+
+def _decir_lo_que_trae(
+    cotizaciones: Sequence[Cotizacion], libros: Sequence[Libro], negadas: tuple[int, int]
+) -> None:
+    legibles = sum(len(una.verdad) for una in cotizaciones)
+    ilegibles = sum(una.ilegibles for una in cotizaciones)
+    partidas = sum(len(libro.partidas) for libro in libros)
+    errores = sum(len(libro.errores) for libro in libros)
+    print(
+        f"{BANCO_A}: {plural(len(cotizaciones), 'cotización', 'cotizaciones')}, con "
+        f"{plural(legibles, 'línea que se lee', 'líneas que se leen')} y "
+        f"{plural(ilegibles, 'ilegible', 'ilegibles')}.\n"
+        f"{BANCO_B}: {plural(len(libros), 'libro', 'libros')}, con "
+        f"{plural(partidas, 'partida', 'partidas')} y {plural(errores, 'error', 'errores')}."
+    )
+    if any(negadas):
+        de_a = plural(negadas[0], "cotización", "cotizaciones")
+        de_b = plural(negadas[1], "libro", "libros")
+        print(
+            f"Por sus límites, el sistema negaría {de_a} y {de_b} sin enviarlos a Google. Es parte "
+            "de lo que se mide: no pida que los cambien."
+        )
+    print()
+
+
+def _decir_lo_que_sigue(huellas: Mapping[str, str], destino: Path | None) -> None:
+    if destino is None:
+        print("Las huellas de los tres archivos, para compararlas con las del correo:")
+        print("\n".join(f"{huella}  {nombre}" for nombre, huella in huellas.items()))
+        return
+    rutas = {
+        "--carpeta": _LA_CORRIDA,
+        "--banco-a": destino / "cotizaciones",
+        "--banco-b": destino / "sentido",
+        "--huellas-a": destino / "huellas-cotizaciones.txt",
+        "--huellas-b": destino / "huellas-sentido.txt",
+    }
+    print("Para sellarlos, copie esta orden en una sola línea:\n")
+    print(
+        "uv run python -m scripts.medicion_ia.peldano_3 sellar "
+        + " ".join(f"{opcion} '{ruta}'" for opcion, ruta in rutas.items())
+    )
 
 
 if __name__ == "__main__":

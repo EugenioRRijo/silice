@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import io
 import re
-import warnings
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
@@ -60,12 +59,10 @@ def _hojas(archivo: Archivo, revision: Revision) -> list[tuple[Any, Any]]:
 
     try:
         verificar_archivo(archivo.datos, archivo.nombre)
-        with warnings.catch_warnings():  # openpyxl cita en ellos el valor de la celda
-            warnings.simplefilter("ignore")
-            valores, formulas = (
-                openpyxl.load_workbook(io.BytesIO(archivo.datos), data_only=solo, keep_links=False)
-                for solo in (True, False)
-            )
+        valores, formulas = (
+            openpyxl.load_workbook(io.BytesIO(archivo.datos), data_only=solo, keep_links=False)
+            for solo in (True, False)
+        )
     except Exception:  # noqa: BLE001 (openpyxl lanza tipos muy variados ante un XML dañado)
         revision.problema(archivo.nombre, "no se puede abrir como un libro de Excel (.xlsx)")
         return []
