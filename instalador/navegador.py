@@ -138,17 +138,19 @@ def _pagina_de(navegador: Any, base: str) -> Any:
     En cada vuelta se le pide algo al navegador (sus cookies, que no se usan): con la API síncrona,
     Playwright solo se entera de una página nueva o de su dirección mientras atiende una llamada.
     Con `time.sleep` a solas no la ve nunca (CI del 2026-12-25)."""
+    contexto = navegador.contexts[0]  # el de omisión, donde está la ventana
     limite = time.monotonic() + PLAZO_VENTANA_S
     while True:
-        for contexto in navegador.contexts:
-            for pagina in contexto.pages:
-                if pagina.url.startswith(base):
-                    return pagina
+        for pagina in contexto.pages:
+            if pagina.url.startswith(base):
+                return pagina
         if time.monotonic() >= limite:
             raise TimeoutError(f"La ventana no abrió {base} en {PLAZO_VENTANA_S:.0f} s")
         time.sleep(0.5)
-        for contexto in navegador.contexts:
+        try:
             contexto.cookies()
+        except Exception as error:  # noqa: BLE001 (Playwright no está en las dependencias)
+            raise RuntimeError(f"La ventana se cerró antes de abrir {base}") from error
 
 
 def recorrer_ventana(

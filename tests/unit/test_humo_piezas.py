@@ -532,6 +532,17 @@ class _ContextoQueSeEnteraAlLlamarlo(_ContextoFalso):
         return []
 
 
+def _recorrer(*contextos: _ContextoFalso) -> list[str]:
+    vistas, _ = navegador.recorrer_ventana(
+        "http://127.0.0.1:9333",
+        "http://127.0.0.1:8501/app",
+        [""],
+        None,
+        abrir_playwright=lambda: _PlaywrightFalso(_NavegadorFalso(list(contextos))),
+    )
+    return vistas
+
+
 @pytest.mark.parametrize("al_conectar", [[], ["about:blank"]])
 def test_recorrer_ventana_ve_la_pagina_que_nace_despues_de_conectar(
     monkeypatch: pytest.MonkeyPatch, al_conectar: list[str]
@@ -542,15 +553,26 @@ def test_recorrer_ventana_ve_la_pagina_que_nace_despues_de_conectar(
     app = _PaginaFalsa("http://127.0.0.1:8501/app/")
     contexto = _ContextoQueSeEnteraAlLlamarlo([_PaginaFalsa(u) for u in al_conectar], [app])
 
-    vistas, _ = navegador.recorrer_ventana(
-        "http://127.0.0.1:9333",
-        "http://127.0.0.1:8501/app",
-        [""],
-        None,
-        abrir_playwright=lambda: _PlaywrightFalso(_NavegadorFalso([contexto])),
-    )
+    assert _recorrer(contexto) == ["http://127.0.0.1:8501/app/"]
 
-    assert vistas == ["http://127.0.0.1:8501/app/"]
+
+def test_recorrer_ventana_se_rinde_si_la_pagina_no_llega(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(navegador, "PLAZO_VENTANA_S", 1.2)
+    blanco = _PaginaFalsa("about:blank")
+
+    with pytest.raises(TimeoutError, match="La ventana no abrió http://127.0.0.1:8501/app"):
+        _recorrer(_ContextoQueSeEnteraAlLlamarlo([blanco], [blanco]))
+
+
+def test_recorrer_ventana_dice_que_la_ventana_se_cerro_mientras_esperaba() -> None:
+    """Playwright dice «Browser context management is not supported», que no se entiende."""
+
+    class _Cerrada(_ContextoFalso):
+        def cookies(self) -> list[dict]:
+            raise RuntimeError("Protocol error (Storage.getCookies)")
+
+    with pytest.raises(RuntimeError, match="La ventana se cerró antes de abrir http://127.0.0.1"):
+        _recorrer(_Cerrada([]))
 
 
 def test_recorrer_ventana_sin_codigo_no_evalua_y_devuelve_none() -> None:
