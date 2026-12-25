@@ -154,11 +154,11 @@ def test_la_orden_de_sellar_se_copia_tal_cual(mesa: Mesa, entrega: Entrega):
     assert (mesa.raiz / "corrida" / TANDA).is_file()
 
 
-@pytest.mark.parametrize("comilla", ["'", "’"])
+@pytest.mark.parametrize("comilla", ["'", "‘", "’", "‚"])
 def test_una_comilla_en_la_carpeta_no_corta_la_orden_de_sellar(
     mesa: Mesa, entrega: Entrega, comilla: str
 ):
-    """PowerShell cierra el texto con cualquiera de las dos; doblada, es la comilla."""
+    """PowerShell cierra el texto con cualquiera de ellas; doblada, es la comilla."""
     mesa.bancos = mesa.raiz / f"los bancos d{comilla}Nico"
     resultado = mesa.preparar(entrega)
     escrita = str(mesa.bancos / "sentido").replace(comilla, 2 * comilla)
