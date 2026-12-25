@@ -617,8 +617,11 @@ def test_humo_cubre_ventana_por_cdp_sin_contaminar_iniciar_silice() -> None:
     finally_ = iniciar_ventana[iniciar_ventana.index("} finally {") :]
     assert "Env:SILICE_PERMITIR_DEPURACION_VENTANA" in finally_
     assert texto.count("SILICE_PERMITIR_DEPURACION_VENTANA = ") == 1
-    # Python con la salida en archivo la guarda en búfer: los textos del lanzador se leen cuando
-    # ya terminó (`WaitForExit`), no mientras la ventana sigue abierta
+    # sin búfer: si el lanzador cierra la ventana solo y sigue vivo, el motivo ya está en su
+    # registro. Va como opción porque `-E` ignora PYTHONUNBUFFERED
+    assert "@('-u') + $Banderas" in iniciar_ventana
+    # «Se cerró la ventana de Sílice» es lo último que escribe: los textos se leen cuando ya
+    # terminó (`WaitForExit`)
     # el puerto CDP lo da Windows (puerto 0): uno fijo puede caer en un rango reservado de
     # Hyper-V y Chromium no lo abre sin avisar (1.ª corrida en windows-2025, ECONNREFUSED 9333)
     assert "9333" not in texto

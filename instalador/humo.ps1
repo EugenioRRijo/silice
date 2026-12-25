@@ -169,9 +169,11 @@ function IniciarVentana([string]$Registro) {
     # abre el navegador (decisión (e) del 2026-11-12). Solo aquí, y se quita al lanzar.
     $env:SILICE_PERMITIR_DEPURACION_VENTANA = '1'
     try {
-        # -NoNewWindow: sin consola propia, la ventana principal del proceso es la de Sílice
+        # -NoNewWindow: sin consola propia, la ventana principal del proceso es la de Sílice.
+        # -u: sin búfer, el motivo de un cierre queda en el registro aunque el lanzador siga vivo
+        # (`-E` ignora PYTHONUNBUFFERED).
         return Start-Process -FilePath $Python -PassThru -NoNewWindow `
-            -ArgumentList ($Banderas + @('arrancar')) `
+            -ArgumentList (@('-u') + $Banderas + @('arrancar')) `
             -WorkingDirectory $Codigo `
             -RedirectStandardOutput "$Registro.out" -RedirectStandardError "$Registro.err"
     } finally {
@@ -425,7 +427,7 @@ try {
     Afirmar ($script:PoliticaPrevia -eq $valorRestante) "la política de HKLM volvió a como estaba (python.exe = '$valorRestante')"
     Afirmar ($null -eq (EsperarSalud $Url 3)) 'el puerto quedó libre tras cerrar la ventana'
     Afirmar (-not (Test-Path (Join-Path $Usuario 'estado\servidor.json'))) 'estado\servidor.json se borró'
-    # Python guarda en búfer la salida a un archivo: se lee cuando el lanzador ya terminó
+    # «Se cerró la ventana de Sílice» es lo último que escribe: se lee cuando el lanzador ya terminó
     $textoVentana = [string](Get-Content "$regVentana.out" -Raw -Encoding utf8 -ErrorAction SilentlyContinue)
     # El aviso tiene que nombrar la política que abrió el puerto (operacion.ventana y el lanzador)
     $avisoPolitica = 'AVISO: La política HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments (valor «python.exe») pide un puerto de depuración'
