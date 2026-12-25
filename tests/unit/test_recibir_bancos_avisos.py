@@ -25,7 +25,9 @@ from tests.fixtures.entrega_de_nicolaz import (
     Resultado,
     entrega_correcta,
     excel,
+    foto,
     pdf,
+    pdf_escaneado,
 )
 from tests.fixtures.libros_empresa import APUS_LIMPIOS, INSUMOS, Siembra, con, construir_libro
 
@@ -46,6 +48,13 @@ def _dicen(resultado: Resultado, parte: str) -> list[str]:
     return [aviso for aviso in resultado.avisos if parte in aviso]
 
 
+def _reescribir(entrega: Entrega, antes: str, despues: str, nombre: str = "A-001.txt") -> None:
+    """Lo que dice una cotización en texto, con `despues` en vez de `antes`."""
+    texto = entrega.cotizaciones[nombre].decode("utf-8")
+    assert antes in texto
+    entrega.cotizaciones[nombre] = texto.replace(antes, despues).encode("utf-8")
+
+
 # --- lo que la clave A copia de la cotización -----------------------------------------------------
 
 NO_APARECE = "no aparece en el texto de su cotización"
@@ -59,11 +68,10 @@ NO_APARECE = "no aparece en el texto de su cotización"
         (0, "proveedor", "Ferretería Sorzal"),
         (0, "precio", "21,50"),
         (1, "precio", "1,2345"),  # el texto dice 1.234,50
-        (0, "tasa_declarada", "40,25"),
         (4, "insumo", "Piedra Ojo del Agua"),
         (4, "precio", 37.08),
     ],
-    ids=["insumo", "unidad", "proveedor", "precio", "precio-corrido", "tasa", "insumo-del-pdf",
+    ids=["insumo", "unidad", "proveedor", "precio", "precio-corrido", "insumo-del-pdf",
          "precio-del-pdf"],
 )  # fmt: skip
 def test_lo_que_la_clave_copia_y_la_cotizacion_no_dice(
@@ -97,16 +105,14 @@ def test_una_cifra_se_reconoce_aunque_este_escrita_de_otra_forma(
     mesa: Mesa, entrega: Entrega, en_el_texto: str, en_la_clave: object
 ):
     """Cómo se escribe una cifra es lo que se examina: el aviso no puede empujar a cambiarlo."""
-    texto = entrega.cotizaciones["A-001.txt"].decode("utf-8")
-    entrega.cotizaciones["A-001.txt"] = texto.replace("12,50", en_el_texto).encode("utf-8")
+    _reescribir(entrega, "12,50", en_el_texto)
     entrega.clave_a[0]["precio"] = en_la_clave
     assert _dicen(mesa.comprobar(entrega), NO_APARECE) == []
 
 
 def _nombrar(entrega: Entrega, en_el_texto: str, en_la_clave: str) -> None:
     """El insumo de la primera línea, con esas escrituras en la cotización y en la clave."""
-    texto = entrega.cotizaciones["A-001.txt"].decode("utf-8")
-    entrega.cotizaciones["A-001.txt"] = texto.replace("Cemento Quillón", en_el_texto).encode()
+    _reescribir(entrega, "Cemento Quillón", en_el_texto)
     entrega.clave_a[0]["insumo"] = en_la_clave
 
 
@@ -160,19 +166,188 @@ def test_la_unidad_y_el_proveedor_se_reconocen_aunque_vayan_pegados(  # noqa: PL
     mesa: Mesa, entrega: Entrega, columna: str, antes: str, en_el_texto: str, en_la_clave: str
 ):
     """No emparejan la línea: basta con que estén, y un aviso de más haría corregir en vano."""
-    texto = entrega.cotizaciones["A-001.txt"].decode("utf-8")
-    entrega.cotizaciones["A-001.txt"] = texto.replace(antes, en_el_texto).encode()
+    _reescribir(entrega, antes, en_el_texto)
     for linea in entrega.clave_a[:2]:
         if linea[columna] in antes:
             linea[columna] = en_la_clave
     assert _dicen(mesa.comprobar(entrega), NO_APARECE) == []
 
 
-def test_lo_que_no_se_puede_comparar_no_da_aviso(mesa: Mesa, entrega: Entrega):
+def test_dos_precios_cruzados_en_la_clave(mesa: Mesa, entrega: Entrega):
+    """Los dos están en el texto, cada uno en el renglón del otro insumo: el sistema, que los lee
+    bien, quedaría con dos errores peligrosos."""
+    entrega.clave_a[0]["precio"], entrega.clave_a[1]["precio"] = "1234,50", "12,50"
+    assert _dicen(mesa.comprobar(entrega), "«precio»") == [
+        "Clave A, filas 2 y 3: «precio» está en el renglón de otro insumo de su cotización"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("antes", "despues"),
+    [
+        ("Quillón $ 12,50", "Quillón\n$ 12,50"),
+        ("el saco\n18/12/2026, 9:06 a. m. - Ferretería Zorzal:", "el saco;"),
+    ],
+    ids=["el-precio-en-otro-renglon", "todo-en-un-renglon"],
+)
+def test_un_precio_que_no_esta_solo_en_el_renglon_de_su_insumo(
+    mesa: Mesa, entrega: Entrega, antes: str, despues: str
+):
+    """Una tabla que se parte en renglones, o un párrafo: no dicen que esté cruzado."""
+    _reescribir(entrega, antes, despues)
+    assert _dicen(mesa.comprobar(entrega), "«precio»") == []
+
+
+def test_un_insumo_que_sale_dos_veces_en_la_misma_cotizacion(mesa: Mesa, entrega: Entrega):
+    """La métrica empareja las líneas del mismo insumo en su orden, y en una foto nada más dice
+    cuál es cuál."""
+    entrega.clave_a[7]["insumo"] = "BROCAL guayacan"
+    assert _dicen(mesa.comprobar(entrega), "mismo insumo") == [
+        "A-051: en la clave, tiene líneas del mismo insumo; van en el orden en que las trae la "
+        "cotización"
+    ]
+
+
+# --- la moneda y la tasa: una que no es cuenta como un error peligroso del sistema ----------------
+
+OTRA_MONEDA = "«moneda» no es la que marca el texto de su cotización"
+
+
+@pytest.mark.parametrize(
+    ("texto", "en_la_clave", "avisa"),
+    [
+        ("Cabilla Corrugada Nube Bs.S 456,75 el kg", "USD", True),
+        ("Cabilla Corrugada Nube 456,75 $ el kg", "Bs", True),
+        ("Precios en bolívares\nCabilla Corrugada Nube 456,75 el kg", "USD", True),
+        ("Precios en bolívares\nCabilla Corrugada Nube 456,75 el kg", "Bs", False),
+        ("Cabilla Corrugada Nube 456,75 el kg\nPrecios en $ a tasa BCV", "Bs", True),
+        ("Cabilla Corrugada Nube 456,75 el kg\nPrecios en $ a tasa BCV", "USD", False),
+        ("Precios en $\nCabilla Corrugada Nube 456,75 el kg\nTasa 36,50 Bs", "Bs", True),
+        ("Precios en $\nCabilla Corrugada Nube Bs 456,75 el kg", "Bs", False),
+        ("Cabilla Corrugada Nube $ 12,51 (Bs 456,75) el kg", "Bs", False),
+        ("Cabilla Corrugada Nube 456,75 el kg", "USD", False),
+        ("Cabilla Corrugada Nube 456,75 dls el kg", "Bs", True),
+        ("Montos en Bs\nCabilla Corrugada Nube 456,75dls el kg", "USD", False),
+        ("Montos en Bs\nCabilla Corrugada Nube REF 456,75 el kg", "USD", False),
+        ("Precios en $\nCabilla Corrugada Nube 456,75 VES el kg", "Bs", False),
+        ("Precios en $\nCabilla Corrugada Nube BsS 456,75 el kg", "Bs", False),
+        ("Como ves, en $\nCabilla Corrugada Nube 456,75 el kg", "Bs", True),
+    ],
+    ids=["en-su-renglon", "detras-del-precio", "dicha-una-vez", "dicha-una-vez-y-es",
+         "solo-con-la-tasa", "solo-con-la-tasa-y-es", "la-de-la-tasa-no-cuenta",
+         "manda-su-renglon", "las-dos-en-su-renglon", "sin-ninguna-marca", "dls", "dls-pegado",
+         "ref", "ves", "bss", "ves-de-ver"],
+)  # fmt: skip
+def test_la_moneda_de_la_clave_es_la_que_marca_el_texto(
+    mesa: Mesa, entrega: Entrega, texto: str, en_la_clave: str, avisa: bool
+):
+    _reescribir(entrega, "Cabilla Corrugada Nube Bs.S 456,75 el kg", texto, "A-002.txt")
+    entrega.clave_a[2]["moneda"] = en_la_clave
+    esperados = [f"Clave A, fila 4: {OTRA_MONEDA}"] if avisa else []
+    assert _dicen(mesa.comprobar(entrega), "«moneda»") == esperados
+
+
+def test_la_moneda_que_un_pdf_dice_una_vez(mesa: Mesa, entrega: Entrega):
+    for linea in entrega.clave_a[4:6]:
+        linea["moneda"] = "Bs"
+    assert _dicen(mesa.comprobar(entrega), "«moneda»") == [f"Clave A, filas 6 y 7: {OTRA_MONEDA}"]
+
+
+DOS_MONEDAS = "en la clave, «moneda» no es igual en todas sus líneas"
+
+
+def test_dos_monedas_en_la_clave_de_una_foto(mesa: Mesa, entrega: Entrega):
+    entrega.clave_a[6]["moneda"] = "Bs"
+    assert _dicen(mesa.comprobar(entrega), "«moneda»") == [f"A-051: {DOS_MONEDAS}"]
+
+
+@pytest.mark.parametrize(
+    ("del_cemento", "de_la_arena", "avisa"),
+    [("$ 12,50", "Bs 1.234,50", False), ("$ 12,50", "1.234,50", True)],
+    ids=["cada-renglon-marca-la-suya", "un-renglon-no-la-marca"],
+)
+def test_dos_monedas_en_la_clave_de_un_texto(
+    mesa: Mesa, entrega: Entrega, del_cemento: str, de_la_arena: str, avisa: bool
+):
+    """Una cotización puede mezclarlas de verdad, y entonces cada renglón marca la suya."""
+    _reescribir(entrega, "$ 12,50", del_cemento)
+    _reescribir(entrega, "$ 1.234,50", de_la_arena)
+    _reescribir(entrega, "le paso los precios", "le paso los precios en $ y en Bs")
+    entrega.clave_a[1]["moneda"] = "Bs"
+    esperados = [f"A-001: {DOS_MONEDAS}"] if avisa else []
+    assert _dicen(mesa.comprobar(entrega), "«moneda»") == esperados
+
+
+OTRA_TASA = (
+    "«tasa_declarada» no es la que dice el texto de su cotización: va la cifra, si la escribe; "
+    "BCV, si solo lo nombra; y vacía, si no dice ninguna de las dos"
+)
+
+
+@pytest.mark.parametrize(
+    ("en_el_texto", "en_la_clave", "avisa"),
+    [
+        ("a tasa BCV", "BCV", False),
+        ("a tasa BCV", None, True),
+        ("BCV del día", None, True),
+        ("a la tasa del B.C.V.", None, True),
+        ("según el Banco Central", "BCV", False),
+        ("a tasa BCV 36,50", "36,50", False),
+        ("a tasa BCV 36,50", "BCV", True),
+        ("a tasa BCV del lunes, 36.50", "BCV", True),
+        ("a tasa BCV (Bs. 36)", "BCV", True),
+        ("a tasa 36,50", "36,50", False),
+        ("a tasa 36,50", "35,60", True),
+        ("a tasa 36,50", "BCV", True),
+        ("a tasa 36,50", None, True),
+        ("al cambio de 36,50", None, True),
+        ("al tipo de cambio: 36", None, True),
+        ("a la tasa del día", None, False),
+        ("a la tasa del día", "BCV", True),
+        ("sujetos a cambio sin previo aviso", None, False),
+        ("sujetos a cambio sin previo aviso", "BCV", True),
+        ("a tasa BCV del 18/12/2026, 9:30 a. m.", "BCV", False),
+        ("a tasa BCV 18/12/2026", "BCV", False),
+        ("a tasa BCV: Cemento Quillón 12,50", "BCV", False),
+    ],
+)
+def test_la_tasa_de_la_clave_es_la_que_dice_el_texto(
+    mesa: Mesa, entrega: Entrega, en_el_texto: str, en_la_clave: str | None, avisa: bool
+):
+    """Es de toda la cotización: una sola equivocada contaría en cada línea."""
+    _reescribir(entrega, "a tasa BCV", en_el_texto)
+    for linea in entrega.clave_a[:2]:
+        linea["tasa_declarada"] = en_la_clave
+    esperados = [f"Clave A, filas 2 y 3: {OTRA_TASA}"] if avisa else []
+    assert _dicen(mesa.comprobar(entrega), "«tasa_declarada»") == esperados
+
+
+def test_la_medida_de_un_insumo_no_es_la_tasa(mesa: Mesa, entrega: Entrega):
+    """«Saco de 42,5 kg», en el mismo renglón que nombra la tasa."""
+    _nombrar(entrega, "a tasa BCV Cemento 42,5 kg", "Cemento 42,5 kg")
+    assert _dicen(mesa.comprobar(entrega), "«tasa_declarada»") == []
+
+
+# --- lo que el programa no puede comparar con la clave --------------------------------------------
+
+SIN_COMPARAR = (
+    "este programa no puede leer su texto ni compararlo con la clave; repase otra vez sus líneas, "
+    "una por una: el insumo, el precio, la moneda y la tasa"
+)
+
+
+def test_de_lo_que_no_se_puede_comparar_se_pide_otro_repaso(mesa: Mesa, entrega: Entrega):
     """Una foto, y un PDF que se abre y que el sistema no lee (restringe copiar)."""
     entrega.clave_a[6]["precio"] = "99,99"
     entrega.cotizaciones["A-041.pdf"] = pdf("Piedra", cifrado=StandardEncryption("", "x"))
-    assert _dicen(mesa.comprobar(entrega), NO_APARECE) == []
+    resultado = mesa.comprobar(entrega)
+    assert _dicen(resultado, NO_APARECE) == []
+    assert _dicen(resultado, "repase") == [f"A-041 y A-051: {SIN_COMPARAR}"]
+
+
+def test_un_pdf_escaneado_tampoco_se_puede_comparar(mesa: Mesa, entrega: Entrega):
+    entrega.cotizaciones["A-041.pdf"] = pdf_escaneado(foto())
+    assert _dicen(mesa.comprobar(entrega), "repase") == [f"A-041 y A-051: {SIN_COMPARAR}"]
 
 
 @pytest.mark.parametrize(
@@ -374,12 +549,13 @@ def test_la_carpeta_de_los_libros_base_tiene_que_existir(mesa: Mesa, entrega: En
 
 
 def test_las_cantidades_que_no_son_las_de_la_carta(mesa: Mesa, entrega: Entrega):
-    """Los únicos avisos de la entrega correcta, que es chica."""
+    """Los únicos avisos de la entrega correcta, que es chica y trae una foto."""
     resultado = mesa.comprobar(entrega)
     assert resultado.codigo == 0
     assert resultado.avisos == [
         "banco_A.zip: trae 2 cotizaciones en texto, 1 en PDF y 1 en imagen; la carta pide 40, 10 "
         "y 10",
+        f"A-051: {SIN_COMPARAR}",
         "banco_B.zip: trae 2 libros; la carta pide 7",
         "Clave B: trae 4 errores; la carta pide 30 o más",
         "Clave B: algún tipo del catálogo tiene menos de 6 errores; la carta pide 6 o más de cada "

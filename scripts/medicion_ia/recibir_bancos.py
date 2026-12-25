@@ -60,6 +60,7 @@ from scripts.medicion_ia.entrega import (
     Cotizacion,
     Libro,
     Revision,
+    contrastar,
     leer_banco_a,
     leer_banco_b,
     leer_catalogo,
@@ -131,6 +132,8 @@ def _revisar(
 ) -> tuple[tuple[Cotizacion, ...], tuple[Libro, ...]]:
     """Los dos bancos, con todo lo que no cuadra anotado de una vez."""
     cotizaciones = leer_banco_a(datos[BANCO_A], revision)
+    for una in cotizaciones:
+        contrastar(una, revision)
     tipos = leer_catalogo(datos[CATALOGOS], revision)
     return cotizaciones, leer_banco_b(datos[BANCO_B], tipos, bases, revision)
 

@@ -90,9 +90,13 @@ def test_comprobar_acepta_la_entrega_correcta_dice_sus_huellas_y_no_deja_nada(
     assert sorted(p.name for p in mesa.entrega.iterdir()) == sorted(LOS_TRES)
 
 
-def test_una_entrega_como_la_pide_la_carta_no_da_ni_un_aviso(mesa: Mesa):
+def test_una_entrega_como_la_pide_la_carta_solo_pide_repasar_sus_fotos(mesa: Mesa):
+    """Diez, que el programa no puede leer; de lo demás no dice nada."""
     resultado = mesa.comprobar(entrega_completa())
-    assert (resultado.codigo, resultado.problemas, resultado.avisos) == (0, [], [])
+    assert (resultado.codigo, resultado.problemas) == (0, [])
+    (repaso,) = resultado.avisos
+    fotos = ", ".join(f"A-0{n}" for n in range(51, 60)) + " y A-060"
+    assert repaso.startswith(f"{fotos}: este programa no puede leer su texto")
     assert "banco_A.zip: 60 cotizaciones, con 240 líneas que se leen y 0 ilegibles.\n" in (
         resultado.salida
     )

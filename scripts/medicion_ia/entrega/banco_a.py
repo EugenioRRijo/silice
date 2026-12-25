@@ -9,17 +9,15 @@ from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import closing, suppress
 from dataclasses import dataclass
-from decimal import Decimal
 from typing import Any, Final
 
 import pypdfium2
 from PIL import Image
 
-from aplicacion.cifras import cifras_en
 from aplicacion.plural import plural
 from asistente.cotizaciones import entrada
 from asistente.cotizaciones.servicio import Formato as FormatoDelServicio
-from scripts.medicion_ia import Formato, leer_cifra
+from scripts.medicion_ia import Formato
 from scripts.medicion_ia.banco_cotizaciones import CAMPOS_VERDAD
 from scripts.medicion_ia.entrega import valores
 from scripts.medicion_ia.entrega.archivos import (
@@ -39,12 +37,11 @@ from scripts.medicion_ia.entrega.hojas import (
     leer_fila,
 )
 from scripts.medicion_ia.entrega.revision import Revision
-from scripts.medicion_ia.linea_base_cotizaciones import normalizado
 
-__all__ = ["Cotizacion", "leer_banco_a"]
+__all__ = ["CLAVE_A", "Cotizacion", "Linea", "leer_banco_a"]
 
 _CODIGO_A: Final = re.compile(r"A-\d{3}")
-_CLAVE_A: Final = "Clave A"
+CLAVE_A: Final = "Clave A"
 #: La fila de ejemplo que trae la clave A en la plantilla, como se ve: todas sus columnas.
 _EJEMPLO_A: Final[Mapping[str, str | None]] = {
     "cotizacion_id": "A-001",
@@ -101,7 +98,7 @@ _DE_LA_VERDAD: Final[Mapping[str, Columna]] = {
 
 
 #: Lo que la clave dice de una línea, por columna, y su `fila` en la hoja.
-_Linea = dict[str, Any]
+Linea = dict[str, Any]
 
 
 @dataclass(frozen=True)
@@ -112,16 +109,20 @@ class Cotizacion:
     formato: Formato
     archivo: str
     datos: bytes
-    lineas: Sequence[_Linea]
+    lineas: Sequence[Linea]
+
+    @property
+    def legibles(self) -> list[Linea]:
+        return [linea for linea in self.lineas if not linea["ilegible"]]
 
     @property
     def verdad(self) -> list[dict[str, object]]:
         """Lo que dice cada línea que se puede leer."""
-        return [{c: li[c] for c in CAMPOS_VERDAD} for li in self.lineas if not li["ilegible"]]
+        return [{c: linea[c] for c in CAMPOS_VERDAD} for linea in self.legibles]
 
     @property
     def ilegibles(self) -> int:
-        return len(self.lineas) - len(self.verdad)
+        return len(self.lineas) - len(self.legibles)
 
 
 _FORMATO_DE: Final[Mapping[FormatoDelServicio | None, tuple[Formato, str]]] = {
@@ -141,7 +142,7 @@ def leer_banco_a(datos: bytes, revision: Revision) -> tuple[Cotizacion, ...]:
     sanos = {id_: a for id_, a in suyos.items() if a is not None and _sirve(id_, a, revision)}
     que_no_se_repitan(sanos, revision)
     libros = [a for a in archivos if a.extension == ".xlsx"]
-    filas = filas_de_verdad(libros, _EJEMPLO_A, _CLAVE_A, BANCO_A, revision)
+    filas = filas_de_verdad(libros, _EJEMPLO_A, CLAVE_A, BANCO_A, revision)
     if filas is None:
         return ()
     lineas = _lineas_de_la_clave(filas, revision)
@@ -155,8 +156,6 @@ def leer_banco_a(datos: bytes, revision: Revision) -> tuple[Cotizacion, ...]:
     cotizaciones = tuple(una for una in leidas if una is not None)
     avisar_de_los_que_sobran(archivos, _CODIGO_A, "A-001.txt", BANCO_A, revision)
     _avisar_de_las_cantidades(lineas, revision)
-    for una in cotizaciones:
-        _avisar_de_la_clave(una, revision)
     return cotizaciones
 
 
@@ -260,26 +259,26 @@ def _dice_donde(datos: bytes) -> bool:
     return _LATITUD in gps or b"GPSLatitude" in datos or "GPSLatitude" in textos
 
 
-def _lineas_de_la_clave(filas: Iterable[Fila], revision: Revision) -> dict[str, list[_Linea]]:
+def _lineas_de_la_clave(filas: Iterable[Fila], revision: Revision) -> dict[str, list[Linea]]:
     """Las líneas de cada cotización según la clave. De una ilegible solo se lee que está: lo
     correcto es no proponer nada por ella (protocolo §3.4)."""
-    lineas: dict[str, list[_Linea]] = {}
+    lineas: dict[str, list[Linea]] = {}
     for fila in filas:
-        linea = leer_fila(fila, _DE_LA_LINEA, _CLAVE_A, revision)
+        linea = leer_fila(fila, _DE_LA_LINEA, CLAVE_A, revision)
         if not linea.get("ilegible"):
-            linea |= leer_fila(fila, _DE_LA_VERDAD, _CLAVE_A, revision)
-            for columna in _CIFRAS:
+            linea |= leer_fila(fila, _DE_LA_VERDAD, CLAVE_A, revision)
+            for columna in ("precio", "tasa_declarada"):
                 if columna in fila.con_miles:
-                    revision.aviso(_CLAVE_A, f"«{columna}» {_CON_MILES}", fila.numero)
+                    revision.aviso(CLAVE_A, f"«{columna}» {_CON_MILES}", fila.numero)
         elif _es_cifra(fila.valores.get("precio")):
-            revision.aviso(_CLAVE_A, "dice «ilegible» y trae un precio", fila.numero)
+            revision.aviso(CLAVE_A, "dice «ilegible» y trae un precio", fila.numero)
         if "cotizacion_id" in linea:
             lineas.setdefault(linea["cotizacion_id"], []).append(linea | {"fila": fila.numero})
     return lineas
 
 
 def _cotizacion(
-    id_: str, archivo: Archivo, lineas: Sequence[_Linea], revision: Revision
+    id_: str, archivo: Archivo, lineas: Sequence[Linea], revision: Revision
 ) -> Cotizacion | None:
     """La cotización con su archivo; `None` si una de sus líneas no se entiende o no cuadra."""
     formato, extension = _FORMATO_DE[entrada.formato_por_firma(archivo.datos)]
@@ -296,7 +295,7 @@ def _cotizacion(
     return Cotizacion(id_, formato, f"{id_}{extension}", archivo.datos, en_orden)
 
 
-def _entera(linea: _Linea) -> bool:
+def _entera(linea: Linea) -> bool:
     """Si de la línea se entendió todo lo que se le pide."""
     suyas = _DE_LA_LINEA.keys() if linea.get("ilegible") else _DE_LA_LINEA.keys() | CAMPOS_VERDAD
     return suyas <= linea.keys()
@@ -311,14 +310,9 @@ _PEDIDAS: Final[Mapping[Formato, int]] = {
     Formato.IMAGEN: 10,
 }
 _LINEAS_PEDIDAS: Final = range(2, 7)
-_CIFRAS: Final = ("precio", "tasa_declarada")
-#: Lo que una cotización dice una vez para todas sus líneas.
-_DE_TODA: Final = (
-    "tasa_declarada", "fecha", "validez_dias", "proveedor", "iva_incluido", "flete_aparte",
-)  # fmt: skip
 
 
-def _avisar_de_las_cantidades(lineas: Mapping[str, Sequence[_Linea]], revision: Revision) -> None:
+def _avisar_de_las_cantidades(lineas: Mapping[str, Sequence[Linea]], revision: Revision) -> None:
     de_cada = Counter(suyas[0].get("formato") for suyas in lineas.values())
     if any(de_cada[formato] != pedidas for formato, pedidas in _PEDIDAS.items()):
         en_texto = plural(de_cada[Formato.TEXTO], "cotización", "cotizaciones")
@@ -330,60 +324,6 @@ def _avisar_de_las_cantidades(lineas: Mapping[str, Sequence[_Linea]], revision: 
     for id_, suyas in lineas.items():
         if len(suyas) not in _LINEAS_PEDIDAS:
             revision.aviso("", "su número de líneas no está entre 2 y 6", id_)
-
-
-def _avisar_de_la_clave(una: Cotizacion, revision: Revision) -> None:
-    """Lo que parece un descuido de la clave: en la medición contaría como un error del sistema. La
-    métrica empareja cada línea por el nombre de su insumo."""
-    texto = _texto_de(una)
-    for linea in una.lineas:
-        if texto is not None and not linea["ilegible"]:
-            for columna in _lo_que_no_dice(texto, linea):
-                revision.aviso(
-                    _CLAVE_A,
-                    f"«{columna}» no aparece en el texto de su cotización",
-                    linea["fila"],
-                )
-    for columna in _DE_TODA:
-        if len({linea[columna] for linea in una.verdad}) > 1:
-            revision.aviso("", f"en la clave, «{columna}» no es igual en todas sus líneas", una.id)
-
-
-def _texto_de(una: Cotizacion) -> str | None:
-    """El de un `.txt` o la capa de texto de un PDF; `None` si no se puede leer sin la IA."""
-    if una.formato is Formato.TEXTO:
-        return una.datos.decode("utf-8-sig")
-    try:
-        return entrada.documento_de_archivo(una.datos).texto
-    except entrada.ArchivoNoAdmitido:
-        return None
-
-
-def _lo_que_no_dice(texto: str, linea: _Linea) -> Iterator[str]:
-    """Las columnas de la línea que no están en el texto de su cotización. El insumo tiene que estar
-    palabra por palabra, que es como lo empareja la métrica."""
-    palabras, cifras = normalizado(texto), _cifras_de(texto)
-    if f" {normalizado(linea['insumo'])} " not in f" {palabras} ":
-        yield "insumo"
-    for columna in ("unidad", "proveedor"):
-        if _pegado(normalizado(linea[columna] or "")) not in _pegado(palabras):
-            yield columna
-    for columna in _CIFRAS:
-        cifra = leer_cifra(linea[columna])  # `None` si está vacía o dice «BCV»
-        if cifra is not None and cifra not in cifras:
-            yield columna
-
-
-def _pegado(texto: str) -> str:
-    return texto.replace(" ", "")
-
-
-def _cifras_de(texto: str) -> set[Decimal]:
-    """Las cifras del texto en cualquiera de sus lecturas: «1,250» es 1,25 y también 1250. Cómo se
-    escribe una cifra es lo que se examina, y el aviso no puede empujar a cambiarlo."""
-    sin_espacios = re.sub(r"(?<=\d)\s(?=\d{3}(?!\d))", "", texto)
-    lecturas = (texto, sin_espacios, texto.replace(",", ""), texto.replace(".", ","))
-    return {cifra for una in lecturas for cifra in cifras_en(una, con_punto_decimal=False)}
 
 
 def _es_cifra(valor: object) -> bool:

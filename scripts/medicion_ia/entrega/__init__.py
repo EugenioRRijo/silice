@@ -12,6 +12,7 @@ del PRESUPUESTO, ni un tipo agregado al catálogo, ni el mensaje de otro módulo
 from scripts.medicion_ia.entrega.archivos import BANCO_A, BANCO_B, CATALOGOS
 from scripts.medicion_ia.entrega.banco_a import Cotizacion, leer_banco_a
 from scripts.medicion_ia.entrega.banco_b import Libro, leer_banco_b, leer_catalogo
+from scripts.medicion_ia.entrega.contraste import contrastar
 from scripts.medicion_ia.entrega.revision import Revision
 
 __all__ = [
@@ -21,6 +22,7 @@ __all__ = [
     "Cotizacion",
     "Libro",
     "Revision",
+    "contrastar",
     "leer_banco_a",
     "leer_banco_b",
     "leer_catalogo",
