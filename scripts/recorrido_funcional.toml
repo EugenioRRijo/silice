@@ -79,6 +79,19 @@ pasos = [
 espera = { textos = ["Comparativo por partida", "Informe de auditoría de la versión nueva"] }
 
 # ---------------------------------------------------------------------------------------------
+# Llegada (ana): lo primero que ve una persona al abrir Sílice es el Inicio; la preparación de la
+# empresa (admin) viene después. La Vista general solo lee, así que no depende de las filas que siguen.
+
+# F6, T8: la Vista general (`/inicio/general`), la entrada de la app. C8 (cea67609) la rehízo: la cartera, su
+# avance, los problemas abiertos por obra y lo cargado (paginas/inicio/textos.ts); «Últimas auditorías» quedó en
+# Auditoría.
+[[pantalla]]
+ruta = "inicio"
+cuenta = "ana"
+accion = "(solo lectura) abrir la Vista general -> la cartera, su avance, los problemas abiertos y lo cargado"
+espera = { textos = ["Vista general", "La cartera de obras", "Avance de la cartera", "Problemas abiertos por obra", "Lo que hay cargado"] }
+
+# ---------------------------------------------------------------------------------------------
 # Administración (admin)
 
 [[pantalla]]
@@ -127,15 +140,6 @@ espera = { texto = "Lista creada" }
 
 # ---------------------------------------------------------------------------------------------
 # Trabajo (ana)
-
-# F6, T8: la Vista general (`/inicio/general`), la entrada de la app. C8 (cea67609) la rehízo: la cartera, su
-# avance, los problemas abiertos por obra y lo cargado (paginas/inicio/textos.ts); «Últimas auditorías» quedó en
-# Auditoría.
-[[pantalla]]
-ruta = "inicio"
-cuenta = "ana"
-accion = "(solo lectura) abrir la Vista general -> la cartera, su avance, los problemas abiertos y lo cargado"
-espera = { textos = ["Vista general", "La cartera de obras", "Avance de la cartera", "Problemas abiertos por obra", "Lo que hay cargado"] }
 
 [[pantalla]]
 ruta = "acerca"
@@ -344,7 +348,7 @@ pasos = [
   { accion = "llenar", rotulo = "Parte del contrato que no se reajusta (R)", valor = "0,10" },
   { accion = "llenar", rotulo = "Cláusula o documento que fija la parte que no se reajusta (R)", valor = "memoria" },
   { accion = "llenar", rotulo = "Fuente de la cláusula", valor = "contrato ficticio" },
-  { accion = "llenar", rotulo = "Responsable", valor = "Ing." },
+  # e3f02966 (RF-82): el responsable lo pone la sesión; la pantalla ya no tiene ese campo.
   { accion = "llenar", rotulo = "Serie, Componentes fila 1", valor = "FIC-MAT" },
   { accion = "llenar", rotulo = "Peso, Componentes fila 1", valor = "0,5" },
   { accion = "llenar", rotulo = "Serie, Componentes fila 2", valor = "FIC-EQU" },
