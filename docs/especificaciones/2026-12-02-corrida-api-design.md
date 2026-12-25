@@ -278,15 +278,23 @@ cliente real vive ahí, la guardia de terceros lo controla; `scripts/` lo usa po
 - **Se detiene de una vez** ante 400, 401 o 403, que son errores de transporte o de clave y no se arreglan esperando.
   Queda lista para reanudar cuando se corrija la causa.
 
-> **Enmienda del 2026-12-24 (Eugenio: «apruebo todo»):** en la corrida oficial (peldaño 3, `una_falla_por_dia`) la
-> falla técnica rápida se repite **una vez por día hasta el 23 de enero de 2027**, sin detener la corrida. Con el tope
-> de 2 rondas, dos 503 de una misma petición en días distintos detenían toda la corrida, y el programa no tenía cómo
-> reanudarla: releía las fallas del diario en cada orden. Cuando solo quedan peticiones que fallaron hace menos de 24
-> horas, `Corrida.correr` vuelve `FALLAS_POR_REPETIR` (no `EN_PAUSA`, que es el cupo), y lo demás sigue el mismo día: una
-> lectura de A que falla no frena a B, ni un turno 1 de B frena los turnos 2 de los otros libros. Una petición se cierra
-> cuando ya no le queda otro día (`ya_no_se_repite`, `scripts/medicion_ia/peldano_3.py`): cuenta como `fallida` y va
-> aparte en `fallas_del_servicio`. Los trabajos por lotes y el peldaño 1 conservan el tope de 2 rondas
-> ([bitácora](../bitacora/2026-12-24-repeticion-diaria-y-pillow.md)).
+> **Enmienda del 2026-12-24 (Eugenio: «apruebo todo»):** en la corrida oficial (peldaño 3) la falla técnica rápida se
+> repite **una vez por día hasta el final de la ventana**, sin detener la corrida, y lo que no responda cuenta como
+> fallida. Con el tope de 2 rondas, dos 503 de una misma petición en días distintos detenían toda la corrida, y el
+> programa no tenía cómo reanudarla. Lo que sigue lo fijó el orquestador al construirla:
+> - `Corrida` recibe `fallas`, las horas en que falló cada petición. Las da el archivo de envíos, con la hora en que
+>   llegó cada falla, no la hora en que se recogió. Cuando solo quedan peticiones que fallaron hace menos de 24 horas,
+>   `Corrida.correr` vuelve `FALLAS_POR_REPETIR` (no `EN_PAUSA`, que es el cupo) y lo demás sigue el mismo día: una
+>   lectura de A que falla no frena a B, ni un turno 1 de B frena los turnos 2 de los otros libros.
+> - Una petición se cierra cuando ya no le queda otro día (`ya_no_se_repite`, `scripts/medicion_ia/llevado.py`): cuenta
+>   como `fallida` y va aparte en `fallas_del_servicio`.
+> - Un trabajo uno por uno que un corte dejó a medias **se cierra con lo que llegó**, sin enviar nada; lo que falta
+>   vuelve a quedar pendiente. El trabajo por lotes sigue la tabla del §4: se busca por su nombre y, si no existe, se
+>   crea.
+> - Los trabajos por lotes y el peldaño 1 conservan el tope de 2 rondas.
+>
+> Todos los detalles están en el protocolo (§3.6) y su registro, en la
+> [bitácora](../bitacora/2026-12-24-repeticion-diaria-y-pillow.md).
 
 **Capas:**
 - La medición vive en `scripts/`, que ni la API ni `aplicacion/` pueden importar

@@ -13,6 +13,9 @@ conducta (diseño del peldaño 3, archivo a).
 - **El cupo** (`enviadas_en_24_horas`, `cuando_reintentar`): lo cuenta el archivo de
   `ClienteUnoPorUno`; el aviso dice cuándo volver a correr la misma orden. El mismo archivo dice lo
   que tardó Google en cada respuesta (`latencias_de_google`).
+- **Las fallas** (`fallas_rapidas`, `cortadas`): el mismo archivo dice cuándo ocurrió cada falla y
+  cuáles habría cortado el producto. `es_del_equipo` separa la falla de Google de un equipo sin
+  internet.
 - **La carpeta de la corrida** (`carpeta_de_la_corrida`): fuera de todo repositorio, fuera de las
   carpetas `nubes` que se le den (OneDrive, en el peldaño 3: sube sus archivos a internet) y, si ya
   existe, vacía o con la marca del peldaño que la usa.
@@ -20,6 +23,7 @@ conducta (diseño del peldaño 3, archivo a).
 
 from __future__ import annotations
 
+import http.client
 import io
 import json
 import re
@@ -41,8 +45,8 @@ from asistente.clave import (
 from asistente.cotizaciones.servicio import TOPES
 from asistente.jsonl import anexar_linea, lineas_del_archivo
 from asistente.proveedores.base import a_json
-from asistente.proveedores.gemini import LIMITE_DIARIO, ClienteUnoPorUno, Transporte
-from asistente.proveedores.trabajos import ErrorDeTransporte, clave_de_peticion
+from asistente.proveedores.gemini import LIMITE_DIARIO, URL_BASE, ClienteUnoPorUno, Transporte
+from asistente.proveedores.trabajos import ErrorDeTransporte, clave_de_peticion, en_vuelo
 from scripts.destinos import DentroDelRepositorio, destino_fuera_del_repo
 from scripts.medicion_ia.corrida import CERROJO
 from scripts.medicion_ia.grabaciones import GRATIS
@@ -66,9 +70,12 @@ __all__ = [
     "clave_guardada",
     "cuando_reintentar",
     "detalle_de_google",
+    "enviadas_desde",
     "enviadas_en_24_horas",
     "envios_de_la_clave",
     "errores_de_google",
+    "es_del_equipo",
+    "fallas_rapidas",
     "guardar_clave",
     "hora",
     "latencias_de_google",
@@ -374,7 +381,6 @@ def errores_de_google(carpeta: Path) -> list[dict[str, Any]]:
 #: la petición pero no la mide: es un problema de configuración, que detiene la corrida, y al
 #: reanudar se reenvía sin contar como tope.
 _CON_HORA_DE_LLEGADA: Final = ("respuesta", "falla", "cupo")
-_CIERRAN_LA_PETICION: Final = (*_CON_HORA_DE_LLEGADA, "rechazo")
 
 
 def reenviadas_tras_quedar_en_vuelo(carpeta: Path) -> list[str]:
@@ -382,18 +388,12 @@ def reenviadas_tras_quedar_en_vuelo(carpeta: Path) -> list[str]:
     cerrada por una respuesta, una falla, un 429 o un rechazo (B1 de la revisión de #261: un
     Ctrl+C, una ventana cerrada o un corte de luz a mitad de la espera). No se sabe cuánto habría
     tardado Google en esa vez: la medición lo declara como límite."""
-    abiertas: set[str] = set()
-    reenviadas: list[str] = []
-    for _, texto in lineas_del_archivo(carpeta / ENVIOS):
-        evento = json.loads(texto)
-        clave = str(evento.get("clave"))
-        if evento.get("evento") == "enviando":
-            if clave in abiertas and clave not in reenviadas:
-                reenviadas.append(clave)
-            abiertas.add(clave)
-        elif evento.get("evento") in _CIERRAN_LA_PETICION:
-            abiertas.discard(clave)
-    return reenviadas
+    return list(en_vuelo(_envios(carpeta)).reenviadas)
+
+
+def _envios(carpeta: Path) -> list[dict[str, Any]]:
+    """Los eventos del archivo de envíos de la carpeta, en orden."""
+    return [json.loads(texto) for _, texto in lineas_del_archivo(carpeta / ENVIOS)]
 
 
 def latencias_de_google(carpeta: Path) -> dict[str, float]:
@@ -405,11 +405,32 @@ def latencias_de_google(carpeta: Path) -> dict[str, float]:
     medición aplica los topes de tiempo del producto (decisión de Eugenio del 2026-12-23: el
     transporte espera 300 s)."""
     latencias: dict[str, float] = {}
-    for _, texto in lineas_del_archivo(carpeta / ENVIOS):
-        evento = json.loads(texto)
-        if evento.get("evento") in _CON_HORA_DE_LLEGADA and "recibida" in evento:
+    for evento in _envios(carpeta):
+        if evento["evento"] in _CON_HORA_DE_LLEGADA and "recibida" in evento:
             latencias[str(evento["clave"])] = float(evento["recibida"]) - float(evento["enviada"])
     return latencias
+
+
+def fallas_rapidas(carpeta: Path) -> dict[str, tuple[float, ...]]:
+    """Las horas en que llegó cada falla técnica de Google de menos de `CORTE_DEL_PRODUCTO`
+    segundos, por clave: las que se repiten (decisión de Eugenio del 2026-12-24). La hora es la de
+    la falla y no la de su recogida, que puede ser otro día si hubo un corte."""
+    fallas: dict[str, tuple[float, ...]] = {}
+    for evento in _envios(carpeta):
+        if evento["evento"] != "falla" or "recibida" not in evento:
+            continue
+        recibida = float(evento["recibida"])
+        if recibida - float(evento["enviada"]) < CORTE_DEL_PRODUCTO:
+            clave = str(evento["clave"])
+            fallas[clave] = (*fallas.get(clave, ()), recibida)
+    return fallas
+
+
+def enviadas_desde(carpeta: Path, instante: float) -> int:
+    """Cuántas peticiones salieron de esta carpeta en `instante` o después."""
+    return sum(
+        e["evento"] == "enviando" and float(e["enviada"]) >= instante for e in _envios(carpeta)
+    )
 
 
 def cortadas(latencias: Mapping[str, float]) -> frozenset[str]:
@@ -419,6 +440,37 @@ def cortadas(latencias: Mapping[str, float]) -> frozenset[str]:
     return frozenset(
         clave for clave, segundos in latencias.items() if segundos >= CORTE_DEL_PRODUCTO
     )
+
+
+# --- el internet del equipo -----------------------------------------------------------------------
+
+_SEGUNDOS_DE_LA_COMPROBACION: Final = 10
+
+
+def es_del_equipo(abrir: Abrir) -> Callable[[ErrorDeTransporte, float], bool]:
+    """Con qué separa la corrida la falla de Google de un equipo sin internet (M2 de la revisión de
+    `3af5d54a..c26fbef1`). Es del equipo la falla rápida que no trajo ningún código HTTP si, además,
+    la dirección de Google no contesta. Un código lo dio Google; y la que tardó 90 s o más cuenta
+    como fallida, como en el producto, sin preguntar por qué."""
+
+    def decidir(error: ErrorDeTransporte, segundos: float) -> bool:
+        return (
+            error.codigo is None and segundos < CORTE_DEL_PRODUCTO and not _google_contesta(abrir)
+        )
+
+    return decidir
+
+
+def _google_contesta(abrir: Abrir) -> bool:
+    """Si la dirección de Google contesta algo, aunque sea un error HTTP. No lleva la clave ni nada
+    de la petición, y no gasta cupo."""
+    try:
+        abrir(urllib.request.Request(URL_BASE), timeout=_SEGUNDOS_DE_LA_COMPROBACION).close()
+    except urllib.error.HTTPError as error:
+        error.close()
+    except (OSError, ValueError, http.client.HTTPException):
+        return False
+    return True
 
 
 # --- el cupo --------------------------------------------------------------------------------------

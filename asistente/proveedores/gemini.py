@@ -92,6 +92,7 @@ from asistente.proveedores.trabajos import (
     ResultadoDeLinea,
     TrabajoListado,
     clave_de_peticion,
+    en_vuelo,
 )
 from asistente.sentido.revisor import HERRAMIENTAS as HERRAMIENTAS_DE_SENTIDO
 from asistente.sentido.revisor import INSTRUCCIONES as INSTRUCCIONES_DE_SENTIDO
@@ -747,12 +748,15 @@ class ClienteUnoPorUno:
       pudo recibirla) cuenta, y al reanudar se avisa antes de reenviarla (H5);
     - con D2 = «No», solo sale una `PeticionDeCaso` con el cuerpo de la lectura de sus mensajes
       (`PeticionNoAutorizada` antes de enviar nada; H2);
-    - `listar` da solo los trabajos con `fin`: uno cortado a mitad no aparece, el conductor lo
-      vuelve a crear con el mismo nombre y `crear` sigue sin reenviar lo ya contestado;
+    - `listar` da solo los trabajos con `fin`: uno cortado a mitad no aparece. El conductor lo
+      cierra con lo que llegó (`crear` con el mismo nombre y sin peticiones: solo anota `fin`) y lo
+      que falta va en un trabajo nuevo. `crear` nunca reenvía lo ya contestado en ese trabajo;
     - en el límite diario, o con un 429, `crear` termina normalmente con menos líneas (ni lanza el
       429 ni las marca como falla técnica) y la corrida queda `EN_PAUSA`;
     - un 5xx o la falta de conexión es una falla técnica de esa petición, que vuelve en la ronda
-      siguiente; un 400, 401 o 403 se lanza y detiene la corrida.
+      siguiente; un 400, 401 o 403 se lanza y detiene la corrida;
+    - si `es_del_equipo` dice que la falla es del internet del equipo y no de Google, no cuenta
+      como falla: se anota `sin_conexion`, se avisa y `crear` termina como en el límite diario.
 
     El cliente no ve la clave: la tiene el transporte. Lo que guarda es la respuesta de Google.
     """
@@ -773,9 +777,12 @@ class ClienteUnoPorUno:
         esperar: Callable[[float], None] = time.sleep,
         avisar: Callable[[str], None] = _REGISTRO.warning,
         otros: Sequence[Path] = (),
+        es_del_equipo: Callable[[ErrorDeTransporte, float], bool] = lambda _error, _segundos: False,
     ) -> None:
         self._transporte = transporte
         self._avisar = avisar
+        #: Si un error, con los segundos que tardó, es del internet del equipo y no de Google.
+        self._es_del_equipo = es_del_equipo
         self._archivo = archivo
         #: Los archivos de otras carpetas que enviaron con la misma clave: sus `enviando` cuentan
         #: para el ritmo y el límite diario, que son de la clave y no de la carpeta (S4).
@@ -893,15 +900,12 @@ class ClienteUnoPorUno:
             self._anotar("trabajo", display_name=display_name, nombre=nombre)
         del_trabajo = [e for e in eventos if e.get("trabajo") == nombre]
         hechas = {e["clave"] for e in del_trabajo if e["evento"] in ("respuesta", "falla")}
-        # Un 429 anota `cupo` y un 400 o 403 anota `rechazo` (N1): ninguno es un resultado (la
-        # petición sigue por enviar), pero tampoco quedó en vuelo.
-        sin_resultado = {e["clave"] for e in del_trabajo if e["evento"] in ("cupo", "rechazo")}
-        enviando = {e["clave"] for e in del_trabajo if e["evento"] == "enviando"}
-        en_vuelo = enviando - hechas - sin_resultado
+        # En todo el archivo: la que quedó en vuelo se reenvía en otro trabajo.
+        abiertas = en_vuelo(eventos).abiertas
         for peticion in unicas.values():
             if peticion.clave in hechas:
                 continue
-            if peticion.clave in en_vuelo:
+            if peticion.clave in abiertas:
                 self._avisar(
                     f"La petición {peticion.clave[:12]}… quedó en vuelo en un corte: Google pudo "
                     "recibirla (ya cuenta para el límite) y se envía de nuevo."
@@ -916,8 +920,8 @@ class ClienteUnoPorUno:
     def _enviar(  # noqa: PLR0913 (lo fijado al crear)
         self, nombre: str, clave: str, modelo: str, cuerpo: Mapping[str, Any], fichas: int
     ) -> bool:
-        """Envía y guarda UNA petición, con lo fijado al crear; `False` si Google dijo 429 (se
-        sigue otro día)."""
+        """Envía y guarda UNA petición, con lo fijado al crear; `False` si no se sigue: Google dijo
+        429 (otro día) o el equipo no tiene internet (cuando vuelva)."""
         self._esperar_turno(fichas)
         enviada = self._reloj()
         base = {"trabajo": nombre, "clave": clave, "enviada": enviada}
@@ -940,10 +944,17 @@ class ClienteUnoPorUno:
                     error=aviso,
                 )  # fmt: skip
                 raise
-            falla = str(error)[:_FALLA_MAXIMA] or "falla sin texto"
             # P1 de la revisión de plazo-300: la falla también lleva su hora de llegada, para que
             # la medición sepa si el producto la habría cortado (`latencias_de_google`).
             recibida = self._reloj()
+            if self._es_del_equipo(error, recibida - enviada):
+                self._anotar("sin_conexion", **base, fichas=fichas, recibida=recibida)
+                self._avisar(
+                    "No hay conexión con Google desde este equipo: se dejó de enviar, y no cuenta "
+                    "como una falla de Google. Revise su internet y vuelva a correr la misma orden."
+                )
+                return False
+            falla = str(error)[:_FALLA_MAXIMA] or "falla sin texto"
             self._anotar("falla", **base, fichas=fichas, recibida=recibida, error=falla)
             return True
         # `recibida` (F10 del peldaño 3): la latencia de Google es `recibida - enviada`.

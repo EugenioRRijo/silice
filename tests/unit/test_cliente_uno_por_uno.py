@@ -306,6 +306,22 @@ def test_un_corte_a_mitad_se_reanuda_sin_reenviar_lo_ya_contestado(tmp_path: Pat
     assert len({g.clave for g in _grabadas(tmp_path)}) == 4
 
 
+def test_despues_de_un_corte_un_503_vuelve_en_la_misma_orden(tmp_path: Path):
+    """El trabajo que el corte dejó a medias trae menos líneas de las que pedía, pero eso no dice
+    que el límite del día se agotó: la que falla al reanudar se repite en la ronda siguiente."""
+    reloj = Reloj()
+    falla = ErrorDeTransporte(503, "Gemini respondió 503.")
+    transporte = Transporte(reloj, {2: Apagon(), 4: falla})
+    peticiones = _peticiones(4)
+    with _corrida(tmp_path, _cliente(tmp_path, transporte, reloj)) as corrida:
+        with pytest.raises(Apagon):
+            corrida.correr(peticiones)
+    with _corrida(tmp_path, _cliente(tmp_path, transporte, reloj)) as corrida:
+        resultado = corrida.correr(peticiones)
+    assert resultado.estado is EstadoDeCorrida.COMPLETA
+    assert len(transporte.llamadas) == 6  # las 4, y otra vez la del corte y la del 503
+
+
 # --- H5: la petición en vuelo queda anotada y cuenta para el límite -------------------------------
 
 

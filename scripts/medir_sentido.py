@@ -333,7 +333,7 @@ def _carga_ia(cargado: BancoCargado, ronda: RondaDeSentido, manifiesto: Mapping[
     por_corrida = [ronda.avisos(r) for r in repeticiones]
     medidas = [medir(cargado.libros, cargado.clave, avisos) for avisos in por_corrida]
     tope = [_llegaron_al_tope(ronda, r) for r in repeticiones]
-    # Decisión de Eugenio del 2026-12-24: las revisiones con un turno que Google nunca contestó
+    # Decisión de Eugenio del 2026-12-24: las revisiones con un turno que Google no contestó
     sin_servicio = [_de_la_corrida(ronda.sin_servicio, r) for r in repeticiones]
     return {
         "revisor": "ia",

@@ -102,7 +102,7 @@ class DetalleDeLectura:
     segundos: float = 0.0
     #: La clave de su petición no tiene respuesta grabada: queda pendiente para la ronda siguiente.
     pendiente: bool = False
-    #: Google nunca la contestó y ya no se repite: `fallida` por falla de su servicio.
+    #: Google no la contestó y ya no se repite: `fallida` por falla de su servicio.
     sin_servicio: bool = False
 
 
