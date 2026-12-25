@@ -7,7 +7,8 @@ Lo que comparten los bancos, las líneas base y las mediciones, cada cosa en un 
 - `MESES`: los nombres de los meses con que el banco escribe una fecha y la línea base la lee.
 - Capacidad A (cotizaciones): `Formato` (los formatos en que llega una cotización), `Extraccion`
   y `Extractor`, el contrato de todo extractor, el de reglas de hoy y el de IA que vendrá.
-- Capacidad B (sentido de los APU): `ErrorSembrado` (una entrada de la clave). El contrato
+- Capacidad B (sentido de los APU): `ErrorSembrado` (una entrada de la clave) y `TIPO_AGREGADO`
+  (el tipo de un error que quien siembra agregó al catálogo mínimo). El contrato
   (`TipoSentido` y `TIPOS_SENTIDO`, `Componente`, `PartidaVista`, `Aviso` y `Revisor`) vive en
   `asistente.sentido.contrato` (la API no puede importar `scripts`) y se reexporta aquí.
 - `destino_seguro` y `DestinoInvalido`: los informes y los bancos completos se escriben fuera de
@@ -26,7 +27,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
-from typing import Protocol, runtime_checkable
+from typing import Final, Literal, Protocol, runtime_checkable
 
 from aplicacion.cifras import CifraInvalida, cifra_escrita
 from asistente.cotizaciones.huella import huella_de_texto
@@ -44,6 +45,7 @@ from scripts.medir_auditoria_libro import _destino_seguro
 __all__ = [
     "MESES",
     "TIPOS_SENTIDO",
+    "TIPO_AGREGADO",
     "Aviso",
     "BancoInvalido",
     "Componente",
@@ -127,6 +129,11 @@ class Extractor(Protocol):
 # --- capacidad B: sentido de los APU ----------------------------------------------------------
 
 
+#: El tipo de un error que quien siembra agregó a su catálogo (protocolo §4.3). Ningún sistema lo
+#: conoce: cuenta en lo sembrado (§4.5) y ningún `Aviso` lo puede llevar.
+TIPO_AGREGADO: Final = "agregado"
+
+
 @dataclass(frozen=True)
 class ErrorSembrado:
     """Una entrada de la clave: el error sembrado en la partida `fila` del libro `libro`. `par` es
@@ -134,14 +141,15 @@ class ErrorSembrado:
 
     libro: str
     fila: int
-    tipo: TipoSentido
+    tipo: TipoSentido | Literal["agregado"]
     cambio: str
     original: str
     celdas: tuple[str, ...]
     par: int | None = None
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "tipo", tipo_sentido(self.tipo))
+        if self.tipo != TIPO_AGREGADO:
+            object.__setattr__(self, "tipo", tipo_sentido(self.tipo))
         if (self.tipo is TipoSentido.PARTIDA_DUPLICADA) != (self.par is not None):
             raise ValueError("el par va en la partida_duplicada y solo en ella")
 

@@ -461,6 +461,27 @@ def test_medir_no_acredita_una_duplicada_por_un_aviso_de_otro_tipo_en_su_par() -
     assert (medido.kappa.ambos_si, medido.kappa.solo_silice) == (0, 1)
 
 
+def test_medir_un_error_de_un_tipo_agregado_cuenta_en_lo_sembrado_y_nadie_lo_acierta() -> None:
+    """Protocolo §4.5: la detección es sobre TODO lo sembrado. A mano: 4 sembrados, 1 detectado (el
+    componente de la 5); la 9 lleva un error agregado y su aviso es de otro tipo: falso aviso, y
+    «señalada con otro tipo» como la 8."""
+    clave = [
+        *_clave_l(),
+        ErrorSembrado("L", 9, "agregado", "0,25 -> 0", "0,25", ("PRESUPUESTO!D9",), None),
+    ]
+    dados = [
+        _aviso(5, "componente_faltante"),
+        _aviso(8, "rendimiento_fuera_de_rango"),
+        _aviso(9, "rendimiento_fuera_de_rango"),
+    ]
+    medido = ms.medir({"L": _libro_l()}, clave, {"L": dados})
+    assert medido.por_tipo["agregado"] == (0, 1)
+    assert medido.total == (1, 4)
+    assert (medido.falsos, medido.con_otro_tipo) == (2, 2)
+    assert (medido.con_error, medido.kappa.ambos_si) == (4, 3)
+    assert ms.estabilidad({"L": _libro_l()}, clave, [{"L": dados}, {"L": dados}]) == (1, 4)
+
+
 # --- la herramienta sobre el banco versionado -----------------------------------------------------
 
 
@@ -488,6 +509,30 @@ def test_medir_el_banco_suma_bien_por_tipo(informe) -> None:
     }
     assert carga["deteccion"]["total"]["total"] == len(clave)
     assert carga["deteccion"]["total"]["aciertos"] == sum(f["aciertos"] for f in por_tipo.values())
+
+
+def test_el_informe_separa_los_errores_de_tipos_agregados(tmp_path: Path) -> None:
+    banco = tmp_path / "banco"
+    banco.mkdir()
+    for ruta in FIXTURE.iterdir():
+        (banco / ruta.name).write_bytes(ruta.read_bytes())
+    clave = json.loads((banco / "clave.json").read_text(encoding="utf-8"))
+    sueltos = [e for e in clave["errores"] if e["tipo"] != "partida_duplicada"]
+    for error in sueltos[:2]:
+        error["tipo"] = "agregado"
+    (banco / "clave.json").write_text(json.dumps(clave, ensure_ascii=False), encoding="utf-8")
+    destino, texto = ms.ejecutar(banco, tmp_path / "salida")
+    carga = json.loads(destino.read_text(encoding="utf-8"))
+    por_tipo = carga["deteccion"]["por_tipo"]
+    assert (por_tipo["agregado"]["aciertos"], por_tipo["agregado"]["total"]) == (0, 2)
+    assert carga["deteccion"]["total"]["total"] == len(clave["errores"])
+    assert "- tipos que agregó quien sembró (ningún sistema los conoce): 0 de 2 (0,0 %)" in texto
+
+
+def test_sin_tipos_agregados_el_informe_no_los_nombra(informe) -> None:
+    carga, texto = informe
+    assert "agregado" not in carga["deteccion"]["por_tipo"]
+    assert "agregó" not in texto
 
 
 def test_la_linea_base_detecta_todos_los_tipos_y_no_todo(informe) -> None:

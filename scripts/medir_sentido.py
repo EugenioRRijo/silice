@@ -4,7 +4,8 @@ Herramienta LOCAL de la Etapa 0: carga y valida el banco (`scripts/medicion_ia/b
 pasa cada libro por el revisor, empareja sus avisos con la clave de la siembra y mide, con el
 intervalo de Wilson al 95 % y en coma decimal (protocolo de evaluación, §4.5):
 
-- la **detección** por tipo y total: errores sembrados con un aviso del MISMO tipo en su partida;
+- la **detección** por tipo y total: errores sembrados con un aviso del MISMO tipo en su partida.
+  Los de un tipo que agregó quien sembró (§4.3) van en su propia fila y cuentan en el total;
 - los **falsos avisos**: avisos (uno por partida y tipo) que no están en la clave, sobre los
   avisos emitidos;
 - el **kappa por partida** contra la clave (sanas incluidas), con la prevalencia y el acuerdo
@@ -51,6 +52,7 @@ from asistente.experimento.metricas import wilson  # noqa: E402
 from asistente.sentido.revisor import TopesDeRevision  # noqa: E402
 from asistente.sentido.servicio import CostoDelLibro  # noqa: E402
 from scripts.medicion_ia import (  # noqa: E402
+    TIPO_AGREGADO,
     TIPOS_SENTIDO,
     Aviso,
     DestinoInvalido,
@@ -196,6 +198,7 @@ def medir(
 ) -> Medicion:
     """Empareja los avisos de cada libro con la clave y mide (ver el docstring del módulo)."""
     sembrados = {(e.libro, e.fila, e.tipo) for e in clave}
+    agregados = (TIPO_AGREGADO,) if any(e.tipo == TIPO_AGREGADO for e in clave) else ()
     dados, fuera = _todos_emparejados(libros, clave, avisos)
     con_aviso = {(lib, fila) for lib, fila, _ in dados}
     todas = [(lib, p.fila) for lib, partidas in libros.items() for p in partidas]
@@ -214,7 +217,7 @@ def medir(
                 sum(1 for s in sembrados if s[2] == t and s in dados),
                 sum(1 for s in sembrados if s[2] == t),
             )
-            for t in TIPOS_SENTIDO
+            for t in (*TIPOS_SENTIDO, *agregados)
         },
         con_otro_tipo=sum(
             1
@@ -277,7 +280,7 @@ def _cifras(m: Medicion, avisos: Mapping[str, Sequence[Aviso]]) -> dict[str, obj
     acuerdo = k.ambos_si + k.ambos_no
     return {
         "deteccion": {
-            "por_tipo": {t: _proporcion(*m.por_tipo[t]) for t in TIPOS_SENTIDO},
+            "por_tipo": {t: _proporcion(*par) for t, par in m.por_tipo.items()},
             "total": _proporcion(*m.total),
             "con_otro_tipo": m.con_otro_tipo,
         },
@@ -430,6 +433,12 @@ def ejecutar_ia(
     return destino, resumen_ia(carga, destino=destino)
 
 
+def _nombre_del_tipo(tipo: str) -> str:
+    if tipo == TIPO_AGREGADO:
+        return "tipos que agregó quien sembró (ningún sistema los conoce)"
+    return tipo.replace("_", " ")
+
+
 def resumen_pantalla(carga: Mapping, *, destino: Path) -> str:
     """Resumen en español con coma decimal, solo en caracteres cp1252."""
     banco, det, falsos, k = (
@@ -449,7 +458,7 @@ def resumen_pantalla(carga: Mapping, *, destino: Path) -> str:
         f"Revisor «{carga['revisor']}» sobre {banco['libros']} libros, {banco['partidas']} "
         f"partidas y {banco['errores']} errores sembrados",
         "Detección (aviso del mismo tipo en la partida sembrada):",
-        *(fila(t.replace("_", " "), p) for t, p in det["por_tipo"].items()),
+        *(fila(_nombre_del_tipo(t), p) for t, p in det["por_tipo"].items()),
         fila("total", det["total"]),
         f"Partidas sembradas avisadas con otro tipo: {det['con_otro_tipo']}",
         fila("falsos avisos (sobre los avisos emitidos)", falsos),
