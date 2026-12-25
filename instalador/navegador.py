@@ -132,6 +132,25 @@ def recorrer(url: str, paginas: list[str]) -> list[str]:
     return vistas
 
 
+def _pagina_de(navegador: Any, base: str) -> Any:
+    """La página de la ventana que ya está en `base`, aunque llegue ahí después de conectar.
+
+    En cada vuelta se le pide algo al navegador (sus cookies, que no se usan): con la API síncrona,
+    Playwright solo se entera de una página nueva o de su dirección mientras atiende una llamada.
+    Con `time.sleep` a solas no la ve nunca (CI del 2026-12-25)."""
+    limite = time.monotonic() + PLAZO_VENTANA_S
+    while True:
+        for contexto in navegador.contexts:
+            for pagina in contexto.pages:
+                if pagina.url.startswith(base):
+                    return pagina
+        if time.monotonic() >= limite:
+            raise TimeoutError(f"La ventana no abrió {base} en {PLAZO_VENTANA_S:.0f} s")
+        time.sleep(0.5)
+        for contexto in navegador.contexts:
+            contexto.cookies()
+
+
 def recorrer_ventana(
     cdp: str,
     url: str,
@@ -153,19 +172,7 @@ def recorrer_ventana(
     resultado: dict[str, Any] | None = None
     base = url.rstrip("/")
     with abrir_playwright() as p:
-        navegador = p.chromium.connect_over_cdp(cdp, timeout=60_000)
-        pagina = None
-        limite = time.monotonic() + PLAZO_VENTANA_S
-        while pagina is None:
-            if navegador.contexts:
-                pagina = next(
-                    (pg for pg in navegador.contexts[0].pages if pg.url.startswith(base)), None
-                )
-            if pagina is not None:
-                break
-            if time.monotonic() >= limite:
-                raise TimeoutError(f"La ventana no abrió {base} en {PLAZO_VENTANA_S:.0f} s")
-            time.sleep(0.5)
+        pagina = _pagina_de(p.chromium.connect_over_cdp(cdp, timeout=60_000), base)
         pagina.on("request", lambda peticion: vistas.append(peticion.url))
         pagina.on("websocket", lambda ws: vistas.append(ws.url))
         for ruta in paginas:

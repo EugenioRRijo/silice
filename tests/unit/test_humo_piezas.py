@@ -519,6 +519,40 @@ def test_recorrer_ventana_elige_pagina_app_evalua_y_no_cierra() -> None:
     assert not nav.cerrado
 
 
+class _ContextoQueSeEnteraAlLlamarlo(_ContextoFalso):
+    """Como el de Playwright con la API síncrona: lo que pasa en el navegador después de conectar
+    solo lo ve mientras atiende una llamada; dormir el hilo no le muestra nada."""
+
+    def __init__(self, al_conectar: list[_PaginaFalsa], despues: list[_PaginaFalsa]) -> None:
+        super().__init__(al_conectar)
+        self._despues = despues
+
+    def cookies(self) -> list[dict]:
+        self.pages = self._despues
+        return []
+
+
+@pytest.mark.parametrize("al_conectar", [[], ["about:blank"]])
+def test_recorrer_ventana_ve_la_pagina_que_nace_despues_de_conectar(
+    monkeypatch: pytest.MonkeyPatch, al_conectar: list[str]
+) -> None:
+    """CI del 2026-12-25: el recorrido se conectó antes de que la ventana pidiera la interfaz y no
+    la vio en 60 s, con la ventana cargada."""
+    monkeypatch.setattr(navegador, "PLAZO_VENTANA_S", 1.2)
+    app = _PaginaFalsa("http://127.0.0.1:8501/app/")
+    contexto = _ContextoQueSeEnteraAlLlamarlo([_PaginaFalsa(u) for u in al_conectar], [app])
+
+    vistas, _ = navegador.recorrer_ventana(
+        "http://127.0.0.1:9333",
+        "http://127.0.0.1:8501/app",
+        [""],
+        None,
+        abrir_playwright=lambda: _PlaywrightFalso(_NavegadorFalso([contexto])),
+    )
+
+    assert vistas == ["http://127.0.0.1:8501/app/"]
+
+
 def test_recorrer_ventana_sin_codigo_no_evalua_y_devuelve_none() -> None:
     app = _PaginaFalsa("http://127.0.0.1:8501/app/", _buena_descarga())
     nav = _NavegadorFalso([_ContextoFalso([app])])
