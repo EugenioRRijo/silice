@@ -80,7 +80,7 @@ uv run python -m scripts.medicion_ia.peldano_3 correr --carpeta C:\SiliceCorrida
 - Entre un envío y otro espera 13 segundos. Además, Sílice espera cada respuesta de Google hasta
   5 minutos en vez de cortarla: un día de 20 peticiones puede tardar media hora o más. No cierre la
   ventana mientras trabaja.
-- Primero van las cotizaciones; cuando están todas, empiezan los libros de sentido.
+- Primero van las cotizaciones; cuando ya salieron todas, empiezan los libros de sentido.
 - Al terminar escribe `progreso.md` en la carpeta y lo muestra en pantalla.
 
 **Lo normal es que diga «EN PAUSA».** No es un error: ya salieron las 20 peticiones del día. La
@@ -88,7 +88,10 @@ pantalla dice **desde qué día y hora** puede volver a correr **la misma orden*
 reenvía nada de lo que ya contestó Google.
 
 Si una petición tuvo una falla rápida de Google (por ejemplo, «sobrecargado» a los pocos segundos),
-Sílice la repite sola **al día siguiente**; no hace falta hacer nada. Si la falla llegó con **90
+Sílice la repite **una vez por día**, con la misma orden, hasta el 23 de enero; las demás peticiones
+siguen saliendo. **Siga corriendo la orden cada día aunque solo falten esas.** Si Google nunca la
+contesta, el 23 cuenta como fallida y el informe la dice aparte, como falla del servicio de Google.
+Si la falla llegó con **90
 segundos o más** (o Google no respondió en 300 segundos), **no se repite**: el producto la habría
 cortado a los 90 segundos, y cuenta como fallida por el tope de tiempo. `progreso.md` dice cuántas
 hubo.
@@ -140,7 +143,7 @@ Después, en AI Studio, borre también la clave (el ícono de la papelera o «De
 | «EN PAUSA» y «Vuelva a correr la misma orden desde el …» | Espere a ese día y hora y repita la orden del paso 4. |
 | «Google pidió esperar un minuto» | Espere 2 minutos y repita la orden del paso 4. |
 | «Google dice que se acabó el cupo del día» | Repita la orden mañana, después de las 4:00 a. m. |
-| «… se repiten solas desde el …» | Nada: esas peticiones salen solas ese día, con la orden del paso 4. |
+| «… se repiten solas desde el …» | Corra la orden del paso 4 ese día, desde esa hora: esas peticiones salen solas. |
 | «algo cambió desde el sello» | No siga. Avise a Claude con el mensaje completo (dice qué cambió). |
 | «el sello de la … no es el del acta» o «no tiene la forma de un sello» | Revise que copió bien los dos sellos del acta. Si están bien, no siga y avise a Claude. |
 | «Sílice tiene cambios sin commit» | No siga. Avise a Claude: el programa tiene cambios sin guardar. |
@@ -148,7 +151,7 @@ Después, en AI Studio, borre también la clave (el ícono de la papelera o «De
 | «están uno dentro del otro» (al sellar) | La carpeta de la corrida y las de Nicolaz van por separado: use `C:\SiliceCorridas\peldano-3`. |
 | «respuestas que no son de esta tanda» | No siga. Avise a Claude. |
 | «pasan del tope de … fichas por minuto» | No siga. Avise a Claude: hay un caso demasiado grande para la capa gratuita. |
-| «la corrida se detuvo» | No la repita. Avise a Claude con el archivo `progreso.md`. |
+| «la corrida se detuvo» | No la repita. Avise a Claude con el archivo `progreso.md`. (Una falla rápida de Google no la detiene; la clave o el formato de una petición, sí.) |
 | «no tiene la huella que dio Nicolaz», «sobra» o «falta» (al sellar) | Copie otra vez las carpetas de Nicolaz sin abrirlas (paso 1) y repita el paso 2. Si sigue, avise a Claude. |
 | «no trae la marca del banco de evaluación» | Avise a Claude: el banco no es el de evaluación. |
 | «está dentro de OneDrive u otra nube» o «está dentro del repositorio» | Use `C:\SiliceCorridas\peldano-3`, como en las órdenes de arriba. |

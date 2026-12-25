@@ -1,13 +1,15 @@
-"""F7 del peldaño 3, decisión (b) del 2026-12-18: en la capa gratuita, una clave con fallas técnicas
-cuenta como máximo una falla por día de 24 horas, y no se repite antes de que pase ese día.
+"""La corrida oficial en la capa gratuita (`una_falla_por_dia`): una clave con una falla técnica se
+repite una vez por día (F7 b del peldaño 3, 2026-12-18) y nunca detiene la corrida (decisión de
+Eugenio del 2026-12-24).
 
-Antes, dos fallas de una clave detenían la corrida para siempre aunque fueran del mismo minuto
-(un 503 pasajero de Google gastaba las dos rondas). Con `una_falla_por_dia`:
+Antes, dos fallas de una clave en días distintos detenían la corrida para siempre: el conductor las
+releía del diario en cada orden y no había cómo reanudar. Con `una_falla_por_dia`:
 
-- la clave que falló no se vuelve a enviar hasta 24 horas después de su falla (la corrida queda
-  EN_PAUSA mientras tanto; las demás claves siguen);
-- el tope sigue siendo 2 rondas por clave, pero en días distintos: dos fallas a menos de 24 horas
-  cuentan como una.
+- la clave que falló no se vuelve a enviar hasta 24 horas después de su última falla; las demás
+  claves siguen;
+- cuando solo quedan claves en esa espera, la corrida vuelve `FALLAS_POR_REPETIR`, que no es
+  `EN_PAUSA` (el cupo): quien la usa puede seguir con otro plan de la misma carpeta;
+- no hay tope de rondas: se repite cada día, y quien la usa decide cuándo cerrarla (`cerradas`).
 
 Sin el parámetro, el conductor hace lo de antes (lo prueban `test_medicion_corrida.py` y
 `test_cliente_uno_por_uno.py`). Sin red: un cliente uno por uno de mentira y un reloj falso.
@@ -113,11 +115,12 @@ def test_la_clave_que_fallo_no_se_repite_el_mismo_dia_y_si_al_siguiente(tmp_path
 
     cliente = ClienteDeMentira(responder)
     reloj = Reloj()
-    assert _correr(tmp_path, cliente, reloj, peticiones).estado is EstadoDeCorrida.EN_PAUSA
+    espera = EstadoDeCorrida.FALLAS_POR_REPETIR
+    assert _correr(tmp_path, cliente, reloj, peticiones).estado is espera
     assert len(cliente.creados) == 1  # la que falló no volvió a salir ese día
 
     reloj.ahora += 3600  # una hora después: todavía el mismo día de 24 horas
-    assert _correr(tmp_path, cliente, reloj, peticiones).estado is EstadoDeCorrida.EN_PAUSA
+    assert _correr(tmp_path, cliente, reloj, peticiones).estado is espera
     assert len(cliente.creados) == 1
 
     reloj.ahora = INICIO + DIA + 1  # al día siguiente sí
@@ -125,20 +128,29 @@ def test_la_clave_que_fallo_no_se_repite_el_mismo_dia_y_si_al_siguiente(tmp_path
     assert cliente.creados[-1] == (peticiones[0].clave,)
 
 
-def test_dos_fallas_en_dias_distintos_detienen_la_corrida(tmp_path: Path):
-    peticiones = _peticiones(1)
-    cliente = ClienteDeMentira(lambda _p: "503: modelo sobrecargado")
+def test_la_que_falla_todos_los_dias_sale_una_vez_por_dia_y_no_detiene_la_corrida(tmp_path: Path):
+    """Los 15 días de la ventana, con tres órdenes por día: la clave que siempre falla sale 15
+    veces, la otra una sola, y ninguna orden se detiene."""
+    peticiones = _peticiones(2)
+    cliente = ClienteDeMentira(
+        lambda p: "503: modelo sobrecargado" if p.clave == peticiones[0].clave else None
+    )
     reloj = Reloj()
-    assert _correr(tmp_path, cliente, reloj, peticiones).estado is EstadoDeCorrida.EN_PAUSA
-    reloj.ahora = INICIO + DIA + 1
-    with pytest.raises(CorridaDetenida, match="2 rondas"):
-        _correr(tmp_path, cliente, reloj, peticiones)
-    assert len(cliente.creados) == 2
+    for dia in range(15):
+        for hora in range(3):
+            reloj.ahora = INICIO + dia * DIA + hora * 3600
+            resultado = _correr(tmp_path, cliente, reloj, peticiones)
+            assert resultado.estado is EstadoDeCorrida.FALLAS_POR_REPETIR
+            assert resultado.pendientes == 1
+    assert (
+        cliente.creados
+        == [tuple(sorted(p.clave for p in peticiones))] + [(peticiones[0].clave,)] * 14
+    )
 
 
-def test_dos_fallas_el_mismo_dia_cuentan_como_una(tmp_path: Path):
+def test_dos_fallas_el_mismo_dia_la_espera_cuenta_desde_la_ultima(tmp_path: Path):
     """Dos trabajos del mismo día con la misma clave fallida (por ejemplo, dos órdenes seguidas de
-    una versión anterior): cuentan una sola ronda y la clave se repite al día siguiente."""
+    una versión anterior): la clave espera 24 horas desde la última falla."""
     (peticion,) = _peticiones(1)
     diario = Diario(tmp_path / "diario.jsonl")
     for n, cuando in enumerate((INICIO, INICIO + 3600)):
@@ -158,7 +170,11 @@ def test_dos_fallas_el_mismo_dia_cuentan_como_una(tmp_path: Path):
         )
     cliente = ClienteDeMentira(lambda _p: None)
     reloj = Reloj()
-    reloj.ahora = INICIO + 3600 + DIA + 1
+    reloj.ahora = INICIO + 3600 + DIA - 1  # 24 horas de la primera falla, pero no de la última
+    estado = _correr(tmp_path, cliente, reloj, [peticion]).estado
+    assert estado is EstadoDeCorrida.FALLAS_POR_REPETIR
+    assert cliente.creados == []
+    reloj.ahora = INICIO + 3600 + DIA
     assert _correr(tmp_path, cliente, reloj, [peticion]).estado is EstadoDeCorrida.COMPLETA
     assert cliente.creados == [(peticion.clave,)]
 
@@ -188,50 +204,31 @@ def test_la_clave_que_fallo_sale_justo_a_las_24_horas(tmp_path: Path, despues: f
 
     cliente = ClienteDeMentira(responder)
     reloj = Reloj()
-    assert _correr(tmp_path, cliente, reloj, [peticion]).estado is EstadoDeCorrida.EN_PAUSA
+    espera = EstadoDeCorrida.FALLAS_POR_REPETIR
+    assert _correr(tmp_path, cliente, reloj, [peticion]).estado is espera
     reloj.ahora = INICIO + despues
     estado = _correr(tmp_path, cliente, reloj, [peticion]).estado
-    assert estado is (EstadoDeCorrida.COMPLETA if sale else EstadoDeCorrida.EN_PAUSA)
+    assert estado is (EstadoDeCorrida.COMPLETA if sale else espera)
     assert len(cliente.creados) == (2 if sale else 1)
 
 
-def _dos_fallas(carpeta: Path, peticion: Peticion, separadas: float) -> None:
-    diario = Diario(carpeta / "diario.jsonl")
-    for n, cuando in enumerate((INICIO, INICIO + separadas)):
-        display = f"trabajo-{n}"
-        diario.anotar(
-            "por_crear", display_name=display, claves=[peticion.clave], cota="0",
-            tarifa=MODELO, clave_de_google=GRATIS, peldano_1=False,
-        )  # fmt: skip
-        diario.anotar("creado", display_name=display, nombre=f"uno_por_uno/{display}")
-        diario.anotar(
-            "recogido", display_name=display, lineas=1, cuando=cuando, fallas=[peticion.clave]
-        )
-        anexar_grabacion(
-            carpeta / "grabaciones.jsonl",
-            Grabacion(peticion.clave, 1, Uso(), MODELO, GRATIS, falla_tecnica="503"),
-            omitir_repetida=False,
-        )
-
-
-def test_dos_fallas_separadas_por_un_dia_menos_un_segundo_cuentan_una(tmp_path: Path):
+@pytest.mark.parametrize("cerrada", [True, False])
+def test_la_cerrada_no_se_repite_aunque_pasen_24_horas(tmp_path: Path, cerrada: bool):
+    """Quien usa la corrida decide cuándo una clave deja de repetirse (`cerradas`): con ella
+    cerrada, el plan está completo sin su respuesta."""
     (peticion,) = _peticiones(1)
-    _dos_fallas(tmp_path, peticion, DIA - 1)
-    cliente = ClienteDeMentira(lambda _p: None)
+    cliente = ClienteDeMentira(lambda _p: "503: modelo sobrecargado")
     reloj = Reloj()
+    _correr(tmp_path, cliente, reloj, [peticion])
     reloj.ahora = INICIO + 2 * DIA
-    assert _correr(tmp_path, cliente, reloj, [peticion]).estado is EstadoDeCorrida.COMPLETA
-
-
-def test_dos_fallas_separadas_por_un_dia_justo_cuentan_dos(tmp_path: Path):
-    (peticion,) = _peticiones(1)
-    _dos_fallas(tmp_path, peticion, DIA)
-    cliente = ClienteDeMentira(lambda _p: None)
-    reloj = Reloj()
-    reloj.ahora = INICIO + 3 * DIA
-    with pytest.raises(CorridaDetenida, match="2 rondas"):
-        _correr(tmp_path, cliente, reloj, [peticion])
-    assert cliente.creados == []
+    with Corrida(
+        tmp_path, cliente, clave_de_google=GRATIS, tarifas=TARIFAS, esperar=lambda _: None,
+        reloj=reloj, una_falla_por_dia=True,
+        cerradas=lambda: {peticion.clave} if cerrada else set(),
+    ) as corrida:  # fmt: skip
+        estado = corrida.correr([peticion]).estado
+    assert estado is (EstadoDeCorrida.COMPLETA if cerrada else EstadoDeCorrida.FALLAS_POR_REPETIR)
+    assert len(cliente.creados) == (1 if cerrada else 2)
 
 
 # --- S3: un corte a mitad de otro plan (B) se reanuda sin detener la corrida ----------------------

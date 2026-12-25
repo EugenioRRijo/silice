@@ -102,6 +102,8 @@ class DetalleDeLectura:
     segundos: float = 0.0
     #: La clave de su petición no tiene respuesta grabada: queda pendiente para la ronda siguiente.
     pendiente: bool = False
+    #: Google nunca la contestó y ya no se repite: `fallida` por falla de su servicio.
+    sin_servicio: bool = False
 
 
 def _tasa_para_la_verdad(propuesta: PropuestaDeObservacion) -> str | None:
@@ -197,7 +199,8 @@ class ExtractorIA:
             return self._no_leida(ruta, "negada", str(error))
         if documento.formato.value != formato.value:
             return self._no_leida(ruta, "negada", f"el archivo es {documento.formato.value}")
-        antes = len(getattr(self._proveedor, "pendientes", ()))
+        antes = self._anotadas("pendientes")
+        fallas = self._anotadas("vistas_sin_servicio")
         with self._base().connect() as conexion:
             resultado = leer_cotizacion(
                 documento,
@@ -216,10 +219,17 @@ class ExtractorIA:
                 if isinstance(resultado, LecturaNegada)
                 else self._consumo(conexion, resultado.sesion)
             )
-        pendiente = len(getattr(self._proveedor, "pendientes", ())) > antes
+        pendiente = self._anotadas("pendientes") > antes
+        sin_servicio = self._anotadas("vistas_sin_servicio") > fallas
         if isinstance(resultado, LecturaNegada) or consumo is None:
             return self._no_leida(ruta, "negada", getattr(resultado, "mensaje", ""))
-        return self._extraccion(ruta, resultado, consumo, pendiente=pendiente)
+        return self._extraccion(
+            ruta, resultado, consumo, pendiente=pendiente, sin_servicio=sin_servicio
+        )
+
+    def _anotadas(self, lista: str) -> int:
+        """Cuántas claves anotó el `ProveedorGrabado` en esa lista (0 con otro proveedor)."""
+        return len(getattr(self._proveedor, lista, ()))
 
     def _no_leida(self, ruta: Path, estado: str, motivo: str) -> Extraccion:
         self.detalles[ruta.name] = DetalleDeLectura(leida=False, estado=estado)
@@ -232,6 +242,7 @@ class ExtractorIA:
         consumo: tuple[int, int, Decimal],
         *,
         pendiente: bool,
+        sin_servicio: bool,
     ) -> Extraccion:
         fichas_entrada, fichas_salida, costo = consumo
         leida = resultado.estado.value == "completa"
@@ -248,6 +259,7 @@ class ExtractorIA:
             costo=costo,
             segundos=resultado.segundos,
             pendiente=pendiente,
+            sin_servicio=sin_servicio,
         )
         if not leida:
             motivo = "sin respuesta grabada para su clave" if pendiente else resultado.mensaje

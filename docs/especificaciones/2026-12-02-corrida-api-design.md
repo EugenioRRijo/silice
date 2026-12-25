@@ -273,9 +273,20 @@ cliente real vive ahí, la guardia de terceros lo controla; `scripts/` lo usa po
 - Crear un trabajo no se reintenta (§4).
 - Una línea del resultado con una falla técnica deja su clave pendiente, y la clave vuelve en la ronda siguiente:
   eso es «se repite solo ese libro» (B T10; protocolo §3.6).
-- Con un tope de 2 rondas por clave, después la corrida se detiene y lo informa.
+- Con un tope de 2 rondas por clave, después la corrida se detiene y lo informa. **En la corrida oficial no hay ese
+  tope** (enmienda del 2026-12-24, abajo).
 - **Se detiene de una vez** ante 400, 401 o 403, que son errores de transporte o de clave y no se arreglan esperando.
   Queda lista para reanudar cuando se corrija la causa.
+
+> **Enmienda del 2026-12-24 (Eugenio: «apruebo todo»):** en la corrida oficial (peldaño 3, `una_falla_por_dia`) la
+> falla técnica rápida se repite **una vez por día hasta el 23 de enero de 2027**, sin detener la corrida. Con el tope
+> de 2 rondas, dos 503 de una misma petición en días distintos detenían toda la corrida, y el programa no tenía cómo
+> reanudarla: releía las fallas del diario en cada orden. Cuando solo quedan peticiones que fallaron hace menos de 24
+> horas, `Corrida.correr` vuelve `FALLAS_POR_REPETIR` (no `EN_PAUSA`, que es el cupo), y lo demás sigue el mismo día: una
+> lectura de A que falla no frena a B, ni un turno 1 de B frena los turnos 2 de los otros libros. Una petición se cierra
+> cuando ya no le queda otro día (`ya_no_se_repite`, `scripts/medicion_ia/peldano_3.py`): cuenta como `fallida` y va
+> aparte en `fallas_del_servicio`. Los trabajos por lotes y el peldaño 1 conservan el tope de 2 rondas
+> ([bitácora](../bitacora/2026-12-24-repeticion-diaria-y-pillow.md)).
 
 **Capas:**
 - La medición vive en `scripts/`, que ni la API ni `aplicacion/` pueden importar
@@ -320,6 +331,8 @@ cliente real vive ahí, la guardia de terceros lo controla; `scripts/` lo usa po
 > misma precisión, también cuenta como `fallida` por `tope_de_tiempo`, sin repetirse a las 24 h, la falla que llega con
 > 90 s o más (el corte del transporte a los 300 s o un error de Google), y en B el turno de 90 s o más termina la
 > revisión como lo haría el corte del producto ([bitácora del 2026-12-24](../bitacora/2026-12-24-revisiones-cadena.md)).
+> Un 400, 401 o 403 no cuenta como tope aunque llegue con 90 s o más: detiene la corrida (§6) y, al reanudar, la
+> petición se envía de nuevo.
 > Es la práctica de los arneses de evaluación:
 > medir la distribución completa y aplicar el umbral después. El producto no cambia: sigue cortando a los 90 s
 > ([bitácora del 2026-12-23](../bitacora/2026-12-23-plazo-300.md)).
