@@ -291,6 +291,18 @@ def test_los_bancos_que_dejo_una_orden_cortada_se_borran(
     assert [p.name for p in temporal.iterdir()] == ["de otro programa"]
 
 
+def test_un_resto_viejo_que_no_se_puede_borrar_no_para_la_orden(
+    mesa: Mesa, entrega: Entrega, temporal: Path
+):
+    """Otra orden lo borró primero o un programa lo tiene abierto; aquí, no es una carpeta."""
+    resto = temporal / f"{recibir_bancos._TALLER}x"
+    resto.write_bytes(b"")
+    hace = time.time() - 60 * 70
+    os.utime(resto, (hace, hace))
+    assert mesa.comprobar(entrega).codigo == 0
+    assert resto.exists()
+
+
 @pytest.mark.parametrize("pieza", ["_escribir_huellas", "plan_de_la_tanda"])
 def test_una_falla_a_mitad_no_deja_nada(
     mesa: Mesa, entrega: Entrega, temporal: Path, monkeypatch: pytest.MonkeyPatch, pieza: str
