@@ -138,7 +138,7 @@ GPU, el SDK de IA o la paleta (`.github/dependabot.yml`, bloques `ignore`; #193 
 | Funciones con complejidad ciclomática mayor que 10 | 40, y ninguna del producto por encima de 20. **Cumplida** | 40 o menos; ninguna del producto por encima de 20 | `scripts/trinquete_complejidad.json` |
 | Módulos de más de 1.000 líneas fuera de `core/` (`MODULOS_GRANDES`) | 0. **Cumplida** | 0 | `tests/unit/test_arquitectura.py:1788` |
 | Rutas que llegan al núcleo profundo (`NUCLEO_PROFUNDO_EN_RUTAS`) | 0. **Cumplida** | 0 | `tests/unit/test_arquitectura.py:1089` |
-| mypy estricto (`[tool.mypy] files`) | `core/`, `aplicacion/`, `api/`, `seguridad/`, `asistente/` y, de `scripts/`, ocho guiones de `medicion_ia/`, su paquete `entrega/` y `destinos.py`: 411 archivos sin errores. **Cumplida**, con 20 módulos sellados o congelados en una lista cerrada (§4) | `core/`, `aplicacion/`, `api/`, `seguridad/` y `asistente/` | `pyproject.toml` y `tests/unit/test_mypy_estricto.py` |
+| mypy estricto (`[tool.mypy] files`) | `core/`, `aplicacion/`, `api/`, `seguridad/`, `asistente/` y, de `scripts/`, ocho guiones de `medicion_ia/`, su paquete `entrega/` y `destinos.py`: 412 archivos sin errores. **Cumplida**, con 20 módulos sellados o congelados en una lista cerrada (§4) | `core/`, `aplicacion/`, `api/`, `seguridad/` y `asistente/` | `pyproject.toml` y `tests/unit/test_mypy_estricto.py` |
 | Mutantes detectados en `core/costing/` y `core/verification/` | 98,6 % (212 de 215) | 80 % o más. **Cumplida** | §5, abajo |
 | Informe de calidad ISO/IEC 25010 | `docs/calidad_iso25010.md`, con las ocho características como secciones | Cada característica comprobada | — |
 
