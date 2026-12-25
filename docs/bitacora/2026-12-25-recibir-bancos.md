@@ -148,11 +148,19 @@ Después se estropeó la clave a propósito, y se contó en cuántas cotizacione
 | El insumo abreviado («Tubo PVC» por «Tubo PVC sanitario») | 0 de 238 | no se probó |
 
 El banco nuevo se parece más a lo que llega de verdad. **La recepción no sustituye el repaso de quien escribe la clave.**
-Calla en estos casos:
+Los casos conocidos en que calla:
 
-- el renglón del precio trae las dos monedas, o no trae ninguna y el texto habla de divisas;
-- la cotización escribe la tasa sin nombrarla («calculado a 36,50»);
+- el renglón del precio trae las dos monedas, o no trae ninguna y el texto trae las dos o habla de divisas;
+- la cotización escribe la tasa sin nombrarla («calculado a 36,50»), o con la fecha pegada a la cifra («36,50 de diciembre»);
 - los precios están cruzados y van en otro renglón que su insumo, o todo está en un solo párrafo;
 - el nombre va abreviado: sí está en el texto, aunque la métrica exige el nombre entero.
 
 Para eso están los recordatorios de la [guía](../guias/peldano-3.md), paso 1.
+
+**Avisos de más que se conocen y se dejan**, con la clave bien. Son raros y no impiden preparar los bancos: basta con que
+quien escribió la clave responda que la revisó.
+
+- De la tasa: una fecha escrita «25.12» y «2,5 por 100», en el renglón que nombra la tasa.
+- De la moneda, solo si el precio va en otro renglón que su insumo: el nombre trae una medida igual al precio y su renglón
+  marca otra moneda («Cabilla 12 mm, flete $ 3» y debajo «Bs 12,00»), o el nombre está dentro del de otro insumo que
+  cuesta cien veces menos.
