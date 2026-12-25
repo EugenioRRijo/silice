@@ -14,6 +14,9 @@ acepte casos construidos, los ficticios del banco:
   quien cambie un caso y su huella dentro del banco no puede rehacerlo. El `indice.json` del banco
   tiene que ser el del manifiesto y traer la `semilla` de un banco generado o la marca del banco de
   evaluación (`"banco": "evaluacion"`, la que pone Nicolaz al armarlo).
+- El documento de un caso se arma con la entrada del producto (`documento_de_archivo`): de un PDF
+  con capa de texto viaja ese texto, y contra él se comprueban las citas; de un PDF escaneado o de
+  una imagen, el archivo. Lo que se mide es lo que Sílice hace con ese archivo (2026-12-25).
 - `preparar_envio_de_caso` salta **solo** la tabla de D2. Sigue negando un secreto, sigue
   reemplazando los nombres conocidos y sigue exigiendo que el proveedor lea adjuntos. El mensaje que
   devuelve es un `MensajeDeCaso`: lleva la marca de caso construido, que solo pone este módulo (su
@@ -43,11 +46,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final
 
-from asistente.cotizaciones.entrada import formato_por_firma
+from asistente.cotizaciones.entrada import documento_de_archivo, formato_por_firma
 from asistente.cotizaciones.envio import D2, EnvioNegado, NombresConocidos, _preparar_envio
 from asistente.cotizaciones.huella import huella_de_caso, huella_de_texto, huella_del_manifiesto
-from asistente.cotizaciones.servicio import Documento, Formato
-from asistente.proveedores.base import Adjunto, Mensaje, ProveedorIA
+from asistente.cotizaciones.servicio import Documento, Formato, _adjuntos
+from asistente.proveedores.base import Mensaje, ProveedorIA
 from asistente.proveedores.trabajos import clave_de_peticion
 from asistente.sentido.contrato import PartidaVista
 from asistente.sentido.preparacion import RevisionNegada, preparar_vista
@@ -83,11 +86,12 @@ _LLAVE: Final = object()
 #: La marca del `indice.json` del banco de evaluación, que Nicolaz arma a mano (sin semilla).
 MARCA_DE_EVALUACION: Final = "evaluacion"
 _SHA256: Final = re.compile(r"[0-9a-f]{64}")
-_ADJUNTOS: Final = {
-    ".pdf": (Formato.PDF, "application/pdf"),
-    ".png": (Formato.PNG, "image/png"),
-    ".jpg": (Formato.JPEG, "image/jpeg"),
-    ".jpeg": (Formato.JPEG, "image/jpeg"),
+_FORMATO_DE: Final = {
+    ".txt": Formato.TEXTO,
+    ".pdf": Formato.PDF,
+    ".png": Formato.PNG,
+    ".jpg": Formato.JPEG,
+    ".jpeg": Formato.JPEG,
 }
 
 
@@ -223,33 +227,28 @@ class CasoConstruido(_Congelado):
         _HUELLAS[caso] = (huella, archivo.suffix)
         return caso
 
-    def documento(self) -> Documento:
-        """El documento que lee la medición: texto en UTF-8 (`.txt`) o un adjunto (PDF o imagen)."""
+    def formato(self) -> Formato:
+        """El de la extensión; el de un PDF o una imagen lo confirma la firma de sus bytes (B1 de la
+        revisión de seguridad de F9)."""
         sufijo = self.ruta.suffix.lower()
-        if sufijo == ".txt":
-            try:
-                return Documento.de_texto(self.datos.decode("utf-8"))
-            except UnicodeDecodeError:
-                raise CasoInvalido(f"«{self.ruta.name}» no está en UTF-8") from None
-        if sufijo in _ADJUNTOS:
-            return Documento(self._formato_del_adjunto(sufijo), self.datos)
-        raise CasoInvalido(f"«{self.ruta.name}»: la extensión «{sufijo}» no es de una cotización")
-
-    def adjuntos(self) -> tuple[Adjunto, ...]:
-        """El archivo como adjunto si no es texto propio; si no, ninguno."""
-        sufijo = self.ruta.suffix.lower()
-        if sufijo not in _ADJUNTOS:
-            return ()
-        self._formato_del_adjunto(sufijo)
-        return (Adjunto(_ADJUNTOS[sufijo][1], self.datos),)  # type: ignore[arg-type]
-
-    def _formato_del_adjunto(self, sufijo: str) -> Formato:
-        """El formato de la extensión, si la firma de los bytes lo confirma (B1 de la revisión de
-        seguridad de F9): el tipo del adjunto sale de la extensión, y la cota lo cuenta por él."""
-        formato = _ADJUNTOS[sufijo][0]
-        if formato_por_firma(self.datos) is not formato:
+        formato = _FORMATO_DE.get(sufijo)
+        if formato is None:
+            raise CasoInvalido(
+                f"«{self.ruta.name}»: la extensión «{sufijo}» no es de una cotización"
+            )
+        if formato is not Formato.TEXTO and formato_por_firma(self.datos) is not formato:
             raise CasoInvalido(f"«{self.ruta.name}»: los bytes no son de un «{sufijo}»")
         return formato
+
+    def documento(self) -> Documento:
+        """El documento del caso, armado como en el producto: un `.txt` es el texto pegado (en
+        UTF-8) y lo demás, el archivo subido. `ArchivoNoAdmitido` si el producto no lo admite."""
+        if self.formato() is not Formato.TEXTO:
+            return documento_de_archivo(self.datos)
+        try:
+            return Documento.de_texto(self.datos.decode("utf-8"))
+        except UnicodeDecodeError:
+            raise CasoInvalido(f"«{self.ruta.name}» no está en UTF-8") from None
 
 
 #: La huella que `cargar` comprobó de cada caso contra el banco sellado o las fixtures, con el
@@ -374,9 +373,8 @@ def preparar_envio_de_caso(
     adjuntos. El texto que devuelve es el que ve el modelo y el que valida `validar_lectura`."""
     documento = caso.documento()
     preparado = _preparar_envio(
-        documento.texto or "", caso.adjuntos() if documento.texto is None else (), proveedor,
-        nombres, d2=D2.SI,
-    )  # fmt: skip
+        documento.texto or "", _adjuntos(documento), proveedor, nombres, d2=D2.SI
+    )
     if isinstance(preparado, EnvioNegado):
         return preparado
     return MensajeDeCaso(

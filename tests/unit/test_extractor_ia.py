@@ -26,9 +26,11 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from reportlab.lib.pdfencrypt import StandardEncryption
 from sqlalchemy import create_engine
 
 from asistente.cotizaciones.casos_construidos import CasoInvalido
+from asistente.cotizaciones.entrada import MENSAJE_PDF
 from asistente.cotizaciones.servicio import HERRAMIENTA_DE_LECTURA, INSTRUCCIONES, TOPES
 from asistente.proveedores.base import (
     FinTurno,
@@ -61,6 +63,7 @@ from scripts.medir_cotizaciones import (
     ejecutar_ia,
     main,
 )
+from tests.fixtures.entrega_de_nicolaz import pdf
 from tests.fixtures.medicion_ia.bancos import sellado
 from tests.fixtures.medicion_ia.clientes import ClienteDeLotesDeMentira
 from tests.fixtures.medicion_ia.peticiones import (
@@ -621,6 +624,111 @@ def test_un_formato_del_indice_que_no_es_el_del_archivo_es_un_banco_invalido(tmp
     )
     with pytest.raises(BancoInvalido, match=mensaje):
         extractor.extraer(ruta, Formato.PDF)
+
+
+# --- los PDF, como en el producto -----------------------------------------------------------------
+
+
+def _linea_citada(insumo: str, precio: str) -> dict:
+    return {
+        **{c: None for c in CAMPOS_VERDAD},
+        "insumo": insumo, "precio": precio, "moneda": "Bs", "condiciones": None,
+        "cita": {
+            "fragmento": f"{insumo}: Bs {precio}",
+            "fragmento_moneda": None,
+            "fragmento_tasa": None,
+        },
+    }  # fmt: skip
+
+
+def test_las_citas_de_un_pdf_con_texto_se_comprueban_contra_el_pdf(tmp_path: Path):
+    """El modelo leyó 609,10 donde el PDF dice 906,10, y así lo escribió en su transcripción. En
+    Sílice esa línea se rechaza; medida contra la transcripción, era un error peligroso."""
+    datos = pdf("Cemento gris: Bs 1.250,00", "Arena lavada: Bs 906,10")
+    (tmp_path / "A-041.pdf").write_bytes(datos)
+    lectura = {
+        "transcripcion": "Cemento gris: Bs 1.250,00\nArena lavada: Bs 609,10",
+        "lineas": [
+            _linea_citada("Cemento gris", "1.250,00"),
+            _linea_citada("Arena lavada", "609,10"),
+        ],
+        "ilegibles": [],
+    }
+    llamada = LlamadaHerramienta("c1", "leer_cotizacion", lectura)
+    guion = ProveedorGuionado(
+        [Turno("", (llamada,), FinTurno.HERRAMIENTAS, Uso(10, 5))],
+        envia_fuera_del_equipo=True,
+        admite_adjuntos=True,
+    )
+    extractor = ExtractorIA(
+        guion,
+        tarifa=TARIFA,
+        carpeta_de_trabajo=tmp_path / "reg",
+        banco=sellado(tmp_path, {"A-041.pdf": hashlib.sha256(datos).hexdigest()}),
+    )
+    extraccion = extractor.extraer(tmp_path / "A-041.pdf", Formato.PDF)
+    assert [x["insumo"] for x in extraccion.lineas] == ["Cemento gris"]
+    assert [r.causa for r in extractor.detalles["A-041.pdf"].rechazos] == ["cita_no_literal"]
+    ((_, (enviado,), _),) = guion.recibidos
+    assert enviado.adjuntos == ()
+    assert "Arena lavada: Bs 906,10" in enviado.texto
+
+
+PDF_NO_ADMITIDOS = pytest.mark.parametrize(
+    "datos",
+    [b"%PDF-1.7\nroto", pdf("Piedra", cifrado=StandardEncryption("", "x"))],
+    ids=["danado", "que-restringe-copiar"],
+)
+
+
+@PDF_NO_ADMITIDOS
+def test_un_pdf_que_el_producto_no_admite_queda_negado_y_los_demas_siguen(
+    tmp_path: Path, datos: bytes
+):
+    """Sílice no deja subirlo: cuenta como no leída, con el mismo mensaje, y no impide sellar ni
+    enviar las demás cotizaciones."""
+    texto = b"Cemento gris: $ 12,50 el saco\n"
+    (tmp_path / "A-041.pdf").write_bytes(datos)
+    (tmp_path / "A-001.txt").write_bytes(texto)
+    banco = sellado(
+        tmp_path,
+        {
+            "A-041.pdf": hashlib.sha256(datos).hexdigest(),
+            "A-001.txt": hashlib.sha256(texto).hexdigest(),
+        },
+    )
+    del_banco = peticiones_del_banco(
+        [
+            ("A-041", tmp_path / "A-041.pdf", Formato.PDF),
+            ("A-001", tmp_path / "A-001.txt", Formato.TEXTO),
+        ],
+        constructor=peticion_gemini, tarifa=TARIFA, k=K, banco=banco,
+    )  # fmt: skip
+    assert del_banco.negadas == (("A-041", MENSAJE_PDF),)
+    assert list(del_banco.clave_de) == [("A-001", 1), ("A-001", 2)]
+
+    proveedor = ProveedorGrabado({}, constructor=peticion_gemini, lector=lector_de_mentira, r=1)
+    extractor = ExtractorIA(
+        proveedor, tarifa=TARIFA, carpeta_de_trabajo=tmp_path / "reg", banco=banco
+    )
+    extraccion = extractor.extraer(tmp_path / "A-041.pdf", Formato.PDF)
+    assert (extraccion.leida, extraccion.lineas, extraccion.motivo) == (False, [], MENSAJE_PDF)
+    assert extractor.detalles["A-041.pdf"].estado == "negada"
+    assert proveedor.pendientes == []
+
+
+@PDF_NO_ADMITIDOS
+def test_el_formato_del_indice_se_exige_tambien_de_un_pdf_que_no_se_admite(
+    tmp_path: Path, datos: bytes
+):
+    ruta = tmp_path / "A-041.pdf"
+    ruta.write_bytes(datos)
+    with pytest.raises(BancoInvalido, match="el índice dice «imagen» y el archivo es de formato"):
+        peticiones_del_banco(
+            [("A-041", ruta, Formato.IMAGEN)],
+            constructor=peticion_gemini, tarifa=TARIFA, k=K,
+            banco=sellado(tmp_path, {"A-041.pdf": hashlib.sha256(datos).hexdigest()}),
+        )  # fmt: skip
 
 
 # --- la métrica por línea que usa pass^k ---------------------------------------------------------

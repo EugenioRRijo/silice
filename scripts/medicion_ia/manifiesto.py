@@ -18,7 +18,10 @@ del repositorio y `huella_de_caso` en las cotizaciones del banco, la misma huell
   recibe) y lo que arma el cuerpo que sale: el adaptador `asistente/proveedores/gemini.py`, la
   guarda `asistente/cotizaciones/guarda_de_casos.py`, el servicio de lectura
   `asistente/cotizaciones/servicio.py` y, desde `963cdbae` (R1 de la revisión de #252 y #253),
-  `asistente/esquema_gemini.py`, que quita los topes del esquema y los escribe en la `description`.
+  `asistente/esquema_gemini.py`, que quita los topes del esquema y los escribe en la `description`;
+  y, desde que la medición trata un PDF como el producto (2026-12-25), la entrada
+  `asistente/cotizaciones/entrada.py`, que decide si sale el texto o el archivo, y el lector
+  `adapters/hoja_empresa/pdf.py`, que saca ese texto.
 
 El `sha256` global es el de todo lo anterior en forma canónica (`huella_del_manifiesto`): si cambia
 cualquier cosa, cambia. Es el sello que `BancoSellado.abrir` recibe de fuera del banco (T12).
@@ -58,12 +61,15 @@ _VALIDADOR_DE_B: Final = ("asistente/sentido/validacion.py", "aplicacion/cifras.
 #: El módulo que arma el esquema que sale (los topes, a la `description`; R1): lo comparten A y B.
 _ESQUEMA_QUE_SALE: Final = "asistente/esquema_gemini.py"
 #: Lo que arma y guarda el cuerpo que sale en A (F2 del peldaño 3): el adaptador, la guarda de D2,
-#: el servicio de lectura, que arma el pedido, y el esquema que sale.
+#: el servicio de lectura, que arma el pedido, el esquema que sale y, de un PDF, la entrada, que
+#: elige entre su texto y el archivo, y el lector que saca ese texto.
 _ADAPTADOR_DE_A: Final = (
     "asistente/proveedores/gemini.py",
     "asistente/cotizaciones/guarda_de_casos.py",
     "asistente/cotizaciones/servicio.py",
     _ESQUEMA_QUE_SALE,
+    "asistente/cotizaciones/entrada.py",
+    "adapters/hoja_empresa/pdf.py",
 )
 _LINEA_BASE_DE_A: Final = "scripts/medicion_ia/linea_base_cotizaciones.py"
 _INSTRUCCIONES_DE_A: Final = "asistente/cotizaciones/instrucciones.txt"

@@ -26,6 +26,7 @@ from scripts.medicion_ia import capa_gratuita, llevado, peldano_1, peldano_3
 from scripts.medicion_ia.banco_sentido import cargar_banco
 from scripts.medicion_ia.grabaciones import GRATIS, Grabacion, anexar_grabacion, leer_grabaciones
 from scripts.medicion_ia.tanda import TANDA, EstadoDeGit, leer_tanda
+from tests.fixtures.entrega_de_nicolaz import pdf
 from tests.fixtures.pdf_paginas import pdf_de_paginas
 from tests.fixtures.peldano_3_falso import (
     ACTAS,
@@ -780,14 +781,17 @@ def test_medir_con_a_completa_y_b_incompleta_dice_cuantas_faltan(
 
 
 def _sellar_con_negadas(tmp_path: Path, generado: Path) -> Path:
-    """Un banco de A con un PDF de 6 páginas (la cota no lo puede contar y el servicio lo niega por
-    costo) y un texto que pasa del tope de caracteres: el desglose es por formato."""
+    """Un banco de A con lo que el producto no lee: un PDF de 6 páginas, uno dañado y un texto que
+    pasa del tope de caracteres. Se sella igual (son fallos de la lectura, no del banco) y el
+    desglose es por formato y motivo, con el mensaje que da Sílice a quien sube ese archivo."""
     a, b = _bancos(tmp_path, generado, 1)
     (a / "COT-090.pdf").write_bytes(pdf_de_paginas(6))
+    (a / "COT-091.pdf").write_bytes(b"%PDF-1.4\nse corto la descarga")
     (a / "COT-092.txt").write_text("Cemento gris: $ 12,50 el saco\n" * 1000, encoding="utf-8")
     indice = json.loads((a / "indice.json").read_text(encoding="utf-8"))
     indice["cotizaciones"] += [
         {"id": "COT-090", "formato": "pdf", "archivo": "COT-090.pdf", "verdad": "COT-001.json"},
+        {"id": "COT-091", "formato": "pdf", "archivo": "COT-091.pdf", "verdad": "COT-001.json"},
         {"id": "COT-092", "formato": "texto", "archivo": "COT-092.txt", "verdad": "COT-001.json"},
     ]
     (a / "indice.json").write_text(json.dumps(indice), encoding="utf-8")
@@ -818,9 +822,10 @@ def test_estado_da_las_negadas_los_turnos_la_cota_y_los_dias(
     maxima = max([p.fichas for p in plan.a.peticiones] + [p.fichas for p in ronda.peticiones])
     venir = max(p.fichas for p in ronda.por_venir)
     esperadas = [
-        "- Lectura de cotizaciones: 0 de 3 peticiones respondidas (3 cotizaciones × 3 corridas).",
-        "- Negadas antes de enviar: 1 de pdf («La cotización es demasiado larga para la lectura "
-        "automática; tecléela.»).",
+        "- Lectura de cotizaciones: 0 de 3 peticiones respondidas (4 cotizaciones × 3 corridas).",
+        "- Negadas antes de enviar: 1 de pdf («El PDF no se pudo leer: está dañado, protegido o es "
+        "demasiado largo. Pegue el texto de la cotización o tecléela.»).",
+        "- Negadas antes de enviar: 1 de pdf («El PDF pasa de 5 páginas; teclee la observación.»).",
         "- Negadas antes de enviar: 1 de texto («La cotización pasa de 20.000 caracteres; teclee "
         "la observación.»).",
         "- Revisión de sentido: turnos 1: 0 de 3 respondidos; por enviar ahora: 3; turnos de "
@@ -888,6 +893,25 @@ def test_las_fotos_jpg_y_las_capturas_png_se_envian_como_imagen(
     assert len(google.de("A")) == 3 * 3  # COT-001 y las dos imágenes, en las tres corridas
     assert sum("image/jpeg" in cuerpo for cuerpo in google.cuerpos) == 3
     assert sum("image/png" in cuerpo for cuerpo in google.cuerpos) == 3
+
+
+def test_de_un_pdf_con_texto_sale_su_texto_y_de_uno_escaneado_el_archivo(
+    tmp_path: Path, generado: Path
+):
+    """Como en Sílice. Hasta el 2026-12-25 los dos salían como archivo."""
+    pdfs = {
+        "A-041.pdf": ("pdf", pdf("Cabilla inventada: Bs 7.777,00")),
+        "A-042.pdf": ("pdf", pdf()),
+    }
+    assert _sellar_con(tmp_path, generado, pdfs) == 0
+    reloj = Reloj()
+    google = Google(reloj)
+    assert _orden("correr", tmp_path / "corrida", reloj, google) == 0
+    con_su_texto = [c for c in google.cuerpos if "Cabilla inventada: Bs 7.777,00" in c]
+    como_archivo = [c for c in google.cuerpos if "application/pdf" in c]
+    assert (len(con_su_texto), len(como_archivo)) == (3, 3)
+    assert not set(con_su_texto) & set(como_archivo)
+    assert _orden("medir", tmp_path / "corrida", reloj) == 0
 
 
 @pytest.mark.parametrize(
