@@ -89,17 +89,20 @@ def _leer_filas(
 def _decimal(fila: dict[str, str], columna: str, fuente: Path | str) -> Decimal:
     """`fila[columna]` como `Decimal`, o `ValueError` con el archivo, la fila y la columna.
 
-    Una celda vacia o no numerica lanzaria `decimal.InvalidOperation` sin contexto, que la API no
-    traduce a 422 (INV-089, UC-01 flujo 2a).
+    Una celda vacia, no numerica, NaN o infinita lanzaria `decimal.InvalidOperation` sin contexto
+    (o pasaria como valor), que la API no traduce a 422 (INV-089, UC-01 flujo 2a).
     """
     valor = (fila.get(columna) or "").strip()
     try:
-        return Decimal(valor)
-    except InvalidOperation as error:
+        resultado: Decimal | None = Decimal(valor)
+    except InvalidOperation:
+        resultado = None
+    if resultado is None or not resultado.is_finite():
         raise ValueError(
             f"el archivo {Path(fuente).name!r}, fila {fila.get('id')!r}: la columna "
             f"{columna!r} esta vacia o no es numerica: {valor!r}"
-        ) from error
+        )
+    return resultado
 
 
 class AdaptadorSistemas(AdaptadorDominio):

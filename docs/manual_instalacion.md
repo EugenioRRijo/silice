@@ -191,7 +191,7 @@ de comprobar la huella y la firma como se explicó arriba.
   `[interfaz]`, ponga `abrir_en = "navegador"` (o `abrir_en = "ventana"` para volver) y vuelva a
   abrir Sílice. La consola lo recuerda con un «AVISO» en cada arranque.
 - **Se abre el navegador en vez de la ventana:** lea la línea «AVISO» de la consola; dice por qué
-  (falta WebView2, un antivirus bloquea el componente de la ventana, la ventana no cargó en 30
+  (falta WebView2, un antivirus bloquea el componente de la ventana, la ventana no cargó en 60
   segundos o el ajuste anterior). Para WebView2, vea «Si falta WebView2».
 - **«Sílice se detuvo» en la ventana:** el servidor terminó con la ventana abierta. Cierre la ventana
   y abra «Sílice» otra vez; si se repite, mire el registro en `%LOCALAPPDATA%\Silice\registros`.

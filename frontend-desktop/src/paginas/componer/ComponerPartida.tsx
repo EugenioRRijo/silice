@@ -370,11 +370,14 @@ export function ComponerPartida({ codigoInicial, descripcionInicial = "", nivelD
   // Shell vuelve a montar la pagina) y otra vez si guardar responde 409. Si la API no la da (otra base que SQLite) no se
   // avisa nada ni se inventa la moneda: guardar lo dira si hace falta.
   const [lecturaCarpeta, setLecturaCarpeta] = useState(0);
+  // Turno de la carpeta: crear la lista lo avanza, y una lectura que salio antes (y llega despues) ya no vale.
+  const turnoCarpeta = useRef(0);
   useEffect(() => {
     let vigente = true;
+    const turno = turnoCarpeta.current;
     pedirCarpeta()
       .then((r) => {
-        if (vigente) setCarpeta(r);
+        if (vigente && turno === turnoCarpeta.current) setCarpeta(r);
       })
       .catch((e: unknown) => {
         if (vigente) atender(e);
@@ -389,6 +392,7 @@ export function ComponerPartida({ codigoInicial, descripcionInicial = "", nivelD
     setErrorLista(null);
     try {
       const nueva = await crearListaParaArmar(desde, listaId);
+      turnoCarpeta.current += 1;
       setCarpeta(nueva);
       setListaCreada(nueva.aviso === null ? nueva.lista : null);
     } catch (e) {

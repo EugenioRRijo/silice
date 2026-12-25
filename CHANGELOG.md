@@ -7,6 +7,9 @@ etiquetar, las líneas pasan a la sección de la versión. La historia anterior 
 ## [Sin publicar]
 
 ### Cambiado
+- **La ventana de Sílice espera 60 segundos a que cargue la interfaz** (2026-12-24; RF-182). Antes eran 30 y, en un
+  equipo lento, se cerraba a mitad de carga y Sílice se abría en el navegador. Si WebView2 está dañado, el navegador
+  tarda ahora 60 segundos en abrirse. La prueba de humo del instalador deja escrito por qué se cerró la ventana.
 - **Cara «Papel y resaltador», modo claro y oscuro y botones «contorno de papel»** (2026-11-26; decisiones de Eugenio).
   Toda la interfaz adopta la paleta «Papel y resaltador» en modo claro y modo oscuro (`tokens.scss` con `light-dark()` y
   Carbon sobre los tokens nuevos) y las letras empaquetadas Instrument Sans y Newsreader (sin IBM Plex). En **Cuenta ›
@@ -92,6 +95,9 @@ etiquetar, las líneas pasan a la sección de la versión. La historia anterior 
   lectores de pantalla. Backlog de UX en `docs/planes/2026-11-22-backlog-ux.md`.
 
 ### Corregido
+- **El respaldo local vuelve a copiar la memoria vigente de Claude (2026-12-23).** `scripts/respaldo_local.py` armaba
+  el nombre de la carpeta de memoria con la ruta vieja de OneDrive; tras la mudanza a `C:\dev\TESIS` copiaba la memoria
+  congelada del 2026-12-20 sin avisar. Ahora el nombre sale de la ruta del árbol principal, como lo arma Claude Code.
 - **Cierre de la reestructuración del front (2026-11-28; plan de cierre T1 a T12).** «Quitar del presupuesto» del
   inspector espera su turno con las cantidades; «Últimas auditorías guardadas» muestra la auditoría recién hecha; en
   Cuenta › Solicitudes una solicitud «Aprobada» se puede volver a aprobar o rechazar; la lista de hallazgos vacía se
