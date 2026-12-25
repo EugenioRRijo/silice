@@ -182,6 +182,13 @@ function IniciarVentana([string]$Registro) {
     }
 }
 
+# Por qué cerró el lanzador la ventana, si lo dijo. Solo sus líneas «AVISO:»: el registro entero trae
+# el código de instalación, y la consola de la CI es pública.
+function AvisosDelLanzador([string]$Registro) {
+    Get-Content "$Registro.out" -Encoding utf8 -ErrorAction SilentlyContinue |
+        Where-Object { $_ -like 'AVISO:*' }
+}
+
 # La humo corre elevada y, desde el runtime 150, WebView2 ignora en un proceso elevado la variable
 # WEBVIEW2_* y la política de HKCU («Develop secure WebView2 apps», Microsoft): solo la de HKLM.
 $PoliticaCdp = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
@@ -418,6 +425,7 @@ try {
         --codigo (Join-Path $Datos 'codigo_instalacion.txt') `
         --salida (Join-Path $Salida 'ventana-peticiones.json')
     Afirmar ($LASTEXITCODE -eq 0) 'la ventana no pidió nada fuera de 127.0.0.1 y bajó el respaldo'
+    if ($LASTEXITCODE -ne 0) { AvisosDelLanzador $regVentana | ForEach-Object { Write-Host "  $_" } }
     $ventana.Refresh()
     Afirmar ($ventana.MainWindowTitle -eq 'Sílice') "título de la ventana = 'Sílice' (fue '$($ventana.MainWindowTitle)')"
     Afirmar ($ventana.CloseMainWindow()) 'CloseMainWindow() aceptó el cierre de la ventana'

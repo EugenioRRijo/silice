@@ -359,6 +359,35 @@ def test_rangos_sin_cubre_todo_ipv4_salvo_el_bucle_local_y_la_ip_propia(
     assert not any(inicio <= _a_entero("127.0.0.1") <= fin for inicio, fin in tramos)
 
 
+@pytest.mark.parametrize("hay_registro", [True, False])
+def test_la_consola_de_la_humo_ensena_los_avisos_del_lanzador_y_nada_mas(
+    hay_registro: bool, tmp_path: Path
+) -> None:
+    """Cuando la ventana falla, el motivo está en el registro del lanzador. Ese registro trae
+    también el código de instalación y la consola de la CI es pública: solo salen las líneas
+    «AVISO:». Se corre la función REAL de `humo.ps1` con PowerShell."""
+    pwsh = shutil.which("pwsh")
+    assert pwsh, "la prueba necesita PowerShell 7 (pwsh), igual que la CI"
+    registro = tmp_path / "ventana-abc123"
+    aviso = "AVISO: La ventana no se abre: no cargo la interfaz en 60 s. Se abre en el navegador."
+    if hay_registro:
+        Path(f"{registro}.out").write_text(
+            "Codigo de instalacion (un solo uso): FICTICIO-1234\n"
+            f"{aviso}\nEsto no es un AVISO: es otra linea\n",
+            encoding="utf-8",
+        )
+    guion = tmp_path / "avisos.ps1"
+    guion.write_text(
+        _funcion_del_humo("AvisosDelLanzador") + f"\nAvisosDelLanzador '{registro}'\n",
+        encoding="utf-8",
+    )
+    salida = subprocess.run(
+        [pwsh, "-NoProfile", "-File", str(guion)], capture_output=True, text=True, check=True
+    )
+    assert salida.stdout.splitlines() == ([aviso] if hay_registro else [])
+    assert salida.stderr == ""
+
+
 def _buena_descarga() -> dict:
     return {
         "reclamo": 201,
@@ -618,8 +647,12 @@ def test_humo_cubre_ventana_por_cdp_sin_contaminar_iniciar_silice() -> None:
     assert "Env:SILICE_PERMITIR_DEPURACION_VENTANA" in finally_
     assert texto.count("SILICE_PERMITIR_DEPURACION_VENTANA = ") == 1
     # sin búfer: si el lanzador cierra la ventana solo y sigue vivo, el motivo ya está en su
-    # registro. Va como opción porque `-E` ignora PYTHONUNBUFFERED
-    assert "@('-u') + $Banderas" in iniciar_ventana
+    # registro. Va como opción porque `-E` ignora PYTHONUNBUFFERED. La orden entera, y no en un
+    # comentario
+    ordenes = [ln.strip() for ln in iniciar_ventana.splitlines() if not ln.strip().startswith("#")]
+    assert "-ArgumentList (@('-u') + $Banderas + @('arrancar')) `" in ordenes
+    # si la ventana falla, la consola dice por qué la cerró el lanzador
+    assert "AvisosDelLanzador $regVentana" in bloque
     # «Se cerró la ventana de Sílice» es lo último que escribe: los textos se leen cuando ya
     # terminó (`WaitForExit`)
     # el puerto CDP lo da Windows (puerto 0): uno fijo puede caer en un rango reservado de
