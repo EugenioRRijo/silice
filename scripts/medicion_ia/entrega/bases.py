@@ -2,7 +2,7 @@
 
 La medición busca cada error en la partida que nombra la clave. Si nombra otra, el sistema queda
 como que no lo vio y, en la que sí lo tiene, como que dio una falsa alarma: el libro base dice
-cuáles cambiaron.
+cuáles cambiaron, y cuáles en los datos de su trabajo.
 """
 
 from __future__ import annotations
@@ -10,12 +10,24 @@ from __future__ import annotations
 import io
 import math
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 
 from core.verification.texto import normalizar_texto
 from scripts.medicion_ia import PartidaVista
 from scripts.medicion_ia.banco_sentido import vista_de_bytes
 
-__all__ = ["las_que_cambiaron"]
+__all__ = ["Cambios", "las_que_cambiaron"]
+
+
+@dataclass(frozen=True)
+class Cambios:
+    """Las filas de las partidas de un libro que no son como en su libro base."""
+
+    #: En cualquier celda: las de su renglón del PRESUPUESTO y las de la hoja de su APU.
+    en_algo: frozenset[int]
+    #: En su descripción, su unidad, su rendimiento o sus insumos.
+    en_sus_datos: frozenset[int]
+
 
 #: Las celdas de una partida, por su fila y su columna: lo que tienen escrito y lo que valen.
 _Celdas = Mapping[tuple[int, int], tuple[object, object]]
@@ -24,18 +36,29 @@ _VACIA = (None, None)
 
 def las_que_cambiaron(
     datos: bytes, partidas: Mapping[int, PartidaVista], base: bytes | None
-) -> set[int] | None:
-    """Las filas de las `partidas` del libro que no son como en su libro `base`; `None` si no hay
-    libro base o no se puede leer."""
+) -> Cambios | None:
+    """Cuáles de las `partidas` del libro no son como en su libro `base`; `None` si no hay libro
+    base o no se puede leer."""
     if base is None:
         return None
     try:
-        las_de_la_base = vista_de_bytes(base, "base.xlsx", "base")
+        las_de_la_base = {p.fila: p for p in vista_de_bytes(base, "base.xlsx", "base")}
     except ValueError:  # `BancoInvalido`
         return None
-    antes = _lo_que_trae(base, las_de_la_base)
+    antes = _lo_que_trae(base, las_de_la_base.values())
     ahora = _lo_que_trae(datos, partidas.values())
-    return {fila for fila, trae in ahora.items() if not _iguales(trae, antes.get(fila, {}))}
+    return Cambios(
+        frozenset(f for f, trae in ahora.items() if not _iguales(trae, antes.get(f, {}))),
+        frozenset(f for f, p in partidas.items() if _datos(p) != _datos(las_de_la_base.get(f))),
+    )
+
+
+def _datos(partida: PartidaVista | None) -> tuple[object, ...]:
+    """Lo que la partida dice de su trabajo, sin mirar en qué celdas ni los precios."""
+    if partida is None:
+        return ()
+    insumos = [(c.codigo, c.descripcion, c.unidad, c.cantidad) for c in partida.componentes]
+    return partida.descripcion, partida.unidad, partida.rendimiento, insumos
 
 
 def _lo_que_trae(datos: bytes, partidas: Iterable[PartidaVista]) -> dict[int, _Celdas]:

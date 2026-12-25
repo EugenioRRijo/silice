@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass
 from string import ascii_uppercase
 from typing import Any, Final
@@ -23,7 +23,7 @@ from scripts.medicion_ia.entrega.archivos import (
     leer_zip,
     que_no_se_repitan,
 )
-from scripts.medicion_ia.entrega.bases import las_que_cambiaron
+from scripts.medicion_ia.entrega.bases import Cambios, las_que_cambiaron
 from scripts.medicion_ia.entrega.hojas import (
     UN_TEXTO,
     VACIA,
@@ -101,6 +101,11 @@ _TEXTO_O_CIFRA: Final = "tiene que ser un texto o una cifra"
 #: El ejemplo de la plantilla (fila 12, hoja «APU 12») invita a confundir los dos números.
 _LA_FILA_DE_EXCEL: Final = (
     "va el número de la fila de Excel en la hoja PRESUPUESTO, no el número de la partida"
+)
+_EN_OTRO_DATO: Final = (
+    "su partida cambió, pero su descripción, su unidad, su rendimiento y sus insumos son los del "
+    "libro sin errores. La descripción y la unidad se escriben en PRESUPUESTO (la unidad, también "
+    "en la hoja de su APU); el rendimiento y los insumos, en la hoja de su APU"
 )
 
 
@@ -304,13 +309,13 @@ def _avisar_de_lo_que_cambio(
     bases: Mapping[str, bytes],
     revision: Revision,
 ) -> None:
-    """Las filas de la clave que nombran una partida que no cambió, y cuántas partidas cambiaron sin
-    que la clave las nombre. De una duplicada basta que haya cambiado una de las dos."""
+    """Las filas de la clave cuyo error no está en la partida que nombran, y cuántas partidas
+    cambiaron sin que la clave las nombre."""
     for id_, las_suyas in partidas.items():
         if las_suyas is None:
             continue
-        cambiadas = las_que_cambiaron(libros[id_].datos, las_suyas, bases.get(id_))
-        if cambiadas is None:
+        cambios = las_que_cambiaron(libros[id_].datos, las_suyas, bases.get(id_))
+        if cambios is None:
             revision.aviso(
                 "",
                 "sin comparar con su libro base, que no está en la carpeta de --bases o no se "
@@ -321,21 +326,31 @@ def _avisar_de_lo_que_cambio(
         nombradas: set[int] = set()
         for numero in (n for n, leida in clave.items() if leida["libro"] == id_):
             suyas = las_suyas.keys() & {clave[numero].get(c) for c in ("fila_presupuesto", "par")}
-            if suyas and suyas.isdisjoint(cambiadas):
-                revision.aviso(
-                    _CLAVE_B,
-                    "su partida es igual a la del libro base; compruebe «fila_presupuesto»: "
-                    + _LA_FILA_DE_EXCEL,
-                    numero,
-                )
+            if suyas and (aviso := _por_que_no_esta(clave[numero], suyas, cambios)):
+                revision.aviso(_CLAVE_B, aviso, numero)
             nombradas |= suyas
-        if sin_nombrar := len(cambiadas - nombradas):
+        if sin_nombrar := len(cambios.en_algo - nombradas):
             distintas = plural(
                 sin_nombrar,
                 "partida distinta de la del libro base no está",
                 "partidas distintas de las del libro base no están",
             )
             revision.aviso("", f"{distintas} en la clave; si hay un error ahí, falta su fila", id_)
+
+
+def _por_que_no_esta(leida: Mapping[str, Any], suyas: Set[int], cambios: Cambios) -> str | None:
+    """Por qué el error de una fila de la clave no se puede ver en la partida que nombra, si no se
+    puede. De una duplicada basta que se vea en una de las dos. Un tipo agregado puede ir en
+    cualquier dato, como un precio; los de la plantilla, no."""
+    if suyas.isdisjoint(cambios.en_algo):
+        return (
+            "su partida es igual a la del libro base; compruebe «fila_presupuesto»: "
+            + _LA_FILA_DE_EXCEL
+        )
+    de_la_plantilla = leida.get("tipo", TIPO_AGREGADO) != TIPO_AGREGADO
+    if de_la_plantilla and suyas.isdisjoint(cambios.en_sus_datos):
+        return _EN_OTRO_DATO
+    return None
 
 
 #: Lo que pide la carta (protocolo, Anexo P.4).

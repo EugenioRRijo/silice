@@ -29,7 +29,14 @@ from tests.fixtures.entrega_de_nicolaz import (
     pdf,
     pdf_escaneado,
 )
-from tests.fixtures.libros_empresa import APUS_LIMPIOS, INSUMOS, Siembra, con, construir_libro
+from tests.fixtures.libros_empresa import (
+    APUS_LIMPIOS,
+    INSUMOS,
+    ApuSint,
+    Siembra,
+    con,
+    construir_libro,
+)
 
 
 @pytest.fixture
@@ -485,6 +492,95 @@ def test_donde_puede_cambiar_una_partida(
     resultado = mesa.comprobar(entrega)
     assert _dicen(resultado, "libro base") == []
     assert _dicen(resultado, "celdas") == []
+
+
+EN_OTRO_DATO = (
+    "su partida cambió, pero su descripción, su unidad, su rendimiento y sus insumos son los del "
+    "libro sin errores. La descripción y la unidad se escriben en PRESUPUESTO (la unidad, también "
+    "en la hoja de su APU); el rendimiento y los insumos, en la hoja de su APU"
+)
+
+
+@pytest.mark.parametrize(
+    "en_el_libro",
+    [
+        Siembra(parches={"APU-02!B5": ("m3", None)}),
+        Siembra(parches={"PRESUPUESTO!F6": (Decimal(800), None)}),
+        Siembra(insumos=_CARO),
+        Siembra(parches=_NOTA),
+    ],
+    ids=["la-unidad-solo-en-el-apu", "el-rendimiento-en-el-presupuesto", "un-precio", "una-nota"],
+)
+def test_un_error_que_no_quedo_en_los_datos_de_su_partida(
+    mesa: Mesa, entrega: Entrega, en_el_libro: Siembra
+):
+    """Los cuatro tipos de la plantilla se ven en esos datos. Ni el sistema ni quien revisa sin
+    precios (protocolo §4.1) encontrarían este, y contaría como no detectado."""
+    entrega.libros["B-L1.xlsx"] = construir_libro(
+        (con(APUS_LIMPIOS[0], rendimiento=Decimal("9876.5")), *APUS_LIMPIOS[1:]), en_el_libro
+    ).datos
+    assert _dicen(mesa.comprobar(entrega), "su partida cambió") == [
+        f"Clave B, fila 3: {EN_OTRO_DATO}"
+    ]
+
+
+@pytest.mark.parametrize(
+    "en_el_libro",
+    [
+        (con(APUS_LIMPIOS[1], descripcion="Pared de vidrio"), APUS_LIMPIOS[2]),
+        (con(APUS_LIMPIOS[1], unidad="m3"), APUS_LIMPIOS[2]),
+        (con(APUS_LIMPIOS[1], rendimiento=Decimal(80)), APUS_LIMPIOS[2]),
+        (con(APUS_LIMPIOS[1], materiales=(("MT-01", Decimal("0.9")),)), APUS_LIMPIOS[2]),
+    ],
+    ids=["la-descripcion", "la-unidad", "el-rendimiento", "los-insumos"],
+)
+def test_un_error_en_cualquiera_de_los_datos_de_su_partida(
+    mesa: Mesa, entrega: Entrega, en_el_libro: tuple[ApuSint, ...]
+):
+    """Una unidad que no corresponde se siembra también cambiando la descripción: no se pide que
+    cambie el dato que nombra el tipo."""
+    entrega.libros["B-L1.xlsx"] = construir_libro(
+        (con(APUS_LIMPIOS[0], rendimiento=Decimal("9876.5")), *en_el_libro)
+    ).datos
+    assert _dicen(mesa.comprobar(entrega), "su partida cambió") == []
+
+
+def test_el_nombre_de_un_insumo_es_un_dato_de_su_partida(mesa: Mesa, entrega: Entrega):
+    """Se escribe en INSUMOS y a la partida le llega por una fórmula."""
+    otro = tuple(replace(i, descripcion="Vidrio") if i.codigo == "MT-03" else i for i in INSUMOS)
+    entrega.libros["B-L1.xlsx"] = construir_libro(
+        (con(APUS_LIMPIOS[0], rendimiento=Decimal("9876.5")), *APUS_LIMPIOS[1:]),
+        Siembra(insumos=otro),
+    ).datos
+    assert _dicen(mesa.comprobar(entrega), "su partida cambió") == []
+
+
+def test_un_tipo_agregado_puede_ir_en_cualquier_dato(mesa: Mesa, entrega: Entrega):
+    """Un precio fuera de mercado, por ejemplo: quien siembra lo definió antes de ver los libros."""
+    entrega.catalogo["Precio fuera de mercado"] = "Una definición inventada"
+    entrega.clave_b[1]["tipo"] = "Precio fuera de mercado"
+    entrega.libros["B-L1.xlsx"] = construir_libro(
+        (con(APUS_LIMPIOS[0], rendimiento=Decimal("9876.5")), *APUS_LIMPIOS[1:]),
+        Siembra(insumos=_CARO),
+    ).datos
+    assert _dicen(mesa.comprobar(entrega), "su partida cambió") == []
+
+
+@pytest.mark.parametrize(
+    ("la_otra", "avisa"),
+    [(APUS_LIMPIOS[1], True), (con(APUS_LIMPIOS[1], descripcion="Muro de bloque"), False)],
+    ids=["ninguna-de-las-dos", "la-otra-si"],
+)
+def test_en_una_duplicada_basta_que_se_vea_en_una_de_las_dos(
+    mesa: Mesa, entrega: Entrega, la_otra: ApuSint, avisa: bool
+):
+    """La fila 7 solo tiene una nota de más."""
+    entrega.libros["B-L2.xlsx"] = construir_libro(
+        (con(APUS_LIMPIOS[0], rendimiento=Decimal("9876.5")), la_otra, APUS_LIMPIOS[2]),
+        Siembra(parches={"APU-03!J5": ("otra cuadrilla", None)}),
+    ).datos
+    esperados = [f"Clave B, fila 5: {EN_OTRO_DATO}"] if avisa else []
+    assert _dicen(mesa.comprobar(entrega), "su partida cambió") == esperados
 
 
 def test_lo_que_cambia_el_programa_al_guardar_no_es_un_cambio(mesa: Mesa, entrega: Entrega):
