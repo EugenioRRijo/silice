@@ -317,16 +317,23 @@ cuentan una vez, como la causa raíz de la auditoría.
 Las cifras de (a) se informan como piso; el criterio compara (c) con (b) (§4.2 y §7.2).
 
 **Lo que ni (b) ni (c) pueden señalar** (precisión del 2026-12-25, antes del sello). Las palabras clave y la IA reciben
-los mismos datos de cada partida: su descripción, su unidad, su rendimiento y sus insumos, cada uno con su código, su
-descripción, su unidad y su cantidad. No reciben los precios, la cantidad de obra ni el número de la partida. Además,
-sus avisos solo pueden llevar uno de los cuatro tipos mínimos de la §4.3. Quedan fuera de su alcance dos clases de
-error:
+los mismos campos de cada partida: su fila, su descripción, su unidad, su rendimiento y sus insumos (cada uno con su
+código, su descripción, su unidad y su cantidad), y la celda de cada dato. No reciben los precios, la cantidad de obra
+ni el código de la partida. Además, sus avisos solo pueden llevar uno de los cuatro tipos mínimos de la §4.3. Quedan
+fuera de su alcance dos clases de error:
 - el que se sembró en un dato que no reciben;
 - el de un tipo que Nicolaz agregó al catálogo.
 
-Los dos **cuentan en lo sembrado y salen como no detectados**, para (b) y para (c) por igual. Su partida cuenta en el
-kappa como una con error, y un aviso de otro tipo sobre ella cuenta como falso aviso. No se quitan del denominador. El
-informe pone los tipos agregados en una fila aparte, y la tesis dice cuántos errores hubo de cada clase.
+Contra la clave sellada (§3.4), los dos **cuentan en lo sembrado y salen como no detectados**, para (b) y para (c) por
+igual: no se quitan del denominador. Su partida cuenta en el kappa como una con error, y un aviso de otro tipo sobre
+ella cuenta como falso aviso. Con experto externo decide él, como en los demás casos (§4.4): si la partida tiene error y
+si el aviso es verdadero; los que confirme tampoco se quitan. El informe pone los tipos agregados en una fila aparte, y
+la tesis dice cuántos errores hubo de cada clase. De los cuatro tipos mínimos, la recepción de los bancos avisa antes
+del sello si un error no quedó en ninguno de esos datos, y quien siembra decide si lo cambia.
+
+**La IA ve los textos como salen del equipo.** Los campos son los mismos, pero en los textos que recibe la IA no van los
+nombres de la empresa ni de la obra, y donde había una cifra igual a un precio del libro dice «<cifra>», igual que en
+Sílice. Las palabras clave leen el texto del libro tal como está.
 
 **Los avisos de B son informativos** (diseño §13, decisión 3): no entran en los conteos, las severidades ni el
 dictamen de la auditoría por reglas. Así la medición de las reglas sigue limpia.
@@ -677,8 +684,8 @@ en la tesis y se agregan a [referencias.md](referencias.md).
 - **El kappa de B depende de la prevalencia** (§4.4): con pocas partidas con error es inestable, y se informa junto
   con la prevalencia y el acuerdo bruto.
 - **La comparación de B es contra palabras clave**, no contra las reglas de hoy, que solo son un piso (§4.2).
-- **La detección de B puede incluir errores que ni la IA ni las palabras clave podían señalar** (§4.5): los de un tipo
-  que agregó Nicolaz y los que cayeron en un dato que B no recibe. Los dos sistemas los pierden por igual.
+- **La detección de B se calcula también sobre errores que ni la IA ni las palabras clave podían señalar** (§4.5): los
+  de un tipo que agregó Nicolaz y los que cayeron en un dato que B no recibe. Los dos sistemas los pierden por igual.
 - **El mínimo por tipo del banco B** (Anexo P.4): 6 errores de cada tipo en 30 solo cabe si el catálogo tiene 5 tipos o
   menos; con más tipos, o crece el banco o algún tipo queda con menos casos, y su detección por tipo es solo
   ilustrativa.
