@@ -73,7 +73,7 @@ def _las_de_toda(texto: str | None, legibles: Sequence[Linea]) -> tuple[str, ...
     """Las columnas que tienen que ser iguales en todas las líneas. La moneda, salvo que el texto
     marque la de cada una junto a su precio: una cotización puede mezclarlas."""
     if texto is not None and all(
-        _marcadas_en(_renglones_con(texto, linea)) == {linea["moneda"]} for linea in legibles
+        _marcadas_en(_los_suyos(texto, linea)) == {linea["moneda"]} for linea in legibles
     ):
         return _DE_TODA
     return "moneda", *_DE_TODA
@@ -126,6 +126,12 @@ def _renglones_con(texto: str, linea: Linea) -> list[str]:
     return [renglon for renglon in texto.splitlines() if precio in _cifras_de(renglon)]
 
 
+def _los_suyos(texto: str, linea: Linea) -> list[str]:
+    """De esos renglones, los que nombran su insumo; todos, si ninguno lo nombra."""
+    con_su_precio = _renglones_con(texto, linea)
+    return [r for r in con_su_precio if _nombra(r, linea["insumo"])] or con_su_precio
+
+
 def _esta_cruzado(texto: str, linea: Linea, legibles: Sequence[Linea]) -> bool:
     """Si el precio de la línea no está en el renglón de su insumo y sí en el de otro."""
     con_su_precio = _renglones_con(texto, linea)
@@ -154,7 +160,7 @@ def _monedas_de(texto: str, linea: Linea) -> frozenset[Moneda]:
     y solo en último lugar las que van con la tasa, que suele nombrar las dos."""
     renglones = texto.splitlines()
     sin_la_tasa = [renglon for renglon in renglones if not _LA_TASA.search(renglon)]
-    for suyos in (_renglones_con(texto, linea), sin_la_tasa, renglones):
+    for suyos in (_los_suyos(texto, linea), sin_la_tasa, renglones):
         if marcadas := _marcadas_en(suyos):
             return marcadas
     return frozenset()

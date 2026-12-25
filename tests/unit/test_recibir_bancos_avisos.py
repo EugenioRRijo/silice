@@ -308,6 +308,20 @@ def test_dos_monedas_en_la_clave_de_un_texto(
     assert _dicen(mesa.comprobar(entrega), "«moneda»") == esperados
 
 
+@pytest.mark.parametrize(
+    ("en_la_clave", "esperado"),
+    [("Bs", []), ("USD", [f"Clave A, fila 3: {OTRA_MONEDA}"])],
+    ids=["la-suya", "la-del-otro-renglon"],
+)
+def test_la_moneda_de_un_precio_que_se_parece_a_otro(
+    mesa: Mesa, entrega: Entrega, en_la_clave: str, esperado: list[str]
+):
+    """«12,50» leído sin la coma es también 1250: manda el renglón que nombra el insumo."""
+    _reescribir(entrega, "$ 1.234,50", "Bs 1.250,00")
+    entrega.clave_a[1] |= {"precio": "1250,00", "moneda": en_la_clave}
+    assert _dicen(mesa.comprobar(entrega), "«moneda»") == esperado
+
+
 OTRA_TASA = (
     "«tasa_declarada» no es la que dice el texto de su cotización: va la cifra, si la escribe; "
     "BCV, si solo lo nombra; y vacía, si no dice ninguna de las dos"
