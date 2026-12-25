@@ -332,8 +332,9 @@ la tesis dice cuántos errores hubo de cada clase. De los cuatro tipos mínimos,
 del sello si un error no quedó en ninguno de esos datos, y quien siembra decide si lo cambia.
 
 **La IA ve los textos como salen del equipo.** Los campos son los mismos, pero en los textos que recibe la IA no van los
-nombres de la empresa ni de la obra, y donde había una cifra igual a un precio del libro dice «<cifra>», igual que en
-Sílice. Las palabras clave leen el texto del libro tal como está.
+nombres de la empresa ni de la obra, y donde había una cifra igual a un precio del libro, escrita con decimales, con
+separador de miles o junto a una moneda, dice «<cifra>», igual que en Sílice. Las palabras clave leen el texto del libro
+tal como está.
 
 **Los avisos de B son informativos** (diseño §13, decisión 3): no entran en los conteos, las severidades ni el
 dictamen de la auditoría por reglas. Así la medición de las reglas sigue limpia.

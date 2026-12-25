@@ -113,11 +113,15 @@ observaciones.
 | Validez | Un error de unidad puesto solo en la hoja del APU, o un rendimiento escrito sobre la fórmula del PRESUPUESTO, no le llega a ningún sistema y contaría como no detectado | Avisa si la partida cambió y su descripción, su unidad, su rendimiento y sus insumos son los del libro base |
 | Quien la construye | Si el día de medir un PDF no se podía leer como el día en que se envió, `medir` dejaba fuera respuestas buenas, las contaba como fallos de la IA y escribía el informe | Hace la misma comprobación que `correr`, y no mide |
 | Validez | El protocolo no decía contra qué verdad sale cada cifra, ni cómo cuenta un error que ningún sistema puede señalar | Dos precisiones en el [protocolo](../tesis/2026-11-29-protocolo-evaluacion-ia.md), §3.4 y §4.5 |
-| Validez, segunda vuelta | Con la clave bien, pedía revisar la moneda si el texto habla de «divisas», y la tasa si en su renglón hay un porcentaje, una hora o una fecha | Ya no avisa en esos casos |
+| Validez, segunda vuelta | Con la clave bien, pedía revisar la moneda si el texto habla de «divisas», y la tasa si en su renglón hay un porcentaje, una hora o una fecha | Calla con las formas corrientes («2,5 %», «9.30 a. m.», «25 de diciembre»). Una fecha escrita «25.12» todavía da un aviso de más |
 | Hechos, segunda vuelta | El protocolo decía que B no recibe la fila de la partida, y no decía que la IA lee los textos sin nombres ni precios | Corregido en la §4.5 |
 | Seguridad | Una pieza de un `.zip` podía inflarse más de lo que declara; una foto con ubicación pasaba dentro de un PDF | Se lee como mucho lo que declara, y la ubicación se busca también dentro de un PDF y en los textos de una PNG |
 | Seguridad | Si al equipo de la corrida le faltaba el lector de PDF, la tanda se sellaba sin un aviso y cada PDF contaba como un fallo de la IA | Ni la recepción ni el sello siguen sin él; antes daban el PDF por dañado |
 | Seguridad | La guardia de los libros del producto cree el tamaño que declara cada pieza | No afecta la corrida. Queda anotado en los [hallazgos abiertos](2026-12-24-hallazgos-abiertos.md), §3 |
+
+Quedaban dos cambios de código posteriores a esas lecturas, y los miró otro revisor. También aprobó con
+observaciones, y encontró otro aviso de más: si el nombre del insumo trae una medida igual a su precio («saco 42,5 kg»,
+«Bs 42,50» en el renglón siguiente), se tomaba la moneda de otra parte del texto. Está corregido, con sus pruebas.
 
 Al volver a mirar el código de la tasa aparecieron dos defectos más: una cifra de más de 28 dígitos en ese renglón paraba
 el programa, y un renglón larguísimo lo dejaba minutos trabajando (60.000 dígitos seguidos: 142 s; ahora, 0,7 s).
@@ -144,7 +148,11 @@ Después se estropeó la clave a propósito, y se contó en cuántas cotizacione
 | El insumo abreviado («Tubo PVC» por «Tubo PVC sanitario») | 0 de 238 | no se probó |
 
 El banco nuevo se parece más a lo que llega de verdad. **La recepción no sustituye el repaso de quien escribe la clave.**
-Calla cuando el renglón trae las dos monedas o el texto habla de divisas, cuando la cotización escribe la tasa sin
-nombrarla («calculado a 36,50»), cuando el precio va en otro renglón que su insumo o todo está en un solo párrafo, y ante un
-nombre abreviado, que sí está en el texto aunque la métrica exige el nombre entero. Para eso están los recordatorios de la
-[guía](../guias/peldano-3.md), paso 1.
+Calla en estos casos:
+
+- el renglón del precio trae las dos monedas, o no trae ninguna y el texto habla de divisas;
+- la cotización escribe la tasa sin nombrarla («calculado a 36,50»);
+- los precios están cruzados y van en otro renglón que su insumo, o todo está en un solo párrafo;
+- el nombre va abreviado: sí está en el texto, aunque la métrica exige el nombre entero.
+
+Para eso están los recordatorios de la [guía](../guias/peldano-3.md), paso 1.
