@@ -128,11 +128,11 @@ reenvía nada de lo que ya contestó Google.
 
 Si una petición tuvo una falla rápida de Google (por ejemplo, «sobrecargado» a los pocos segundos),
 Sílice la repite **una vez por día**, con la misma orden, hasta el 23 de enero; las demás peticiones
-siguen saliendo. **Siga corriendo la orden cada día aunque solo falten esas.** Si Google no la
-contesta en ninguno de esos días, cuenta como fallida y el informe la dice aparte, como falla del
-servicio de Google. Si la falla llegó con **90 segundos o más** (o Google no respondió en 300
-segundos), **no se repite**: el producto la habría cortado a los 90 segundos, y cuenta como fallida
-por el tope de tiempo. `progreso.md` dice cuántas hubo.
+siguen saliendo. La que falla también gasta una de las 20 del día. **Siga corriendo la orden cada
+día aunque solo falten esas.** Si Google no la contesta en ninguno de esos días, cuenta como fallida
+y el informe la dice aparte, como falla del servicio de Google. Si la falla llegó con **90 segundos o
+más** (o Google no respondió en 300 segundos), **no se repite**: el producto la habría cortado a los
+90 segundos, y cuenta como fallida por el tope de tiempo. `progreso.md` dice cuántas hubo.
 
 Si dice **«No hay conexión con Google desde este equipo»**, revise su internet y repita la orden. Eso
 no cuenta como una falla de Google.

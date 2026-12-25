@@ -49,7 +49,7 @@ motivo y se informa en la tesis como desviación del protocolo.
 IA a Sílice con IA, lo que aporta **la IA**.
 
 **Qué no mide este protocolo.** El contraste de una observación ya leída con MaPreX lo hace el módulo determinista
-(`aplicacion/mercado.py`, que trata `maprex` como una fuente más: [mercado.py:108](../../aplicacion/mercado.py)), no
+(`aplicacion/mercado.py`, que trata `maprex` como una fuente más: [mercado.py:115](../../aplicacion/mercado.py)), no
 la IA. Por eso la Parte I mide solo la **lectura** de la cotización; el contraste con MaPreX entra en el tiempo de la
 Parte II. La calidad de la auditoría por reglas tiene su propio protocolo
 ([medición de la auditoría](2026-11-23-protocolo-medicion-auditoria.md)) y no se repite aquí.
@@ -87,6 +87,12 @@ comparación sea justa, todo se informa **por formato**:
 - **PDF e imagen**: lo que la regla no puede hacer; se informa aparte, como capacidad nueva, junto con el tiempo que
   ahorra frente a teclear (Parte II). No se suma al texto para inflar la ventaja.
 
+**Cómo le llega cada archivo a la IA: igual que en el producto** (precisión del 2026-12-25, antes del sello). De un PDF que
+trae su texto, Sílice saca ese texto en el equipo, envía **solo el texto** y comprueba contra él cada cita. De un PDF
+escaneado o de una imagen envía el archivo, y la cita se comprueba contra la transcripción que hace el propio modelo. La
+medición usa para eso la misma función que el producto. Hasta ese día enviaba todo PDF como archivo, un camino que Sílice
+no usa cuando el PDF trae su texto ([ensayo en miniatura](../bitacora/2026-12-25-ensayo-en-miniatura.md), §3).
+
 Qué subconjunto decide cada criterio queda en la §7.
 
 ### 3.3 Dos bancos que no se mezclan
@@ -114,14 +120,18 @@ a la nube) y del permiso de la empresa; queda como pregunta abierta ([Q3](#13-pr
 ### 3.5 Métricas
 
 **Unidad:** el campo de una línea, con la métrica `exactitud_por_campo` de E0-03
-([linea_base_cotizaciones.py:409-424](../../scripts/medicion_ia/linea_base_cotizaciones.py)).
+([linea_base_cotizaciones.py:411-423](../../scripts/medicion_ia/linea_base_cotizaciones.py)).
 
 **Cómo se emparejan las líneas.** El insumo no es un campo que se acierte: es la **llave** del emparejamiento.
 - El nombre del insumo se normaliza así: descomposición Unicode, sin acentos, en minúsculas, cada signo que no sea
   letra o dígito pasa a espacio y los espacios se juntan («Emulsión asfáltica RC-250» = «emulsion asfaltica rc 250»;
-  [linea_base_cotizaciones.py:354-359](../../scripts/medicion_ia/linea_base_cotizaciones.py)).
+  [linea_base_cotizaciones.py:356-361](../../scripts/medicion_ia/linea_base_cotizaciones.py)).
+- El signo de ordinal («º») y el de grado («°») son el mismo («Piedra picada Nº 1» = «Piedra picada N° 1»; precisión del
+  2026-12-25, antes del sello). Una persona los lee igual, y en el
+  [ensayo en miniatura](../bitacora/2026-12-25-ensayo-en-miniatura.md) (§3) el modelo devolvió uno por el otro. Vale para la
+  regla y para la IA.
 - Cada línea de la verdad se empareja con la **primera** propuesta libre que tenga **el mismo** insumo normalizado
-  ([linea_base_cotizaciones.py:390-406](../../scripts/medicion_ia/linea_base_cotizaciones.py)). No hay sinónimos:
+  ([linea_base_cotizaciones.py:392-408](../../scripts/medicion_ia/linea_base_cotizaciones.py)). No hay sinónimos:
   «cemento gris» y «cemento Portland» no se emparejan, y la línea cuenta como omitida y como inventada (límite en la
   §12).
 - Una línea de la verdad sin pareja falla en todos sus campos.
@@ -341,7 +351,7 @@ cómo se llega a cada dato.
 | Condición | De dónde sale el precio de la cotización | De dónde sale el precio de MaPreX |
 |---|---|---|
 | X | La persona lo lee y lo transcribe | Las listas de MaPreX en Excel o en papel, como hoy |
-| S | La persona lo teclea como observación en «Estudio de mercado», con fuente `cotizacion` (las fuentes admitidas están en [mercado.py:108](../../aplicacion/mercado.py)) | La búsqueda de referencia de MaPreX que ya tiene el producto ([composicion.py:474-480](../../aplicacion/composicion.py) y `buscar_referencia`, [composicion.py:531](../../aplicacion/composicion.py)) |
+| S | La persona lo teclea como observación en «Estudio de mercado», con fuente `cotizacion` (las fuentes admitidas están en [mercado.py:115](../../aplicacion/mercado.py)) | La búsqueda de referencia de MaPreX que ya tiene el producto (`buscar_referencia`, [referencia.py:79](../../aplicacion/composicion/referencia.py)) |
 | S+IA | A propone la observación desde la cotización; la persona la acepta, la edita o la rechaza | La misma búsqueda que en S |
 
 **En S no hay un flujo dedicado** de «contrastar una cotización con MaPreX»: la persona registra la observación por un
@@ -614,7 +624,8 @@ en la tesis y se agregan a [referencias.md](referencias.md).
 - Los bancos son construidos; la cifra dice cómo lee la IA cotizaciones y APU **como los del catálogo**, no todos los
   que existen.
 - La línea base por reglas no lee PDF ni imágenes; en esos formatos la comparación es contra teclear, no contra una
-  regla.
+  regla. De un PDF que trae su texto (§3.2) la regla podría recibir ese mismo texto y no se le da: lo que la IA acierte
+  ahí no se presenta como algo imposible para una regla.
 - El modelo y su versión cambian con el tiempo; la cifra vale para el que se anotó.
 - **Sin experto externo** (D5), se sigue el plan maestro, §9: siembra el autor que no escribió las reglas (Nicolaz) y
   se declara como límite. En ese caso:

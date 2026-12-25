@@ -492,6 +492,8 @@ la [bitácora del carril](../bitacora/2026-12-12-carril-capacidad-a.md) (secció
 - **El adaptador de Gemini** rechaza en `turno` todo `Mensaje` sin esa marca mientras D2 sea «No». Así una cotización de la empresa no sale aunque alguien llame al adaptador directamente.
 - **Una guardia de arquitectura** comprueba que `api/`, `aplicacion/` y `asistente/servicio*` no importan el módulo de los casos construidos: el producto no puede tomar la ruta de la medición.
 
+*Nota del 2026-12-25: un PDF se mide como lo trata el producto.* `CasoConstruido.documento` arma el documento con `documento_de_archivo` (§3.6 y §3.11): de un PDF con capa de texto viaja ese texto, y contra él se comprueban las citas; de un PDF escaneado o de una imagen, el archivo. Antes viajaba todo PDF como adjunto, porque T11 es anterior a la extracción del texto (T9). El que el producto no admite cuenta como no leído, con su mismo mensaje. `sha256_adaptador` sella además `asistente/cotizaciones/entrada.py` y `adapters/hoja_empresa/pdf.py` ([bitácora](../bitacora/2026-12-25-ensayo-en-miniatura.md)).
+
 ### 3.14 Requisitos nuevos propuestos para el ERS
 
 Hoy los últimos números son **RF-214** y **RNF-30**: lo comprobé con `grep` sobre `docs/ERS.md`, con guion normal y con guion no separable. `scripts/meta_silice.py` no da los conteos sin `--version` y `--hasta`.

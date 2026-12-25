@@ -139,6 +139,10 @@ etiquetar, las líneas pasan a la sección de la versión. La historia anterior 
   archivos que entrega quien arma los bancos (`comprobar`) y los deja como los sella el peldaño 3 (`preparar`), solo si
   tienen las huellas que llegaron por correo. Dice el archivo, la fila y la columna de lo que no cuadra, nunca un valor. El
   banco admite además fotos `.jpg`, celdas vacías, líneas ilegibles y tipos de error agregados al catálogo.
+- **La medición de cotizaciones trata un PDF como lo trata Sílice** (2026-12-25;
+  [bitácora](docs/bitacora/2026-12-25-ensayo-en-miniatura.md)). Si el PDF trae su texto, se envía ese texto y contra él se
+  comprueban las citas; antes se enviaba siempre el archivo. En los nombres de insumos, «Nº» y «N°» son el mismo signo. Los
+  dos cambios salieron de un ensayo con Google en casos inventados, antes del sello.
 - **Medición de la IA B: banco de errores de sentido y línea base por palabras clave** (2026-12-01, E0-04):
   - `scripts/medicion_ia/banco_sentido.py` siembra, con una semilla fija, componentes faltantes, rendimientos fuera de rango, unidades que no corresponden y partidas duplicadas sobre libros construidos;
   - `scripts/medir_sentido.py` mide la detección por tipo, los falsos avisos y el kappa por partida, con Wilson, y escribe el informe fuera del repositorio.
