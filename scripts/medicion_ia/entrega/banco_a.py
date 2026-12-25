@@ -5,18 +5,25 @@ from __future__ import annotations
 import codecs
 import io
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections import Counter
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any, Final
 
+from aplicacion.cifras import cifras_en
+from aplicacion.plural import plural
 from asistente.cotizaciones import entrada
 from asistente.cotizaciones.servicio import Formato as FormatoDelServicio
-from scripts.medicion_ia import Formato
+from core.verification.texto import normalizar_texto
+from scripts.medicion_ia import Formato, leer_cifra
 from scripts.medicion_ia.banco_cotizaciones import CAMPOS_VERDAD
 from scripts.medicion_ia.entrega import valores
 from scripts.medicion_ia.entrega.archivos import (
     BANCO_A,
     Archivo,
+    avisar_de_los_que_sobran,
     con_codigo,
     leer_zip,
     que_no_se_repitan,
@@ -137,7 +144,12 @@ def leer_banco_a(datos: bytes, revision: Revision) -> tuple[Cotizacion, ...]:
         f"su archivo está en {BANCO_A} y no está en la clave", suyos.keys() - lineas.keys()
     )
     leidas = (_cotizacion(id_, sanos[id_], lineas[id_], revision) for id_ in sanos if id_ in lineas)
-    return tuple(una for una in leidas if una is not None)
+    cotizaciones = tuple(una for una in leidas if una is not None)
+    avisar_de_los_que_sobran(archivos, _CODIGO_A, "A-001.txt", BANCO_A, revision)
+    _avisar_de_las_cantidades(lineas, revision)
+    for una in cotizaciones:
+        _avisar_de_la_clave(una, revision)
+    return cotizaciones
 
 
 def _sirve(id_: str, archivo: Archivo, revision: Revision) -> bool:
@@ -227,6 +239,8 @@ def _lineas_de_la_clave(filas: Iterable[Fila], revision: Revision) -> dict[str, 
         linea = leer_fila(fila, _DE_LA_LINEA, _CLAVE_A, revision)
         if not linea.get("ilegible"):
             linea |= leer_fila(fila, _DE_LA_VERDAD, _CLAVE_A, revision)
+        elif _es_cifra(fila.valores.get("precio")):
+            revision.aviso(_CLAVE_A, "dice «ilegible» y trae un precio", fila.numero)
         if "cotizacion_id" in linea:
             lineas.setdefault(linea["cotizacion_id"], []).append(linea | {"fila": fila.numero})
     return lineas
@@ -244,7 +258,103 @@ def _cotizacion(
         revision.problema(
             "", "en la clave, sus líneas no van 1, 2, 3 sin repetir ni saltar ninguna", id_
         )
-    if revision.problemas:
+    if not all(_entera(linea) for linea in lineas):
         return None
     en_orden = sorted(lineas, key=lambda linea: linea["linea"])
     return Cotizacion(id_, formato, f"{id_}{extension}", archivo.datos, en_orden)
+
+
+def _entera(linea: _Linea) -> bool:
+    """Si de la línea se entendió todo lo que se le pide."""
+    suyas = _DE_LA_LINEA.keys() if linea.get("ilegible") else _DE_LA_LINEA.keys() | CAMPOS_VERDAD
+    return suyas <= linea.keys()
+
+
+# --- los avisos -----------------------------------------------------------------------------------
+
+#: Lo que pide la carta (protocolo, Anexo P.4): cotizaciones de cada formato y líneas de cada una.
+_PEDIDAS: Final[Mapping[Formato, int]] = {
+    Formato.TEXTO: 40,
+    Formato.PDF: 10,
+    Formato.IMAGEN: 10,
+}
+_LINEAS_PEDIDAS: Final = range(2, 7)
+#: Lo que la clave escribe «como lo nombra la cotización», y sus cifras.
+_NOMBRES: Final = ("insumo", "unidad", "proveedor")
+_CIFRAS: Final = ("precio", "tasa_declarada")
+#: Lo que una cotización dice una vez para todas sus líneas.
+_DE_TODA: Final = (
+    "tasa_declarada", "fecha", "validez_dias", "proveedor", "iva_incluido", "flete_aparte",
+)  # fmt: skip
+
+
+def _avisar_de_las_cantidades(lineas: Mapping[str, Sequence[_Linea]], revision: Revision) -> None:
+    de_cada = Counter(suyas[0].get("formato") for suyas in lineas.values())
+    if any(de_cada[formato] != pedidas for formato, pedidas in _PEDIDAS.items()):
+        en_texto = plural(de_cada[Formato.TEXTO], "cotización", "cotizaciones")
+        revision.aviso(
+            BANCO_A,
+            f"trae {en_texto} en texto, {de_cada[Formato.PDF]} en PDF y {de_cada[Formato.IMAGEN]} "
+            "en imagen; la carta pide 40, 10 y 10",
+        )
+    for id_, suyas in lineas.items():
+        if len(suyas) not in _LINEAS_PEDIDAS:
+            revision.aviso("", "su número de líneas no está entre 2 y 6", id_)
+
+
+def _avisar_de_la_clave(una: Cotizacion, revision: Revision) -> None:
+    """Lo que parece un descuido de la clave: en la medición contaría como un error del sistema. La
+    métrica empareja cada línea por el nombre exacto de su insumo."""
+    texto = _texto_de(una)
+    for linea in una.lineas:
+        if texto is not None and not linea["ilegible"]:
+            for columna in _lo_que_no_dice(texto, linea):
+                revision.aviso(
+                    _CLAVE_A,
+                    f"«{columna}» no aparece en el texto de su cotización",
+                    linea["fila"],
+                )
+    for columna in _DE_TODA:
+        if len({linea[columna] for linea in una.verdad}) > 1:
+            revision.aviso("", f"en la clave, «{columna}» no es igual en todas sus líneas", una.id)
+
+
+def _texto_de(una: Cotizacion) -> str | None:
+    """El de un `.txt` o la capa de texto de un PDF; `None` si no se puede leer sin la IA."""
+    if una.formato is Formato.TEXTO:
+        return una.datos.decode("utf-8-sig")
+    try:
+        return entrada.documento_de_archivo(una.datos).texto
+    except entrada.ArchivoNoAdmitido:
+        return None
+
+
+def _lo_que_no_dice(texto: str, linea: _Linea) -> Iterator[str]:
+    """Las columnas de la línea que no están en el texto de su cotización."""
+    letras, cifras = _solo_letras(texto), _cifras_de(texto)
+    for columna in _NOMBRES:
+        if _solo_letras(linea[columna] or "") not in letras:
+            yield columna
+    for columna in _CIFRAS:
+        cifra = leer_cifra(linea[columna])  # `None` si está vacía o dice «BCV»
+        if cifra is not None and cifra not in cifras:
+            yield columna
+
+
+def _solo_letras(texto: str) -> str:
+    """Sus letras y sus números, sin tildes, mayúsculas, signos ni espacios."""
+    return "".join(c for c in normalizar_texto(texto) if c.isalnum())
+
+
+def _cifras_de(texto: str) -> set[Decimal]:
+    """Las cifras del texto en cualquiera de sus lecturas: «1,250» es 1,25 y también 1250. Cómo se
+    escribe una cifra es lo que se examina, y el aviso no puede empujar a cambiarlo."""
+    sin_espacios = re.sub(r"(?<=\d)\s(?=\d{3}(?!\d))", "", texto)
+    lecturas = (texto, sin_espacios, texto.replace(",", ""), texto.replace(".", ","))
+    return {cifra for una in lecturas for cifra in cifras_en(una, con_punto_decimal=True)}
+
+
+def _es_cifra(valor: object) -> bool:
+    with suppress(ValueError):
+        return bool(valores.cifra(valor))
+    return False

@@ -1,0 +1,241 @@
+"""Los avisos de la recepción de los bancos (`scripts/medicion_ia/entrega`): lo que no impide
+prepararlos y conviene que mire quien los armó, porque un descuido suyo en la clave contaría en la
+medición como un error del sistema.
+
+Se prueban por la línea de órdenes. La entrega correcta es chica (cuatro cotizaciones y dos libros)
+y por eso da siempre los avisos de las cantidades: `_dicen` toma solo los que se prueban.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from reportlab.lib.pdfencrypt import StandardEncryption
+
+from tests.fixtures.entrega_de_nicolaz import (
+    RENDIMIENTO,
+    Entrega,
+    Mesa,
+    Resultado,
+    entrega_correcta,
+    excel,
+    pdf,
+)
+
+
+@pytest.fixture
+def entrega() -> Entrega:
+    return entrega_correcta()
+
+
+@pytest.fixture
+def mesa(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Mesa:
+    return Mesa(tmp_path, capsys)
+
+
+def _dicen(resultado: Resultado, parte: str) -> list[str]:
+    """Los avisos que dicen `parte`, de una entrega que se puede preparar."""
+    assert resultado.codigo == 0, resultado.salida
+    return [aviso for aviso in resultado.avisos if parte in aviso]
+
+
+# --- lo que la clave A copia de la cotización -----------------------------------------------------
+
+NO_APARECE = "no aparece en el texto de su cotización"
+
+
+@pytest.mark.parametrize(
+    ("n", "columna", "escrito"),
+    [
+        (0, "insumo", "Cemento Quilón"),
+        (0, "unidad", "tonelada"),
+        (0, "proveedor", "Ferretería Sorzal"),
+        (0, "precio", "21,50"),
+        (0, "tasa_declarada", "40,25"),
+        (4, "insumo", "Piedra Ojo del Agua"),
+        (4, "precio", 37.08),
+    ],
+    ids=["insumo", "unidad", "proveedor", "precio", "tasa", "insumo-del-pdf", "precio-del-pdf"],
+)
+def test_lo_que_la_clave_copia_y_la_cotizacion_no_dice(
+    mesa: Mesa, entrega: Entrega, n: int, columna: str, escrito: object
+):
+    """La métrica empareja cada línea por el nombre de su insumo: una errata en la clave le
+    contaría al sistema la línea entera como fallada, y otra como inventada."""
+    entrega.clave_a[n][columna] = escrito
+    assert _dicen(mesa.comprobar(entrega), NO_APARECE) == [
+        f"Clave A, fila {n + 2}: «{columna}» {NO_APARECE}"
+    ]
+
+
+def test_lo_que_la_cotizacion_si_dice_no_da_aviso(mesa: Mesa, entrega: Entrega):
+    assert _dicen(mesa.comprobar(entrega), NO_APARECE) == []
+
+
+@pytest.mark.parametrize(
+    ("en_el_texto", "en_la_clave"),
+    [
+        ("12.50", "12,50"),
+        ("1.250", "1250"),
+        ("1,250", "1250"),
+        ("1,250.00", "1250,00"),
+        ("1 250,00", "1250,00"),
+        ("12.500", "12,5"),
+        ("Bs.250", 250),
+    ],
+)
+def test_una_cifra_se_reconoce_aunque_este_escrita_de_otra_forma(
+    mesa: Mesa, entrega: Entrega, en_el_texto: str, en_la_clave: object
+):
+    """Cómo se escribe una cifra es lo que se examina: el aviso no puede empujar a cambiarlo."""
+    texto = entrega.cotizaciones["A-001.txt"].decode("utf-8")
+    entrega.cotizaciones["A-001.txt"] = texto.replace("12,50", en_el_texto).encode("utf-8")
+    entrega.clave_a[0]["precio"] = en_la_clave
+    assert _dicen(mesa.comprobar(entrega), NO_APARECE) == []
+
+
+@pytest.mark.parametrize("escrito", ["CEMENTO  QUILLON", "cemento-quillón", "Cemento\nQuillón"])
+def test_un_nombre_se_reconoce_sin_mirar_mayusculas_tildes_ni_signos(
+    mesa: Mesa, entrega: Entrega, escrito: str
+):
+    texto = entrega.cotizaciones["A-001.txt"].decode("utf-8")
+    entrega.cotizaciones["A-001.txt"] = texto.replace("Cemento Quillón", escrito).encode("utf-8")
+    assert _dicen(mesa.comprobar(entrega), NO_APARECE) == []
+
+
+def test_lo_que_no_se_puede_comparar_no_da_aviso(mesa: Mesa, entrega: Entrega):
+    """Una foto, y un PDF que se abre y que el sistema no lee (restringe copiar)."""
+    entrega.clave_a[6]["precio"] = "99,99"
+    entrega.cotizaciones["A-041.pdf"] = pdf("Piedra", cifrado=StandardEncryption("", "x"))
+    assert _dicen(mesa.comprobar(entrega), NO_APARECE) == []
+
+
+@pytest.mark.parametrize(
+    ("columna", "escrito"),
+    [
+        ("proveedor", None),
+        ("fecha", None),
+        ("fecha", "2026-12-19"),
+        ("validez_dias", 8),
+        ("tasa_declarada", None),
+        ("iva_incluido", "sí"),
+        ("flete_aparte", "no"),
+    ],
+)
+def test_lo_que_vale_para_toda_la_cotizacion_va_en_cada_linea(
+    mesa: Mesa, entrega: Entrega, columna: str, escrito: object
+):
+    """Con el proveedor solo en la primera línea, el acierto del sistema en las demás contaría como
+    fallo."""
+    entrega.clave_a[1][columna] = escrito
+    assert _dicen(mesa.comprobar(entrega), "todas sus líneas") == [
+        f"A-001: en la clave, «{columna}» no es igual en todas sus líneas"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("precio", "avisa"), [("35,00", True), (35, True), ("a convenir", False), (None, False)]
+)
+def test_una_linea_ilegible_que_trae_su_precio(
+    mesa: Mesa, entrega: Entrega, precio: object, avisa: bool
+):
+    """«ilegible» con «sí» en una línea que se lee la saca de la medición."""
+    entrega.clave_a[3]["precio"] = precio
+    esperados = ["Clave A, fila 5: dice «ilegible» y trae un precio"]
+    assert _dicen(mesa.comprobar(entrega), "ilegible") == (esperados if avisa else [])
+
+
+# --- los errores de la clave B --------------------------------------------------------------------
+
+
+def test_unas_celdas_que_no_dicen_de_que_partida_son(mesa: Mesa, entrega: Entrega):
+    """Sin ellas no se descubre una «fila_presupuesto» con el número de la partida."""
+    entrega.clave_b[0]["celdas"] = "INSUMOS!C4"
+    assert _dicen(mesa.comprobar(entrega), "celdas") == [
+        "Clave B, fila 2: sus celdas no dicen de qué partida son; compruebe «fila_presupuesto»: va "
+        "el número de la fila de Excel en la hoja PRESUPUESTO, no el número de la partida"
+    ]
+
+
+def test_un_tipo_del_catalogo_sin_definicion(mesa: Mesa, entrega: Entrega):
+    entrega.catalogo[RENDIMIENTO] = ""
+    assert _dicen(mesa.comprobar(entrega), "definición") == [
+        "Catálogo B, fila 3: el tipo no tiene su definición"
+    ]
+
+
+def test_un_libro_sin_errores_se_cuenta_y_no_se_nombra(mesa: Mesa, entrega: Entrega):
+    del entrega.clave_b[:2]
+    assert _dicen(mesa.comprobar(entrega), "ningún error") == [
+        "banco_B.zip: trae 1 libro sin ningún error en la clave"
+    ]
+
+
+# --- lo que pide la carta -------------------------------------------------------------------------
+
+
+def test_las_cantidades_que_no_son_las_de_la_carta(mesa: Mesa, entrega: Entrega):
+    """Los únicos avisos de la entrega correcta, que es chica."""
+    resultado = mesa.comprobar(entrega)
+    assert resultado.codigo == 0
+    assert resultado.avisos == [
+        "banco_A.zip: trae 2 cotizaciones en texto, 1 en PDF y 1 en imagen; la carta pide 40, 10 "
+        "y 10",
+        "banco_B.zip: trae 2 libros; la carta pide 7",
+        "Clave B: trae 4 errores; la carta pide 30 o más",
+        "Clave B: algún tipo del catálogo tiene menos de 6 errores; la carta pide 6 o más de cada "
+        "uno",
+    ]
+
+
+def test_un_archivo_danado_no_cambia_la_cuenta_de_las_cotizaciones(mesa: Mesa, entrega: Entrega):
+    entrega.cotizaciones["A-041.pdf"] = b"%PDF-1.7 roto"
+    resultado = mesa.comprobar(entrega)
+    assert resultado.codigo == 2
+    assert resultado.avisos[0].startswith("banco_A.zip: trae 2 cotizaciones en texto, 1 en PDF y 1")
+
+
+def test_una_cotizacion_con_muy_pocas_o_demasiadas_lineas(mesa: Mesa, entrega: Entrega):
+    del entrega.clave_a[5]
+    entrega.clave_a += [dict(entrega.clave_a[0], linea=n) for n in range(3, 8)]
+    assert _dicen(mesa.comprobar(entrega), "entre 2 y 6") == [
+        "A-001 y A-041: su número de líneas no está entre 2 y 6"
+    ]
+
+
+def test_los_archivos_que_no_se_usan_se_cuentan_y_no_se_nombran(mesa: Mesa, entrega: Entrega):
+    """El nombre puede decir lo que trae, y «A-001 (1).txt» puede ser la versión buena."""
+    entrega.otros_a = {"A-001 (1).txt": b"Otra", "Nota de Zorzal.docx": b"x", "vieja.xlsx": excel({
+        "Hoja 1": [["cosa"]]
+    })}  # fmt: skip
+    entrega.otros_b = {"BASE-L1.xlsx": entrega.libros["B-L1.xlsx"]}
+    resultado = mesa.comprobar(entrega)
+    assert _dicen(resultado, "no se usa") == [
+        "banco_A.zip: trae 3 archivos que no se usan, además de la clave; los que se usan se "
+        "llaman como A-001.txt",
+        "banco_B.zip: trae 1 archivo que no se usa, además de la clave; los que se usan se llaman "
+        "como B-L1.xlsx",
+    ]
+    assert "Zorzal" not in resultado.salida
+
+
+def test_los_avisos_salen_junto_con_los_problemas(mesa: Mesa, entrega: Entrega):
+    """Quien arma los bancos corrige todo de una vez."""
+    entrega.clave_a[0]["insumo"] = "Cemento Quilón"
+    entrega.clave_a[2]["moneda"] = "euros"
+    entrega.clave_b[0]["fila_presupuesto"] = 1
+    entrega.clave_b[1]["celdas"] = "INSUMOS!C4"
+    resultado = mesa.comprobar(entrega)
+    assert resultado.codigo == 2
+    assert len(resultado.problemas) == 2
+    assert f"Clave A, fila 2: «insumo» {NO_APARECE}" in resultado.avisos
+    assert [a for a in resultado.avisos if a.startswith("Clave B, fila 3: sus celdas")]
+    assert [a for a in resultado.avisos if "la carta pide" in a] == [
+        "banco_A.zip: trae 2 cotizaciones en texto, 1 en PDF y 1 en imagen; la carta pide 40, 10 "
+        "y 10",
+        "banco_B.zip: trae 2 libros; la carta pide 7",
+        "Clave B: trae 4 errores; la carta pide 30 o más",
+        "Clave B: algún tipo del catálogo tiene menos de 6 errores; la carta pide 6 o más de cada "
+        "uno",
+    ]

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Final
 
+from aplicacion.plural import plural
 from scripts.medicion_ia.entrega.revision import Revision, lugar
 
 __all__ = [
@@ -18,6 +19,7 @@ __all__ = [
     "BANCO_B",
     "CATALOGOS",
     "Archivo",
+    "avisar_de_los_que_sobran",
     "con_codigo",
     "leer_zip",
     "que_no_se_repitan",
@@ -116,3 +118,17 @@ def que_no_se_repitan(archivos: Mapping[str, Archivo], revision: Revision) -> No
             revision.problema(
                 lugar("", codigos), "traen el mismo archivo; a uno de los códigos le falta el suyo"
             )
+
+
+def avisar_de_los_que_sobran(
+    archivos: Iterable[Archivo], patron: re.Pattern[str], como: str, de: str, revision: Revision
+) -> None:
+    """Cuántos archivos no son de ningún código ni el libro de la clave. No se nombran: el nombre
+    puede decir lo que traen."""
+    sin_codigo = [a for a in archivos if not patron.fullmatch(a.codigo)]
+    hay_clave = any(a.extension == ".xlsx" for a in sin_codigo)
+    if sobran := len(sin_codigo) - hay_clave:
+        cuantos = plural(sobran, "archivo que no se usa", "archivos que no se usan")
+        revision.aviso(
+            de, f"trae {cuantos}, además de la clave; los que se usan se llaman como {como}"
+        )

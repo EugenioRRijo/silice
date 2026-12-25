@@ -2,20 +2,16 @@
 archivos que entrega quien los arma a las dos carpetas que sella el peldaño 3.
 
 Se prueba por la línea de órdenes, como la usa Eugenio. Cada prueba parte de la entrega correcta de
-`tests/fixtures/entrega_de_nicolaz.py` y le cambia una cosa. `Mesa.correr` comprueba siempre lo que
-no puede pasar nunca: que la salida diga algo del contenido de las claves (las reglas del ciego) o
-que traiga un carácter que la consola de Windows no escribe.
+`tests/fixtures/entrega_de_nicolaz.py` y le cambia una cosa. Los avisos se prueban en
+`test_recibir_bancos_avisos.py`.
 """
 
 from __future__ import annotations
 
-import hashlib
 import io
 import json
 import re
 import zipfile
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 
@@ -32,7 +28,6 @@ from scripts.medicion_ia import (
     TipoSentido,
     banco_sentido,
     peldano_3,
-    recibir_bancos,
 )
 from scripts.medicion_ia.entrega import archivos
 from scripts.medicion_ia.tanda import TANDA, EstadoDeGit
@@ -44,96 +39,25 @@ from tests.fixtures.entrega_de_nicolaz import (
     ENCABEZADO_A,
     ENCABEZADO_B,
     ENCABEZADO_DEL_CATALOGO_B,
+    LOS_TRES,
     RENDIMIENTO,
     UNIDAD,
+    Cambio,
     Entrega,
+    Mesa,
+    Resultado,
     entrega_correcta,
     excel,
     foto,
+    huella,
     pdf,
     tabla,
 )
-
-LOS_TRES = ("catalogos.xlsx", "banco_A.zip", "banco_B.zip")
 
 
 @pytest.fixture
 def entrega() -> Entrega:
     return entrega_correcta()
-
-
-def _huella(ruta: Path) -> str:
-    return hashlib.sha256(ruta.read_bytes()).hexdigest()
-
-
-@dataclass(frozen=True)
-class Resultado:
-    """Con qué salió la orden y lo que dijo."""
-
-    codigo: int
-    salida: str
-
-    @property
-    def problemas(self) -> list[str]:
-        return self._lista("que corregir")
-
-    @property
-    def avisos(self) -> list[str]:
-        return self._lista("aviso")
-
-    def _lista(self, titulo: str) -> list[str]:
-        """Los renglones con guion que siguen al título, hasta el renglón en blanco."""
-        renglones = self.salida.splitlines()
-        desde = next((n for n, r in enumerate(renglones) if titulo in r), len(renglones))
-        lista = []
-        for renglon in renglones[desde + 1 :]:
-            if not renglon.startswith("- "):
-                break
-            lista.append(renglon.removeprefix("- "))
-        return lista
-
-
-Cambio = Callable[[Path], object]
-
-
-class Mesa:
-    """La carpeta de la entrega y la de los bancos, y las órdenes que se dan sobre ellas."""
-
-    def __init__(self, raiz: Path, capsys: pytest.CaptureFixture[str]) -> None:
-        self.raiz = raiz
-        self.entrega = raiz / "entrega"
-        self.bancos = raiz / "bancos"
-        self._capsys = capsys
-
-    def comprobar(self, entrega: Entrega, *mas: str, cambio: Cambio | None = None) -> Resultado:
-        """`cambio` toca la carpeta de la entrega ya escrita."""
-        entrega.escribir(self.entrega)
-        if cambio is not None:
-            cambio(self.entrega)
-        return self.correr(entrega, "comprobar", "--entrega", str(self.entrega), *mas)
-
-    def preparar(
-        self, entrega: Entrega, *mas: str, huellas: Mapping[str, str] | None = None
-    ) -> Resultado:
-        """`huellas`: las que no son las de los archivos (las del correo, por omisión, sí)."""
-        entrega.escribir(self.entrega)
-        del_correo = {n: _huella(self.entrega / n).upper() for n in LOS_TRES} | dict(huellas or {})
-        opciones = ("--huella-catalogos", "--huella-a", "--huella-b")
-        return self.correr(
-            entrega, "preparar", "--entrega", str(self.entrega), "--carpeta", str(self.bancos),
-            *(p for o, n in zip(opciones, LOS_TRES, strict=True) for p in (o, del_correo[n])),
-            *mas,
-        )  # fmt: skip
-
-    def correr(self, entrega: Entrega, *argumentos: str) -> Resultado:
-        self._capsys.readouterr()
-        codigo = recibir_bancos.main(argumentos, entorno={})
-        capturado = self._capsys.readouterr()
-        salida = capturado.out + capturado.err
-        dicho = sorted(texto for texto in entrega.contenido() if texto in salida)
-        assert not dicho, f"la salida dice el contenido de la clave: {dicho}"
-        salida.encode("cp1252")
-        return Resultado(codigo, salida)
 
 
 @pytest.fixture
@@ -151,7 +75,7 @@ def test_comprobar_acepta_la_entrega_correcta_dice_sus_huellas_y_no_deja_nada(
     assert resultado.codigo == 0, resultado.salida
     assert resultado.problemas == []
     for nombre in LOS_TRES:
-        assert f"{_huella(mesa.entrega / nombre)}  {nombre}" in resultado.salida
+        assert f"{huella(mesa.entrega / nombre)}  {nombre}" in resultado.salida
     assert [p.name for p in mesa.raiz.iterdir()] == ["entrega"]
     assert sorted(p.name for p in mesa.entrega.iterdir()) == sorted(LOS_TRES)
 
@@ -223,7 +147,7 @@ def test_la_clave_de_los_libros_es_la_de_la_hoja(mesa: Mesa, entrega: Entrega):
 def test_queda_escrito_de_que_entrega_salieron_los_bancos(mesa: Mesa, entrega: Entrega):
     mesa.preparar(entrega)
     escrito = json.loads((mesa.bancos / "entrega.json").read_text(encoding="utf-8"))
-    assert escrito["archivos"] == {n: _huella(mesa.entrega / n) for n in LOS_TRES}
+    assert escrito["archivos"] == {n: huella(mesa.entrega / n) for n in LOS_TRES}
 
 
 # --- los archivos de la entrega -------------------------------------------------------------------

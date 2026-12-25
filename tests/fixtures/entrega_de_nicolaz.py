@@ -6,23 +6,27 @@ fila de ejemplo de las claves son los de la hoja de plantillas de esa carta. Una
 entrega correcta (`entrega_correcta`), le cambia una cosa (una celda de una clave, un archivo) y la
 escribe en una carpeta con `Entrega.escribir`.
 
-`Entrega.contenido` es lo que ninguna salida de la herramienta puede decir (las reglas del ciego):
-los textos y las cifras de las claves.
+`Mesa` da las órdenes de `recibir_bancos` sobre una entrega, y comprueba siempre lo que no puede
+pasar nunca: que la salida diga algo del contenido de las claves (las reglas del ciego,
+`Entrega.contenido`) o que traiga un carácter que la consola de Windows no escribe.
 """
 
 from __future__ import annotations
 
+import hashlib
 import io
 import zipfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import openpyxl
+import pytest
 from PIL import Image
 
+from scripts.medicion_ia import recibir_bancos
 from tests.fixtures.libros_empresa import APUS_LIMPIOS, con, construir_libro
 
 ENCABEZADO_A = (
@@ -235,3 +239,82 @@ def entrega_correcta() -> Entrega:
         clave_b=[dict(fila) for fila in _CLAVE_B],
         catalogo={tipo: "Una definición inventada" for tipo in CUATRO_TIPOS},
     )  # fmt: skip
+
+
+# --- las órdenes sobre una entrega ----------------------------------------------------------------
+
+LOS_TRES = ("catalogos.xlsx", "banco_A.zip", "banco_B.zip")
+
+
+def huella(ruta: Path) -> str:
+    return hashlib.sha256(ruta.read_bytes()).hexdigest()
+
+
+@dataclass(frozen=True)
+class Resultado:
+    """Con qué salió la orden y lo que dijo."""
+
+    codigo: int
+    salida: str
+
+    @property
+    def problemas(self) -> list[str]:
+        return self._lista("que corregir")
+
+    @property
+    def avisos(self) -> list[str]:
+        return self._lista("aviso")
+
+    def _lista(self, titulo: str) -> list[str]:
+        """Los renglones con guion que siguen al título, hasta el renglón en blanco."""
+        renglones = self.salida.splitlines()
+        desde = next((n for n, r in enumerate(renglones) if titulo in r), len(renglones))
+        lista = []
+        for renglon in renglones[desde + 1 :]:
+            if not renglon.startswith("- "):
+                break
+            lista.append(renglon.removeprefix("- "))
+        return lista
+
+
+Cambio = Callable[[Path], object]
+
+
+class Mesa:
+    """La carpeta de la entrega y la de los bancos, y las órdenes que se dan sobre ellas."""
+
+    def __init__(self, raiz: Path, capsys: pytest.CaptureFixture[str]) -> None:
+        self.raiz = raiz
+        self.entrega = raiz / "entrega"
+        self.bancos = raiz / "bancos"
+        self._capsys = capsys
+
+    def comprobar(self, entrega: Entrega, *mas: str, cambio: Cambio | None = None) -> Resultado:
+        """`cambio` toca la carpeta de la entrega ya escrita."""
+        entrega.escribir(self.entrega)
+        if cambio is not None:
+            cambio(self.entrega)
+        return self.correr(entrega, "comprobar", "--entrega", str(self.entrega), *mas)
+
+    def preparar(
+        self, entrega: Entrega, *mas: str, huellas: Mapping[str, str] | None = None
+    ) -> Resultado:
+        """`huellas`: las que no son las de los archivos (las del correo, por omisión, sí)."""
+        entrega.escribir(self.entrega)
+        del_correo = {n: huella(self.entrega / n).upper() for n in LOS_TRES} | dict(huellas or {})
+        opciones = ("--huella-catalogos", "--huella-a", "--huella-b")
+        return self.correr(
+            entrega, "preparar", "--entrega", str(self.entrega), "--carpeta", str(self.bancos),
+            *(p for o, n in zip(opciones, LOS_TRES, strict=True) for p in (o, del_correo[n])),
+            *mas,
+        )  # fmt: skip
+
+    def correr(self, entrega: Entrega, *argumentos: str) -> Resultado:
+        self._capsys.readouterr()
+        codigo = recibir_bancos.main(argumentos, entorno={})
+        capturado = self._capsys.readouterr()
+        salida = capturado.out + capturado.err
+        dicho = sorted(texto for texto in entrega.contenido() if texto in salida)
+        assert not dicho, f"la salida dice el contenido de la clave: {dicho}"
+        salida.encode("cp1252")
+        return Resultado(codigo, salida)

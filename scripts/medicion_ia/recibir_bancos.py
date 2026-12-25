@@ -220,7 +220,11 @@ def _cosas(n: int) -> str:
 
 def _decir_avisos(revision: Revision) -> None:
     if revision.avisos:
-        print(f"{plural(len(revision.avisos), 'aviso', 'avisos')}; no impiden preparar los bancos:")
+        print(
+            f"{plural(len(revision.avisos), 'aviso que no impide', 'avisos que no impiden')} "
+            "preparar los bancos. Pida a quien los armó que mire lo que sigue y, si está bien así, "
+            "que no cambie nada:"
+        )
         _decir(revision.avisos)
 
 

@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from string import ascii_uppercase
 from typing import Any, Final
 
+from aplicacion.plural import plural
 from core.verification.texto import normalizar_texto
 from scripts.medicion_ia import TIPO_AGREGADO, ErrorSembrado, PartidaVista, TipoSentido
 from scripts.medicion_ia.banco_sentido import vista_de_bytes
@@ -16,6 +18,7 @@ from scripts.medicion_ia.entrega.archivos import (
     BANCO_B,
     CATALOGOS,
     Archivo,
+    avisar_de_los_que_sobran,
     con_codigo,
     leer_zip,
     que_no_se_repitan,
@@ -63,8 +66,13 @@ def leer_catalogo(datos: bytes, revision: Revision) -> Mapping[str, str] | None:
     filas = tabla([libro], tuple(_DEL_CATALOGO), _CATALOGO_B, CATALOGOS, revision)
     if filas is None:
         return None
-    leidas = [leer_fila(fila, _DEL_CATALOGO, _CATALOGO_B, revision) for fila in filas]
-    nombres = {normalizar_texto(una["tipo"]) for una in leidas if "tipo" in una}
+    nombres = set()
+    for fila in filas:
+        leida = leer_fila(fila, _DEL_CATALOGO, _CATALOGO_B, revision)
+        if "tipo" in leida:
+            nombres.add(normalizar_texto(leida["tipo"]))
+        if "definicion" in leida and leida["definicion"] is None:
+            revision.aviso(_CATALOGO_B, "el tipo no tiene su definición", fila.numero)
     for nombre in TIPOS_DE_LA_PLANTILLA:
         if normalizar_texto(nombre) not in nombres:
             revision.problema(
@@ -125,6 +133,8 @@ def leer_banco_b(
     revision.problema_de(
         f"está en la clave y su archivo no está en {BANCO_B}", errores.keys() - suyos.keys()
     )
+    avisar_de_los_que_sobran(archivos, _CODIGO_B, "B-L1.xlsx", BANCO_B, revision)
+    _avisar_de_las_cantidades(suyos, errores, filas, tipos, revision)
     return tuple(
         Libro(id_, unicos[id_].datos, las_suyas, tuple(errores.get(id_, ())))
         for id_, las_suyas in partidas.items()
@@ -198,6 +208,13 @@ def _error_sembrado(
     if partidas is None:
         return None
     celdas = _celdas(leida["celdas"]) if "celdas" in leida else ()
+    if celdas and not _de_que_partidas(celdas, partidas):
+        revision.aviso(
+            _CLAVE_B,
+            "sus celdas no dicen de qué partida son; compruebe «fila_presupuesto»: "
+            + _LA_FILA_DE_EXCEL,
+            numero,
+        )
     problemas = [
         *_problemas_de_la_fila(leida.get("fila_presupuesto"), partidas, leida, celdas),
         *(_problemas_del_par(leida, partidas) if {"tipo", "par"} <= leida.keys() else ()),
@@ -273,6 +290,36 @@ def _que_no_choquen(errores: Iterable[tuple[int, ErrorSembrado]], revision: Revi
         if len(filas) > 1 and tuple(filas) not in dichas:
             dichas.add(tuple(filas))
             revision.problema(lugar(_CLAVE_B, filas), texto)
+
+
+#: Lo que pide la carta (protocolo, Anexo P.4).
+_LIBROS_PEDIDOS, _ERRORES_PEDIDOS, _DE_CADA_TIPO = 7, 30, 6
+
+
+def _avisar_de_las_cantidades(
+    libros: Mapping[str, object],
+    errores: Mapping[str, object],
+    filas: Sequence[Fila],
+    tipos: Mapping[str, str] | None,
+    revision: Revision,
+) -> None:
+    """Lo que no llega a lo que pide la carta, sin decir en qué libro ni de qué tipo."""
+    if len(libros) != _LIBROS_PEDIDOS:
+        trae = plural(len(libros), "libro", "libros")
+        revision.aviso(BANCO_B, f"trae {trae}; la carta pide {_LIBROS_PEDIDOS}")
+    if sanos := len(libros.keys() - errores.keys()):
+        trae = plural(sanos, "libro", "libros")
+        revision.aviso(BANCO_B, f"trae {trae} sin ningún error en la clave")
+    if len(filas) < _ERRORES_PEDIDOS:
+        trae = plural(len(filas), "error", "errores")
+        revision.aviso(_CLAVE_B, f"trae {trae}; la carta pide {_ERRORES_PEDIDOS} o más")
+    de_cada = Counter(normalizar_texto(str(fila.valores.get("tipo"))) for fila in filas)
+    if any(de_cada[nombre] < _DE_CADA_TIPO for nombre in tipos or ()):
+        revision.aviso(
+            _CLAVE_B,
+            f"algún tipo del catálogo tiene menos de {_DE_CADA_TIPO} errores; la carta pide "
+            f"{_DE_CADA_TIPO} o más de cada uno",
+        )
 
 
 # --- las celdas que nombra la clave B -------------------------------------------------------------
