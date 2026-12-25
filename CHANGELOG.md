@@ -134,6 +134,11 @@ etiquetar, las líneas pasan a la sección de la versión. La historia anterior 
   como otra cifra. El experimento se re-congeló con acta (`docs/bitacora/2026-11-22-recongelado-experimento-3.md`).
 
 ### Agregado
+- **Recibir los bancos de evaluación de la IA sin ver su contenido** (2026-12-25;
+  [bitácora](docs/bitacora/2026-12-25-recibir-bancos.md)). `python -m scripts.medicion_ia.recibir_bancos` revisa los tres
+  archivos que entrega quien arma los bancos (`comprobar`) y los deja como los sella el peldaño 3 (`preparar`), solo si
+  tienen las huellas que llegaron por correo. Dice el archivo, la fila y la columna de lo que no cuadra, nunca un valor. El
+  banco admite además fotos `.jpg`, celdas vacías, líneas ilegibles y tipos de error agregados al catálogo.
 - **Medición de la IA B: banco de errores de sentido y línea base por palabras clave** (2026-12-01, E0-04):
   - `scripts/medicion_ia/banco_sentido.py` siembra, con una semilla fija, componentes faltantes, rendimientos fuera de rango, unidades que no corresponden y partidas duplicadas sobre libros construidos;
   - `scripts/medir_sentido.py` mide la detección por tipo, los falsos avisos y el kappa por partida, con Wilson, y escribe el informe fuera del repositorio.
