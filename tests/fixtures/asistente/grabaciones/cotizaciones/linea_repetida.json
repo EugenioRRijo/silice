@@ -1,0 +1,77 @@
+[
+  {
+    "texto": "",
+    "llamadas": [
+      {
+        "id": "c1",
+        "nombre": "leer_cotizacion",
+        "argumentos": {
+          "transcripcion": null,
+          "lineas": [
+            {
+              "insumo": "Cemento Portland tipo I",
+              "unidad": "saco",
+              "precio": "10,22",
+              "moneda": "USD",
+              "tasa_declarada": null,
+              "fecha": "2026-10-25",
+              "validez_dias": 3,
+              "proveedor": "Agregados Turbián C.A.",
+              "iva_incluido": true,
+              "flete_aparte": true,
+              "condiciones": "a tasa BCV",
+              "cita": {
+                "fragmento": "- Cemento Portland tipo I: USD 10,22 el saco",
+                "fragmento_moneda": null,
+                "fragmento_tasa": null
+              }
+            },
+            {
+              "insumo": "Cabilla de 1/2\"",
+              "unidad": "kg",
+              "precio": "1,15",
+              "moneda": "USD",
+              "tasa_declarada": null,
+              "fecha": "2026-10-25",
+              "validez_dias": 3,
+              "proveedor": "Agregados Turbián C.A.",
+              "iva_incluido": true,
+              "flete_aparte": true,
+              "condiciones": "a tasa BCV",
+              "cita": {
+                "fragmento": "• Cabilla de 1/2\" $ 1,15 x kg",
+                "fragmento_moneda": null,
+                "fragmento_tasa": null
+              }
+            },
+            {
+              "insumo": "cemento  PORTLAND tipo i",
+              "unidad": "saco",
+              "precio": "10,22",
+              "moneda": "USD",
+              "tasa_declarada": null,
+              "fecha": "2026-10-25",
+              "validez_dias": 3,
+              "proveedor": "Agregados Turbián C.A.",
+              "iva_incluido": true,
+              "flete_aparte": true,
+              "condiciones": "a tasa BCV",
+              "cita": {
+                "fragmento": "- Cemento Portland tipo I: USD 10,22 el saco",
+                "fragmento_moneda": null,
+                "fragmento_tasa": null
+              }
+            }
+          ],
+          "ilegibles": []
+        }
+      }
+    ],
+    "fin": "herramientas",
+    "uso": {
+      "entrada": 900,
+      "salida": 700
+    },
+    "modelo": "guion-1"
+  }
+]

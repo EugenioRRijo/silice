@@ -6,3 +6,9 @@
 # ruling = "RP10-20"             # el ruling de la bitácora que la acepta
 # hasta = 2026-12-31             # fecha de vencimiento: después vuelve a ser un fallo
 # razon = "no se llama a la función afectada"
+
+[[aceptada]]
+id = "GHSA-rr9w-vmjp-9cg9" # CVE-2026-137940, pillow 13.0.0, sin versión corregida
+ruling = "PIL-1 (docs/bitacora/2026-12-24-repeticion-diaria-y-pillow.md)"
+hasta = 2027-01-31
+razon = "la falla está en ImageMath (INT32_MIN dividido entre -1 cierra el programa); Sílice no usa ImageMath"

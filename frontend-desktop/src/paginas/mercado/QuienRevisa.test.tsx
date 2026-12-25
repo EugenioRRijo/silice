@@ -108,10 +108,10 @@ describe("Mercado para quien revisa (ronda 2 de la Tarea 13)", () => {
     expect(servidor.llamadas.filter((l) => l.metodo !== "GET" && l.ruta.startsWith("/v1/hoja/versiones/"))).toEqual([]);
   });
 
-  test("con las acciones de quien arma, todo sigue como en la ronda 1: cuatro pestañas y las dos operaciones", async () => {
+  test("con las acciones de quien arma, todo sigue como en la ronda 1 y suma «Leer cotización»: cinco pestañas y las dos operaciones", async () => {
     const u = montar("ana");
     expect(await screen.findByRole("heading", { level: 1, name: "Estudio de mercado" })).toBeInTheDocument();
-    expect(pestanas()).toEqual(["Lo que compramos", "Lo que cobramos", "Histórico de precios", "Cotizaciones de la obra"]);
+    expect(pestanas()).toEqual(["Lo que compramos", "Lo que cobramos", "Leer cotización", "Histórico de precios", "Cotizaciones de la obra"]);
     expect(screen.getByRole("combobox", { name: "Insumo" })).toBeInTheDocument();
     await u.click(screen.getByRole("tab", { name: "Histórico de precios" }));
     expect(await screen.findByRole("heading", { level: 2, name: "Histórico de cambios de precio" })).toBeInTheDocument();

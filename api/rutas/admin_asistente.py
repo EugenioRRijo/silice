@@ -32,7 +32,7 @@ from api.sin_eco import sin_eco as _sin_eco
 from aplicacion.equipo import operacion_sensible_permitida
 from asistente import administracion as ia
 from asistente.clave import ClaveDeIA, ClaveNoRegistrable, RespaldoNoAbre, enmascarar
-from asistente.configuracion import PROVEEDORES, leer
+from asistente.configuracion import leer
 from asistente.instalacion import (
     EMPRESA_DE_LA_CLAVE,
     clave_de_la_instalacion,
@@ -147,7 +147,8 @@ def _estado(request: Request) -> AsistenteEstado:
         activo=cfg.activo,
         proveedor=cfg.proveedor,
         proveedores=[
-            Proveedor(valor=p, etiqueta=ia.ETIQUETAS_DE_PROVEEDOR.get(p, p)) for p in PROVEEDORES
+            Proveedor(valor=p, etiqueta=ia.ETIQUETAS_DE_PROVEEDOR.get(p, p))
+            for p in ia.proveedores_que_se_ofrecen()
         ],
         modelo_claude=cfg.modelo_claude,
         modelo_local=cfg.modelo_local,
@@ -176,7 +177,7 @@ def ver(request: Request) -> AsistenteEstado:
 @_sin_eco(MENSAJE_CONFIGURACION_INVALIDA)
 def configurar(datos: Configuracion, request: Request) -> Resultado:
     """Guarda la configuración; un tope no numérico o no positivo no toca el archivo."""
-    if datos.proveedor not in PROVEEDORES:
+    if datos.proveedor not in ia.proveedores_que_se_ofrecen():
         raise HTTPException(status_code=400, detail=MENSAJE_PROVEEDOR)
     try:
         ia.configurar(

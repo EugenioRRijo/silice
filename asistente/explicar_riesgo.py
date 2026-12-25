@@ -34,6 +34,7 @@ from asistente.herramientas import Herramienta, TipoHerramienta
 from asistente.proveedores.base import (
     EsquemaHerramienta,
     FinTurno,
+    LlamadaHerramienta,
     Mensaje,
     ProveedorIA,
     ResultadoHerramienta,
@@ -114,7 +115,7 @@ def _sin_rotulos(texto: str, rotulos: set[str]) -> str:
 
 def _cifras(texto: str) -> list[tuple[str, Decimal | None]]:
     """Cada cifra del texto con su valor por la regla de las cifras (`None` si no la cumple)."""
-    leidas = []
+    leidas: list[tuple[str, Decimal | None]] = []
     for crudo in _CIFRA.findall(texto):
         try:
             leidas.append((crudo, cifra_escrita(crudo)))
@@ -158,7 +159,7 @@ class Explicacion:
     turnos: int
 
 
-def _responder(llamada, salida: str) -> ResultadoHerramienta:
+def _responder(llamada: LlamadaHerramienta, salida: str) -> ResultadoHerramienta:
     if llamada.nombre != NOMBRE:
         return ResultadoHerramienta(llamada.id, f"herramienta desconocida: {llamada.nombre}", True)
     if llamada.argumentos:

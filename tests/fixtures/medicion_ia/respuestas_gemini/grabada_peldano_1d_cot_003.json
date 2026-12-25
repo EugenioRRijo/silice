@@ -1,0 +1,172 @@
+{
+ "origen": "GRABADA en el peldaño 1d (2026-12-23, carpeta local peldano-1d) con gemini-helium: lectura (A) del caso construido COT-003 del banco de desarrollo, con el esquema que lleva los topes escritos (963cdbae). El esperado se calculó aparte: entrada = promptTokenCount − caché; salida = candidatesTokenCount + thoughtsTokenCount.",
+ "herramienta": "leer_cotizacion",
+ "respuesta": {
+  "candidates": [
+   {
+    "content": {
+     "parts": [
+      {
+       "text": "{\n  \"transcripcion\": null,\n  \"lineas\": [\n    {\n      \"insumo\": \"Mezcla asfáltica en caliente\",\n      \"unidad\": \"tonelada\",\n      \"precio\": \"3.925,06\",\n      \"moneda\": \"Bs\",\n      \"tasa_declarada\": null,\n      \"fecha\": \"2026-11-23\",\n      \"validez_dias\": 5,\n      \"proveedor\": \"Tubos Trocanal C.A.\",\n      \"iva_incluido\": null,\n      \"flete_aparte\": null,\n      \"condiciones\": \"Se cancela a BCV del día\",\n      \"cita\": {\n        \"fragmento\": \"Mezcla asfáltica en caliente tonelada: Bs.S 3925,06\",\n        \"fragmento_moneda\": null,\n        \"fragmento_tasa\": null\n      }\n    },\n    {\n      \"insumo\": \"Piedra picada 3/4\\\"\",\n      \"unidad\": \"m3\",\n      \"precio\": \"25,48\",\n      \"moneda\": \"USD\",\n      \"tasa_declarada\": null,\n      \"fecha\": \"2026-11-23\",\n      \"validez_dias\": 5,\n      \"proveedor\": \"Tubos Trocanal C.A.\",\n      \"iva_incluido\": null,\n      \"flete_aparte\": null,\n      \"condiciones\": \"Se cancela a BCV del día\",\n      \"cita\": {\n        \"fragmento\": \"* Piedra picada 3/4\\\" a 25,48 USD por m3\",\n        \"fragmento_moneda\": null,\n        \"fragmento_tasa\": null\n      }\n    },\n    {\n      \"insumo\": \"Tubo de concreto de 48\\\"\",\n      \"unidad\": \"ml\",\n      \"precio\": \"332,72\",\n      \"moneda\": \"USD\",\n      \"tasa_declarada\": null,\n      \"fecha\": \"2026-11-23\",\n      \"validez_dias\": 5,\n      \"proveedor\": \"Tubos Trocanal C.A.\",\n      \"iva_incluido\": null,\n      \"flete_aparte\": null,\n      \"condiciones\": \"Se cancela a BCV del día\",\n      \"cita\": {\n        \"fragmento\": \"- Tubo de concreto de 48\\\": USD 332,72 el ml\",\n        \"fragmento_moneda\": null,\n        \"fragmento_tasa\": null\n      }\n    },\n    {\n      \"insumo\": \"Emulsión asfáltica RC-250\",\n      \"unidad\": \"litro\",\n      \"precio\": \"1,41\",\n      \"moneda\": \"USD\",\n      \"tasa_declarada\": null,\n      \"fecha\": \"2026-11-23\",\n      \"validez_dias\": 5,\n      \"proveedor\": \"Tubos Trocanal C.A.\",\n      \"iva_incluido\": null,\n      \"flete_aparte\": null,\n      \"condiciones\": \"Se cancela a BCV del día\",\n      \"cita\": {\n        \"fragmento\": \"• Emulsión asfáltica RC-250 1,41$ x litro\",\n        \"fragmento_moneda\": null,\n        \"fragmento_tasa\": null\n      }\n    },\n    {\n      \"insumo\": \"Brocal prefabricado de concreto\",\n      \"unidad\": \"ml\",\n      \"precio\": \"15,62\",\n      \"moneda\": \"USD\",\n      \"tasa_declarada\": null,\n      \"fecha\": \"2026-11-23\",\n      \"validez_dias\": 5,\n      \"proveedor\": \"Tubos Trocanal C.A.\",\n      \"iva_incluido\": null,\n      \"flete_aparte\": null,\n      \"condiciones\": \"Se cancela a BCV del día\",\n      \"cita\": {\n        \"fragmento\": \"5) Brocal prefabricado de concreto (ml) ..... $ 15,62\",\n        \"fragmento_moneda\": null,\n        \"fragmento_tasa\": null\n      }\n    },\n    {\n      \"insumo\": \"Base granular\",\n      \"unidad\": \"m³\",\n      \"precio\": \"23,74\",\n      \"moneda\": \"USD\",\n      \"tasa_declarada\": null,\n      \"fecha\": \"2026-11-23\",\n      \"validez_dias\": 5,\n      \"proveedor\": \"Tubos Trocanal C.A.\",\n      \"iva_incluido\": null,\n      \"flete_aparte\": null,\n      \"condiciones\": \"Se cancela a BCV del día\",\n      \"cita\": {\n        \"fragmento\": \"Base granular m³: $23,74\",\n        \"fragmento_moneda\": null,\n        \"fragmento_tasa\": null\n      }\n    }\n  ],\n  \"ilegibles\": []\n}",
+       "thoughtSignature": "EscBCsQBAVjVB3v/56dkMaPPnjzIJl2MeFGgYXTpxXim6ckmRXw6lR2BnXPLOSlDIXburRnG/7FsrPwPmdJwmNZlbCTFhVRpfYilL2PFEDTUA+0eOEljqdT1lrB0wMHlZ5O/NKLcvHPqI5/wfqhQwMVggSeU2CRgW9LtELqRIONdTOPRSWoX58eeioyJ024K5t/BqsTmfxzTVp+Vi4p18uXyyJrobE2HcieqU11J45ZaenkYZOeouXubuujqCVttcUs/+yB4ESnoRw=="
+      }
+     ],
+     "role": "model"
+    },
+    "finishReason": "STOP",
+    "index": 0
+   }
+  ],
+  "modelVersion": "gemini-helium",
+  "responseId": "DDYsa5-fDeSswbUPl9D5oAQ",
+  "usageMetadata": {
+   "candidatesTokenCount": 1231,
+   "candidatesTokensDetails": [
+    {
+     "modality": "TEXT",
+     "tokenCount": 1231
+    }
+   ],
+   "promptTokenCount": 1999,
+   "promptTokensDetails": [
+    {
+     "modality": "TEXT",
+     "tokenCount": 1999
+    }
+   ],
+   "serviceTier": "standard",
+   "totalTokenCount": 3230
+  }
+ },
+ "esperado": {
+  "fin": "herramientas",
+  "llamadas": [
+   {
+    "id": "DDYsa5-fDeSswbUPl9D5oAQ",
+    "nombre": "leer_cotizacion",
+    "argumentos": {
+     "transcripcion": null,
+     "lineas": [
+      {
+       "insumo": "Mezcla asfáltica en caliente",
+       "unidad": "tonelada",
+       "precio": "3.925,06",
+       "moneda": "Bs",
+       "tasa_declarada": null,
+       "fecha": "2026-11-23",
+       "validez_dias": 5,
+       "proveedor": "Tubos Trocanal C.A.",
+       "iva_incluido": null,
+       "flete_aparte": null,
+       "condiciones": "Se cancela a BCV del día",
+       "cita": {
+        "fragmento": "Mezcla asfáltica en caliente tonelada: Bs.S 3925,06",
+        "fragmento_moneda": null,
+        "fragmento_tasa": null
+       }
+      },
+      {
+       "insumo": "Piedra picada 3/4\"",
+       "unidad": "m3",
+       "precio": "25,48",
+       "moneda": "USD",
+       "tasa_declarada": null,
+       "fecha": "2026-11-23",
+       "validez_dias": 5,
+       "proveedor": "Tubos Trocanal C.A.",
+       "iva_incluido": null,
+       "flete_aparte": null,
+       "condiciones": "Se cancela a BCV del día",
+       "cita": {
+        "fragmento": "* Piedra picada 3/4\" a 25,48 USD por m3",
+        "fragmento_moneda": null,
+        "fragmento_tasa": null
+       }
+      },
+      {
+       "insumo": "Tubo de concreto de 48\"",
+       "unidad": "ml",
+       "precio": "332,72",
+       "moneda": "USD",
+       "tasa_declarada": null,
+       "fecha": "2026-11-23",
+       "validez_dias": 5,
+       "proveedor": "Tubos Trocanal C.A.",
+       "iva_incluido": null,
+       "flete_aparte": null,
+       "condiciones": "Se cancela a BCV del día",
+       "cita": {
+        "fragmento": "- Tubo de concreto de 48\": USD 332,72 el ml",
+        "fragmento_moneda": null,
+        "fragmento_tasa": null
+       }
+      },
+      {
+       "insumo": "Emulsión asfáltica RC-250",
+       "unidad": "litro",
+       "precio": "1,41",
+       "moneda": "USD",
+       "tasa_declarada": null,
+       "fecha": "2026-11-23",
+       "validez_dias": 5,
+       "proveedor": "Tubos Trocanal C.A.",
+       "iva_incluido": null,
+       "flete_aparte": null,
+       "condiciones": "Se cancela a BCV del día",
+       "cita": {
+        "fragmento": "• Emulsión asfáltica RC-250 1,41$ x litro",
+        "fragmento_moneda": null,
+        "fragmento_tasa": null
+       }
+      },
+      {
+       "insumo": "Brocal prefabricado de concreto",
+       "unidad": "ml",
+       "precio": "15,62",
+       "moneda": "USD",
+       "tasa_declarada": null,
+       "fecha": "2026-11-23",
+       "validez_dias": 5,
+       "proveedor": "Tubos Trocanal C.A.",
+       "iva_incluido": null,
+       "flete_aparte": null,
+       "condiciones": "Se cancela a BCV del día",
+       "cita": {
+        "fragmento": "5) Brocal prefabricado de concreto (ml) ..... $ 15,62",
+        "fragmento_moneda": null,
+        "fragmento_tasa": null
+       }
+      },
+      {
+       "insumo": "Base granular",
+       "unidad": "m³",
+       "precio": "23,74",
+       "moneda": "USD",
+       "tasa_declarada": null,
+       "fecha": "2026-11-23",
+       "validez_dias": 5,
+       "proveedor": "Tubos Trocanal C.A.",
+       "iva_incluido": null,
+       "flete_aparte": null,
+       "condiciones": "Se cancela a BCV del día",
+       "cita": {
+        "fragmento": "Base granular m³: $23,74",
+        "fragmento_moneda": null,
+        "fragmento_tasa": null
+       }
+      }
+     ],
+     "ilegibles": []
+    }
+   }
+  ],
+  "uso": {
+   "entrada": 1999,
+   "salida": 1231,
+   "cache_lectura": 0,
+   "cache_escritura": 0
+  },
+  "modelo": "gemini-helium",
+  "motivo": ""
+ }
+}

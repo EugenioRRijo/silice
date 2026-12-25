@@ -49,6 +49,10 @@ class Causa(StrEnum):
     NUMERO_AUSENTE_DE_LA_CITA = "numero_ausente_de_la_cita"
     FILA_NO_CONSTRUIBLE = "fila_no_construible"
     NOTAS_CON_MONTOS = "notas_con_montos"
+    PRECIO_NO_POSITIVO = "precio_no_positivo"
+    MONEDA_SIN_CITA = "moneda_sin_cita"
+    MONEDA_CONTRADICE_LA_CITA = "moneda_contradice_la_cita"
+    LINEA_REPETIDA = "linea_repetida"
 
 
 @dataclass(frozen=True, slots=True)

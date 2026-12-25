@@ -13,7 +13,14 @@ from sqlalchemy import create_engine
 
 from aplicacion import hoja
 from aplicacion.hoja import Borrador
-from asistente.orquestador import MotivoFin, Servicios, Topes, ejecutar, herramientas_visibles
+from asistente.orquestador import (
+    MENSAJES,
+    MotivoFin,
+    Servicios,
+    Topes,
+    ejecutar,
+    herramientas_visibles,
+)
 from asistente.propuestas import EstadoPropuesta, TipoPropuesta
 from asistente.proveedores.base import (
     ErrorDeProveedor,
@@ -24,7 +31,7 @@ from asistente.proveedores.base import (
     Uso,
 )
 from asistente.proveedores.guionado import ProveedorGuionado
-from asistente.registro import RegistroIA, anexo_ia, crear_esquema_ia, volcado
+from asistente.registro import RegistroIA, anexo_ia, crear_esquema_ia, ia_sesiones, volcado
 from tests.fixtures.asistente_pedidos import AMBIENTE, FECHA, PEDIDO, catalogo
 
 #: 1 USD por ficha de entrada y 2 USD por ficha de salida: el costo de un turno es un entero.
@@ -248,6 +255,7 @@ def test_el_mismo_guion_dos_veces_deja_el_mismo_registro_en_el_mismo_orden():
         ("P1", "pendiente")
     ]
     assert primero["ia_sesiones"][0]["motivo_fin"] == "terminar"
+    assert primero["ia_sesiones"][0]["capacidad"] == "armar"  # RF-231: el orquestador es «armar»
 
 
 def test_el_anexo_ia_no_lleva_uso_ni_costo():
@@ -340,3 +348,14 @@ def test_si_el_proveedor_cae_a_mitad_de_la_sesion_se_conserva_lo_ya_validado():
     _, r = correr([turno(AMBIENTE_OK), ErrorDeProveedor("sin_conexion", "Sin conexion.")])
     assert r.motivo is MotivoFin.ERROR_DE_PROVEEDOR and r.turnos == 1
     assert [p.id for p in r.propuestas] == ["P1"] and r.mensaje == "Sin conexion."
+
+
+def test_los_dos_motivos_nuevos_de_la_capacidad_a_caben_y_tienen_mensaje():
+    """§3.3 de la capacidad A: `tope_de_tiempo` y `esquema_invalido` (T7). Ningun motivo pasa
+    del largo de `ia_sesiones.motivo_fin`. «Armar» no los produce: su mensaje lo da el servicio de
+    la lectura (`asistente/cotizaciones/servicio.py`), no `MENSAJES`."""
+    assert MotivoFin("tope_de_tiempo") is MotivoFin.TOPE_DE_TIEMPO
+    assert MotivoFin("esquema_invalido") is MotivoFin.ESQUEMA_INVALIDO
+    largo = ia_sesiones.c.motivo_fin.type.length
+    assert largo == 40 and all(len(motivo.value) <= largo for motivo in MotivoFin)
+    assert MotivoFin.TOPE_DE_TIEMPO not in MENSAJES and MotivoFin.ESQUEMA_INVALIDO not in MENSAJES

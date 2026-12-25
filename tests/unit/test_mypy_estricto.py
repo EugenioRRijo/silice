@@ -16,7 +16,26 @@ RAIZ = Path(__file__).resolve().parents[2]
 #: Lo que ya está bajo mypy estricto. Se añade aquí al incorporar un módulo; nunca se quita. Una
 #: entrada cuenta como vigilada si `files` la nombra o nombra la carpeta que la contiene
 #: (`api/errores.py` quedó dentro de `api` en el lote 12 de validación).
-MYPY_ESTRICTO_MINIMO = {"aplicacion/cifras.py", "aplicacion", "api/errores.py", "api", "seguridad"}
+MYPY_ESTRICTO_MINIMO = {
+    "aplicacion/cifras.py",
+    "aplicacion",
+    "api/errores.py",
+    "api",
+    "seguridad",
+    "asistente/cotizaciones",  # capacidad A, T4 (2026-12-12): el resto de asistente/, después
+    "asistente/sentido",  # capacidad B, revisión de T3 (2026-12-14)
+    # capacidad A, T12 (2026-12-14): el adaptador de Gemini y lo que comparte con la corrida
+    "asistente/proveedores/gemini.py",
+    "asistente/proveedores/trabajos.py",
+    "asistente/jsonl.py",
+    "asistente",  # validación antes del sello (2026-12-18): asistente/ entero
+    "scripts/medicion_ia/peldano_1.py",
+    # peldaño 3 (2026-12-18): la capa gratuita compartida con el peldaño 1
+    "scripts/medicion_ia/capa_gratuita.py",
+    "scripts/medicion_ia/tanda.py",
+    "scripts/medicion_ia/peldano_3.py",
+    "scripts/medicion_ia/corrida.py",
+}
 
 #: Los pares (módulo, clave) de los `[[tool.mypy.overrides]]`, cada uno con su porqué y su fin en
 #: `pyproject.toml`. Se quitan de aquí al retirarlos; nunca se añade uno sin decisión anotada.
@@ -42,6 +61,20 @@ EXCEPCIONES_PERMITIDAS = frozenset(
         ("pandas.*", "ignore_missing_imports"),
         ("reportlab", "ignore_missing_imports"),  # sin tipos; hasta que entre types-reportlab
         ("reportlab.*", "ignore_missing_imports"),
+        # asistente/ congelado por el experimento (archivos_del_auditor) con errores; hasta
+        # descongelar el experimento, después de la corrida oficial (2027-01-23). Decisión del
+        # 2026-12-18: el sexto re-congelado ya se hizo y Eugenio pidió uno solo (2026-12-12).
+        ("asistente.experimento.comparador", "ignore_errors"),
+        ("asistente.experimento.metricas", "ignore_errors"),  # además, sellado (SELLOS)
+        ("asistente.experimento.ejecucion", "ignore_errors"),
+        ("asistente.experimento.mutaciones", "ignore_errors"),
+        ("asistente.experimento.congelado", "ignore_errors"),
+        ("asistente.experimento.modelo", "ignore_errors"),
+        ("asistente.experimento.banco", "ignore_errors"),
+        ("asistente.orquestador", "ignore_errors"),
+        ("asistente.validacion", "ignore_errors"),
+        ("asistente.proveedores.ollama_local", "ignore_errors"),
+        ("asistente.proveedores.claude", "ignore_errors"),
     }
 )
 

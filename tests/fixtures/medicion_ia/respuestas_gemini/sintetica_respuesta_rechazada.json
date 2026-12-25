@@ -1,0 +1,35 @@
+{
+  "origen": "SINTETICA (2026-12-14, T12): construida a mano con la forma documentada de GenerateContentResponse en https://aistudio.google.com/api-reference/generate-content (candidates, finishReason, usageMetadata, modelVersion, responseId, promptFeedback). No es una respuesta real de Google; las grabadas del peldano 1 se suman a esta carpeta.",
+  "herramienta": "leer_cotizacion",
+  "respuesta": {
+    "candidates": [
+      {
+        "content": {
+          "role": "model",
+          "parts": []
+        },
+        "finishReason": "SAFETY",
+        "index": 0
+      }
+    ],
+    "usageMetadata": {
+      "promptTokenCount": 700,
+      "candidatesTokenCount": 0,
+      "totalTokenCount": 700
+    },
+    "modelVersion": "gemini-helium",
+    "responseId": "sintetica-4"
+  },
+  "esperado": {
+    "fin": "rechazo",
+    "llamadas": [],
+    "uso": {
+      "entrada": 700,
+      "salida": 0,
+      "cache_lectura": 0,
+      "cache_escritura": 0
+    },
+    "modelo": "gemini-helium",
+    "motivo": "safety"
+  }
+}

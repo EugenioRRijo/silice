@@ -264,12 +264,18 @@ def _destino_por_omision() -> Path:
     return Path("C:/RespaldoSilice") if os.name == "nt" else Path.home() / "RespaldoSilice"
 
 
-def _extras_por_omision() -> dict[str, Path]:
+def carpeta_de_proyecto(repo: Path) -> str:
+    """El nombre que Claude Code da a la carpeta de un proyecto: su ruta, con cada carácter que no
+    es letra ni dígito cambiado por «-» (`C:\\dev\\TESIS` es `C--dev-TESIS`). Sale de la ruta y no
+    se escribe a mano: tras la mudanza del 2026-12-20 el nombre fijo seguía apuntando a OneDrive."""
+    return re.sub(r"[^A-Za-z0-9]", "-", str(repo))
+
+
+def _extras_por_omision(principal: Path) -> dict[str, Path]:
     claude = Path.home() / ".claude"
-    proyecto = "c--Users-" + Path.home().name + "-OneDrive-Escritorio-TESIS"
     escritorio = Path(os.environ.get("OneDrive", Path.home() / "OneDrive")) / "Escritorio"
     return {
-        "memoria-claude": claude / "projects" / proyecto / "memory",
+        "memoria-claude": claude / "projects" / carpeta_de_proyecto(principal) / "memory",
         # solo las skills propias: las de terceros se reinstalan
         "skill-disenar-desde-la-tarea": claude / "skills" / "disenar-desde-la-tarea",
         "skill-unslop-interfaz": claude / "skills" / "unslop-interfaz",
@@ -295,7 +301,7 @@ def main(argv: list[str] | None = None) -> int:
     repo = Path(args.repo)
     principal = arboles(repo)[0] if arboles(repo) else repo
     carpeta = respaldar(principal, Path(args.destino), conservar=args.conservar,
-                        extras=_extras_por_omision())
+                        extras=_extras_por_omision(principal))
     archivos = sum(1 for p in carpeta.rglob("*") if p.is_file())
     tamano = sum(p.stat().st_size for p in carpeta.rglob("*") if p.is_file()) / (1024 * 1024)
     print(f"Respaldo hecho en {carpeta}: {archivos} archivos, "

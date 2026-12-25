@@ -2,6 +2,7 @@
 // publicado (`docs/api.json`), no el código del navegador: las respuestas de abajo llevan exactamente las claves del
 // contrato, con montos como texto con punto, y el lector los devuelve SIN convertirlos en número.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { MONEDAS } from "../comun/monedas";
 import { ErrorDeApi, fijarCsrf } from "./cliente";
 import {
   afectadosDeCompra,
@@ -143,16 +144,19 @@ describe("las llamadas del estudio de mercado", () => {
     expect(estudio.observaciones[1]?.sin_tasa).toBe("sin tasa del BCV del 03/10/2026");
   });
 
-  test("anotarObservacion envía el cuerpo tal cual y devuelve el id; sin id es respuesta_invalida", async () => {
+  test("anotarObservacion envía el cuerpo tal cual, con su moneda, y devuelve el id; sin id es respuesta_invalida", async () => {
     const cuerpo = {
       lado: "compra" as const,
       codigo: "CEM-GRIS",
-      fuente_tipo: "proveedor",
+      fuente_tipo: "cotizacion",
       fuente: "X",
       fecha: "2026-10-01",
-      precio: "1.234,50",
+      precio: "31,50",
+      moneda: "USD" as const,
       nota: "",
     };
+    // RF-230: el cuerpo que arma el front tiene exactamente las claves de `ObservacionNueva` del contrato publicado.
+    expect(claves(cuerpo)).toEqual(clavesDelContrato("ObservacionNueva"));
     responder({ id: 7 }, 201);
     expect(await anotarObservacion(cuerpo)).toEqual({ id: 7 });
     expect(fetchFalso.mock.calls[0]?.[0]).toBe("/v1/mercado/observaciones");
@@ -213,4 +217,14 @@ describe("las llamadas del estudio de mercado", () => {
       codigo: "respuesta_invalida",
     });
   });
+});
+
+// La lista de monedas del front y la del contrato son la misma (RF-230, revisión de T2): si la API cambia una moneda y
+// `comun/monedas.ts` no, esta prueba falla en lugar de dejar que diverjan en silencio.
+test("las monedas del front son las que admite el contrato al anotar una observación", () => {
+  const moneda = contrato.components.schemas.ObservacionNueva?.properties.moneda as {
+    anyOf: { type: string; enum?: string[] }[];
+  };
+  const delContrato = moneda.anyOf.flatMap((rama) => rama.enum ?? []);
+  expect([...MONEDAS].sort()).toEqual([...delContrato].sort());
 });

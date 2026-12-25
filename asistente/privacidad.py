@@ -1,34 +1,42 @@
 """Lo que se envia al modelo y lo que no (S4 §8.1, §8.2, §8.7): la lista blanca, una sola vez.
 
 * Lista blanca: ids, geometria, codigos, descripciones, unidades y cantidades. Nunca precios,
-  montos, totales, APU, curva, punto de equilibrio, cotizaciones, nombres de proyecto, de empresa,
-  de usuarios ni archivos; el campo `impacto` de un hallazgo tampoco.
+  montos, totales, APU, curva, punto de equilibrio, nombres de proyecto, de empresa, de usuarios
+  ni archivos; el campo `impacto` de un hallazgo tampoco.
+* Cotizaciones (capacidad A, §3.10, RNF-33): solo la cotizacion del proveedor, solo si D2 lo
+  permite (`D2_VIGENTE`, en `asistente/cotizaciones/envio.py`; hoy «No»: no sale del equipo), sin
+  secretos y con los nombres conocidos reemplazados (`preparar_envio`).
+* Sentido de los APU (capacidad B, §3.5): `vista_para_sentido`, la lista ampliada con los insumos,
+  sus cantidades, el rendimiento y las celdas; las cifras con coma decimal y sin precios.
 * De las partidas de MaPreX, en modo nube solo el codigo y la unidad (P7, ratificada por Eugenio el
   2026-10-11).
 * Todo texto que una herramienta devuelve es dato NO confiable: se limpia (categorias Unicode `Cc`
   y `Cf`, salvo el espacio), se corta a 80 caracteres y va dentro de un delimitador fijo.
-* Una respuesta del usuario con `sk-ant-` o `-----BEGIN` no se envia ni se registra.
+* Una respuesta del usuario con un secreto de `seguridad/formatos_de_clave.py` no se envia ni se
+  registra.
 * Tope de ~50 partidas distintas por sesion entre `buscar_partidas` y `consultar_partida`.
 """
 
 from __future__ import annotations
 
-import json
 import unicodedata
 from collections.abc import Iterable, Mapping
 from decimal import Decimal
 
 from adapters.espacio import Espacio
+from aplicacion.cifras import texto_de_cifra
 from aplicacion.hoja import Borrador
 from asistente.catalogo import PartidaVista
+from asistente.proveedores.base import a_json
+from asistente.sentido import contrato as sentido
 from core.verification.informe import InformeAuditoria
+from seguridad import formatos_de_clave
 
 LIMITE_DE_TEXTO = 80
 TOPE_DE_PARTIDAS = 50
 VERSION_DE_INSTRUCCIONES = "s4-1"
 DELIMITADOR_INICIO = "<<<DATOS_DE_HERRAMIENTA"
 DELIMITADOR_FIN = "FIN_DATOS_DE_HERRAMIENTA>>>"
-MARCAS_DE_SECRETO = ("sk-ant-", "-----BEGIN")
 #: Reglas cuya descripcion lleva montos: se reemplaza por un texto fijo (S4 §8.1; R11-R14 de S1/S2).
 REGLAS_CON_DINERO = frozenset({"R2", "R7", "R11", "R12", "R13", "R14"})
 TEXTO_SIN_MONTOS = "hallazgo con montos omitido; el informe completo esta en la hoja"
@@ -62,16 +70,13 @@ def delimitar(contenido: str) -> str:
     return f"{DELIMITADOR_INICIO}\n{escapado}\n{DELIMITADOR_FIN}"
 
 
-def a_json(datos: object) -> str:
-    return json.dumps(datos, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-
-
 def resultado_para_el_modelo(datos: object) -> str:
     return delimitar(a_json(datos))
 
 
 def contiene_secreto(texto: str) -> bool:
-    return any(marca in texto for marca in MARCAS_DE_SECRETO)
+    """Un secreto de la tabla de `seguridad/formatos_de_clave.py`, tambien partido por blancos."""
+    return formatos_de_clave.contiene(texto) or formatos_de_clave.contiene("".join(texto.split()))
 
 
 def _n(valor: Decimal) -> str:
@@ -147,6 +152,33 @@ def resumen_del_borrador(borrador: Borrador) -> dict[str, object]:
             for i in borrador.items_base
         ],
     }
+
+
+def vista_para_sentido(vista: Iterable[sentido.PartidaVista]) -> dict[str, object]:
+    """Lo que ve el modelo de un libro para revisar el sentido (capacidad B, §3.5): cada texto con
+    `limpiar` y cada cifra con `texto_de_cifra`, no con `_n` (1,234 llegaria «1.234»)."""
+    partidas: list[dict[str, object]] = []
+    for p in vista:
+        datos: dict[str, object] = {
+            "fila": p.fila,
+            "descripcion": limpiar(p.descripcion),
+            "unidad": limpiar(p.unidad),
+            "celdas": {k: limpiar(v) for k, v in p.celdas.items()},
+        }
+        if p.rendimiento is not None:
+            datos["rendimiento"] = texto_de_cifra(p.rendimiento)
+            datos["componentes"] = [
+                {
+                    "codigo": limpiar(c.codigo),
+                    "descripcion": limpiar(c.descripcion),
+                    "unidad": limpiar(c.unidad),
+                    "cantidad": texto_de_cifra(c.cantidad),
+                    "celda": limpiar(c.celda),
+                }
+                for c in p.componentes
+            ]
+        partidas.append(datos)
+    return {"partidas": partidas}
 
 
 def describir_partida(partida: PartidaVista, *, nube: bool) -> dict[str, object]:

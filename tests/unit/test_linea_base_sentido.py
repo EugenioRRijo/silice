@@ -546,9 +546,11 @@ def test_main_devuelve_0_e_imprime_el_resumen(
 def test_main_con_un_revisor_desconocido_devuelve_2(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert ms.main(["--banco", str(FIXTURE), "--salida", str(tmp_path), "--revisor", "ia"]) == 2
+    # «ia» ya es un revisor (T10, se mide con las grabaciones): el desconocido es otro.
+    argumentos = ["--banco", str(FIXTURE), "--salida", str(tmp_path), "--revisor", "adivino"]
+    assert ms.main(argumentos) == 2
     salida = capsys.readouterr().out
-    assert "«ia»" in salida and "palabras_clave" in salida
+    assert "«adivino»" in salida and "palabras_clave" in salida
     assert list(tmp_path.iterdir()) == []
 
 

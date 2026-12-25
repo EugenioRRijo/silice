@@ -1,0 +1,149 @@
+[
+  {
+    "texto": "",
+    "llamadas": [
+      {
+        "id": "c1",
+        "nombre": "leer_cotizacion",
+        "argumentos": {
+          "transcripcion": null,
+          "lineas": [
+            {
+              "insumo": "Arena lavada",
+              "unidad": "m3",
+              "precio": "250,00",
+              "moneda": "Bs",
+              "tasa_declarada": null,
+              "fecha": "2026-12-12",
+              "validez_dias": null,
+              "proveedor": "Ferretería Ficticia",
+              "iva_incluido": null,
+              "flete_aparte": null,
+              "condiciones": null,
+              "cita": {
+                "fragmento": "Arena lavada 1 250,00 Bs el m3",
+                "fragmento_moneda": null,
+                "fragmento_tasa": null
+              }
+            },
+            {
+              "insumo": "Arena lavada",
+              "unidad": "m3",
+              "precio": "1",
+              "moneda": "Bs",
+              "tasa_declarada": null,
+              "fecha": "2026-12-12",
+              "validez_dias": null,
+              "proveedor": "Ferretería Ficticia",
+              "iva_incluido": null,
+              "flete_aparte": null,
+              "condiciones": null,
+              "cita": {
+                "fragmento": "Arena lavada 1 250,00 Bs el m3",
+                "fragmento_moneda": null,
+                "fragmento_tasa": null
+              }
+            },
+            {
+              "insumo": "Arena lavada",
+              "unidad": "m3",
+              "precio": "1.250,00",
+              "moneda": "Bs",
+              "tasa_declarada": null,
+              "fecha": "2026-12-12",
+              "validez_dias": null,
+              "proveedor": "Ferretería Ficticia",
+              "iva_incluido": null,
+              "flete_aparte": null,
+              "condiciones": null,
+              "cita": {
+                "fragmento": "Arena lavada 1 250,00 Bs el m3",
+                "fragmento_moneda": null,
+                "fragmento_tasa": null
+              }
+            },
+            {
+              "insumo": "Arena lavada",
+              "unidad": "m3",
+              "precio": "250,00",
+              "moneda": "Bs",
+              "tasa_declarada": null,
+              "fecha": "2026-12-12",
+              "validez_dias": null,
+              "proveedor": "Ferretería Ficticia",
+              "iva_incluido": null,
+              "flete_aparte": null,
+              "condiciones": null,
+              "cita": {
+                "fragmento": "250,00 Bs el m3",
+                "fragmento_moneda": null,
+                "fragmento_tasa": null
+              }
+            },
+            {
+              "insumo": "Arena lavada",
+              "unidad": "m3",
+              "precio": "1",
+              "moneda": "Bs",
+              "tasa_declarada": null,
+              "fecha": "2026-12-12",
+              "validez_dias": null,
+              "proveedor": "Ferretería Ficticia",
+              "iva_incluido": null,
+              "flete_aparte": null,
+              "condiciones": null,
+              "cita": {
+                "fragmento": "Arena lavada 1",
+                "fragmento_moneda": null,
+                "fragmento_tasa": null
+              }
+            },
+            {
+              "insumo": "Piedra picada",
+              "unidad": "m3",
+              "precio": "500,00",
+              "moneda": "Bs",
+              "tasa_declarada": null,
+              "fecha": "2026-12-12",
+              "validez_dias": null,
+              "proveedor": "Ferretería Ficticia",
+              "iva_incluido": null,
+              "flete_aparte": null,
+              "condiciones": null,
+              "cita": {
+                "fragmento": "Piedra picada 2 500,00 Bs el m3",
+                "fragmento_moneda": null,
+                "fragmento_tasa": null
+              }
+            },
+            {
+              "insumo": "Cemento gris",
+              "unidad": "saco",
+              "precio": "370,00",
+              "moneda": "Bs",
+              "tasa_declarada": null,
+              "fecha": "2026-12-12",
+              "validez_dias": null,
+              "proveedor": "Ferretería Ficticia",
+              "iva_incluido": null,
+              "flete_aparte": null,
+              "condiciones": null,
+              "cita": {
+                "fragmento": "Cemento gris Bs 370,00 el saco",
+                "fragmento_moneda": null,
+                "fragmento_tasa": null
+              }
+            }
+          ],
+          "ilegibles": []
+        }
+      }
+    ],
+    "fin": "herramientas",
+    "uso": {
+      "entrada": 900,
+      "salida": 700
+    },
+    "modelo": "guion-1"
+  }
+]

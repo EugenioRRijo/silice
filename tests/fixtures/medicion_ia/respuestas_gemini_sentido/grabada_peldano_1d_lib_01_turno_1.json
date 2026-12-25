@@ -1,0 +1,101 @@
+{
+ "origen": "GRABADA en el peldaño 1d (2026-12-23, carpeta local peldano-1d) con gemini-helium: turno 1 de la revisión de sentido (B) del libro construido LIB-01 del banco de desarrollo. Cada una de las cuatro llamadas trae su propio functionCall.id; la thoughtSignature va solo en la primera parte.",
+ "respuesta": {
+  "candidates": [
+   {
+    "content": {
+     "parts": [
+      {
+       "functionCall": {
+        "args": {
+         "celdas": [
+          "PRESUPUESTO!D5",
+          "PRESUPUESTO!E5",
+          "APU-01!F20"
+         ],
+         "evidencia": "El rendimiento de 0,6 m3 por día es excesivamente bajo para un vaciado de concreto en losa con mezcladora, vibrador y cuadrilla completa de albañil y ayudantes.",
+         "fila": 5,
+         "tipo": "rendimiento_fuera_de_rango"
+        },
+        "id": "call_1347169663105950303",
+        "name": "avisar_sentido"
+       },
+       "thoughtSignature": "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"
+      },
+      {
+       "functionCall": {
+        "args": {
+         "celdas": [
+          "PRESUPUESTO!D9",
+          "APU-05!E10"
+         ],
+         "evidencia": "La partida de armado de losa con barras corrugadas solo incluye alambre dulce en sus materiales y carece del acero de refuerzo (cabilla).",
+         "fila": 9,
+         "tipo": "componente_faltante"
+        },
+        "id": "call_1347169663105950772",
+        "name": "avisar_sentido"
+       }
+      },
+      {
+       "functionCall": {
+        "args": {
+         "celdas": [
+          "PRESUPUESTO!D13",
+          "PRESUPUESTO!E13",
+          "APU-09!F17"
+         ],
+         "evidencia": "El rendimiento de 750 m3 por día resulta irrealmente alto para una excavación mecánica de fundaciones con una sola retroexcavadora.",
+         "fila": 13,
+         "tipo": "rendimiento_fuera_de_rango"
+        },
+        "id": "call_1347169663105951241",
+        "name": "avisar_sentido"
+       }
+      },
+      {
+       "functionCall": {
+        "args": {
+         "celdas": [
+          "PRESUPUESTO!D14",
+          "PRESUPUESTO!E14"
+         ],
+         "evidencia": "La unidad m3 no corresponde a una partida de colocación de cerámica en pisos, que es un revestimiento de superficie.",
+         "fila": 14,
+         "tipo": "unidad_incorrecta"
+        },
+        "id": "call_1347169663105951710",
+        "name": "avisar_sentido"
+       }
+      }
+     ],
+     "role": "model"
+    },
+    "finishMessage": "Model generated function call(s).",
+    "finishReason": "STOP",
+    "index": 0
+   }
+  ],
+  "modelVersion": "gemini-helium",
+  "responseId": "RDYsa_-WOfCF1sgP4sCRoA8",
+  "usageMetadata": {
+   "candidatesTokenCount": 400,
+   "candidatesTokensDetails": [
+    {
+     "modality": "TEXT",
+     "tokenCount": 400
+    }
+   ],
+   "promptTokenCount": 3477,
+   "promptTokensDetails": [
+    {
+     "modality": "TEXT",
+     "tokenCount": 3477
+    }
+   ],
+   "serviceTier": "standard",
+   "thoughtsTokenCount": 1287,
+   "totalTokenCount": 5164
+  }
+ }
+}

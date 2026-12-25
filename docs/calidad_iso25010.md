@@ -1,5 +1,10 @@
 # Evaluación de calidad del producto (ISO/IEC 25010)
 
+> **Actualización del 2026-12-18 (carril de las capacidades A y B).** Las secciones 1 a 8 y 10 siguen describiendo
+> `main` en `77918efe`, como el 2026-12-09. Lo que cambia con el carril (las capacidades A y B y el lote de mypy de
+> `asistente/`) está en la [§12](#12-actualización-del-2026-12-18-capacidades-a-y-b), evaluado sobre la rama
+> `feature/mypy-asistente` en `baef0ff4`. Las filas del resumen (§9) que cambian llevan la fecha, y la §11 está al día.
+
 > **Versión del 2026-12-09.** Reemplaza la versión de la sesión F.2 (2026-08-31, actualizada en la fase C4 el
 > 2026-09-28 y tocada por última vez el 2026-10-19). Aquella describía el programa con Streamlit y el Visor 3D; la
 > versión anterior queda en el historial de git de este archivo.
@@ -344,20 +349,24 @@ es la entrada tabular.
 
 | Característica (2011) | Estado | Evidencia principal |
 |---|---|---|
-| Adecuación funcional | evaluada en parte | 7 de 7 (`tests/integration/test_auditoria_7_de_7.py:25`), desviación 0,00 % (`tests/unit/test_costing.py:32`); brechas: RF-16 parcial, RF-20 no implementado y 17 RF de la cadena con IA sin construir (`tests/unit/test_arquitectura.py:2219`) |
-| Fiabilidad | evaluada con evidencia | 16.351 pruebas pasadas y 0 omitidas en la CI; guardia de red (`tests/conftest.py:219`); reconstrucción a fecha (`tests/integration/test_persistencia.py:61`) |
-| Eficiencia de desempeño | evaluada con evidencia | medido hoy: RNF-03 de 2,16 a 2,65 s (< 5 s), RNF-11 0,074 s y RNF-15 0,685 y 0,288 s (≤ 2 s); instalador básico 107,2 MB de 150 MB |
-| Usabilidad | se evalúa en abril con personas | SUS y prueba de comprensión sobre `medicion-v1`, abril de 2027 (plan maestro, línea 14); hoy solo hay pruebas automáticas de RNF-29 y de la ayuda |
-| Mantenibilidad | evaluada con evidencia | complejidad 40, módulos grandes 0, rutas al núcleo profundo 0, mypy estricto sin errores en 271 archivos, mutación 98,6 % (PR #192), cobertura de `core/` 98 % |
+| Adecuación funcional | evaluada en parte | 7 de 7 (`tests/integration/test_auditoria_7_de_7.py:25`), desviación 0,00 % (`tests/unit/test_costing.py:32`); brechas: RF-16 parcial y RF-20 no implementado. **2026-12-18, en la rama (§12.1):** RF-226 a RF-242 construidos y con fila de prueba; `RF_SIN_PRUEBA` vacía (`tests/unit/test_arquitectura.py:2216`); deja de valer la brecha de los 17 RF de la cadena con IA |
+| Fiabilidad | evaluada con evidencia | 16.351 pruebas pasadas y 0 omitidas en la CI; guardia de red (`tests/conftest.py:219`); reconstrucción a fecha (`tests/integration/test_persistencia.py:61`). **2026-12-18, en la rama (§12.2):** RNF-31 (A funciona sin IA); sexto re-congelado del experimento, aprobado por el árbitro |
+| Eficiencia de desempeño | evaluada con evidencia | medido hoy: RNF-03 de 2,16 a 2,65 s (< 5 s), RNF-11 0,074 s y RNF-15 0,685 y 0,288 s (≤ 2 s); instalador básico 107,2 MB de 150 MB. **2026-12-18, en la rama (§12.3):** los topes de costo, fichas y tiempo de RNF-32 y RNF-34, probados con el proveedor guionado; el gasto real se mide en la corrida |
+| Usabilidad | se evalúa en abril con personas | SUS y prueba de comprensión sobre `medicion-v1`, abril de 2027 (plan maestro, línea 14); hoy solo hay pruebas automáticas de RNF-29 y de la ayuda. **2026-12-18 (§12.4):** RNF-37 también se mide con personas, con el criterio G1 a G5 aún sin firmar |
+| Mantenibilidad | evaluada con evidencia | complejidad 40, módulos grandes 0, rutas al núcleo profundo 0, mypy estricto sin errores en 271 archivos, mutación 98,6 % (PR #192), cobertura de `core/` 98 %. **2026-12-18, en la rama (§12.5):** mypy estricto sin errores en 331 archivos, con `asistente/` entero salvo 11 módulos congelados; módulos grandes 0; complejidad 40 (las dos funciones nuevas con 11 se bajaron en `52d09348`) |
 | Portabilidad | evaluada con evidencia (perfil básico); el completo, en parte | suite en Ubuntu y Windows en cada PR; humo del instalador con «Fallos: 0» y salud en 12,13 s |
-| Seguridad | evaluada con evidencia, con riesgos residuales | `tests/unit/test_api_proteccion.py`, `tests/unit/test_api_acceso_por_ruta.py:524`, `tests/unit/test_secretos.py`, `tests/unit/test_hoja_empresa_guardia.py`, `tests/integration/test_clave_ia_nunca_aparece.py:112` |
-| Compatibilidad | evaluada en parte | IFC exacto contra un modelo programático (`tests/unit/test_adapter_civil_ifc.py:15`); faltan los IFC de dos modeladores |
+| Seguridad | evaluada con evidencia, con riesgos residuales | `tests/unit/test_api_proteccion.py`, `tests/unit/test_api_acceso_por_ruta.py:524`, `tests/unit/test_secretos.py`, `tests/unit/test_hoja_empresa_guardia.py`, `tests/integration/test_clave_ia_nunca_aparece.py:112`. **2026-12-18, en la rama (§12.6):** D2 = «No» (`asistente/cotizaciones/envio.py:70`); la guarda que rehace lo enviado (`tests/unit/test_t10_revision_de_seguridad.py`); RNF-33 y RNF-35; un riesgo residual más (C2) |
+| Compatibilidad | evaluada en parte | IFC exacto contra un modelo programático (`tests/unit/test_adapter_civil_ifc.py:15`); faltan los IFC de dos modeladores. **2026-12-18, en la rama (§12.7):** las rutas de A y B en `docs/api.json`; Gemini como tercera implementación del puerto `ProveedorIA` |
 | Seguridad física (solo en la revisión de 2023) | no aplica: la edición 2011 que usa la tesis no la tiene; en la de 2023 sería «no aplica» o evidencia indirecta (por confirmar) | ver «Norma y versión» |
 
 Cuatro características están evaluadas con evidencia: fiabilidad, eficiencia de desempeño, mantenibilidad y
 seguridad. Portabilidad lo está para el instalador básico. Dos quedan en parte, por brechas declaradas: la adecuación
 funcional y la compatibilidad. La usabilidad espera a las personas de abril de 2027. Ninguna brecha queda sin
 declarar: cada una tiene su causa y su fecha, o dice que no la tiene.
+
+En la rama del 2026-12-18 (§12) no cambia ningún estado: la mantenibilidad sigue *evaluada con evidencia* (el
+trinquete de complejidad, que falló en `baef0ff4`, pasa desde `52d09348`), y la adecuación funcional sigue en parte,
+pero solo por RF-16 y RF-20.
 
 ## 10. Lo corregido respecto de la versión F.2
 
@@ -389,6 +398,12 @@ declarar: cada una tiene su causa y su fecha, o dice que no la tiene.
 - Por qué RNF-03 tarda hoy más del doble que en agosto: repetir la medición con el equipo en reposo.
 - Qué instrumento de abril de 2027 cierra cada RNF de usabilidad (bloque B de RNF-10 y RNF-13 frente al SUS).
 - Si WebView2 abre conexiones fuera del equipo en un equipo con red (prueba V5).
+- *(2026-12-18)* La corrida real con Gemini: el peldaño 1 (tres casos ficticios; guion listo el 2026-12-17) y el
+  peldaño 3, la corrida oficial (2027-01-09 a 2027-01-23). Es medición de la tesis, no adecuación del software (§12.1).
+- *(2026-12-18)* RNF-37: el criterio G1 a G5 de la §7.3 del protocolo, hoy en blanco, hasta que lo firmen el tutor y
+  Eugenio ([ERS.md:1998](ERS.md)).
+- *(2026-12-18)* La suite completa y la CI de la rama: este informe solo corrió pruebas puntuales (§12). Según
+  [ESTADO.md §3](ESTADO.md), en el carril fallan dos pruebas de arranque de servidor real bajo carga y pasan solas.
 
 **Desactualizado en otros documentos** (se anota aquí; este cambio no los toca):
 - [plan_pruebas.md §8](plan_pruebas.md): el resumen dice «de los 42 RF, 40 en verde», pero RF-36 a RF-43 figuran como
@@ -397,6 +412,214 @@ declarar: cada una tiene su causa y su fecha, o dice que no la tiene.
   RNF-22 como «por medir», aunque hoy tienen guardia, script o medición.
 - [plan_pruebas.md §10](plan_pruebas.md): registra la corrida de GC6 del 2026-09-29.
 - [ERS.md:1271](ERS.md), RNF-18 (c): nombra `st.session_state`, de Streamlit.
-- [ESTADO.md §5](ESTADO.md): sitúa `RF_SIN_PRUEBA` en `tests/unit/test_arquitectura.py:2216`; hoy está en la línea 2219.
 - `scripts/medir_rnf11.py`: su docstring dice que `scripts/_salida_rnf11.json` está ignorado por git, pero el archivo
   está versionado y cada medición local lo reescribe.
+- *(2026-12-18, en la rama)* [ESTADO.md §5](ESTADO.md): la fila de `RF_SIN_PRUEBA` dice 17, y la de mypy no nombra
+  `asistente/`. [ESTADO.md §4 y §7](ESTADO.md): «`core/` (160 errores)» y `asistente/` como pendiente; hoy
+  `uv run mypy core` da 154 errores en 25 archivos y `asistente/` ya está dentro (§12.5).
+- *(2026-12-18)* [ERS.md:1865](ERS.md): la enmienda de la cadena con IA sigue diciendo «Estado: propuesto (…) Nada de
+  esta enmienda está construido», aunque la misma enmienda dice que al 2026-12-17 existen sus pruebas.
+- *(2026-12-18)* [ERS.md §3.3](ERS.md): la tabla por característica llega a RNF-20, y la enmienda del 2026-12-02 no
+  asigna característica a RNF-31 a RNF-37. La asignación de la §12 es de este informe.
+- *(2026-12-18)* [plan_pruebas.md:892](plan_pruebas.md) (RNF-34) dice que el adaptador de Gemini usa en B el tope de
+  salida de A, 4.096. Hoy, una petición con varias herramientas lleva el máximo de la revisión
+  (`SALIDA_CON_FUNCIONES`, `asistente/proveedores/gemini.py:129` y `:264`). Hay que revisar la fila.
+
+## 12. Actualización del 2026-12-18: capacidades A y B
+
+**Qué se evalúa.** La rama `feature/mypy-asistente` en `baef0ff4`, sin fusionar en `main`. Contiene el carril de las
+capacidades A (lectura de cotizaciones) y B (revisión del sentido de los APU), `feature/capacidad-a-carril` en
+`df860ad0` (el sexto re-congelado es `a05412f8`), más el lote de mypy de `asistente/` (`6ef36060`, `f4867433` y
+`baef0ff4`). Las especificaciones son las de
+[A](especificaciones/2026-12-02-capacidad-a-design.md) y [B](especificaciones/2026-12-02-capacidad-b-design.md), y la
+historia de su construcción está en la [bitácora del carril](bitacora/2026-12-12-carril-capacidad-a.md).
+
+**Qué se corrió hoy** (mismo equipo que el 2026-12-09, Python 3.13.13). No se corrió la suite completa.
+- `PYTHONIOENCODING=utf-8 uv run pytest -q -p no:cacheprovider -W error -n auto --dist loadfile` sobre las pruebas de A,
+  B, el peldaño 1, el adaptador de Gemini, las claves, mypy y los sellos, y tres pruebas de `test_arquitectura.py`:
+  **1.522 pasadas**, ninguna omitida ni fallida, código de salida 0.
+- Lo mismo, sin paralelo, sobre `test_t10_revision_de_seguridad.py`, `test_destinos.py`,
+  `test_experimento_congelado_vigente.py` y `test_asistente_orquestador.py`: **46 pasadas**, código 0.
+- `npx vitest run --maxWorkers=3` sobre `LeerCotizacion.test.tsx` y `ListaSentido.test.tsx`: **142 pasadas**.
+- `uv run mypy`, `uv run ruff check .` y `uv run python scripts/trinquete_complejidad.py`: resultados en §12.5.
+
+**Característica de RNF-31 a RNF-37.** La tabla de [ERS.md §3.3](ERS.md) no los incluye (§11). Este informe los
+asigna así: RNF-31 a Fiabilidad; RNF-32 y RNF-34 a Eficiencia de desempeño; RNF-33 y RNF-35 a Seguridad; RNF-36 a
+Adecuación funcional; RNF-37 a Usabilidad. RNF-37 mide en rigor la calidad en uso, el otro modelo de la norma. La
+evidencia de RNF-31 a RNF-36 tiene su fila en [plan_pruebas.md §9](plan_pruebas.md) (líneas 889 a 894).
+
+### 12.1 Adecuación funcional
+
+**Completitud.** RF-226 a RF-233 y RF-236 a RF-242 están construidos. RF-234 y RF-235 quedan reservados sin usar.
+- Cada uno tiene su fila de prueba en [plan_pruebas.md §8.0m](plan_pruebas.md) (línea 512).
+- `RF_SIN_PRUEBA` está vacía: `RF_SIN_PRUEBA: frozenset[str] = frozenset()` (`tests/unit/test_arquitectura.py:2216`).
+  La vigilan `::test_todo_rf_tiene_fila_en_el_plan_de_pruebas` (línea 2219) y `::…_sin_sobrantes` (línea 2224), que
+  pasan hoy.
+- Con la misma expresión de la guardia: **221 RF en el ERS, 0 sin fila**.
+
+La brecha «17 RF de la cadena con IA sin construir» (§1 y §9) deja de valer en la rama. Quedan RF-16 y RF-20.
+
+**Corrección.**
+- La IA no escribe una cifra sin cita. En A, cada guion hostil da su causa exacta:
+  `tests/unit/test_asistente_cotizaciones_validacion.py::test_cada_guion_hostil_da_su_causa` (línea 129).
+- En B, RNF-36: una cifra de la evidencia que no está en las celdas citadas da `cifra_no_citada`:
+  `tests/unit/test_asistente_sentido_validacion.py::test_la_tabla_de_hostilidad` (línea 335). El rendimiento viaja con
+  coma decimal: `tests/unit/test_asistente_sentido_privacidad.py::test_el_rendimiento_va_con_coma_decimal_y_solo_lo_citado_pasa`
+  (línea 82).
+
+**Pertinencia.** Los avisos de B no cambian la auditoría (RF-238):
+`tests/unit/test_api_libros_sentido.py::test_la_auditoria_es_la_misma_antes_y_despues_de_revisar_el_sentido`
+(línea 424). En A, cada línea se decide sola, sin «Aceptar todas» (RF-229):
+`frontend-desktop/src/paginas/mercado/LeerCotizacion.test.tsx:1068`.
+
+**Lo que falta no es del software.** Falta la corrida real con Gemini: el peldaño 1, con tres casos ficticios, y el
+peldaño 3, la corrida oficial, del 2027-01-09 al 2027-01-23
+([acta del sexto re-congelado](bitacora/2026-12-17-recongelado-capacidades-a-y-b.md), línea 73). Es medición de la
+tesis. Lo que la hace reproducible sí está probado sin red, con grabaciones: RF-232
+(`tests/unit/test_extractor_ia.py`) y RF-233 (`tests/unit/test_medicion_sentido_t10.py`).
+
+**Veredicto en la rama: evaluada en parte**, solo por RF-16 y RF-20.
+
+### 12.2 Fiabilidad
+
+**Tolerancia a fallos (RNF-31).** Sin IA, el estudio de mercado sigue entero:
+- la lectura responde 503 con su categoría:
+  `tests/unit/test_api_cotizaciones.py::test_sin_ia_la_lectura_responde_503_con_la_categoria` (línea 346) y
+  `::test_si_el_proveedor_falla_responde_503_con_su_categoria_y_queda_fallida` (línea 590);
+- la pantalla dice por qué y deja teclear: `frontend-desktop/src/paginas/mercado/LeerCotizacion.test.tsx:189`;
+- en B, sin IA el apartado da solo el motivo (RF-241): `frontend-desktop/src/visor/ListaSentido.test.tsx:137`.
+
+Diferencia declarada en [plan_pruebas.md:889](plan_pruebas.md): el ERS nombra la categoría `sin_clave` y el producto
+da `no_autorizado`, porque con D2 = «No» la nube se niega antes de mirar la clave.
+
+**Madurez del experimento.** Sexto re-congelado del 2026-12-17
+([acta](bitacora/2026-12-17-recongelado-capacidades-a-y-b.md)):
+- nueve archivos de `archivos_del_auditor` cambiaron, todos por A y B; el banco y el protocolo conservan su huella;
+- `medicion_controlada(protocolo)` da el mismo JSON byte a byte antes y después (línea 65);
+- el árbitro dio «APROBADO CON OBSERVACIONES, nada bloqueante» (línea 98);
+- `tests/unit/test_experimento_congelado_vigente.py` pasa hoy.
+
+La deuda que el acta deja (`MotivoFin` con dos motivos de A sin mensaje) está en [ESTADO.md §7](ESTADO.md).
+
+**Veredicto en la rama: evaluada con evidencia**, con la suite completa por confirmar (§11).
+
+### 12.3 Eficiencia de desempeño
+
+**Utilización de recursos (RNF-32 y RNF-34).** Los topes de costo, fichas, tiempo y tamaño se prueban con el
+proveedor guionado, cada uno en su frontera:
+- A: `tests/unit/test_asistente_cotizaciones_servicio.py::test_el_tope_de_tiempo_se_alcanza_a_los_90_segundos`
+  (línea 465), `::test_el_tope_de_costo_por_lectura_con_solo_la_salida` (498) y `::test_el_tope_mensual_de_5_usd` (539);
+- el gasto del mes suma los casos y la instalación:
+  `tests/unit/test_asistente_gasto.py::test_suma_el_gasto_de_dos_casos_y_de_la_instalacion` (línea 96);
+- B: `tests/unit/test_asistente_sentido_revisor.py::test_el_tope_de_turnos_es_2` (línea 340),
+  `::test_el_tope_de_costo_no_pide_un_turno_que_lo_pasaria` (356) y
+  `::test_el_tope_de_avisos_descarta_y_cuenta_los_que_sobran` (396); con más de 300 partidas, 422:
+  `tests/unit/test_api_libros_sentido.py::test_con_mas_partidas_que_el_tope_es_422_con_el_numero` (línea 345).
+
+Lo que cuesta y tarda una llamada real se mide en la corrida (§12.1). Los topes de B son provisionales: se recalibran
+con el diagnóstico de la Etapa 1 ([ERS.md:1990](ERS.md)).
+
+**Veredicto en la rama: evaluada con evidencia** para los topes; el gasto real, en la corrida.
+
+### 12.4 Usabilidad
+
+**RNF-37.** El aporte de la IA en eficiencia, esfuerzo (NASA-TLX) y errores se juzga solo con el criterio G1 a G5 de la
+§7.3 del [protocolo](tesis/2026-11-29-protocolo-evaluacion-ia.md), que hoy está en blanco. Se mide con personas, en la
+Parte II del protocolo; mientras la §7.3 no esté firmada, el RNF queda pendiente ([ERS.md:1998](ERS.md)).
+
+Las pantallas nuevas («Leer cotización» y «Revisión de sentido») tuvieron revisión de diseño
+([bitácora del carril](bitacora/2026-12-12-carril-capacidad-a.md), líneas 901, 1687 y 1874). Eso no es medición con
+personas.
+
+**Veredicto: sin cambio**, se evalúa con personas.
+
+### 12.5 Mantenibilidad
+
+| Métrica | Valor en `baef0ff4` | Cómo se obtuvo | Dónde se vigila |
+|---|---|---|---|
+| mypy estricto | **0 errores en 331 archivos** (eran 271): entran `asistente/` entero, `scripts/medicion_ia/peldano_1.py` y `scripts/destinos.py` | `uv run mypy` → «Success: no issues found in 331 source files» | `files` de `[tool.mypy]`, `pyproject.toml:75-85` |
+| Excepciones de mypy en `asistente/` | **11 módulos** congelados por el experimento, con errores: siete de `asistente/experimento/` (`metricas`, además, sellado), `orquestador`, `validacion` y los proveedores `ollama_local` y `claude`. Se quitan al descongelar, después de la corrida oficial | `pyproject.toml:122-142`, con su porqué y su fin | lista cerrada `EXCEPCIONES_PERMITIDAS` de `tests/unit/test_mypy_estricto.py:36`; `::test_las_excepciones_de_mypy_solo_se_achican` (línea 115) |
+| mypy de `core/` | **154 errores en 25 archivos**; sigue fuera, y entrar exige expediente | `uv run mypy core` → «Found 154 errors in 25 files (checked 64 source files)» | — |
+| Funciones con complejidad mayor que 10 | **42**: las 40 de la línea base y dos nuevas con 11, `asistente/cotizaciones/guarda_de_casos.py::revision_rehecha` (línea 90) y `scripts/medicion_ia/peldano_1.py::_detalle_de_google` (línea 324). **El trinquete falla** | `uv run python scripts/trinquete_complejidad.py` → «FALLA, 2 violaciones (umbral 10)», código 1 | `scripts/trinquete_complejidad.json` (40 entradas); CI, `.github/workflows/ci.yml:54` |
+| Módulos del producto de más de 1.000 líneas | **0** | `MODULOS_GRANDES` vacío (`tests/unit/test_arquitectura.py:1784`); `::test_ningun_modulo_pasa_del_tope` pasa hoy | `tests/unit/test_arquitectura.py` |
+| Rutas de la API que entran al núcleo profundo | **0** | `NUCLEO_PROFUNDO_EN_RUTAS` vacío (`tests/unit/test_arquitectura.py:1085`) | `tests/unit/test_arquitectura.py` |
+| RF sin fila de prueba | **0** de 221 | §12.1 | `tests/unit/test_arquitectura.py:2216` |
+| Estilo | 0 avisos | `uv run ruff check .` → «All checks passed!» | CI |
+
+**Corregido el mismo día:** en `52d09348` las dos funciones bajan a 10 o menos (se extraen `_caso_comprobado`,
+`_correccion_rehecha` y `_de_los_detalles`, con las mismas condiciones); `uv run python scripts/trinquete_complejidad.py`
+→ «trinquete de complejidad: OK, 40 funciones por encima de 10».
+
+**Lo que falta:** mypy en `core/`, con expediente; y quitar las 11 excepciones de `asistente/` al descongelar el
+experimento.
+
+**Veredicto en la rama: evaluada con evidencia.**
+
+### 12.6 Seguridad
+
+**Nada de la empresa sale a la nube (D2 = «No»).** Eugenio lo decidió el 2026-12-12: «No, hasta tener facturación».
+- D2 vive en un solo lugar: `D2_VIGENTE: Final[D2] = D2.NO` (`asistente/cotizaciones/envio.py:70`). Lo vigilan
+  `tests/unit/test_asistente_cotizaciones_envio.py::test_d2_de_fabrica_es_no` (línea 64) y
+  `::test_con_el_valor_de_fabrica_ni_el_texto_sale_a_la_nube` (línea 144).
+- Con D2 = «No», Administración no ofrece Gemini para el producto (`asistente/administracion.py:47`), la lectura de A no
+  está autorizada (`tests/unit/test_asistente_cotizaciones_disponibilidad.py:59`) y la revisora de B no lleva el
+  proveedor de nube (`tests/unit/test_t10_revision_de_seguridad.py:416`).
+- Gemini solo recibe casos construidos del banco: un caso de fuera no se envía
+  (`tests/unit/test_peldano_1.py::test_un_caso_fuera_del_banco_de_desarrollo_no_se_envia`, línea 299).
+
+**La guarda rehace lo enviado.** `asistente/cotizaciones/guarda_de_casos.py` no compara lo que trae quien llama:
+rehace el envío desde el caso construido, con su huella comprobada, y envía solo lo rehecho (`lectura_rehecha` y
+`revision_rehecha`). Cada ataque de la revisión es una prueba de
+`tests/unit/test_t10_revision_de_seguridad.py`. Por ejemplo:
+- `::test_g1_a1_un_sentido_cambiado_por_debajo_no_envia_lo_cambiado` (línea 174);
+- `::test_g2_a3_un_cuerpo_con_igualdad_trucada_no_sale` (236);
+- `::test_g7_c1b_un_caso_con_los_bytes_y_la_huella_de_otro_libro_no_sale` (438).
+
+**Confidencialidad del envío (RNF-33 y RNF-35).**
+- Un texto con un secreto no se envía: `tests/unit/test_asistente_cotizaciones_envio.py::test_un_secreto_no_se_envia`
+  (línea 99).
+- El nombre de la empresa no llega al proveedor: `::test_el_nombre_sembrado_de_la_empresa_no_llega_al_proveedor` (68).
+- De la vista de B solo queda su huella: `tests/unit/test_asistente_sentido_revisor.py::test_la_vista_enviada_no_se_guarda_solo_su_huella`
+  (línea 409).
+- El texto de un turno se corta a 500 caracteres: `::test_el_texto_de_un_turno_de_501_caracteres_queda_en_500` (404).
+
+**Claves.**
+- Una sola tabla de formatos de clave, `seguridad/formatos_de_clave.py` (`tapar`, línea 112). La usan
+  `asistente/clave.py`, `asistente/privacidad.py`, `asistente/cotizaciones/envio.py`,
+  `asistente/proveedores/gemini.py`, `operacion/registro.py` y el peldaño 1.
+- Ningún otro módulo compila su propio formato:
+  `tests/unit/test_formatos_de_clave.py::test_ningun_otro_modulo_de_produccion_compila_su_propio_formato_de_clave`
+  (línea 74). Lo ya tapado no se vuelve a tapar: `::test_tapar_no_vuelve_a_tapar_lo_ya_tapado` (109).
+- La clave de Google del peldaño 1 se guarda en el Administrador de credenciales de Windows, y en ningún otro almacén
+  (`almacen_del_equipo`, `scripts/medicion_ia/peldano_1.py:213`):
+  `tests/unit/test_peldano_1.py::test_p7b_en_windows_solo_se_guarda_en_el_administrador_de_credenciales` (línea 683).
+- La clave no sale en una corrida completa: `::test_la_clave_no_sale_en_una_corrida_completa` (476).
+
+**Revisiones de seguridad.** La [bitácora del carril](bitacora/2026-12-12-carril-capacidad-a.md) registra nueve
+apartados de seguridad, cada uno con sus correcciones en rojo y verde:
+- T5, T6 y T12 de A (líneas 101, 207 y 1133);
+- tres pasadas sobre B (líneas 1477, 1516 y 1687);
+- el peldaño 1 (línea 1761);
+- dos pasadas sobre T10 de B (líneas 1874 y 1925).
+
+Las del peldaño 1 y de T10 dieron «APROBADA CON OBSERVACIONES».
+
+**Riesgo residual aceptado (C2).** Quien escribe en la carpeta de la corrida puede forjar las tres líneas que abren el
+turno 2. Ya está dentro del equipo, con escritura local, y no se agrega HMAC
+([bitácora del carril](bitacora/2026-12-12-carril-capacidad-a.md), línea 1901). La barrera es contra el descuido, no
+contra código hostil en el equipo. Se suma a los cuatro riesgos de la §7.
+
+**Veredicto en la rama: evaluada con evidencia**, con cinco riesgos residuales declarados.
+
+### 12.7 Compatibilidad y portabilidad
+
+**Interoperabilidad.**
+- Las rutas nuevas, `/v1/cotizaciones/…` y `/v1/libros/sentido/…`, están en `docs/api.json`, que la CI regenera y
+  compara (§8).
+- Gemini entra como tercera implementación del puerto `ProveedorIA` ([ERS.md:2028](ERS.md)), probada con peticiones
+  armadas sin red (`tests/unit/test_proveedor_gemini.py`).
+
+**Portabilidad.** El peldaño 1 exige el Administrador de credenciales en Windows y no lo exige fuera de Windows
+(`tests/unit/test_peldano_1.py:699`). Es una herramienta de medición, no del producto.
+
+**Veredicto: sin cambio** en las dos.

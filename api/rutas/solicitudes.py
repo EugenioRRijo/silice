@@ -44,6 +44,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from api.avisos import avisar
+from api.errores import base_no_disponible
 from api.origen import origen_ajeno
 from api.rutas.cuentas import MENSAJE_SIN_CUENTA, Administrador
 from api.rutas.sesion import Detalle, SesionRespuesta, abrir_sesion_web
@@ -192,7 +193,7 @@ def _en_la_instalacion[Resultado](hacer: Callable[[Session], Resultado]) -> Resu
             except _CON_SU_ESTADO as error:  # otro ValueError: el 422 del manejador global
                 raise HTTPException(status_code=_estado(error), detail=str(error)) from None
     except (ErrorDeBase, cuentas.BaseOcupada) as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
+        raise base_no_disponible(error, "_estado") from error
 
 
 def _como_administrador[Resultado](

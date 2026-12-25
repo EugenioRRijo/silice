@@ -148,6 +148,10 @@ describe("Visor: Descargar PDF (hallazgos de la auditoria)", () => {
     fetchFalso.mockImplementation(async (entrada, init) => {
       const ruta = String(entrada);
       if (ruta.endsWith("/v1/libros/replica")) return json(replica);
+      // «Revisión de sentido» pregunta si hay revisora: sin ella, para que el 500 de abajo sea solo el del PDF.
+      if (ruta.endsWith("/v1/libros/sentido/disponible")) {
+        return json({ disponible: false, motivo: "Sin revisora.", envia_fuera_del_equipo: null, permiso_empresa: false });
+      }
       if (ruta.endsWith("/v1/libros/auditoria")) {
         const fecha = (init?.body as FormData).get("fecha_devolucion") as string;
         return json({ ...auditoria, fecha_devolucion: fecha });
